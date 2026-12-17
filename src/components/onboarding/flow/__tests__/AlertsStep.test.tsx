@@ -67,7 +67,7 @@ const mockCheck = jest.mocked(checkPermissions);
 const mockAnswer = jest.mocked(getPermissionsAsync);
 type Answer = Awaited<ReturnType<typeof getPermissionsAsync>>;
 const phoneSays = (status: PermissionStatus, canAskAgain = status !== PermissionStatus.DENIED) => {
-  mockCheck.mockResolvedValue({ status });
+  mockCheck.mockResolvedValue({ status, canAskAgain });
   mockAnswer.mockResolvedValue({
     status,
     canAskAgain,
@@ -359,6 +359,29 @@ describe("the phone's answer", () => {
 
     expect(props.onNext).toHaveBeenCalledTimes(1);
     expect(jest.mocked(props.setBusy).mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("asks for the alerts to be booked before it moves on", async () => {
+    mockRequest.mockResolvedValue({ status: PermissionStatus.GRANTED });
+    const props = stepProps();
+    await renderWithTheme(<AlertsStep {...props} />);
+
+    await act(async () => lastPrimary(props.setPrimary)?.onPress());
+
+    expect(reschedule).toHaveBeenCalledTimes(1);
+    expect(reschedule.mock.invocationCallOrder[0]).toBeLessThan(
+      jest.mocked(props.onNext).mock.invocationCallOrder[0]
+    );
+  });
+
+  it("knows a refusal for good from one read of the phone", async () => {
+    phoneSays(PermissionStatus.DENIED, false);
+    mockAnswer.mockRejectedValue(new Error("second read failed"));
+    const props = stepProps();
+    await renderWithTheme(<AlertsStep {...props} />);
+
+    expect(await screen.findByTestId(ONBOARDING_PART.NOTIFICATIONS_DENIED)).toBeOnTheScreen();
+    expect(lastPrimary(props.setPrimary)).toBeNull();
   });
 
   it("leaves the frame's Continue when alerts are already allowed", async () => {

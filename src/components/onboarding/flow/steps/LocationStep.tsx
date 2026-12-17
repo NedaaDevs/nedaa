@@ -59,6 +59,7 @@ import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { AppLogger } from "@/utils/appLogger";
 import { errorText } from "@/utils/errorText";
 import { LOCATION_REQUEST_TIMEOUT_EXTENDED } from "@/utils/location";
+import { createAsyncLock } from "@/utils/asyncLock";
 import { todayStored } from "@/utils/timesPlace";
 import { wait } from "@/utils/wait";
 import { withDeadline } from "@/utils/withTimeout";
@@ -166,15 +167,21 @@ const cityChosen = () => useLocationStore.getState().locationMode === LocationMo
 /** Puts back the place the stored times are for; false when none is kept. */
 const restoreStoredPlace = () => useLocationStore.getState().restorePreviousPlace();
 
-/** A refetch the failed place left owed runs again at the place put back. */
-const reloadSplitTimes = () => {
-  const times = usePrayerTimesStore.getState();
-  if (times.timesSplit) {
-    void times
-      .loadPrayerTimesAtCurrentPlace()
-      .catch((error) => log.w("Onboarding", `times reload failed: ${errorText(error)}`));
-  }
+// A deadline ends a try, not its load: the next load starts once the one
+// before it has ended, so two never write the times at once.
+const loadLock = createAsyncLock();
+
+/** Reloads days left split between two places; true once none is split. */
+const repairSplitTimes = async (): Promise<boolean> => {
+  if (!usePrayerTimesStore.getState().timesSplit) return true;
+  await loadLock(() => usePrayerTimesStore.getState().loadPrayerTimesAtCurrentPlace()).catch(
+    (error) => log.w("Onboarding", `times reload failed: ${errorText(error)}`)
+  );
+  return !usePrayerTimesStore.getState().timesSplit;
 };
+
+/** Whether the place the search wrote has its own day stored. */
+const newPlaceStored = () => todayStored() && useLocationStore.getState().previousPlace === null;
 
 /** Reads the phone's place into the store; true when it replaced a chosen city. */
 const readPlace = async (live: () => boolean): Promise<boolean> => {
@@ -206,10 +213,13 @@ const trySearch = async (live: () => boolean, ms: number): Promise<Search> => {
       throw error;
     });
     failure = null;
-    // A place already replaced still needs its own times.
-    if (!replaced) stopIfLeft();
-    await usePrayerTimesStore.getState().loadPrayerTimesAtCurrentPlace(true);
-    if (!todayStored()) throw new Error("no day stored for a verified place");
+    await loadLock(async () => {
+      // A place already replaced still needs its own times.
+      if (!replaced) stopIfLeft();
+      await usePrayerTimesStore.getState().loadPrayerTimesAtCurrentPlace(true);
+    });
+    // The day of the place before stays stored until the new one's lands.
+    if (!newPlaceStored()) throw new Error("no day stored for the place found");
   };
   try {
     await withDeadline(search, ms, `no answer within ${ms}ms`);
@@ -358,6 +368,8 @@ export const CityStep = ({
   const [explained, setExplained] = useState(false);
   // The chosen city a search would replace, held so its card stays as drawn.
   const [replacing, setReplacing] = useState<string | undefined>();
+  // The place put back still has days of the failed one: Continue waits on a reload.
+  const [owed, setOwed] = useState(false);
   const { permission, ask } = useLocationPermission();
   const { request } = useBusyRequest(setBusy);
   const place = usePlace();
@@ -399,6 +411,7 @@ export const CityStep = ({
     const result = await searchCity(live);
     if (!live()) return;
     if (result.found) {
+      setOwed(false);
       onNext();
       return;
     }
@@ -423,13 +436,40 @@ export const CityStep = ({
     setView(CITY_VIEW.PICKER);
   };
   const chooseCity = () => openPicker(CITY_PICKER_VIEW.LIST);
+  /** Reloads split days, held busy, then `next`; a failed reload is offered again. */
+  const repair = (next: () => void) =>
+    request(async () => {
+      if (await repairSplitTimes()) {
+        setOwed(false);
+        next();
+        return;
+      }
+      setOwed(true);
+      setFailure(null);
+      setView(CITY_VIEW.FAILED);
+    });
+  /**
+   * A place whose times never came gives way to the place the stored times
+   * are for, shown on `to`; `next` follows once its days are whole again.
+   * False when no place is kept.
+   */
+  const putBack = (to: CityView, next: () => void) => {
+    if (!restoreStoredPlace()) return false;
+    setView(to);
+    repair(next);
+    return true;
+  };
+  const toChoice = () => setView(CITY_VIEW.CHOICE);
   const closePicker = () => {
-    // A city whose times never came gives way to the place the stored times
-    // are for, else, with none stored, to the phone's own place.
-    if (restoreStoredPlace()) reloadSplitTimes();
-    else if (!todayStored()) dropTriedCity();
-    if (pickedFrom === CITY_VIEW.FINDING) void search();
-    else setView(pickedFrom);
+    const back = () => (pickedFrom === CITY_VIEW.FINDING ? void search() : setView(pickedFrom));
+    if (putBack(pickedFrom === CITY_VIEW.FINDING ? CITY_VIEW.CHOICE : pickedFrom, back)) return;
+    // With no place kept and none stored, the phone's own place stands.
+    if (!todayStored()) dropTriedCity();
+    back();
+  };
+  // Back from a failed replacement shows the city it would have replaced.
+  const leaveFailure = () => {
+    if (owed || !putBack(CITY_VIEW.CHOICE, toChoice)) toChoice();
   };
 
   // A search waits on the choice's own screen, so focus stays on its button.
@@ -442,9 +482,12 @@ export const CityStep = ({
   let main: StepPrimary = { label: t("onboarding.city.find"), onPress: find };
   if (listOnly) main = { label: t("onboarding.location.city"), onPress: chooseCity };
   if (finding) main = { label: t(FINDING_CITY), onPress: () => {}, busy: true };
+  // Continue keeps the city once its days are whole; until then it reloads them.
+  const reloading = view === CITY_VIEW.CHOICE && !!city && owed;
+  if (reloading) main = { label: t("onboarding.continue"), onPress: () => repair(onNext) };
   // The other views hide it; with a city set, the frame's Continue keeps the city.
   const choosing = view === CITY_VIEW.CHOICE && !city;
-  useStepPrimary(setPrimary, finding || choosing ? main : null);
+  useStepPrimary(setPrimary, finding || choosing || reloading ? main : null);
   useHiddenPrimary(setPrimaryHidden, choosing && !known);
 
   const deniedLine = t("onboarding.city.denied");
@@ -476,9 +519,9 @@ export const CityStep = ({
         setPrimaryHidden={setPrimaryHidden}
         failure={failure}
         city={newest.city}
-        onRetry={() => void search()}
+        onRetry={owed ? () => repair(toChoice) : () => void search()}
         onPick={openPicker}
-        onClose={() => setView(CITY_VIEW.CHOICE)}
+        onClose={leaveFailure}
       />
     );
   } else {

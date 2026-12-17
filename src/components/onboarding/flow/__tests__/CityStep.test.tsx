@@ -143,6 +143,27 @@ const jeddahKept = (): PlaceRecord => {
     manualLocationChosenAt: null,
   };
 };
+/** The place `state` holds, as a write over it keeps it until new times land. */
+const keptOf = (state: LocationStore): PlaceRecord => ({
+  ...jeddahKept(),
+  localizedLocation: state.localizedLocation,
+  locationMode: state.locationMode,
+  manualLocation: state.manualLocation,
+  manualLocationChosenAt: state.manualLocationChosenAt ?? null,
+});
+/** The phone's place, Jeddah, written over the city before it, which stays kept. */
+const jeddahReplaces = () =>
+  useLocationStore.setState((state) => ({
+    previousPlace: state.previousPlace ?? keptOf(state),
+    locationMode: LocationMode.DEVICE,
+    manualLocation: null,
+    localizedLocation: JEDDAH,
+  }));
+/** Jeddah's own day is stored, and the place settles on it. */
+const jeddahTimesLand = () => {
+  usePrayerTimesStore.setState({ todayTimings: { ...RIYADH_DAY }, usingDefaultLocation: false });
+  useLocationStore.setState({ previousPlace: null });
+};
 /** Jeddah's times are stored, the place written since has not loaded yet. */
 const writeOverJeddah = (place: Partial<LocationStore>) =>
   useLocationStore.setState({ previousPlace: jeddahKept(), ...place });
@@ -256,6 +277,7 @@ beforeEach(async () => {
   usePrayerTimesStore.setState({
     todayTimings: null,
     usingDefaultLocation: false,
+    timesSplit: false,
     loadPrayerTimesAtCurrentPlace: mockLoad,
     refreshTimingsFromDb: async () => [],
   });
@@ -497,6 +519,28 @@ describe("found", () => {
     expectMovedOn();
   });
 
+  it("starts the retry's load once the first try's load has ended", async () => {
+    riyadhIsRead();
+    const first = later<boolean>();
+    mockLoad
+      .mockImplementationOnce(() => first.promise)
+      .mockImplementation(async () => {
+        storeRiyadhTimes();
+        return true;
+      });
+    await openStep();
+    await pressMain();
+    await pass(FETCH_ATTEMPT_TIMEOUT_MS + FETCH_RETRY_MS);
+    expect(mockLoad).toHaveBeenCalledTimes(1);
+    expectMain(FINDING());
+
+    first.release(false);
+    await settle();
+
+    expect(mockLoad).toHaveBeenCalledTimes(2);
+    expectMovedOn();
+  });
+
   it("names the city on a return, and Continue keeps it without a new search", async () => {
     useLocationStore.setState({ localizedLocation: RIYADH });
     riyadhIsFound();
@@ -530,14 +574,11 @@ describe("found", () => {
     const read = later();
     mockAdopt.mockImplementation(async () => {
       await read.promise;
-      useLocationStore.setState({
-        locationMode: LocationMode.DEVICE,
-        manualLocation: null,
-        localizedLocation: { city: "Jeddah", country: "Saudi Arabia" },
-      });
+      jeddahReplaces();
     });
     mockLoad.mockImplementation(async () => {
       await times.promise;
+      jeddahTimesLand();
       return true;
     });
     chooseRiyadhByHand();
@@ -582,7 +623,11 @@ describe("found", () => {
     const read = later();
     mockAdopt.mockImplementation(async () => {
       await read.promise;
-      useLocationStore.setState({ locationMode: LocationMode.DEVICE, manualLocation: null });
+      jeddahReplaces();
+    });
+    mockLoad.mockImplementation(async () => {
+      jeddahTimesLand();
+      return true;
     });
     await findInPlaceOfRiyadh();
     await pass(LOCATION_REQUEST_TIMEOUT_EXTENDED - 1);
@@ -592,6 +637,18 @@ describe("found", () => {
     await settle();
 
     expectMovedOn();
+  });
+
+  // The chosen city's day stays stored; only the new place's own day counts.
+  it("stays when the new place's times never land", async () => {
+    mockAdopt.mockImplementation(async () => {
+      jeddahReplaces();
+    });
+    await findInPlaceOfRiyadh();
+    await bothTriesFail();
+
+    expect(screen.getByText(t("onboarding.fetch.errorTitle"))).toBeOnTheScreen();
+    expectOnCity();
   });
 
   it("does not follow a long read that timed out with a second one", async () => {
@@ -817,6 +874,24 @@ describe("a failure", () => {
     expectMain(t("onboarding.city.find"));
   });
 
+  it("puts the chosen city back when Back leaves a failed replacement", async () => {
+    mockAdopt.mockImplementation(async () => {
+      jeddahReplaces();
+    });
+    mockLoad.mockRejectedValue(new Error("offline"));
+    await findInPlaceOfRiyadh();
+    await bothTriesFail();
+    expect(screen.getByText(t("onboarding.fetch.errorTitle"))).toBeOnTheScreen();
+    await press(ONBOARDING_PART.BACK);
+
+    expect(useLocationStore.getState()).toMatchObject({
+      locationMode: LocationMode.MANUAL,
+      manualLocation: PLACE,
+      previousPlace: null,
+    });
+    expectMain(t("onboarding.continue"));
+  });
+
   it("moves reader focus to what failed", async () => {
     const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent");
     readFails(LOCATION_FAILURE.TIMEOUT);
@@ -911,6 +986,58 @@ describe("choosing from the list", () => {
     expect(location.locationMode).toBe(LocationMode.DEVICE);
     expect(location.localizedLocation).toEqual(JEDDAH);
     expect(location.previousPlace).toBeNull();
+  });
+
+  describe("when a picked city's failed times split the stored days", () => {
+    const pickSplits = async () => {
+      storeRiyadhTimes();
+      updateStub.applyManualLocation.mockImplementation(async () => {
+        writeOverJeddah({});
+        chooseRiyadhByHand();
+        usePrayerTimesStore.setState({ timesSplit: true });
+        return false;
+      });
+      await openStep();
+      await pressChoose();
+      await act(async () => pickerStub.pick?.());
+    };
+    const repairLands = async () => {
+      usePrayerTimesStore.setState({ timesSplit: false });
+      return true;
+    };
+
+    it("holds Continue until the city put back has its days again", async () => {
+      const repair = later();
+      mockLoad.mockImplementation(async () => {
+        await repair.promise;
+        return repairLands();
+      });
+      await pickSplits();
+      await press(ONBOARDING_PART.BACK);
+      expect(main()).toBeDisabled();
+
+      repair.release();
+      await settle();
+
+      expect(main()).toBeEnabled();
+      expectMain(t("onboarding.continue"));
+    });
+
+    it("offers the reload again when it fails, and moves on with no search", async () => {
+      mockLoad.mockRejectedValueOnce(new Error("offline"));
+      await pickSplits();
+      await press(ONBOARDING_PART.BACK);
+      const title = t("location.failure.times.title", { city: JEDDAH.city });
+      expect(screen.getByText(title)).toBeOnTheScreen();
+
+      mockLoad.mockImplementation(repairLands);
+      await user.press(screen.getByRole("button", { name: t("common.retry") }));
+      await settle();
+
+      expectMain(t("onboarding.continue"));
+      expect(mockFix).not.toHaveBeenCalled();
+      expect(mockAdopt).not.toHaveBeenCalled();
+    });
   });
 
   it("keeps a good city when the list is opened and closed", async () => {

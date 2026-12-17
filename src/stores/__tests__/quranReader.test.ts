@@ -80,24 +80,31 @@ describe("quran-reader store", () => {
       // The store's own defaults, not the reset above, are what a missing field reads as.
       store.setState(store.getInitialState());
       // Written after the reset, which persists the whole state over it.
+      // Off, against the store's on, so the read shows the record was loaded.
       memoryKv.set(
         QURAN_READER_STORE_KEY,
-        JSON.stringify({ state: { engineEnabled: true }, version: 3 })
+        JSON.stringify({ state: { engineEnabled: false }, version: 3 })
       );
       await store.persist.rehydrate();
       expect(store.getInitialState()).toMatchObject({
+        engineEnabled: true,
         enginePagesDue: false,
         usageNoteSeen: false,
       });
-      expect(store.getState()).toMatchObject({ enginePagesDue: false, usageNoteSeen: false });
+      expect(store.getState()).toMatchObject({
+        engineEnabled: false,
+        enginePagesDue: false,
+        usageNoteSeen: false,
+      });
     });
   });
 
   it("keeps the usage line as shown across a restart", async () => {
     store.getState().seeUsageNote();
-    expect(JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY) ?? "null")).toMatchObject({
-      state: { usageNoteSeen: true },
-    });
+    const saved = JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY) ?? "null");
+    expect(saved).toMatchObject({ state: { usageNoteSeen: true } });
+
+    expect(await launchWith(saved.state)).toMatchObject({ usageNoteSeen: true });
   });
 
   describe("moving to version 3", () => {

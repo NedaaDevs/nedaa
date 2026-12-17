@@ -453,6 +453,34 @@ describe("the user's own sounds on Android", () => {
     );
   });
 
+  it("holds the add row and every delete while its owner is busy", async () => {
+    const props = {
+      label: LABEL,
+      options: WITH_MINE,
+      value: SOUND.MAKKAH as Sound,
+      onChange: jest.fn(),
+      addSheet,
+    };
+    const view = await renderWithTheme(<SoundPicker {...props} />);
+    const user = userEvent.setup();
+    await user.press(trigger());
+    await view.rerender(<SoundPicker {...props} disabled />);
+    const addRow = () => screen.getByRole("button", { name: i18n.t("soundPicker.addSound") });
+
+    expect(addRow()).toBeDisabled();
+    expect(deleteButton()).toBeDisabled();
+    const mine = screen.getByRole("radio", { name: "My athan" });
+    jest.mocked(Alert.alert).mockClear();
+    await act(async () =>
+      mine.props.onAccessibilityAction({ nativeEvent: { actionName: "delete" } })
+    );
+    expect(Alert.alert).not.toHaveBeenCalled();
+
+    await view.rerender(<SoundPicker {...props} />);
+    expect(addRow()).toBeEnabled();
+    expect(deleteButton()).toBeEnabled();
+  });
+
   it("offers neither on iOS", async () => {
     jest.replaceProperty(Platform, "OS", PlatformType.IOS);
     await openWith();

@@ -710,6 +710,39 @@ describe("an alarm that can't be turned on", () => {
     expect(screen.getAllByText(notOn(L))).toHaveLength(2);
   });
 
+  // The following occurrence armed and could not be cancelled: the switch
+  // stays on, and the missed next alarm is still said.
+  it("says the next alarm was not set when only a later one stays", async () => {
+    jest.spyOn(alarmLog, "e").mockImplementation(() => {});
+    jest.spyOn(alarmLog, "w").mockImplementation(() => {});
+    mockSchedule.mockResolvedValueOnce(false).mockResolvedValue(true);
+    mockCancel.mockResolvedValue(false);
+    const { props } = await renderStep();
+    await press(FAJR);
+    await finish(props);
+
+    expect(isOn(FAJR)).toBe(true);
+    expect(screen.getByText(t("onboarding.alarm.failed"))).toBeOnTheScreen();
+    expect(props.onNext).not.toHaveBeenCalled();
+  });
+
+  // Settings can take a permission away; only a read after it may book.
+  it("books nothing when the read after a Settings screen fails", async () => {
+    jest.spyOn(AppLogger.create("alarm"), "w").mockImplementation(() => {});
+    phone(ANDROID, [N, E, F, O]);
+    const { props } = await renderStep();
+    await press(FAJR);
+    await finish(props);
+    expect(requested()).toEqual([B]);
+    mockRead.mockRejectedValueOnce(new Error("alarm module down"));
+    await comeBack();
+
+    expect(mockSchedule).not.toHaveBeenCalled();
+    expect(isOn(FAJR)).toBe(false);
+    expect(screen.getByText(t("onboarding.alarm.failed"))).toBeOnTheScreen();
+    expect(props.onNext).not.toHaveBeenCalled();
+  });
+
   it("says so when the permissions can't be read", async () => {
     const { props } = await renderStep();
     await press(FAJR);

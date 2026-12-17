@@ -30,6 +30,8 @@ jest.mock("expo-alarm", () => ({
 jest.mock("@/utils/alarmScheduler", () => ({
   scheduleFajrAlarm: jest.fn(),
   scheduleFridayAlarm: jest.fn(),
+  // The scheduler's own lock, which its top-up and reschedule share.
+  withAlarmTypeLock: jest.requireActual("@/utils/alarmScheduler").withAlarmTypeLock,
 }));
 jest.mock("@/utils/alarmReport", () => ({ alarmLog: { e: jest.fn(), w: jest.fn() } }));
 
@@ -376,6 +378,43 @@ describe("useAlarmTypeSettings", () => {
     await act(() => result.current.setEnabled(false));
 
     expect(result.current.settings.enabled).toBe(true);
+  });
+
+  // An enable that armed only a later occurrence has missed the next one.
+  it.each([
+    ["arms the next occurrence", ALARM_ID, true, true],
+    ["arms nothing", null, true, false],
+    ["leaves a later occurrence it cannot cancel", null, false, false],
+  ])(
+    "reports whether an enable that %s booked the next alarm",
+    async (_case, id, cancels, booked) => {
+      scheduleFajr.mockResolvedValue(id);
+      mockCancel.mockResolvedValue(cancels);
+      const { result } = await mount(ALARM_TYPE.FAJR);
+
+      let reported: boolean | undefined;
+      await act(async () => {
+        reported = await result.current.setEnabled(true);
+      });
+
+      expect(reported).toBe(booked);
+    }
+  );
+
+  it.each([
+    ["cancels every alarm", true],
+    ["cannot cancel the alarm", false],
+  ])("reports whether a disable that %s landed", async (_case, cancels) => {
+    mockCancel.mockResolvedValue(cancels);
+    enableInStore(ALARM_TYPE.FRIDAY);
+    const { result } = await mount(ALARM_TYPE.FRIDAY);
+
+    let reported: boolean | undefined;
+    await act(async () => {
+      reported = await result.current.setEnabled(false);
+    });
+
+    expect(reported).toBe(cancels);
   });
 
   // The sheet and the screen can both be mounted; one lock serves them.

@@ -25,6 +25,7 @@ import {
   scheduleFridayAlarm,
   schedulePrayerAlarm,
   schedulePreviewAlarm,
+  withAlarmTypeLock,
 } from "@/utils/alarmScheduler";
 
 // The load publishes to widgets when it ends; widgets are not under test here.
@@ -541,5 +542,32 @@ describe("a place verified while the default place's days are stored", () => {
 
     expect(fetchCalls()).toBe(1);
     expect(mockSchedule).not.toHaveBeenCalled();
+  });
+});
+
+// A switch being written holds its type: the top-up and the reschedule wait,
+// then follow what it wrote.
+describe("while a switch is being written", () => {
+  beforeEach(() => storeTimes(false));
+
+  it.each([
+    ["ensureAlarmsScheduled", ensureAlarmsScheduled],
+    ["rescheduleAllAlarms", rescheduleAllAlarms],
+  ])("%s arms nothing for a type the write turns off", async (_name, run) => {
+    const write = later();
+    const switched = withAlarmTypeLock(ALARM_TYPE.FAJR, async () => {
+      await write.promise;
+      useAlarmSettingsStore.setState((state) => ({
+        [ALARM_TYPE.FAJR]: { ...state[ALARM_TYPE.FAJR], enabled: false },
+      }));
+    });
+    const running = run();
+    await jest.advanceTimersByTimeAsync(0);
+    await until(() => mockSchedule.mock.calls.length > 1);
+
+    write.release();
+    await Promise.all([switched, running]);
+
+    expect(scheduledTypes()).toEqual(new Set([ScheduledAlarmType.JUMMAH]));
   });
 });
