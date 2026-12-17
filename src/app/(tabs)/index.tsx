@@ -1,3 +1,4 @@
+import { use, type ReactNode } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 // Components
@@ -7,6 +8,7 @@ import {
   TodayOccasion,
 } from "@/components/hijri/ComingOccasions";
 import { Box } from "@/components/ui/box";
+import { NARROW, PanePair } from "@/components/ui/pane-pair";
 import { ScreenContent } from "@/components/ui/screen-content";
 import { ScreenSky, SkyScrollView } from "@/components/ui/sky-background";
 import { DaySimulator, DaySimulatorButton } from "@/components/today/DaySimulator";
@@ -18,6 +20,9 @@ import { TodayHero } from "@/components/today/TodayHero";
 import { TODAY_NOTE, TodayNote, useTodayNote } from "@/components/today/TodayNote";
 import ActiveAlarmBanner from "@/components/ActiveAlarmBanner";
 import { PrayerDetailSheet } from "@/components/prayer-detail/PrayerDetailSheet";
+
+// Contexts
+import { PanePairedContext } from "@/contexts/PaneWidthContext";
 
 // Constants
 import { DAY_RUN_KIND } from "@/constants/DayRun";
@@ -31,7 +36,17 @@ import { useTabBarInset } from "@/hooks/useTabBarInset";
 // Stores
 import { usePreferencesStore } from "@/stores/preferences";
 
-export default function MainScreen() {
+/** The prayers and what follows them: under the countdown, or level with the header beside it. */
+const DayColumn = ({ children }: { children: ReactNode }) => {
+  const paired = use(PanePairedContext);
+  return (
+    <ScreenContent testID={TODAY_SCREEN_PART.DAY} paddingTop={paired ? "$2" : "$3.5"} gap="$3.5">
+      {children}
+    </ScreenContent>
+  );
+};
+
+const MainScreen = () => {
   const live = useScreenLive();
   const insets = useSafeAreaInsets();
   const tabBarInset = useTabBarInset();
@@ -50,25 +65,33 @@ export default function MainScreen() {
           testID={TODAY_SCREEN_PART.SCROLL}
           contentContainerStyle={{ paddingTop: insets.top, paddingBottom: tabBarInset }}
           showsVerticalScrollIndicator={false}>
-          {/* More air around the date and the prayer; the day below sits closer. */}
-          <ScreenContent testID={TODAY_SCREEN_PART.CONTENT} paddingTop="$2" gap="$heroGap">
-            <ActiveAlarmBanner />
-            <TodayHeader />
-            {/* A note on the times or the alerts comes before the count it qualifies. */}
-            <TodayNote />
-            <Box testID={TODAY_SCREEN_PART.DAY} gap="$3.5">
-              {/* The countdown sits inside the bowl that draws the day, or alone. */}
-              <Box testID={TODAY_SCREEN_PART.FOCUS}>
-                <TodayHero todayStyle={todayStyle} selected={detail.prayerId} paused={!live} />
-              </Box>
-              <PrayerGrid selected={detail.prayerId} onSelect={detail.open} progress={!bowl} />
-              {showOccasions ? <TodayOccasion /> : null}
-              <OtherTimes askedAbove={note === TODAY_NOTE.NOTIFICATIONS} />
-              <PrayerTimesState />
-              {showOccasions ? <ComingOccasions surface={OCCASIONS_SURFACE.TODAY} /> : null}
-              <DaySimulatorButton />
-            </Box>
-          </ScreenContent>
+          {/* One tree at any width, so a fold keeps the count's state and the opened card. */}
+          <PanePair
+            start={
+              // More air around the date and the prayer; the day below sits closer.
+              <ScreenContent testID={TODAY_SCREEN_PART.CONTENT} paddingTop="$2" gap="$heroGap">
+                <ActiveAlarmBanner />
+                <TodayHeader />
+                {/* A note on the times or the alerts comes before the count it qualifies. */}
+                <TodayNote />
+                {/* The countdown sits inside the bowl that draws the day, or alone. */}
+                <Box testID={TODAY_SCREEN_PART.FOCUS}>
+                  <TodayHero todayStyle={todayStyle} selected={detail.prayerId} paused={!live} />
+                </Box>
+              </ScreenContent>
+            }
+            end={
+              <DayColumn>
+                <PrayerGrid selected={detail.prayerId} onSelect={detail.open} progress={!bowl} />
+                {showOccasions ? <TodayOccasion /> : null}
+                <OtherTimes askedAbove={note === TODAY_NOTE.NOTIFICATIONS} />
+                <PrayerTimesState />
+                {showOccasions ? <ComingOccasions surface={OCCASIONS_SURFACE.TODAY} /> : null}
+                <DaySimulatorButton />
+              </DayColumn>
+            }
+            narrow={NARROW.STACKED}
+          />
         </SkyScrollView>
         <PrayerDetailSheet
           prayerId={detail.prayerId}
@@ -78,4 +101,6 @@ export default function MainScreen() {
       </ScreenSky>
     </DaySimulator>
   );
-}
+};
+
+export default MainScreen;

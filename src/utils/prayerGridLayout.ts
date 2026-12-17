@@ -5,12 +5,18 @@ import { DEVICE_CLASS, type DeviceClass } from "@/hooks/useDeviceClass";
 /** Only the base size leaves a card room to set more on one line. */
 const atBaseSize = (textSize: TextSizeValue): boolean => textSize === TextSize.DEFAULT;
 
-/** Two columns, or one row for all on a wide window at the base size. */
+/** Where the grid draws: the window's class, and whether its pane has another beside it. */
+export type PrayerGridRoom = { device: DeviceClass; paired: boolean };
+
+/**
+ * Two columns, or one row for all on a wide window at the base size. A pane
+ * beside another is a phone page's width, so it keeps two columns.
+ */
 export const prayerGridColumns = (
-  device: DeviceClass,
+  { device, paired }: PrayerGridRoom,
   textSize: TextSizeValue,
   count: number
-): number => (device === DEVICE_CLASS.EXPANDED && atBaseSize(textSize) ? count : 2);
+): number => (device === DEVICE_CLASS.EXPANDED && !paired && atBaseSize(textSize) ? count : 2);
 
 /** Whether the last card sits alone on its row, and so spans it. */
 export const spansRow = (index: number, count: number, columns: number): boolean =>

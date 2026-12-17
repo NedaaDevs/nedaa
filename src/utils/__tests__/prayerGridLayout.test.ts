@@ -26,17 +26,27 @@ describe("spansRow", () => {
 });
 
 describe("prayerGridColumns", () => {
+  const { COMPACT, EXPANDED } = DEVICE_CLASS;
+
   it("sets two columns on a compact window", () => {
-    expect(prayerGridColumns(DEVICE_CLASS.COMPACT, TextSize.DEFAULT, 5)).toBe(2);
+    expect(prayerGridColumns({ device: COMPACT, paired: false }, TextSize.DEFAULT, 5)).toBe(2);
   });
 
   it("puts every prayer in one row on an expanded window", () => {
-    expect(prayerGridColumns(DEVICE_CLASS.EXPANDED, TextSize.DEFAULT, 5)).toBe(5);
+    expect(prayerGridColumns({ device: EXPANDED, paired: false }, TextSize.DEFAULT, 5)).toBe(5);
   });
+
+  // A pane beside another is a phone page's width, whatever the window's class.
+  it.each([COMPACT, EXPANDED])(
+    "sets two columns in a pane beside another on a %s window",
+    (device) => {
+      expect(prayerGridColumns({ device, paired: true }, TextSize.DEFAULT, 5)).toBe(2);
+    }
+  );
 
   it("goes back to two columns at a large text size, so no time wraps", () => {
     for (const size of Object.values(TextSize).filter((size) => size !== TextSize.DEFAULT)) {
-      expect(prayerGridColumns(DEVICE_CLASS.EXPANDED, size, 5)).toBe(2);
+      expect(prayerGridColumns({ device: EXPANDED, paired: false }, size, 5)).toBe(2);
     }
   });
 });
