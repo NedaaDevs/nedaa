@@ -6,7 +6,10 @@ import type { DownloadPauseState } from "expo-file-system";
 import { act, userEvent } from "@testing-library/react-native";
 import { renderRouter, screen, within } from "expo-router/testing-library";
 
+import { PANE_PART } from "@/components/ui/pane-pair";
+import { AUDIO_PLAYER_PART, AUDIO_PLAYER_STATE } from "@/constants/AudioPlayer";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { PANES } from "@/constants/Panes";
 import { QURAN_LISTEN_TEST_ID } from "@/constants/QuranListen";
 import { AppLocale } from "@/enums/app";
 import { useSpendsMobileData } from "@/hooks/useSpendsMobileData";
@@ -16,6 +19,9 @@ import { quranReciterRegistry } from "@/services/quran-audio/quranReciterRegistr
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { downloadKey, useQuranDownloadStore } from "@/stores/quranDownload";
 import { usePreferencesStore } from "@/stores/preferences";
+import { liveView } from "@/test-helpers/audioPlayerView";
+import { PHONE, setWindow, WINDOWS } from "@/test-helpers/window";
+import type { AudioPlayerView } from "@/types/audioPlayer";
 import { controlProblems } from "@/test-helpers/controls";
 import { later } from "@/test-helpers/promises";
 import { escapeForRegExp } from "@/test-helpers/routeTree";
@@ -26,7 +32,8 @@ import { recitationStyleKey, spokenSize } from "@/utils/quranListen";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
-jest.mock("@/components/audio/AudioPlayer", () => ({ AudioPlayer: () => null }));
+const mockPlayer: { view: AudioPlayerView | null } = { view: null };
+jest.mock("@/hooks/useAudioPlayerView", () => ({ useAudioPlayerView: () => mockPlayer.view }));
 jest.mock("@/hooks/useSpendsMobileData", () => ({ useSpendsMobileData: jest.fn(() => false) }));
 jest.mock("@/hooks/useIsOffline", () => ({ useIsOffline: jest.fn(() => false) }));
 jest.mock("expo-file-system", () => ({
@@ -108,8 +115,48 @@ const HUSARY_VOICE = voiceOf("Al-Husary", HUSARY);
 /** Matches a spoken label that says `text` anywhere in it. */
 const saying = (text: string) => new RegExp(escapeForRegExp(text));
 
+const turned = ({ width, height }: { width: number; height: number }) => ({
+  width: height,
+  height: width,
+});
+const DOWNLOADS_WINDOWS = [
+  [PHONE, PANES.ONE],
+  [WINDOWS.duoInner, PANES.ONE],
+  [turned(WINDOWS.duoInner), PANES.TWO],
+  [WINDOWS.ipad11, PANES.TWO],
+  [turned(WINDOWS.ipad11), PANES.TWO],
+  [WINDOWS.ipad11Half, PANES.ONE],
+  [WINDOWS.ipad13Half, PANES.ONE],
+  [WINDOWS.freeForm, PANES.TWO],
+] as const;
+
 describe("Quran Listening downloads", () => {
   beforeAll(() => usePreferencesStore.setState({ useWesternNumerals: true }));
+  afterEach(async () => {
+    mockPlayer.view = null;
+    await setWindow(PHONE);
+  });
+
+  it.each(DOWNLOADS_WINDOWS)("places the active player at %j", async (window, panes) => {
+    await setWindow(window);
+    mockPlayer.view = liveView(AUDIO_PLAYER_STATE.PLAYING);
+    await renderScreen();
+
+    const listPane = within(screen.getByTestId(PANE_PART.START));
+    expect(
+      listPane.getByRole("header", { name: t("quran.listen.downloads.title") })
+    ).toBeOnTheScreen();
+    if (panes === PANES.TWO) {
+      expect(
+        within(screen.getByTestId(PANE_PART.END)).getByTestId(AUDIO_PLAYER_PART.PLAY)
+      ).toBeOnTheScreen();
+      expect(screen.queryByTestId(AUDIO_PLAYER_PART.BAR)).toBeNull();
+    } else {
+      expect(screen.queryByTestId(PANE_PART.END)).toBeNull();
+      expect(listPane.getByTestId(AUDIO_PLAYER_PART.BAR)).toBeOnTheScreen();
+    }
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
     jest.mocked(useSpendsMobileData).mockReturnValue(false);

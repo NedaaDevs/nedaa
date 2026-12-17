@@ -339,6 +339,17 @@ const ONE_RENDERER: readonly Rule[] = [
       },
     ],
   },
+  {
+    concept: "the full audio player's controls and setting pages",
+    shows: /\bAUDIO_SHEET_PAGE\b|<PlayerPanel\b/,
+    within: /^(app|components)\//,
+    drawsWith: /<PlayerPanel\b/,
+    home: "components/audio/PlayerPanel.tsx",
+    fails: {
+      path: "components/audio/Fixture.tsx",
+      text: "setPage(AUDIO_SHEET_PAGE.OPTIONS);",
+    },
+  },
   // The bar and the sheet both say whether the audio plays, waits or failed.
   {
     concept: "the audio player's status line",

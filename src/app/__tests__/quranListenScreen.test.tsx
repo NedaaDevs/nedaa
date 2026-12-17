@@ -5,9 +5,18 @@ import { Alert } from "react-native";
 import { act, userEvent, within } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 
-import { TIMER_ITEM, TIMER_PART } from "@/constants/AudioPlayer";
+import {
+  AUDIO_PLAYER_PART,
+  AUDIO_PLAYER_STATE,
+  AUDIO_PROGRESS,
+  TIMER_ITEM,
+  TIMER_PART,
+} from "@/constants/AudioPlayer";
+import { PANE_PART } from "@/components/ui/pane-pair";
+import { PANES } from "@/constants/Panes";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
-import { QURAN_LISTEN_TEST_ID } from "@/constants/QuranListen";
+import { AUDIO_NORMAL_RATE } from "@/constants/AudioEngine";
+import { QURAN_LISTEN_TEST_ID, QURAN_PLAYBACK_RATES } from "@/constants/QuranListen";
 import { SCREEN_HEADER_TEST_ID } from "@/components/ui/screen-header";
 import { RevelationPlace } from "@/enums/quran";
 import i18n from "@/localization/i18n";
@@ -22,6 +31,8 @@ import { useListenVoices } from "@/services/quran-audio/listenVoices";
 import { useListenPlaceStore, type ListenPlace } from "@/stores/quranListenPlace";
 import { usePlaybackTimerStore } from "@/stores/playbackTimer";
 import { usePreferencesStore } from "@/stores/preferences";
+import { liveView } from "@/test-helpers/audioPlayerView";
+import { PHONE, setWindow, WINDOWS } from "@/test-helpers/window";
 import { controlProblems } from "@/test-helpers/controls";
 import { finishedPlace, stoppedPlace } from "@/test-helpers/listenPlace";
 import { resetOffline, setOffline } from "@/test-helpers/offlineMock";
@@ -37,7 +48,9 @@ import type { SurahMeta } from "@/types/quran";
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
 jest.mock("@/hooks/useIsOffline", () => jest.requireActual("@/test-helpers/offlineMock"));
-jest.mock("@/components/audio/AudioPlayer", () => ({ AudioPlayer: () => null }));
+jest.mock("@/hooks/useAudioPlayerView", () => ({
+  useAudioPlayerView: () => mockUseAudioPlayerView(),
+}));
 jest.mock("@/hooks/useSpendsMobileData", () => ({ useSpendsMobileData: jest.fn(() => false) }));
 // On Wi-Fi, so a download the real store holds for Wi-Fi starts.
 jest.mock("expo-network", () => {
@@ -139,7 +152,139 @@ const rowButton = (name: string) => screen.getByRole("button", { name: new RegEx
 const search = () => screen.getByLabelText(t("quran.listen.surahSearchPlaceholder"));
 const chip = () => screen.getByRole("switch", { name: t("a11y.quran.listen.onDeviceFilter") });
 
+const mockStop = jest.fn();
+const mockSpeed = { rates: QURAN_PLAYBACK_RATES, rate: AUDIO_NORMAL_RATE, onSelect: jest.fn() };
+const useTestAudioPlayerView = () => {
+  const state = useQuranAudioStore((s) => s.playerState);
+  const position = useQuranAudioStore((s) => s.position);
+  return state === QURAN_PLAYER_STATE.PLAYING
+    ? liveView(AUDIO_PLAYER_STATE.PLAYING, {
+        progress: {
+          kind: AUDIO_PROGRESS.ITEMS,
+          fraction: position / 600,
+          caption: String(position),
+        },
+        onStop: mockStop,
+        speed: mockSpeed,
+      })
+    : null;
+};
+const mockUseAudioPlayerView = useTestAudioPlayerView;
+
+const turned = ({ width, height }: { width: number; height: number }) => ({
+  width: height,
+  height: width,
+});
+const DUO_TURNED = turned(WINDOWS.duoInner);
+const LISTEN_WINDOWS = [
+  [PHONE, PANES.ONE],
+  [WINDOWS.duoInner, PANES.ONE],
+  [DUO_TURNED, PANES.TWO],
+  [WINDOWS.ipad11, PANES.TWO],
+  [turned(WINDOWS.ipad11), PANES.TWO],
+  [WINDOWS.ipad11Half, PANES.ONE],
+  [WINDOWS.ipad13Half, PANES.ONE],
+  [WINDOWS.freeForm, PANES.TWO],
+] as const;
+
+// The options page's Speed row, at the normal rate.
+const SPEED_ROW = `${t("audioPlayer.speed.title")}, ${t("audioPlayer.speed.rate.1")}`;
+
+const startPlayback = () =>
+  useQuranAudioStore.setState({
+    playerState: QURAN_PLAYER_STATE.PLAYING,
+    currentSurah: AL_KAHF,
+    position: 30,
+    duration: 600,
+  });
+
 describe("Quran Listening", () => {
+  afterEach(() => setWindow(PHONE));
+
+  it.each(LISTEN_WINDOWS)("places the active player at %j", async (window, panes) => {
+    await setWindow(window);
+    startPlayback();
+    await renderScreen();
+
+    const listPane = within(screen.getByTestId(PANE_PART.START));
+    expect(listPane.getByTestId(QURAN_LISTEN_TEST_ID.LIST)).toBeOnTheScreen();
+    if (panes === PANES.TWO) {
+      const playerPane = within(screen.getByTestId(PANE_PART.END));
+      expect(playerPane.getByTestId(AUDIO_PLAYER_PART.PLAY)).toBeOnTheScreen();
+      expect(screen.queryByTestId(AUDIO_PLAYER_PART.BAR)).toBeNull();
+    } else {
+      expect(screen.queryByTestId(PANE_PART.END)).toBeNull();
+      expect(listPane.getByTestId(AUDIO_PLAYER_PART.BAR)).toBeOnTheScreen();
+      expect(screen.queryByLabelText("30")).toBeNull();
+    }
+  });
+
+  it("keeps the phone sheet and its playing position through an unfold and fold", async () => {
+    startPlayback();
+    await renderScreen();
+    await userEvent.press(screen.getByTestId(AUDIO_PLAYER_PART.BAR_BODY));
+    expect(screen.getByRole("progressbar", { name: "30" })).toBeOnTheScreen();
+
+    await setWindow(DUO_TURNED);
+    const playerPane = within(screen.getByTestId(PANE_PART.END));
+    expect(playerPane.getByRole("progressbar", { name: "30" })).toBeOnTheScreen();
+    expect(screen.getAllByRole("progressbar", { name: "30" })).toHaveLength(1);
+    expect(screen.queryByTestId(AUDIO_PLAYER_PART.BAR)).toBeNull();
+
+    await act(() => useQuranAudioStore.setState({ position: 42 }));
+    await setWindow(PHONE);
+    expect(screen.queryByTestId(PANE_PART.END)).toBeNull();
+    expect(screen.getByRole("progressbar", { name: "42" })).toBeOnTheScreen();
+    expect(useQuranAudioStore.getState()).toMatchObject({
+      currentSurah: AL_KAHF,
+      playerState: QURAN_PLAYER_STATE.PLAYING,
+      position: 42,
+    });
+    expect(mockStop).not.toHaveBeenCalled();
+  });
+
+  it("keeps the list and the player's page through an unfold and fold", async () => {
+    startPlayback();
+    await renderScreen();
+    const list = screen.getByTestId(QURAN_LISTEN_TEST_ID.LIST);
+    await userEvent.press(screen.getByTestId(AUDIO_PLAYER_PART.BAR_BODY));
+    await userEvent.press(screen.getByLabelText(t("audioPlayer.options.title")));
+    expect(screen.getByLabelText(SPEED_ROW)).toBeOnTheScreen();
+
+    await setWindow(DUO_TURNED);
+    expect(within(screen.getByTestId(PANE_PART.END)).getByLabelText(SPEED_ROW)).toBeOnTheScreen();
+    expect(screen.getByTestId(QURAN_LISTEN_TEST_ID.LIST)).toBe(list);
+
+    await setWindow(PHONE);
+    expect(screen.getByLabelText(SPEED_ROW)).toBeOnTheScreen();
+    // The sheet is modal again, so the list sits behind it.
+    expect(screen.getByTestId(QURAN_LISTEN_TEST_ID.LIST, { includeHiddenElements: true })).toBe(
+      list
+    );
+  });
+
+  it("keeps a page opened beside the list for the sheet after a fold", async () => {
+    await setWindow(DUO_TURNED);
+    startPlayback();
+    await renderScreen();
+    const pane = within(screen.getByTestId(PANE_PART.END));
+    await userEvent.press(pane.getByLabelText(t("audioPlayer.options.title")));
+    expect(pane.getByLabelText(SPEED_ROW)).toBeOnTheScreen();
+
+    await setWindow(PHONE);
+    await userEvent.press(screen.getByTestId(AUDIO_PLAYER_PART.BAR_BODY));
+    expect(screen.getByLabelText(SPEED_ROW)).toBeOnTheScreen();
+  });
+
+  it("gives the surah list the whole window when there is no player", async () => {
+    await setWindow(WINDOWS.ipad11);
+    await renderScreen();
+
+    expect(screen.getByTestId(QURAN_LISTEN_TEST_ID.LIST)).toBeOnTheScreen();
+    expect(screen.queryByTestId(PANE_PART.END)).toBeNull();
+    expect(screen.queryByTestId(AUDIO_PLAYER_PART.BAR)).toBeNull();
+  });
+
   beforeAll(() => usePreferencesStore.setState({ useWesternNumerals: true }));
   beforeEach(() => {
     jest.clearAllMocks();

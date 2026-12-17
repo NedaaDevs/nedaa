@@ -9,7 +9,7 @@ import { confirmSurahDelete } from "@/components/quran/listen/confirmSurahDelete
 import { ContinueCard } from "@/components/quran/listen/ContinueCard";
 import { FirstVisitCard } from "@/components/quran/listen/FirstVisitCard";
 import { ListNote } from "@/components/quran/listen/ListNote";
-import { AudioPlayer } from "@/components/audio/AudioPlayer";
+import { ListeningPlayerLayout } from "@/components/quran/listen/ListeningPlayerLayout";
 import { TimerLine } from "@/components/audio/PlaybackTimer";
 import { useTimerHeaderEntry } from "@/components/audio/TimerHeaderEntry";
 import { useMobileDataAsk } from "@/components/quran/listen/MobileDataSheet";
@@ -421,36 +421,37 @@ const QuranListenScreen = () => {
   return (
     // The sky runs under the status bar; the list scrolls clear of the mini player.
     <ScreenSky>
-      {failedOnline ? (
-        <SkyScrollView contentContainerStyle={{ paddingTop: insets.top, flexGrow: 1 }}>
-          {header}
-          <ScreenContent gap="$3" paddingTop="$section" alignItems="center">
-            <StatePanel
-              title={t("quran.listen.loadFailed.title")}
-              body={t("quran.listen.loadFailed.body")}
-              action={{ label: t("common.retry"), onPress: () => setAttempt((n) => n + 1) }}
-            />
-            <TextAction
-              label={t("quran.listen.loadFailed.showOnDevice")}
-              onPress={() => setOnDeviceOnly(true)}
-            />
-          </ScreenContent>
-        </SkyScrollView>
-      ) : (
-        <FlatList
-          testID={QURAN_LISTEN_TEST_ID.LIST}
-          data={status === SURAH_LIST_STATUS.LOADING ? [] : data}
-          keyExtractor={(surah) => String(surah)}
-          renderItem={renderItem}
-          ListHeaderComponent={header}
-          ListEmptyComponent={empty}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          contentContainerStyle={{ paddingTop: insets.top, flexGrow: 1 }}
-          renderScrollComponent={(props: ScrollViewProps) => <SkyScrollView {...props} />}
-        />
-      )}
-      <AudioPlayer padBottomInset />
+      <ListeningPlayerLayout>
+        {failedOnline ? (
+          <SkyScrollView contentContainerStyle={{ paddingTop: insets.top, flexGrow: 1 }}>
+            {header}
+            <ScreenContent gap="$3" paddingTop="$section" alignItems="center">
+              <StatePanel
+                title={t("quran.listen.loadFailed.title")}
+                body={t("quran.listen.loadFailed.body")}
+                action={{ label: t("common.retry"), onPress: () => setAttempt((n) => n + 1) }}
+              />
+              <TextAction
+                label={t("quran.listen.loadFailed.showOnDevice")}
+                onPress={() => setOnDeviceOnly(true)}
+              />
+            </ScreenContent>
+          </SkyScrollView>
+        ) : (
+          <FlatList
+            testID={QURAN_LISTEN_TEST_ID.LIST}
+            data={status === SURAH_LIST_STATUS.LOADING ? [] : data}
+            keyExtractor={(surah) => String(surah)}
+            renderItem={renderItem}
+            ListHeaderComponent={header}
+            ListEmptyComponent={empty}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            contentContainerStyle={{ paddingTop: insets.top, flexGrow: 1 }}
+            renderScrollComponent={(props: ScrollViewProps) => <SkyScrollView {...props} />}
+          />
+        )}
+      </ListeningPlayerLayout>
       <SurahActionsSheet
         surah={actionsFor}
         saved={actionsFor !== null && downloadedSet.has(actionsFor) && recitation != null}
