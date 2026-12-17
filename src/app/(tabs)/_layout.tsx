@@ -1,10 +1,12 @@
-import { useContext, useEffect } from "react";
-import { Platform, StyleSheet, View, useWindowDimensions } from "react-native";
+import { use, useContext, useEffect, type ReactNode } from "react";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { router, useIsFocused } from "expo-router";
 import {
   Tabs,
   BottomTabBarHeightCallbackContext,
+  BottomTabBarHeightContext,
   type BottomTabBarProps,
+  type BottomTabNavigationOptions,
 } from "expo-router/js-tabs";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
@@ -15,7 +17,7 @@ import { usePreferencesStore } from "@/stores/preferences";
 import { useTabBarFrameStore } from "@/stores/tabBarFrame";
 
 // Enums
-import { HiddenTab, OpeningTab, PlatformType } from "@/enums/app";
+import { HiddenTab, OpeningTab } from "@/enums/app";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { PANES } from "@/constants/Panes";
 import { TAB_BAR_MORPH, TAB_BAR_MORPH_MODE, TAB_ITEMS, type TabItem } from "@/constants/TabBar";
@@ -35,7 +37,6 @@ import { QuranContentDB } from "@/services/quran-content-db";
 
 // Utils
 import { paneLayout } from "@/utils/paneLayout";
-import { tabBarEdgeGap } from "@/utils/safeArea";
 import { tabBarMayCollapse } from "@/utils/tabBarScroll";
 
 // Components
@@ -44,14 +45,15 @@ import { Box } from "@/components/ui/box";
 import {
   RAIL_PLAYER_ID,
   SideRail,
-  TAB_EDGE,
   TAB_HREF,
   TAB_PLACE,
   TabsRoom,
   besideTabs,
   railFrameWidth,
   railWidth,
-  useTabButtons,
+  tabsAtEnd,
+  useTabBarButtons,
+  useTabBarEdgeGap,
   useTabPlacement,
   type TabPlacement,
 } from "@/components/ui/side-rail";
@@ -77,7 +79,6 @@ type AppTabBarProps = Pick<BottomTabBarProps, "state"> & {
 
 const AppTabBar = ({ state, tabs, readerActive }: AppTabBarProps) => {
   const { t } = useTranslation();
-  const insets = useSafeAreaInsets();
   const selectionHaptic = useHaptic(HAPTIC_FEEDBACK.SELECTION);
   // The tab view gives each screen this height, so a screen under the floating
   // bar knows how much room to leave.
@@ -97,7 +98,7 @@ const AppTabBar = ({ state, tabs, readerActive }: AppTabBarProps) => {
   const keyboard = useKeyboardShown();
   // False while a screen pushed over the tabs hides the bar.
   const shown = useIsFocused();
-  const { items, selectedIndex } = useTabButtons(focused, false);
+  const { items, selectedIndex } = useTabBarButtons(focused);
   const chosen = tabs[selectedIndex];
   // A tab off the bar has no button to fold into, so its bar stays open.
   const mayFold =
@@ -142,20 +143,26 @@ const AppTabBar = ({ state, tabs, readerActive }: AppTabBarProps) => {
         }
       : undefined;
 
-  const edgeGap = tabBarEdgeGap({
-    android: Platform.OS === PlatformType.ANDROID,
-    insetBottom: insets.bottom,
-  });
+  const edgeGap = useTabBarEdgeGap();
   const side = besideTabs(placement);
-  const atEnd = placement.place === TAB_PLACE.COLUMN && placement.edge === TAB_EDGE.END;
+  const atEnd = tabsAtEnd(placement);
   const pane = useFootPane(placement);
   const report = (height: number) => {
     reportHeight?.(height);
     setFrameHeight(height);
   };
 
+  const rail = (
+    <View style={styles.side}>
+      <SideRail column={placement.place === TAB_PLACE.COLUMN} selectedIndex={selectedIndex}>
+        {items}
+      </SideRail>
+    </View>
+  );
+
   // One frame and one player in every placement, so a turn, an unfold or a
-  // tab change only moves them; side tabs fill the frame on their side.
+  // tab change only moves them; side tabs fill the frame on their side, read
+  // before the player at the start edge and after it at the end.
   return (
     <Box
       testID={TAB_BAR_PART.FRAME}
@@ -171,9 +178,12 @@ const AppTabBar = ({ state, tabs, readerActive }: AppTabBarProps) => {
               bottom: 0,
               start: 0,
               end: 0,
+              // Above the scenes, which follow the frame when it is read first.
+              zIndex: "$1",
               alignItems: atEnd ? "flex-end" : "flex-start",
             }
           : { position: "absolute", start: 0, end: 0, bottom: 0 })}>
+      {side && !atEnd ? rail : null}
       <View
         testID={RAIL_PLAYER_ID}
         pointerEvents="box-none"
@@ -191,23 +201,14 @@ const AppTabBar = ({ state, tabs, readerActive }: AppTabBarProps) => {
           <AudioPlayer hideQuran={readerActive && tabBarHidden} padBottomInset={tabBarHidden} />
         </TabBarDock>
       </View>
-      {side ? (
-        <View style={styles.side}>
-          <SideRail
-            column={placement.place === TAB_PLACE.COLUMN}
-            width={railWidth()}
-            selectedIndex={selectedIndex}>
-            {items}
-          </SideRail>
-        </View>
-      ) : (
-        !tabBarHidden &&
-        !covered && (
-          <TabBar selectedIndex={selectedIndex} count={tabs.length} fold={fold} edgeGap={edgeGap}>
-            {items}
-          </TabBar>
-        )
-      )}
+      {side
+        ? atEnd && rail
+        : !tabBarHidden &&
+          !covered && (
+            <TabBar selectedIndex={selectedIndex} count={tabs.length} fold={fold} edgeGap={edgeGap}>
+              {items}
+            </TabBar>
+          )}
     </Box>
   );
 };
@@ -223,11 +224,30 @@ const useFootPane = (placement: TabPlacement) => {
     placement
   );
   const layout = paneLayout({ width: frame, insets: { left: 0, right: 0 }, textScale });
-  const atEnd = placement.place === TAB_PLACE.COLUMN && placement.edge === TAB_EDGE.END;
-  const lead = besideTabs(placement) && !atEnd ? railWidth() : 0;
+  const lead = besideTabs(placement) && !tabsAtEnd(placement) ? railWidth() : 0;
   return layout.panes === PANES.TWO
     ? { start: lead + layout.lead + layout.start + layout.gap, width: layout.end }
     : { start: lead, width: frame };
+};
+
+// The tab view's frame before or after the scenes, in tree order.
+const TAB_BAR_POSITION = {
+  FIRST: "left",
+  LAST: "bottom",
+} as const satisfies Record<string, BottomTabNavigationOptions["tabBarPosition"]>;
+
+type FrameInsetProps = { frame: boolean; children: ReactNode };
+
+// The tab view gives a scene no inset when its frame comes first, so the
+// scene reads the frame's reported height there.
+const FrameInset = ({ frame, children }: FrameInsetProps) => {
+  const viewInset = use(BottomTabBarHeightContext);
+  const frameHeight = useTabBarFrameStore((state) => state.height);
+  return (
+    <BottomTabBarHeightContext value={frame ? frameHeight : viewInset}>
+      {children}
+    </BottomTabBarHeightContext>
+  );
 };
 
 const styles = StyleSheet.create({
@@ -251,8 +271,10 @@ const TabsLayout = () => {
   // The room side tabs take from every screen but Quran's, which has none.
   const placement = useTabPlacement(false);
   const sideRoom = besideTabs(placement) ? railWidth() : 0;
-  const atEnd = placement.place === TAB_PLACE.COLUMN && placement.edge === TAB_EDGE.END;
+  const atEnd = tabsAtEnd(placement);
   const sceneSide = atEnd ? { paddingEnd: sideRoom } : { paddingStart: sideRoom };
+  // Start-edge side tabs go before the scene, so a screen reader reaches them first.
+  const tabsFirst = sideRoom > 0 && !atEnd;
 
   useEffect(() => {
     if (contentDbWarmupStarted) return;
@@ -294,15 +316,22 @@ const TabsLayout = () => {
     <TabBarScrollContext value={tabBarScroll}>
       <Tabs
         tabBar={renderTabBar}
-        screenOptions={({ route }) => ({
-          headerShown: false,
-          sceneStyle: route.name === OpeningTab.QURAN || sideRoom === 0 ? undefined : sceneSide,
-        })}
-        screenLayout={(props) => (
-          <TabsRoom quran={props.route.name === OpeningTab.QURAN}>
-            {tabScreenLayout(props)}
-          </TabsRoom>
-        )}>
+        screenOptions={({ route }) => {
+          const quran = route.name === OpeningTab.QURAN;
+          return {
+            headerShown: false,
+            sceneStyle: quran || sideRoom === 0 ? undefined : sceneSide,
+            tabBarPosition: !quran && tabsFirst ? TAB_BAR_POSITION.FIRST : TAB_BAR_POSITION.LAST,
+          };
+        }}
+        screenLayout={(props) => {
+          const quran = props.route.name === OpeningTab.QURAN;
+          return (
+            <TabsRoom quran={quran}>
+              <FrameInset frame={!quran && tabsFirst}>{tabScreenLayout(props)}</FrameInset>
+            </TabsRoom>
+          );
+        }}>
         {TAB_ROUTES.map((name) => {
           const item = TAB_ITEMS.find((tab) => tab.name === name);
           return <Tabs.Screen key={name} name={name} options={item && { title: t(item.title) }} />;
