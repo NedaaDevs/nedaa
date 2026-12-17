@@ -28,7 +28,6 @@ describe("splashRevealPlays", () => {
     ["a sky not known yet", { phase: undefined }],
     ["the first run", { isFirstRun: true }],
     ["the upgrade path", { upgradePath: UPGRADE_PATH_STATE.PENDING }],
-    ["an upgrade path taken up again", { upgradePath: UPGRADE_PATH_STATE.RESUMED }],
     ["a store screenshot run", { screenshotMode: true }],
   ])("stays still for %s", (_name, change) => {
     expect(splashRevealPlays({ ...ICON_LAUNCH, ...change })).toBe(false);

@@ -1,15 +1,7 @@
-// The Fajr step and the switch show just when the scheduler would arm it.
+// An alarm switch reads On just when the scheduler would arm it.
 import { renderHook } from "@testing-library/react-native";
 
-import { onboardingColumn } from "@/components/onboarding/column";
-import { NEW_SESSION } from "@/components/onboarding/flow/types";
-import {
-  toColumnInput,
-  type AtStart,
-  type DeviceRead,
-} from "@/components/onboarding/flow/useOnboardingColumn";
 import { ALARM_HYDRATION_TIMEOUT_MS, ALARM_PERMISSION, ALARM_TYPE } from "@/constants/Alarm";
-import { ONBOARDING_STEP } from "@/constants/Onboarding";
 import { PRAYER_ID } from "@/constants/Prayer";
 import { ScheduledAlarmType } from "@/enums/alarm";
 import { useAlarmOn } from "@/hooks/useAlarmOn";
@@ -25,7 +17,6 @@ import { readAlarmPermissions, type AlarmPermission } from "@/utils/alarmPermiss
 import { canTurnOnAlarm } from "@/utils/alarmReadiness";
 import { alarmLog } from "@/utils/alarmReport";
 import { ensureAlarmsScheduled, scheduleFajrAlarm } from "@/utils/alarmScheduler";
-import { todayStored } from "@/utils/timesPlace";
 
 // Every permission granted, so only the place decides.
 jest.mock("@/utils/alarmPermissions", () => ({
@@ -78,19 +69,6 @@ const nothingStored = (usingDefaultLocation: boolean): TimesState => ({
   tomorrowTimings: null,
   twoWeeksTimings: null,
 });
-
-// A device that can ring, before the Fajr step has turned the alarm on.
-const AT_START: AtStart = {
-  hasCity: true,
-  deviceMode: false,
-  fajrAlarmOn: false,
-  fridayAlarmOn: false,
-};
-const DEVICE: DeviceRead = {
-  location: false,
-  notifications: true,
-  notificationsUndetermined: false,
-};
 
 /** Both stores' facts, and whether they have loaded from disk. */
 type Place = { times: TimesState; coords: typeof RIYADH_COORDS | null; loaded: boolean };
@@ -163,21 +141,12 @@ describe("the Fajr alarm and the stored times", () => {
       false,
     ],
   ])(
-    "with %s, the step is offered iff the scheduler arms it, and a switch agrees",
+    "with %s, the scheduler arms it as expected, and a switch agrees",
     async (_, { times, coords, loaded }, rings, turnsOn) => {
       usePrayerTimesStore.setState(times);
       useLocationStore.setState({ lastKnownCoords: coords });
       const held = loaded ? null : holdHydration(useLocationStore);
       try {
-        const column = onboardingColumn(
-          toColumnInput({
-            session: NEW_SESSION,
-            atStart: AT_START,
-            device: DEVICE,
-            alarmsSupported: true,
-            todayStored: todayStored(),
-          })
-        );
         const canTurnOn = await settled(canTurnOnAlarm());
 
         // What the step does on a yes: the alarm on, then scheduled.
@@ -185,13 +154,11 @@ describe("the Fajr alarm and the stored times", () => {
         const armedId = await settled(scheduleFajrAlarm());
         const { result: shown } = await renderHook(() => useAlarmOn(ALARM_TYPE.FAJR));
 
-        const offered = column.includes(ONBOARDING_STEP.FAJR_ALARM);
         const armed = armedId !== null && mockSchedule.mock.calls.length > 0;
-        expect(offered).toBe(armed);
         expect(armed).toBe(rings);
         expect(canTurnOn).toBe(turnsOn);
-        // A step the column offers is one a switch could turn on too.
-        expect(!offered || canTurnOn).toBe(true);
+        // An alarm the scheduler arms is one a switch could turn on too.
+        expect(!armed || canTurnOn).toBe(true);
         // Nothing is armed here, so the switch reads On just where it turns on.
         expect(shown.current).toBe(canTurnOn);
       } finally {

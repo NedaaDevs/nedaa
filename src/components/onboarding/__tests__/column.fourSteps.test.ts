@@ -1,4 +1,4 @@
-// The four-step first run and the two-page upgrade path, with the switch on.
+// The four-step first run and the two-page upgrade path.
 import {
   countedPlace,
   countedSteps,
@@ -11,6 +11,7 @@ import {
 import {
   ONBOARDING_PATH,
   ONBOARDING_STEP as S,
+  readSavedStep,
   type OnboardingStepId,
 } from "@/constants/Onboarding";
 import { walkColumnFor } from "@/test-helpers/onboardingColumn";
@@ -19,9 +20,9 @@ const { FIRST_RUN, UPGRADE } = ONBOARDING_PATH;
 const NONE_SHOWN: ReadonlySet<OnboardingStepId> = new Set();
 /** "N of M" for each step of a column; null for a page outside the count. */
 const places = (path: typeof FIRST_RUN | typeof UPGRADE, column: readonly OnboardingStepId[]) => {
-  const { order, uncounted } = walkFor(path);
+  const walk = walkFor(path);
   return column.map((id) => {
-    const place = countedPlace(order, column, NONE_SHOWN, id, uncounted);
+    const place = countedPlace(walk, column, NONE_SHOWN, id);
     return place && `${place.current} of ${place.total}`;
   });
 };
@@ -63,18 +64,6 @@ describe("the first run", () => {
 
     expect(column).toEqual(steps);
     expect(places(FIRST_RUN, column)).toEqual(count);
-  });
-
-  // A found city or a loaded day is the answer of a step, not a new step.
-  it.each<[string, Partial<WalkInput>]>([
-    ["a city is stored", { hasCity: true }],
-    ["the automatic choice waits for its permission", { choseAutomaticLocation: true }],
-    ["the times are stored", { hasCity: true, todayStored: true, fetchStarted: true }],
-    ["an alarm is on", { todayStored: true, alarmsOffered: true, fajrAlarmOn: true }],
-  ])("keeps the same steps once %s", (_, patch) => {
-    expect(walkColumnFor(FIRST_RUN, { alarmsSupported: true, ...patch })).toEqual(
-      walkColumnFor(FIRST_RUN, { alarmsSupported: true })
-    );
   });
 
   it("never offers the reader page or the page about what is new", () => {
@@ -127,11 +116,7 @@ describe("the upgrade path", () => {
 
   // A city picked on the path keeps the step it was picked in.
   it("keeps the city and times steps once a city is picked on the path", () => {
-    expect(walkColumnFor(UPGRADE, { hadCity: false, hasCity: true, todayStored: true })).toEqual([
-      S.WHATS_NEW,
-      S.CITY,
-      S.TIMES,
-    ]);
+    expect(walkColumnFor(UPGRADE, { hadCity: false })).toEqual([S.WHATS_NEW, S.CITY, S.TIMES]);
   });
 });
 
@@ -183,29 +168,29 @@ describe("the count, held from the first counted step", () => {
   });
 });
 
-// The step a build with the longer flow saved, and where it opens now.
-describe("a step saved by the longer first run", () => {
+// A step an earlier build saved, and where it opens now.
+describe("a saved step", () => {
   const walk = walkFor(FIRST_RUN);
-  const opensAt = (saved: OnboardingStepId, patch: Partial<WalkInput> = {}) => {
+  const opensAt = (saved: string, patch: Partial<WalkInput> = {}) => {
     const column = walkColumnFor(FIRST_RUN, { alarmsSupported: true, ...patch });
-    return column[resolveIndex(walk.order, column, walk.resume(saved))];
+    return column[resolveIndex(walk.order, column, readSavedStep(saved))];
   };
 
-  it.each<[OnboardingStepId, OnboardingStepId]>([
+  it.each<[string, OnboardingStepId]>([
     [S.WELCOME, S.WELCOME],
     // The request is not saved, so a resumed language page is behind.
     [S.LANGUAGE, S.CITY],
-    [S.NUMERALS, S.CITY],
-    [S.APPEARANCE, S.CITY],
-    [S.TEXT_SIZE, S.CITY],
-    [S.LOCATION, S.CITY],
-    [S.LOCATION_PERMISSION, S.CITY],
-    [S.FETCH, S.CITY],
-    [S.CALCULATION, S.TIMES],
-    [S.NOTIFICATIONS, S.ALERTS],
-    [S.FAJR_ALARM, S.ALARMS],
-    [S.FRIDAY_ALARM, S.ALARMS],
-    [S.COMPLETE, S.ALARMS],
+    ["numerals", S.CITY],
+    ["appearance", S.CITY],
+    ["textSize", S.CITY],
+    ["location", S.CITY],
+    ["locationPermission", S.CITY],
+    ["fetch", S.CITY],
+    ["calculation", S.TIMES],
+    ["notifications", S.ALERTS],
+    ["fajrAlarm", S.ALARMS],
+    ["fridayAlarm", S.ALARMS],
+    ["complete", S.ALARMS],
   ])("%s opens %s", (saved, expected) => {
     expect(opensAt(saved)).toBe(expected);
   });
@@ -215,11 +200,11 @@ describe("a step saved by the longer first run", () => {
   });
 
   it("opens the next step when its own is left out, else the last", () => {
-    expect(opensAt(S.NOTIFICATIONS, { notificationsGranted: true })).toBe(S.ALARMS);
-    expect(opensAt(S.COMPLETE, { alarmsSupported: false })).toBe(S.ALERTS);
+    expect(opensAt("notifications", { notificationsGranted: true })).toBe(S.ALARMS);
+    expect(opensAt("complete", { alarmsSupported: false })).toBe(S.ALERTS);
   });
 
-  it("starts at the beginning with no saved step", () => {
-    expect(walk.resume(null)).toBeNull();
+  it.each(["upgradeWelcome", "somethingElse", 4, null])("reads %p as no step", (saved) => {
+    expect(readSavedStep(saved)).toBeNull();
   });
 });

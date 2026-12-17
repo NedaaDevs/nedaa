@@ -9,14 +9,14 @@ describe("onboardingStep", () => {
   });
 
   it("is kept across a restart", () => {
-    useAppStore.getState().setOnboardingStep(ONBOARDING_STEP.FETCH);
+    useAppStore.getState().setOnboardingStep(ONBOARDING_STEP.CITY);
     expect(useAppStore.persist.getOptions().partialize?.(useAppStore.getState())).toMatchObject({
-      onboardingStep: ONBOARDING_STEP.FETCH,
+      onboardingStep: ONBOARDING_STEP.CITY,
     });
   });
 
   it("is cleared when the first run ends", () => {
-    useAppStore.getState().setOnboardingStep(ONBOARDING_STEP.NOTIFICATIONS);
+    useAppStore.getState().setOnboardingStep(ONBOARDING_STEP.ALERTS);
     useAppStore.getState().setIsFirstRun(false);
     expect(useAppStore.getState().onboardingStep).toBeNull();
   });

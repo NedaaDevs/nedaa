@@ -1,40 +1,19 @@
 import type { RefObject } from "react";
 import type { ViewInstance } from "react-native";
 
-import {
-  LOCATION_CHOICE,
-  ONBOARDING_STEP,
-  type LocationChoice,
-  type OnboardingPath,
-  type OnboardingStepId,
-} from "@/constants/Onboarding";
+import type { OnboardingPath } from "@/constants/Onboarding";
 
 /** What the steps report during this session; the flow holds it. */
 export type OnboardingSession = {
   languageRequested: boolean;
-  /** Automatic, or a city a step stored; null until the user chooses. */
-  locationChoice: LocationChoice | null;
-  /** The prime saw a grant before the next permission read. */
-  locationGranted: boolean;
-  /** The fetch step has run; it keeps its place in the column. */
-  fetchStarted: boolean;
   /** A calculation was changed on the times step; its apply may still be owed. */
   calculationChanged: boolean;
 };
 
 export const NEW_SESSION: OnboardingSession = {
   languageRequested: false,
-  locationChoice: null,
-  locationGranted: false,
-  fetchStarted: false,
   calculationChanged: false,
 };
-
-/** The session a launch starts with: a resume on the prime keeps its choice. */
-export const resumedSession = (saved: OnboardingStepId | null): OnboardingSession =>
-  saved === ONBOARDING_STEP.LOCATION_PERMISSION
-    ? { ...NEW_SESSION, locationChoice: LOCATION_CHOICE.AUTOMATIC }
-    : NEW_SESSION;
 
 /** A step's own primary action, drawn by the frame in place of Continue. */
 export type StepPrimary = {
@@ -47,8 +26,6 @@ export type StepPrimary = {
 export type StepProps = {
   /** Moves on from this step, against the column of the next render. */
   onNext: () => void;
-  /** Moves on like the frame's Skip: held while busy or step-locked. */
-  onSkip: () => void;
   /** The walk has ended and fades out: work still out must change nothing. */
   leaving?: boolean;
   /** True holds back and skip until the step's request settles. */
@@ -69,7 +46,7 @@ export type StepProps = {
   onHeadingLayout: () => void;
   /** Moves reader focus to the heading, once the heading is laid out. */
   focusHeading: () => void;
-  /** "N of M", read with the heading; empty on Welcome and Completion. */
+  /** "N of M", read with the heading; empty on an uncounted page. */
   progress: string;
   /** The walk this step is part of. */
   path: OnboardingPath;

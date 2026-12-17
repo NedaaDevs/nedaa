@@ -1,7 +1,7 @@
 // The first page a person coming from 2.x sees: what changed and what stayed.
 import { act, screen } from "@testing-library/react-native";
 
-import { WhatsNewStep } from "@/components/onboarding/flow/steps/UpgradeWelcomeStep";
+import { WhatsNewStep } from "@/components/onboarding/flow/steps/WhatsNewStep";
 import { PRAYER_GRID_PART, prayerCardId } from "@/components/today/PrayerGrid";
 import { ONBOARDING_PATH } from "@/constants/Onboarding";
 import { NEDAA_LIGHT } from "@/constants/Palette";

@@ -38,6 +38,3 @@ export const SHEET_MOTION = {
 
 /** CSS ease-in-out: slow at both ends, so no frame jumps. */
 export const EASE_IN_OUT_CURVE = [0.42, 0, 0.58, 1] as const;
-
-/** The count that repeats until stopped: `Animated.loop`, `withRepeat`. */
-export const LOOP_FOREVER = -1;

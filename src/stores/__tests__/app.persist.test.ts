@@ -56,21 +56,32 @@ describe("app store persistence", () => {
       ["a step a later release removed", "retiredStep"],
       ["a non-string value", 3],
     ])("drops %s", async (_label, saved) => {
-      useAppStore.setState({ onboardingStep: ONBOARDING_STEP.FETCH });
+      useAppStore.setState({ onboardingStep: ONBOARDING_STEP.CITY });
       expect(await rehydrateWithStep(saved)).toBeNull();
+    });
+
+    // An earlier build's step resumes at the step that asks what it asked.
+    it.each([
+      ["numerals", ONBOARDING_STEP.CITY],
+      ["fetch", ONBOARDING_STEP.CITY],
+      ["calculation", ONBOARDING_STEP.TIMES],
+      ["notifications", ONBOARDING_STEP.ALERTS],
+      ["complete", ONBOARDING_STEP.ALARMS],
+    ])("reads the retired step %s as %s", async (saved, step) => {
+      expect(await rehydrateWithStep(saved)).toBe(step);
     });
 
     // A saved null means no step to resume; it is not a missing value.
     it("takes a saved null over the current step", async () => {
-      useAppStore.setState({ onboardingStep: ONBOARDING_STEP.FETCH });
+      useAppStore.setState({ onboardingStep: ONBOARDING_STEP.CITY });
       expect(await rehydrateWithStep(null)).toBeNull();
     });
 
     it("keeps the current step when the saved state has none", async () => {
-      useAppStore.setState({ onboardingStep: ONBOARDING_STEP.FETCH });
+      useAppStore.setState({ onboardingStep: ONBOARDING_STEP.CITY });
       mockSaved.set(STORAGE_KEY, JSON.stringify({ state: {}, version: 0 }));
       await useAppStore.persist.rehydrate();
-      expect(useAppStore.getState().onboardingStep).toBe(ONBOARDING_STEP.FETCH);
+      expect(useAppStore.getState().onboardingStep).toBe(ONBOARDING_STEP.CITY);
     });
   });
 });

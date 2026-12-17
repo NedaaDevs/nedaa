@@ -269,7 +269,7 @@ describe("About", () => {
     const restartRow = () => screen.queryByRole("button", { name: DEBUG_COPY.RESTART_ONBOARDING });
 
     beforeEach(() => {
-      useAppStore.setState({ isFirstRun: false, onboardingStep: ONBOARDING_STEP.FETCH });
+      useAppStore.setState({ isFirstRun: false, onboardingStep: ONBOARDING_STEP.CITY });
       useLocationStore.setState({ localizedLocation: { city: "Makkah", country: "Saudi Arabia" } });
     });
 

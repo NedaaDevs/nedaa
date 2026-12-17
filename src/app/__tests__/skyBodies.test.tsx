@@ -5,10 +5,9 @@ import PreferencesScreen from "@/app/settings/preferences";
 import { act, fireEvent, within } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 
-import { AppearanceStep } from "@/components/onboarding/flow/steps/AppearanceStep";
 import { BOWL_PART } from "@/components/today/Bowl";
 import { BOWL_FRAME_PART } from "@/components/today/CelestialRhythm";
-import { SKY_PART, SkyBackground } from "@/components/ui/sky-background";
+import { SKY_PART } from "@/components/ui/sky-background";
 import { BACK_DESTINATION, type BackDestination } from "@/constants/BackDestinations";
 import { TODAY_STYLE } from "@/constants/Today";
 import { AppLocale, AppMode } from "@/enums/app";
@@ -16,9 +15,8 @@ import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { usePreferencesStore } from "@/stores/preferences";
-import { stepProps } from "@/test-helpers/onboardingStepProps";
 import { UTC_DAY } from "@/test-helpers/prayerDay";
-import { ThemeProvider, renderWithTheme } from "@/test-helpers/theme";
+import { ThemeProvider } from "@/test-helpers/theme";
 import type { HijriDate } from "@/utils/date";
 
 // Renders whole screens under a router.
@@ -58,15 +56,6 @@ const HOSTS = [
   {
     host: "Preferences",
     render: () => onRoute(BACK_DESTINATION.SETTINGS_PREFERENCES, PreferencesScreen),
-  },
-  {
-    host: "the onboarding Appearance step",
-    render: () =>
-      renderWithTheme(
-        <SkyBackground>
-          <AppearanceStep {...stepProps()} />
-        </SkyBackground>
-      ),
   },
 ] as const;
 

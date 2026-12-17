@@ -1,16 +1,22 @@
 // The four-step first run's last step: two alarms, set by the real scheduler.
 import { AccessibilityInfo } from "react-native";
+import { withTiming } from "react-native-reanimated";
 import { act, screen, userEvent } from "@testing-library/react-native";
 import * as ExpoAlarm from "expo-alarm";
 
 import { STEP_COMPONENT } from "@/components/onboarding/flow/steps";
 import {
   ALARM_PERMISSION,
+  ALARM_PERMISSION_KIND,
+  ALARM_PERMISSION_KINDS,
   ALARM_PERMISSION_TITLE_KEY,
   ALARM_TYPE,
   type AlarmPermissionId,
 } from "@/constants/Alarm";
-import { ONBOARDING_STEP } from "@/constants/Onboarding";
+import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
+import { DURATION_MS } from "@/constants/Motion";
+import { NATIVE_READ_TIMEOUT_MS, ONBOARDING_PART, ONBOARDING_STEP } from "@/constants/Onboarding";
+import { NEDAA_LIGHT } from "@/constants/Palette";
 import { ScheduledAlarmType } from "@/enums/alarm";
 import { AppLocale } from "@/enums/app";
 import { LocationMode } from "@/enums/location";
@@ -22,9 +28,10 @@ import { useLocationStore } from "@/stores/location";
 import { usePreferencesStore } from "@/stores/preferences";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { controlProblems } from "@/test-helpers/controls";
+import { clearHaptics, HAPTIC } from "@/test-helpers/hapticMock";
 import { lastPrimary, primaryHidden, stepProps } from "@/test-helpers/onboardingStepProps";
 import { RIYADH_COORDS, RIYADH_DAY, riyadhAt } from "@/test-helpers/prayerDay";
-import { later } from "@/test-helpers/promises";
+import { later, never } from "@/test-helpers/promises";
 import { renderWithTheme } from "@/test-helpers/theme";
 import type { AlarmType } from "@/types/alarm";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
@@ -34,7 +41,8 @@ import { AppLogger } from "@/utils/appLogger";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
-jest.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: () => true }));
+let mockReduced = true;
+jest.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: () => mockReduced }));
 jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
 jest.mock("expo-widget", () => ({ reloadPrayerWidgets: jest.fn() }));
 jest.mock("@/services/databases", () => ({ initDatabases: () => Promise.resolve() }));
@@ -157,6 +165,17 @@ const requested = () => mockRequest.mock.calls.map(([{ id }]) => id);
 const isOn = (type: AlarmType) => useAlarmSettingsStore.getState()[type].enabled;
 const titleOf = (id: AlarmPermissionId) => t(ALARM_PERMISSION_TITLE_KEY[id]);
 const notOn = (id: AlarmPermissionId) => t("onboarding.alarm.notOn", { item: titleOf(id) });
+const join = (...parts: string[]) =>
+  parts.reduce((first, second) => t("a11y.join", { first, second }));
+const note = (id: AlarmPermissionId, granted: boolean) => {
+  if (granted) return t(`onboarding.alarm.note.${id}.done`);
+  return ALARM_PERMISSION_KINDS[id] === ALARM_PERMISSION_KIND.NEEDED
+    ? t(`onboarding.alarm.note.${id}.needed`)
+    : t(`onboarding.alarm.note.${id}.recommended`);
+};
+const row = (id: AlarmPermissionId, granted: boolean) =>
+  screen.getByLabelText(join(titleOf(id), note(id, granted)));
+const tick = (id: AlarmPermissionId) => screen.getByTestId(`${ONBOARDING_PART.ALARM_TICK}-${id}`);
 const LATER = "onboarding.alarms.later";
 const STILL_ON = "onboarding.alarms.stillOn";
 const ASK = "onboarding.alarms.ask";
@@ -203,6 +222,8 @@ beforeEach(async () => {
   mockRead.mockClear();
   mockReturns.length = 0;
   mockActiveAt = 0;
+  mockReduced = true;
+  jest.mocked(withTiming).mockClear();
   phone(IOS, IOS);
 });
 afterEach(() => {
@@ -515,6 +536,160 @@ describe("Finish", () => {
     await comeBack();
 
     expect(focus).not.toHaveBeenCalled();
+  });
+});
+
+describe("the permission rows", () => {
+  const TICK = { duration: DURATION_MS.QUICK };
+  /** Chooses Fajr and starts Finish: the rows show while the phone asks. */
+  const ask = async () => {
+    const { props } = await renderStep();
+    await press(FAJR);
+    await finish(props);
+  };
+
+  it("lists every item of the phone in order, the granted ones ticked from the start", async () => {
+    phone(ANDROID, [N, E, O]);
+    await ask();
+
+    const ticks = screen.getAllByTestId(new RegExp(`^${ONBOARDING_PART.ALARM_TICK}-`));
+    expect(ticks.map((view) => view.props.testID)).toEqual(
+      ANDROID.map((id) => `${ONBOARDING_PART.ALARM_TICK}-${id}`)
+    );
+    expect(tick(N)).toHaveStyle({ backgroundColor: NEDAA_LIGHT.accentSoft.hex });
+    expect(tick(F)).not.toHaveStyle({ backgroundColor: NEDAA_LIGHT.accentSoft.hex });
+  });
+
+  it("reads each row as its name and its note, so no state is visual only", async () => {
+    phone(ANDROID, [N, E, O]);
+    await ask();
+
+    expect(row(E, true)).toBeOnTheScreen();
+    expect(row(B, false)).toBeOnTheScreen();
+    expect(note(B, false)).toContain(t("brand.name"));
+  });
+
+  it("reads a missing improvement as recommended, and a missing needed item as needed", async () => {
+    phone(ANDROID, [E, O]);
+    await ask();
+
+    expect(
+      screen.getByLabelText(join(titleOf(F), t("onboarding.alarm.note.fullScreen.recommended")))
+    ).toBeOnTheScreen();
+    expect(
+      screen.getByLabelText(join(titleOf(N), t("onboarding.alarm.note.notifications.needed")))
+    ).toBeOnTheScreen();
+  });
+
+  it("outlines the item being asked, past an improvement that stayed missing", async () => {
+    phone(ANDROID, [N, E, O]);
+    await ask();
+    expect(row(F, false)).toHaveStyle({ borderTopWidth: 2 });
+    expect(row(B, false)).toHaveStyle({ borderTopWidth: 1 });
+
+    await comeBack();
+    expect(row(F, false)).toHaveStyle({ borderTopWidth: 1 });
+    expect(row(B, false)).toHaveStyle({ borderTopWidth: 2 });
+  });
+
+  it("taps once for each grant it sees", async () => {
+    phone(ANDROID, [N, O]);
+    await ask();
+    clearHaptics();
+
+    await comeBack([E]);
+    expect(HAPTIC[HAPTIC_FEEDBACK.LIGHT]).toHaveBeenCalledTimes(1);
+    await comeBack();
+    await comeBack([B]);
+    expect(HAPTIC[HAPTIC_FEEDBACK.LIGHT]).toHaveBeenCalledTimes(2);
+  });
+
+  it("draws a tick over 160ms on a grant", async () => {
+    mockReduced = false;
+    phone(ANDROID, [N, O, B]);
+    await ask();
+    expect(withTiming).not.toHaveBeenCalledWith(1, TICK);
+
+    await comeBack([E]);
+    expect(withTiming).toHaveBeenCalledWith(1, TICK);
+  });
+
+  it("shows a tick at once under Reduce Motion", async () => {
+    phone(ANDROID, [N, O, B]);
+    await ask();
+
+    await comeBack([E]);
+    expect(withTiming).not.toHaveBeenCalledWith(1, TICK);
+  });
+});
+
+describe("reading the phone", () => {
+  let warn: jest.SpyInstance;
+  beforeEach(() => {
+    warn = jest.spyOn(AppLogger.create("alarm"), "w").mockImplementation(() => {});
+  });
+
+  it("reads an in-app prompt's answer at once", async () => {
+    phone(ANDROID, [E, F, O, B], [N]);
+    mockRequest.mockImplementation(async ({ id }) => {
+      mockPhone.granted.add(id);
+    });
+    const { props } = await renderStep();
+    await press(FAJR);
+    await finish(props);
+
+    expect(mockReturns).toHaveLength(0);
+    expect(isOn(FAJR)).toBe(true);
+  });
+
+  // The grant is not seen, so the alarm stays off; a later read may drop the line.
+  it("keeps the alarm off when the read after a system screen fails", async () => {
+    phone(IOS, [K]);
+    const { props } = await renderStep();
+    await press(FAJR);
+    await finish(props);
+
+    mockRead.mockRejectedValueOnce(new Error("alarm module down"));
+    await comeBack([L]);
+
+    expect(isOn(FAJR)).toBe(false);
+    expect(mockSchedule).not.toHaveBeenCalled();
+    expect(props.onNext).not.toHaveBeenCalled();
+    expect(jest.mocked(props.setBusy).mock.lastCall).toEqual([false]);
+    expect(warn).toHaveBeenCalledWith("Onboarding", expect.stringContaining("alarm module down"));
+  });
+
+  // A stalled read is a no: the bar unlocks and the alarm stays off.
+  it("ends a read that never answers after the time limit, with the alarm off", async () => {
+    const { props } = await renderStep();
+    await press(FAJR);
+    mockRead.mockReturnValueOnce(never<AlarmPermission[]>());
+    await act(async () => lastPrimary(props.setPrimary)?.onPress());
+    // The clock also runs in real time here, so the check stays clear of the limit.
+    await act(() => jest.advanceTimersByTimeAsync(NATIVE_READ_TIMEOUT_MS - 500));
+    expect(jest.mocked(props.setBusy).mock.lastCall).toEqual([true]);
+
+    await act(() => jest.advanceTimersByTimeAsync(500));
+    expect(jest.mocked(props.setBusy).mock.lastCall).toEqual([false]);
+    expect(isOn(FAJR)).toBe(false);
+    expect(screen.getByText(t("onboarding.alarm.failed"))).toBeOnTheScreen();
+    expect(warn).toHaveBeenCalledWith(
+      "Onboarding",
+      expect.stringContaining(`no answer in ${NATIVE_READ_TIMEOUT_MS}ms`)
+    );
+  });
+
+  it("reads an item again after its request fails", async () => {
+    phone(ANDROID, [E], [N]);
+    mockRequest.mockRejectedValueOnce(new Error("prompt failed"));
+    const { props } = await renderStep();
+    await press(FAJR);
+    await finish(props);
+
+    expect(requested()).toEqual([N]);
+    expect(isOn(FAJR)).toBe(false);
+    expect(screen.getByText(notOn(N))).toBeOnTheScreen();
+    expect(warn).toHaveBeenCalledWith("Onboarding", expect.stringContaining("prompt failed"));
   });
 });
 

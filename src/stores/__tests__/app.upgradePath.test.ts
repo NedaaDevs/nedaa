@@ -62,17 +62,14 @@ describe("app store upgrade path", () => {
     }
   );
 
-  // The path has no Later: a saved Later or a reopened one shows it again.
-  it.each([UPGRADE_PATH_STATE.LATER, UPGRADE_PATH_STATE.RESUMED])(
-    "reads the saved state %s as pending",
-    async (saved) => {
-      const state = await rehydrateWith({ upgradePath: saved });
-      expect(state.upgradePath).toBe(UPGRADE_PATH_STATE.PENDING);
-    }
-  );
+  // An earlier build's Later, or a path reopened from Today, shows it again.
+  it.each(["later", "resumed"])("reads the saved state %s as pending", async (saved) => {
+    const state = await rehydrateWith({ upgradePath: saved });
+    expect(state.upgradePath).toBe(UPGRADE_PATH_STATE.PENDING);
+  });
 
   it("an unknown stored value falls back to pending", async () => {
-    useAppStore.setState({ upgradePath: UPGRADE_PATH_STATE.LATER });
+    useAppStore.setState({ upgradePath: UPGRADE_PATH_STATE.DONE });
     const state = await rehydrateWith({ upgradePath: "retiredState" });
     expect(state.upgradePath).toBe(UPGRADE_PATH_STATE.PENDING);
   });
@@ -87,7 +84,7 @@ describe("app store upgrade path", () => {
   });
 
   it("setUpgradePath stores the state", () => {
-    useAppStore.getState().setUpgradePath(UPGRADE_PATH_STATE.LATER);
-    expect(useAppStore.getState().upgradePath).toBe(UPGRADE_PATH_STATE.LATER);
+    useAppStore.getState().setUpgradePath(UPGRADE_PATH_STATE.DONE);
+    expect(useAppStore.getState().upgradePath).toBe(UPGRADE_PATH_STATE.DONE);
   });
 });

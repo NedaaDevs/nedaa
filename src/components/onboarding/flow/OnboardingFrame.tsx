@@ -38,8 +38,6 @@ type Props = {
   onSkip: () => void;
   /** VoiceOver's magic tap while focus is anywhere inside the frame. */
   onMagicTap?: () => void;
-  /** Drawn in place of Back and Continue, such as a day run's player. */
-  bar?: ReactNode;
   children: ReactNode;
 };
 
@@ -57,7 +55,6 @@ export const OnboardingFrame = ({
   onBack,
   onSkip,
   onMagicTap,
-  bar,
   children,
 }: Props) => {
   const { t } = useTranslation();
@@ -127,16 +124,7 @@ export const OnboardingFrame = ({
 
       <Box flex={1}>{children}</Box>
 
-      {chrome && bar ? (
-        <Box
-          testID={ONBOARDING_PART.BOTTOM_BAR}
-          paddingHorizontal={SCREEN_GUTTER}
-          paddingTop="$2"
-          paddingBottom="$2"
-          {...column}>
-          {bar}
-        </Box>
-      ) : chrome ? (
+      {chrome ? (
         <HStack
           testID={ONBOARDING_PART.BOTTOM_BAR}
           paddingHorizontal={SCREEN_GUTTER}

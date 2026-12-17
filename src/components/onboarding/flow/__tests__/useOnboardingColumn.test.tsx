@@ -10,7 +10,6 @@ import {
 } from "@/components/onboarding/flow/useOnboardingColumn";
 import { APP_STATE } from "@/constants/AppState";
 import {
-  LOCATION_CHOICE,
   NATIVE_READ_TIMEOUT_MS,
   ONBOARDING_PATH,
   ONBOARDING_STEP as S,
@@ -119,7 +118,6 @@ describe("useOnboardingColumn's native reads", () => {
   it("uses reads that answer just inside the time, and logs nothing", async () => {
     const warn = silencedWarn();
     const inTime = NATIVE_READ_TIMEOUT_MS - 1;
-    jest.mocked(checkLocationPermission).mockReturnValue(after(inTime, LOCATION_GRANTED));
     jest.mocked(checkPermissions).mockReturnValue(after(inTime, NOTIFICATIONS_GRANTED));
     const { result } = await renderColumn();
 
@@ -143,19 +141,6 @@ describe("useOnboardingColumn's native reads", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it("counts a location read that never answers as not granted, once the time passes", async () => {
-    const warn = silencedWarn();
-    jest.mocked(checkLocationPermission).mockReturnValue(never());
-    const { result } = await renderColumn();
-
-    await advance(NATIVE_READ_TIMEOUT_MS - 1);
-    expect(result.current).toBeNull();
-
-    await advance(1);
-    expect(result.current).toEqual(WITH_ALARMS);
-    expect(warn).toHaveBeenCalledTimes(1);
-  });
-
   it("counts a notification read that never answers as not granted, once the time passes", async () => {
     const warn = silencedWarn();
     jest.mocked(checkPermissions).mockReturnValue(never());
@@ -169,9 +154,8 @@ describe("useOnboardingColumn's native reads", () => {
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
-  it("logs one warning per read with no answer", async () => {
+  it("logs one warning for a read with no answer, however long it waits", async () => {
     const warn = silencedWarn();
-    jest.mocked(checkLocationPermission).mockReturnValue(never());
     jest.mocked(checkPermissions).mockReturnValue(never());
     const { result } = await renderColumn();
 
@@ -179,7 +163,14 @@ describe("useOnboardingColumn's native reads", () => {
     await advance(NATIVE_READ_TIMEOUT_MS * 5);
 
     expect(result.current).toEqual(ASKS_ALERTS);
-    expect(warn).toHaveBeenCalledTimes(2);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  // The city step reads location access itself; the column has no use for it.
+  it("reads no location access", async () => {
+    await renderColumn();
+
+    expect(checkLocationPermission).not.toHaveBeenCalled();
   });
 });
 
@@ -201,22 +192,6 @@ describe("the reader facts", () => {
 });
 
 describe("permission re-reads on a return to the app", () => {
-  it("keeps a known location answer when the re-read stalls", async () => {
-    silencedWarn();
-    jest
-      .mocked(checkLocationPermission)
-      .mockResolvedValueOnce(LOCATION_GRANTED)
-      .mockReturnValue(never());
-    const { result } = await renderColumn();
-    expect(result.current).toEqual(WITH_ALARMS);
-
-    await returnToApp();
-    await advance(NATIVE_READ_TIMEOUT_MS);
-
-    expect(checkLocationPermission).toHaveBeenCalledTimes(2);
-    expect(result.current).toEqual(WITH_ALARMS);
-  });
-
   it("keeps a known notification answer when the re-read stalls", async () => {
     silencedWarn();
     jest
@@ -323,57 +298,43 @@ describe("the stored days", () => {
 });
 
 describe("toColumnInput", () => {
-  const AT_START: AtStart = {
-    hasCity: true,
-    deviceMode: false,
-    fajrAlarmOn: false,
-    fridayAlarmOn: true,
-  };
-  const DEVICE: DeviceRead = {
-    location: false,
-    notifications: false,
-    notificationsUndetermined: false,
-  };
-  const input = (device: DeviceRead, todayStored: boolean, alarmsSupported = true) =>
-    toColumnInput({
-      session: NEW_SESSION,
-      atStart: AT_START,
-      device,
-      todayStored,
-      alarmsSupported,
-    });
+  const AT_START: AtStart = { hasCity: true };
+  const DEVICE: DeviceRead = { notifications: false, notificationsUndetermined: false };
+  const input = (device: DeviceRead, alarmsSupported = true) =>
+    toColumnInput({ session: NEW_SESSION, atStart: AT_START, device, alarmsSupported });
 
-  it.each<[string, boolean, boolean, boolean]>([
-    ["supported, today stored", true, true, true],
-    ["supported, no verified day", true, false, false],
-    ["unsupported, today stored", false, true, false],
-  ])("offers alarms when %s", (_, supported, todayStored, offered) => {
-    expect(input(DEVICE, todayStored, supported).alarmsOffered).toBe(offered);
+  it.each([true, false])("passes the OS's alarm support, %s", (supported) => {
+    expect(input(DEVICE, supported).alarmsSupported).toBe(supported);
   });
 
-  it("passes the city stored at the start apart from one picked on the path", () => {
-    const picked = toColumnInput({
-      session: { ...NEW_SESSION, locationChoice: LOCATION_CHOICE.CITY },
-      atStart: { ...AT_START, hasCity: false },
+  it("passes the city stored at the start", () => {
+    const without = toColumnInput({
+      session: NEW_SESSION,
+      atStart: { hasCity: false },
       device: DEVICE,
-      todayStored: true,
       alarmsSupported: true,
     });
 
-    expect(input(DEVICE, true)).toMatchObject({ hasCity: true, hadCity: true });
-    expect(picked).toMatchObject({ hasCity: true, hadCity: false });
+    expect(input(DEVICE).hadCity).toBe(true);
+    expect(without.hadCity).toBe(false);
   });
 
-  it("passes the device's never-asked notifications", () => {
-    const undetermined = input({ ...DEVICE, notificationsUndetermined: true }, true);
+  it("passes the language request of the session", () => {
+    const requested = toColumnInput({
+      session: { ...NEW_SESSION, languageRequested: true },
+      atStart: AT_START,
+      device: DEVICE,
+      alarmsSupported: true,
+    });
 
-    expect(undetermined.notificationsUndetermined).toBe(true);
+    expect(requested.languageRequested).toBe(true);
   });
 
-  it("passes the alarms' own state at the start, whatever the device", () => {
-    const unsupported = input(DEVICE, true, false);
-
-    expect(unsupported).toMatchObject({ fajrAlarmOn: false, fridayAlarmOn: true });
+  it("passes the device's granted and never-asked notifications", () => {
+    expect(input({ ...DEVICE, notifications: true }).notificationsGranted).toBe(true);
+    expect(input({ ...DEVICE, notificationsUndetermined: true }).notificationsUndetermined).toBe(
+      true
+    );
   });
 });
 

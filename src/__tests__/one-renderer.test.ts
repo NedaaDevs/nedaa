@@ -715,12 +715,11 @@ const ONE_RENDERER: readonly Rule[] = [
     drawsWith: /<Bowl\b/,
     home: "components/today/Bowl.tsx",
   },
-  // The Appearance rows, the day button and Today's upgrade card show a
-  // mode's swatch; the day run's track paints each phase as its own segment.
+  // Every view that shows a mode's swatch draws it with SkySwatch.
   {
     concept: "a mode's sky swatch",
     shows: /\bskySwatchFor\(/,
-    within: /^(app|components)\/(?!onboarding\/flow\/DayRunTrack\.tsx$).*\.tsx$/,
+    within: /^(app|components)\/.*\.tsx$/,
     drawsWith: /<SkySwatch\b/,
     home: "components/ui/sky-preview/index.tsx",
   },
