@@ -18,10 +18,6 @@ import { renderWithTheme } from "@/test-helpers/theme";
 import { setWindow } from "@/test-helpers/window";
 import { YOGA_ERRATA, layOutHostRows } from "@/test-helpers/yogaPlacement";
 
-jest.mock("@/constants/Onboarding", () => ({
-  ...jest.requireActual("@/constants/Onboarding"),
-  FOUR_STEP_ONBOARDING: true,
-}));
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
 const mockInsets: EdgeInsets = { top: 0, bottom: 0, left: 0, right: 0 };

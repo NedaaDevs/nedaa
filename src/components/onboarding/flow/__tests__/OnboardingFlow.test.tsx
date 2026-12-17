@@ -1,16 +1,10 @@
 import { Profiler } from "react";
-import { AccessibilityInfo, BackHandler, Pressable } from "react-native";
+import { AccessibilityInfo, BackHandler } from "react-native";
 import { act, fireEvent, screen, userEvent } from "@testing-library/react-native";
 import { useSharedValue, withTiming } from "react-native-reanimated";
 
 import { OnboardingFlow } from "@/components/onboarding/flow/OnboardingFlow";
-import { DAY_RUN_PLAYER_PART } from "@/components/onboarding/flow/DayRunPlayer";
-import { PLAY_DAY_PART, PlayDayButton } from "@/components/onboarding/flow/PlayDayButton";
-import { CompleteStep } from "@/components/onboarding/flow/steps/CompleteStep";
 import { enterOffset } from "@/components/onboarding/flow/StepTransition";
-import { LiveSkyContext, useLiveSky } from "@/components/ui/sky-background/useLiveSky";
-import { DAY_RUN, DAY_RUN_KIND } from "@/constants/DayRun";
-import { PHASE } from "@/constants/Phase";
 import {
   ONBOARDING_LOADING_DELAY_MS,
   ONBOARDING_PART,
@@ -21,24 +15,19 @@ import {
   STEP_MOTION,
   type OnboardingStepId,
 } from "@/constants/Onboarding";
-import { useDayRun } from "@/contexts/DayRunContext";
 import { RTLProvider } from "@/contexts/RTLContext";
-import { AppLocale, AppMode } from "@/enums/app";
+import { AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { UPGRADE_PATH_STATE } from "@/constants/UpgradePath";
 import { useAppStore } from "@/stores/app";
-import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { controlProblems } from "@/test-helpers/controls";
-import { upgradeColumnFor } from "@/test-helpers/onboardingColumn";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
-import { clearHaptics, firedHaptics, HAPTIC } from "@/test-helpers/hapticMock";
+import { clearHaptics, firedHaptics } from "@/test-helpers/hapticMock";
 import {
   currentStep,
   layOutHeading,
   propsOf,
-  realSteps,
   resetStepStubs,
-  stubMounts,
 } from "@/test-helpers/onboardingStepStubs";
 import { renderWithTheme } from "@/test-helpers/theme";
 
@@ -157,8 +146,13 @@ const hardwareBack = () => {
 describe("OnboardingFlow", () => {
   beforeEach(async () => {
     await act(() => i18n.changeLanguage(AppLocale.EN));
-    useAppStore.setState({ isFirstRun: true, onboardingStep: null, locale: AppLocale.EN });
-    mockColumn = [S.WELCOME, S.NUMERALS, S.APPEARANCE, S.COMPLETE];
+    useAppStore.setState({
+      isFirstRun: true,
+      onboardingStep: null,
+      onboardingCounted: null,
+      locale: AppLocale.EN,
+    });
+    mockColumn = [S.WELCOME, S.CITY, S.TIMES, S.ALERTS];
     mockSkyMounts = 0;
     mockReduced = false;
     mockLoadingRenders = 0;
@@ -201,7 +195,7 @@ describe("OnboardingFlow", () => {
       const view = await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
       await act(() => jest.advanceTimersByTimeAsync(ONBOARDING_LOADING_DELAY_MS - 1));
 
-      mockColumn = [S.WELCOME, S.NUMERALS, S.COMPLETE];
+      mockColumn = [S.WELCOME, S.CITY, S.TIMES];
       await view.rerender(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
       await act(() => jest.advanceTimersByTimeAsync(ONBOARDING_LOADING_DELAY_MS * 2));
 
@@ -243,7 +237,7 @@ describe("OnboardingFlow", () => {
       await pastTheDelay();
       expect(screen.getByTestId(ONBOARDING_PART.LOADING)).toBeTruthy();
 
-      mockColumn = [S.WELCOME, S.NUMERALS, S.COMPLETE];
+      mockColumn = [S.WELCOME, S.CITY, S.TIMES];
       await view.rerender(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
 
       expect(screen.queryByTestId(ONBOARDING_PART.LOADING)).toBeNull();
@@ -256,256 +250,234 @@ describe("OnboardingFlow", () => {
     await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
 
     await leaveWelcome();
-    expect(currentStep()).toBe(S.NUMERALS);
+    expect(currentStep()).toBe(S.CITY);
     await press(ONBOARDING_PART.BACK);
     expect(currentStep()).toBe(S.WELCOME);
   });
 
   // The step-change lock absorbs a second tap that lands during the move.
   it("moves once for a double tap, and again after the step settles", async () => {
-    useAppStore.setState({ onboardingStep: S.NUMERALS });
+    useAppStore.setState({ onboardingStep: S.CITY });
     await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
 
     await userEvent.press(screen.getByTestId(ONBOARDING_PART.CONTINUE));
     await userEvent.press(screen.getByTestId(ONBOARDING_PART.CONTINUE));
-    expect(currentStep()).toBe(S.APPEARANCE);
+    expect(currentStep()).toBe(S.TIMES);
 
     afterTheLock();
     await userEvent.press(screen.getByTestId(ONBOARDING_PART.CONTINUE));
-    expect(currentStep()).toBe(S.COMPLETE);
+    expect(currentStep()).toBe(S.ALERTS);
   });
 
   it("saves the furthest step and never lowers it on back", async () => {
     await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
     await leaveWelcome();
     await press(ONBOARDING_PART.CONTINUE);
-    expect(useAppStore.getState().onboardingStep).toBe(S.APPEARANCE);
+    expect(useAppStore.getState().onboardingStep).toBe(S.TIMES);
 
     await press(ONBOARDING_PART.BACK);
 
-    expect(currentStep()).toBe(S.NUMERALS);
-    expect(useAppStore.getState().onboardingStep).toBe(S.APPEARANCE);
+    expect(currentStep()).toBe(S.CITY);
+    expect(useAppStore.getState().onboardingStep).toBe(S.TIMES);
   });
 
   it("resumes at the saved step", async () => {
-    useAppStore.setState({ onboardingStep: S.APPEARANCE });
+    useAppStore.setState({ onboardingStep: S.TIMES });
     await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
 
-    expect(currentStep()).toBe(S.APPEARANCE);
+    expect(currentStep()).toBe(S.TIMES);
   });
 
   it("holds back and skip while the step is busy, but not the step's own onNext", async () => {
-    useAppStore.setState({ onboardingStep: S.NUMERALS });
+    useAppStore.setState({ onboardingStep: S.CITY });
     await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
-    await act(async () => propsOf(S.NUMERALS).setBusy(true));
+    await act(async () => propsOf(S.CITY).setBusy(true));
 
     await press(ONBOARDING_PART.BACK);
     await press(ONBOARDING_PART.SKIP);
-    expect(currentStep()).toBe(S.NUMERALS);
+    expect(currentStep()).toBe(S.CITY);
 
-    await act(async () => propsOf(S.NUMERALS).onNext());
-    expect(currentStep()).toBe(S.APPEARANCE);
+    await act(async () => propsOf(S.CITY).onNext());
+    expect(currentStep()).toBe(S.TIMES);
   });
 
   it("Android back moves back, is held while busy, and leaves on the first step", async () => {
     const backPress = hardwareBack();
-    useAppStore.setState({ onboardingStep: S.NUMERALS });
+    useAppStore.setState({ onboardingStep: S.CITY });
     await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
 
-    await act(async () => propsOf(S.NUMERALS).setBusy(true));
+    await act(async () => propsOf(S.CITY).setBusy(true));
     expect(await backPress()).toBe(true);
     afterTheLock();
-    expect(currentStep()).toBe(S.NUMERALS);
+    expect(currentStep()).toBe(S.CITY);
 
-    await act(async () => propsOf(S.NUMERALS).setBusy(false));
+    await act(async () => propsOf(S.CITY).setBusy(false));
     expect(await backPress()).toBe(true);
     afterTheLock();
     expect(currentStep()).toBe(S.WELCOME);
     expect(await backPress()).toBe(false);
   });
 
-  // A recompute that drops the shown step carries none of its state forward.
-  it("a removed current step resolves forward and leaves its primary and busy behind", async () => {
-    mockColumn = [S.WELCOME, S.NOTIFICATIONS, S.FAJR_ALARM, S.COMPLETE];
-    useAppStore.setState({ onboardingStep: S.NOTIFICATIONS });
-    const view = await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
-    const onPress = jest.fn();
-    await act(async () => {
-      propsOf(S.NOTIFICATIONS).setPrimary({ label: STUB_PRIMARY, onPress });
-      propsOf(S.NOTIFICATIONS).setBusy(true);
-    });
-    expect(screen.getByRole("button", { name: STUB_PRIMARY })).toBeTruthy();
+  // Alerts allowed in Settings since the app closed: the saved step is gone.
+  it("resumes a saved step the column lacks at the next one, with back to the one before", async () => {
+    mockColumn = [S.WELCOME, S.CITY, S.TIMES, S.ALARMS];
+    useAppStore.setState({ onboardingStep: S.ALERTS });
+    await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
 
-    mockColumn = [S.WELCOME, S.FAJR_ALARM, S.COMPLETE];
-    await view.rerender(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
-
-    expect(currentStep()).toBe(S.FAJR_ALARM);
-    expect(screen.getByRole("button", { name: t("onboarding.continue") })).toBeTruthy();
-    afterTheLock();
+    expect(currentStep()).toBe(S.ALARMS);
     await press(ONBOARDING_PART.BACK);
-    expect(currentStep()).toBe(S.WELCOME);
-    expect(onPress).not.toHaveBeenCalled();
+    expect(currentStep()).toBe(S.TIMES);
   });
 
   it("lets a step's own primary replace Continue", async () => {
-    useAppStore.setState({ onboardingStep: S.NUMERALS });
+    useAppStore.setState({ onboardingStep: S.CITY });
     await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
     const onPress = jest.fn();
-    await act(async () => propsOf(S.NUMERALS).setPrimary({ label: STUB_PRIMARY, onPress }));
+    await act(async () => propsOf(S.CITY).setPrimary({ label: STUB_PRIMARY, onPress }));
 
     await press(ONBOARDING_PART.CONTINUE);
 
     expect(onPress).toHaveBeenCalledTimes(1);
-    expect(currentStep()).toBe(S.NUMERALS);
+    expect(currentStep()).toBe(S.CITY);
   });
 
   it("waits and gives the step's primary back under one label", async () => {
-    useAppStore.setState({ onboardingStep: S.NUMERALS });
+    useAppStore.setState({ onboardingStep: S.CITY });
     await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
     const onPress = jest.fn();
     const own = { label: STUB_PRIMARY, onPress };
     const main = () => screen.getByTestId(ONBOARDING_PART.CONTINUE);
 
-    await act(async () => propsOf(S.NUMERALS).setPrimary(own));
+    await act(async () => propsOf(S.CITY).setPrimary(own));
     expect(main()).not.toBeBusy();
 
-    await act(async () => propsOf(S.NUMERALS).setPrimary({ ...own, busy: true }));
+    await act(async () => propsOf(S.CITY).setPrimary({ ...own, busy: true }));
     expect(main()).toBeBusy();
     await press(ONBOARDING_PART.CONTINUE);
     expect(onPress).not.toHaveBeenCalled();
 
-    await act(async () => propsOf(S.NUMERALS).setPrimary(own));
+    await act(async () => propsOf(S.CITY).setPrimary(own));
     expect(main()).not.toBeBusy();
     await press(ONBOARDING_PART.CONTINUE);
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
   it("hides Continue for the step that asked, keeps Back, and shows it again on a step change", async () => {
-    useAppStore.setState({ onboardingStep: S.NUMERALS });
+    useAppStore.setState({ onboardingStep: S.CITY });
     await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
 
-    await act(async () => propsOf(S.NUMERALS).setPrimaryHidden(true));
+    await act(async () => propsOf(S.CITY).setPrimaryHidden(true));
     expect(screen.queryByTestId(ONBOARDING_PART.CONTINUE)).toBeNull();
     expect(screen.getByTestId(ONBOARDING_PART.BACK)).toBeOnTheScreen();
 
-    await press(ONBOARDING_PART.SKIP);
-    expect(currentStep()).toBe(S.APPEARANCE);
+    await act(async () => propsOf(S.CITY).onNext());
+    afterTheLock();
+    expect(currentStep()).toBe(S.TIMES);
     expect(screen.getByTestId(ONBOARDING_PART.CONTINUE)).toBeOnTheScreen();
 
     await press(ONBOARDING_PART.BACK);
-    expect(currentStep()).toBe(S.NUMERALS);
+    expect(currentStep()).toBe(S.CITY);
     expect(screen.getByTestId(ONBOARDING_PART.CONTINUE)).toBeOnTheScreen();
   });
 
-  it("holds a step's own skip while busy and during the step lock, so a double tap moves once", async () => {
-    useAppStore.setState({ onboardingStep: S.NUMERALS });
-    await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
-
-    await act(async () => propsOf(S.NUMERALS).onSkip());
-    expect(currentStep()).toBe(S.APPEARANCE);
-    await act(async () => propsOf(S.APPEARANCE).onSkip());
-    expect(currentStep()).toBe(S.APPEARANCE);
-
-    afterTheLock();
-    await act(async () => propsOf(S.APPEARANCE).setBusy(true));
-    await act(async () => propsOf(S.APPEARANCE).onSkip());
-    expect(currentStep()).toBe(S.APPEARANCE);
-
-    await act(async () => propsOf(S.APPEARANCE).setBusy(false));
-    await act(async () => propsOf(S.APPEARANCE).onSkip());
-    expect(currentStep()).toBe(S.COMPLETE);
-  });
-
-  it("skips on, and offers no skip on the last step", async () => {
-    useAppStore.setState({ onboardingStep: S.NUMERALS });
-    await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
-    await press(ONBOARDING_PART.SKIP);
-    expect(currentStep()).toBe(S.APPEARANCE);
-
-    await press(ONBOARDING_PART.SKIP);
-    expect(currentStep()).toBe(S.COMPLETE);
-    expect(screen.queryByTestId(ONBOARDING_PART.SKIP)).toBeNull();
-  });
-
-  it("ends the first run from the last step's own button", async () => {
-    useAppStore.setState({ onboardingStep: S.COMPLETE });
-    await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
-
-    await act(async () => propsOf(S.COMPLETE).onNext());
-
-    expect(useAppStore.getState().isFirstRun).toBe(false);
-  });
-
-  it("ignores Completion's button during the step lock, then ends the first run once", async () => {
+  // Skip on a counted step opens Today.
+  it("holds a step's own skip while busy and during the step lock, then opens Today once", async () => {
     const end = jest.fn(realSetIsFirstRun);
-    useAppStore.setState({ onboardingStep: S.APPEARANCE, setIsFirstRun: end });
+    useAppStore.setState({ onboardingStep: S.CITY, setIsFirstRun: end });
     await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
     await userEvent.press(screen.getByTestId(ONBOARDING_PART.CONTINUE));
-    expect(currentStep()).toBe(S.COMPLETE);
+    expect(currentStep()).toBe(S.TIMES);
 
-    await act(async () => propsOf(S.COMPLETE).onNext());
+    await act(async () => propsOf(S.TIMES).onSkip());
     expect(end).not.toHaveBeenCalled();
 
     afterTheLock();
+    await act(async () => propsOf(S.TIMES).setBusy(true));
+    await act(async () => propsOf(S.TIMES).onSkip());
+    expect(end).not.toHaveBeenCalled();
+
+    await act(async () => propsOf(S.TIMES).setBusy(false));
     await act(async () => {
-      propsOf(S.COMPLETE).onNext();
-      propsOf(S.COMPLETE).onNext();
+      propsOf(S.TIMES).onSkip();
+      propsOf(S.TIMES).onSkip();
     });
     expect(end).toHaveBeenCalledTimes(1);
     expect(end).toHaveBeenCalledWith(false);
   });
 
-  it("taps light on a step change, and plays only the success haptic on arrival at Completion", async () => {
-    realSteps.set(S.COMPLETE, CompleteStep);
-    useAppStore.setState({ onboardingStep: S.NUMERALS });
+  it("ends the first run from the last step's own button", async () => {
+    useAppStore.setState({ onboardingStep: S.ALERTS });
+    await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
+
+    await act(async () => propsOf(S.ALERTS).onNext());
+
+    expect(useAppStore.getState().isFirstRun).toBe(false);
+  });
+
+  it("ignores the last step's button during the step lock, then ends the first run once", async () => {
+    const end = jest.fn(realSetIsFirstRun);
+    useAppStore.setState({ onboardingStep: S.TIMES, setIsFirstRun: end });
+    await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
+    await userEvent.press(screen.getByTestId(ONBOARDING_PART.CONTINUE));
+    expect(currentStep()).toBe(S.ALERTS);
+
+    await act(async () => propsOf(S.ALERTS).onNext());
+    expect(end).not.toHaveBeenCalled();
+
+    afterTheLock();
+    await act(async () => {
+      propsOf(S.ALERTS).onNext();
+      propsOf(S.ALERTS).onNext();
+    });
+    expect(end).toHaveBeenCalledTimes(1);
+    expect(end).toHaveBeenCalledWith(false);
+  });
+
+  it("taps light on a step change", async () => {
+    useAppStore.setState({ onboardingStep: S.CITY });
     await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
 
     await press(ONBOARDING_PART.CONTINUE);
-    expect(currentStep()).toBe(S.APPEARANCE);
-    expect(HAPTIC[HAPTIC_FEEDBACK.LIGHT]).toHaveBeenCalledTimes(1);
 
-    clearHaptics();
-    await press(ONBOARDING_PART.CONTINUE);
-    expect(currentStep()).toBe(S.COMPLETE);
-    expect(HAPTIC[HAPTIC_FEEDBACK.SUCCESS]).toHaveBeenCalledTimes(1);
-    expect(firedHaptics()).toEqual([HAPTIC_FEEDBACK.SUCCESS]);
+    expect(currentStep()).toBe(S.TIMES);
+    expect(firedHaptics()).toEqual([HAPTIC_FEEDBACK.LIGHT]);
   });
 
   it("lets Android back through while it is leaving", async () => {
     const backPress = hardwareBack();
-    useAppStore.setState({ onboardingStep: S.NUMERALS });
+    useAppStore.setState({ onboardingStep: S.CITY });
     await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} leaving />);
 
     expect(await backPress()).toBe(false);
-    expect(currentStep()).toBe(S.NUMERALS);
+    expect(currentStep()).toBe(S.CITY);
   });
 
   describe("a step's own back", () => {
     it("takes the frame's Back, Android back and the escape gesture while it is set", async () => {
       const backPress = hardwareBack();
-      useAppStore.setState({ onboardingStep: S.NUMERALS });
+      useAppStore.setState({ onboardingStep: S.CITY });
       await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
       const toParent = jest.fn();
-      await act(async () => propsOf(S.NUMERALS).setBack(toParent));
+      await act(async () => propsOf(S.CITY).setBack(toParent));
 
       await press(ONBOARDING_PART.BACK);
       expect(await backPress()).toBe(true);
       await escape();
 
       expect(toParent).toHaveBeenCalledTimes(3);
-      expect(currentStep()).toBe(S.NUMERALS);
+      expect(currentStep()).toBe(S.CITY);
     });
 
     it("gives every back to the flow once it is cleared", async () => {
       const backPress = hardwareBack();
-      useAppStore.setState({ onboardingStep: S.APPEARANCE });
+      useAppStore.setState({ onboardingStep: S.TIMES });
       await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
       const toParent = jest.fn();
-      await act(async () => propsOf(S.APPEARANCE).setBack(toParent));
-      await act(async () => propsOf(S.APPEARANCE).setBack(null));
+      await act(async () => propsOf(S.TIMES).setBack(toParent));
+      await act(async () => propsOf(S.TIMES).setBack(null));
 
       await press(ONBOARDING_PART.BACK);
-      expect(currentStep()).toBe(S.NUMERALS);
+      expect(currentStep()).toBe(S.CITY);
       expect(await backPress()).toBe(true);
       afterTheLock();
       expect(currentStep()).toBe(S.WELCOME);
@@ -513,14 +485,15 @@ describe("OnboardingFlow", () => {
     });
 
     it("is dropped on a step change", async () => {
-      useAppStore.setState({ onboardingStep: S.NUMERALS });
+      useAppStore.setState({ onboardingStep: S.CITY });
       await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
       const toParent = jest.fn();
-      await act(async () => propsOf(S.NUMERALS).setBack(toParent));
+      await act(async () => propsOf(S.CITY).setBack(toParent));
 
-      await press(ONBOARDING_PART.SKIP);
+      await act(async () => propsOf(S.CITY).onNext());
+      afterTheLock();
       await press(ONBOARDING_PART.BACK);
-      expect(currentStep()).toBe(S.NUMERALS);
+      expect(currentStep()).toBe(S.CITY);
       // Back on the step that set it reaches a claim only if never dropped.
       await press(ONBOARDING_PART.BACK);
 
@@ -531,7 +504,7 @@ describe("OnboardingFlow", () => {
 
   describe("the frame around a counted step", () => {
     it("gives every control a role, a name and a 44pt target", async () => {
-      useAppStore.setState({ onboardingStep: S.NUMERALS });
+      useAppStore.setState({ onboardingStep: S.CITY });
       await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
 
       expect(screen.getByTestId(ONBOARDING_PART.CONTINUE)).toBeOnTheScreen();
@@ -539,7 +512,7 @@ describe("OnboardingFlow", () => {
     });
 
     it("moves back on VoiceOver's escape gesture", async () => {
-      useAppStore.setState({ onboardingStep: S.NUMERALS });
+      useAppStore.setState({ onboardingStep: S.CITY });
       await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
 
       await escape();
@@ -548,7 +521,7 @@ describe("OnboardingFlow", () => {
     });
 
     it("draws the count with digits of one width", async () => {
-      useAppStore.setState({ onboardingStep: S.NUMERALS });
+      useAppStore.setState({ onboardingStep: S.CITY });
       await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
 
       expect(progressText()).toHaveStyle({ fontVariant: ["tabular-nums"] });
@@ -557,89 +530,42 @@ describe("OnboardingFlow", () => {
 
   // A late onNext from a step already left must not move the user.
   it("ignores a request from a step the user has left", async () => {
-    useAppStore.setState({ onboardingStep: S.NUMERALS });
+    useAppStore.setState({ onboardingStep: S.CITY });
     await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
-    const left = propsOf(S.NUMERALS);
+    const left = propsOf(S.CITY);
 
-    await press(ONBOARDING_PART.SKIP);
     await press(ONBOARDING_PART.CONTINUE);
-    expect(currentStep()).toBe(S.COMPLETE);
+    await press(ONBOARDING_PART.CONTINUE);
+    expect(currentStep()).toBe(S.ALERTS);
     await act(async () => left.onNext());
 
-    expect(currentStep()).toBe(S.COMPLETE);
-  });
-
-  describe("a fetch that has stored the day", () => {
-    it("is passed going forward, as it is going back", async () => {
-      mockColumn = [S.WELCOME, S.LOCATION, S.FETCH, S.CALCULATION, S.NOTIFICATIONS, S.COMPLETE];
-      useAppStore.setState({ onboardingStep: S.LOCATION });
-      await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
-
-      await press(ONBOARDING_PART.CONTINUE);
-
-      expect(currentStep()).toBe(S.CALCULATION);
-    });
-
-    it("still runs going forward while no day is stored", async () => {
-      mockColumn = [S.WELCOME, S.LOCATION, S.FETCH, S.NOTIFICATIONS, S.COMPLETE];
-      useAppStore.setState({ onboardingStep: S.LOCATION });
-      await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
-
-      await press(ONBOARDING_PART.CONTINUE);
-
-      expect(currentStep()).toBe(S.FETCH);
-    });
-  });
-
-  // The step's number never repeats on a forward move, as steps leave and join.
-  it("keeps the number of a step that left the column", async () => {
-    mockColumn = [
-      S.WELCOME,
-      S.NUMERALS,
-      S.LOCATION,
-      S.LOCATION_PERMISSION,
-      S.NOTIFICATIONS,
-      S.COMPLETE,
-    ];
-    useAppStore.setState({ onboardingStep: S.LOCATION });
-    const view = await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
-    const place = (current: number, total: number) => t("onboarding.progress", { current, total });
-    expect(propsOf(S.LOCATION).progress).toBe(place(2, 4));
-
-    await press(ONBOARDING_PART.CONTINUE);
-    expect(propsOf(S.LOCATION_PERMISSION).progress).toBe(place(3, 4));
-
-    // The grant takes the prime out of the column and brings the fetch in.
-    mockColumn = [S.WELCOME, S.NUMERALS, S.LOCATION, S.FETCH, S.NOTIFICATIONS, S.COMPLETE];
-    await view.rerender(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
-
-    expect(currentStep()).toBe(S.FETCH);
-    expect(propsOf(S.FETCH).progress).toBe(place(4, 5));
+    expect(currentStep()).toBe(S.ALERTS);
   });
 
   describe("the direction of a move", () => {
     const { FORWARD, BACK } = STEP_DIRECTION;
 
+    // The language page leaves the column while it shows; its next step plays forward.
     it("comes from the order: a column move forward after a Back plays forward", async () => {
-      mockColumn = [S.WELCOME, S.NUMERALS, S.APPEARANCE, S.NOTIFICATIONS, S.COMPLETE];
-      useAppStore.setState({ onboardingStep: S.NOTIFICATIONS });
+      mockColumn = [S.WELCOME, S.LANGUAGE, S.CITY, S.TIMES];
+      useAppStore.setState({ onboardingStep: S.CITY });
       const view = await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
       await press(ONBOARDING_PART.BACK);
-      expect(currentStep()).toBe(S.APPEARANCE);
+      expect(currentStep()).toBe(S.LANGUAGE);
       jest.mocked(useSharedValue).mockClear();
 
       jest.mocked(withTiming).mockClear();
-      mockColumn = [S.WELCOME, S.NUMERALS, S.NOTIFICATIONS, S.COMPLETE];
+      mockColumn = [S.WELCOME, S.CITY, S.TIMES];
       await view.rerender(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
 
-      expect(currentStep()).toBe(S.NOTIFICATIONS);
+      expect(currentStep()).toBe(S.CITY);
       expect(useSharedValue).toHaveBeenCalledWith(enterOffset(FORWARD, false));
       expect(useSharedValue).not.toHaveBeenCalledWith(enterOffset(BACK, false));
       expectEntry(STEP_MOTION.FORWARD_MS);
     });
 
     it("plays back for a Back, and forward for Continue", async () => {
-      useAppStore.setState({ onboardingStep: S.APPEARANCE });
+      useAppStore.setState({ onboardingStep: S.TIMES });
       await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
 
       jest.mocked(useSharedValue).mockClear();
@@ -656,7 +582,7 @@ describe("OnboardingFlow", () => {
     });
   });
 
-  describe("Welcome and Completion are bare and uncounted", () => {
+  describe("Welcome is bare and uncounted", () => {
     it("draws no brand, skip, back, continue or progress on Welcome", async () => {
       await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
 
@@ -664,17 +590,19 @@ describe("OnboardingFlow", () => {
       expectBareFrame();
     });
 
-    it("counts the pages between Welcome and Completion; the last before Completion is N of N", async () => {
+    it("counts the steps after Welcome; the last is N of N", async () => {
       await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
-      const place = (current: number) => t("onboarding.progress", { current, total: 2 });
+      const place = (current: number) => t("onboarding.progress", { current, total: 3 });
 
       await leaveWelcome();
       expect(progressText()).toHaveTextContent(place(1));
       await press(ONBOARDING_PART.CONTINUE);
       expect(progressText()).toHaveTextContent(place(2));
+      await press(ONBOARDING_PART.CONTINUE);
+      expect(progressText()).toHaveTextContent(place(3));
     });
 
-    it("hands the step the same numbers, and Welcome and Completion none", async () => {
+    it("hands the step the same numbers, and Welcome none", async () => {
       await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
       expect(propsOf(S.WELCOME).progress).toBe("");
 
@@ -682,14 +610,13 @@ describe("OnboardingFlow", () => {
       await press(ONBOARDING_PART.CONTINUE);
       await press(ONBOARDING_PART.CONTINUE);
 
-      expect(propsOf(S.NUMERALS).progress).toBe(t("onboarding.progress", { current: 1, total: 2 }));
-      expect(propsOf(S.APPEARANCE).progress).toBe(
-        t("onboarding.progress", { current: 2, total: 2 })
-      );
-      expect(propsOf(S.COMPLETE).progress).toBe("");
+      expect(propsOf(S.CITY).progress).toBe(t("onboarding.progress", { current: 1, total: 3 }));
+      expect(propsOf(S.TIMES).progress).toBe(t("onboarding.progress", { current: 2, total: 3 }));
+      expect(propsOf(S.ALERTS).progress).toBe(t("onboarding.progress", { current: 3, total: 3 }));
     });
 
     it("fills the bar by the counted place", async () => {
+      mockColumn = [S.WELCOME, S.CITY, S.TIMES];
       await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
 
       const fill = () =>
@@ -699,16 +626,6 @@ describe("OnboardingFlow", () => {
       expect(fill()).toHaveStyle({ width: "50%" });
       await press(ONBOARDING_PART.CONTINUE);
       expect(fill()).toHaveStyle({ width: "100%" });
-    });
-
-    it("draws no brand, skip, back, continue or progress on Completion", async () => {
-      useAppStore.setState({ onboardingStep: S.APPEARANCE });
-      await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
-
-      await press(ONBOARDING_PART.CONTINUE);
-
-      expect(currentStep()).toBe(S.COMPLETE);
-      expectBareFrame();
     });
 
     it("brings the frame in after Welcome and takes it away on the way back", async () => {
@@ -755,29 +672,29 @@ describe("OnboardingFlow", () => {
 
     await leaveWelcome();
     expect(focus).not.toHaveBeenCalled();
-    await layOutHeading(S.NUMERALS);
-    await layOutHeading(S.NUMERALS);
+    await layOutHeading(S.CITY);
+    await layOutHeading(S.CITY);
 
     expect(focus).toHaveBeenCalledTimes(1);
-    expect(focus).toHaveBeenCalledWith(propsOf(S.NUMERALS).headingRef.current, "focus");
+    expect(focus).toHaveBeenCalledWith(propsOf(S.CITY).headingRef.current, "focus");
   });
 
   it("focuses a step's heading again when the user comes back to it", async () => {
     const focus = jest
       .spyOn(AccessibilityInfo, "sendAccessibilityEvent")
       .mockImplementation(() => {});
-    useAppStore.setState({ onboardingStep: S.NUMERALS });
+    useAppStore.setState({ onboardingStep: S.CITY });
     await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
-    await layOutHeading(S.NUMERALS);
+    await layOutHeading(S.CITY);
     await press(ONBOARDING_PART.CONTINUE);
-    await layOutHeading(S.APPEARANCE);
+    await layOutHeading(S.TIMES);
     focus.mockClear();
 
     await press(ONBOARDING_PART.BACK);
-    await layOutHeading(S.NUMERALS);
+    await layOutHeading(S.CITY);
 
     expect(focus).toHaveBeenCalledTimes(1);
-    expect(focus).toHaveBeenCalledWith(propsOf(S.NUMERALS).headingRef.current, "focus");
+    expect(focus).toHaveBeenCalledWith(propsOf(S.CITY).headingRef.current, "focus");
   });
 
   // A language change flips the enter side without remounting the sky.
@@ -799,218 +716,16 @@ describe("OnboardingFlow", () => {
     expect(mockSkyMounts).toBe(1);
   });
 
-  describe("a day run", () => {
-    const START_RUN = "start-run";
-    const PREVIEW = DAY_RUN[DAY_RUN_KIND.PREVIEW];
-    /** A step that starts the flow's run, as Appearance's button does. */
-    const RunStartStep = () => {
-      const run = useDayRun();
-      return <Pressable testID={START_RUN} onPress={() => run?.start()} />;
-    };
-    const startRun = () => act(async () => fireEvent.press(screen.getByTestId(START_RUN)));
-    const player = () => screen.queryByTestId(DAY_RUN_PLAYER_PART.FRAME);
-    /** Android back as React Native sends it: the newest handler first. */
-    const androidBack = () => {
-      const handlers = new Set<() => boolean | null | undefined>();
-      jest.spyOn(BackHandler, "addEventListener").mockImplementation((_, handler) => {
-        const press = handler as () => boolean | null | undefined;
-        handlers.add(press);
-        return { remove: () => handlers.delete(press) };
-      });
-      return () =>
-        act(async () => {
-          [...handlers].reverse().some((handler) => handler());
-        });
-    };
-
-    beforeEach(() => {
-      // Date stays real: the step lock reads the spied Date.now.
-      jest.useFakeTimers({ doNotFake: ["Date"] });
-      usePrayerTimesStore.setState({ todayTimings: null, usingDefaultLocation: false });
-      useAppStore.setState({ onboardingStep: S.APPEARANCE, mode: AppMode.SYSTEM });
-      realSteps.set(S.APPEARANCE, RunStartStep);
-    });
-    afterEach(() => {
-      jest.useRealTimers();
-    });
-
-    it("the player replaces Back and Continue during a run", async () => {
-      await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
-      expect(player()).toBeNull();
-
-      await startRun();
-      expect(player()).toBeOnTheScreen();
-      expect(screen.queryByTestId(ONBOARDING_PART.BACK)).toBeNull();
-      expect(screen.queryByTestId(ONBOARDING_PART.CONTINUE)).toBeNull();
-      expect(screen.getByTestId(ONBOARDING_PART.SKIP)).toBeOnTheScreen();
-
-      await act(async () => fireEvent.press(screen.getByTestId(DAY_RUN_PLAYER_PART.DONE)));
-      expect(player()).toBeNull();
-      expect(screen.getByTestId(ONBOARDING_PART.BACK)).toBeOnTheScreen();
-      expect(screen.getByTestId(ONBOARDING_PART.CONTINUE)).toBeOnTheScreen();
-    });
-
-    it("hardware back ends a run and stays on the step", async () => {
-      const back = androidBack();
-      await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
-      await startRun();
-
-      await back();
-      expect(player()).toBeNull();
-      expect(currentStep()).toBe(S.APPEARANCE);
-
-      await back();
-      expect(currentStep()).toBe(S.NUMERALS);
-    });
-
-    it("VoiceOver's escape ends a run and stays on the step", async () => {
-      await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
-      await startRun();
-
-      await escape();
-
-      expect(player()).toBeNull();
-      expect(currentStep()).toBe(S.APPEARANCE);
-    });
-
-    it("Skip ends a run and moves on", async () => {
-      await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
-      await startRun();
-
-      await act(async () => fireEvent.press(screen.getByTestId(ONBOARDING_PART.SKIP)));
-
-      expect(currentStep()).toBe(S.COMPLETE);
-      expect(player()).toBeNull();
-    });
-
-    // UIKit offers a magic tap to the focused element, then to its ancestors.
-    it("a magic tap anywhere on the step does what the player's toggle does", async () => {
-      mockReduced = true;
-      const frame = () =>
-        screen.getByTestId(ONBOARDING_PART.FRAME, { includeHiddenElements: true });
-      const magicTap = (testID: string) =>
-        act(async () => {
-          // userEvent has no accessibility actions, so the magic tap is fired.
-          fireEvent(screen.getByTestId(testID), "magicTap");
-        });
-      const toggleSays = (key: string) =>
-        expect(screen.getByTestId(DAY_RUN_PLAYER_PART.TOGGLE)).toHaveAccessibleName(t(key));
-      await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
-      expect(frame().props.onMagicTap).toBeUndefined();
-
-      await startRun();
-      toggleSays("common.pause");
-      await magicTap(START_RUN);
-      toggleSays("common.play");
-      await magicTap(DAY_RUN_PLAYER_PART.DONE);
-      toggleSays("common.pause");
-      for (let step = 0; step < Object.values(PHASE).length; step++) {
-        await act(() => jest.advanceTimersByTime(PREVIEW.phaseMs));
-      }
-      toggleSays("a11y.onboarding.dayPreview.replay");
-      await magicTap(START_RUN);
-      toggleSays("common.pause");
-
-      await act(async () => fireEvent.press(screen.getByTestId(DAY_RUN_PLAYER_PART.DONE)));
-      expect(player()).toBeNull();
-      expect(frame().props.onMagicTap).toBeUndefined();
-    });
-
-    describe("from the Appearance step's button", () => {
-      /** The real button, over a page sky; the stubbed background has none. */
-      const PlayDayStep = () => {
-        const sky = useLiveSky();
-        return (
-          <LiveSkyContext value={sky}>
-            <PlayDayButton />
-          </LiveSkyContext>
-        );
-      };
-      const focusSpy = () =>
-        jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent").mockImplementation(() => {});
-      const pressPlayDay = () =>
-        userEvent
-          .setup({ advanceTimers: jest.advanceTimersByTime })
-          .press(screen.getByTestId(PLAY_DAY_PART.BUTTON));
-
-      beforeEach(() => realSteps.set(S.APPEARANCE, PlayDayStep));
-
-      it.each([
-        ["hardware back", (back: () => Promise<void>) => back()],
-        ["VoiceOver's escape", () => escape()],
-      ])("%s gives reader focus back to the button", async (_case, close) => {
-        const back = androidBack();
-        const focus = focusSpy();
-        await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
-        await pressPlayDay();
-        expect(player()).toBeOnTheScreen();
-        focus.mockClear();
-
-        await close(back);
-
-        expect(player()).toBeNull();
-        expect(currentStep()).toBe(S.APPEARANCE);
-        // The button kept its view through the run, so the event has a target.
-        expect(stubMounts[S.APPEARANCE]).toBe(1);
-        expect(focus).toHaveBeenCalledTimes(1);
-        expect(focus).toHaveBeenCalledWith(
-          expect.objectContaining({
-            props: expect.objectContaining({ testID: PLAY_DAY_PART.BUTTON }),
-          }),
-          "focus"
-        );
-      });
-
-      it("Skip takes reader focus to the next step, not back to the button", async () => {
-        const focus = focusSpy();
-        await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
-        await pressPlayDay();
-        focus.mockClear();
-
-        await act(async () => fireEvent.press(screen.getByTestId(ONBOARDING_PART.SKIP)));
-        expect(focus).not.toHaveBeenCalled();
-        await layOutHeading(S.COMPLETE);
-
-        expect(currentStep()).toBe(S.COMPLETE);
-        expect(focus).toHaveBeenCalledTimes(1);
-        expect(focus).toHaveBeenCalledWith(propsOf(S.COMPLETE).headingRef.current, "focus");
-      });
-    });
-
-    // Reduce Motion holds each phase for one timer, so five timers end the run.
-    it("the sky mounts once across a run", async () => {
-      mockReduced = true;
-      await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
-      await startRun();
-      for (let step = 0; step < Object.values(PHASE).length; step++) {
-        await act(() => jest.advanceTimersByTime(PREVIEW.phaseMs));
-      }
-      expect(screen.getByTestId(DAY_RUN_PLAYER_PART.TOGGLE)).toHaveAccessibleName(
-        t("a11y.onboarding.dayPreview.replay")
-      );
-      await act(async () => fireEvent.press(screen.getByTestId(DAY_RUN_PLAYER_PART.DONE)));
-
-      expect(mockSkyMounts).toBe(1);
-      expect(stubMounts[S.APPEARANCE]).toBe(1);
-    });
-  });
   describe("the upgrade path", () => {
     const UPGRADE = ONBOARDING_PATH.UPGRADE;
     const renderUpgrade = () => renderWithTheme(<OnboardingFlow path={UPGRADE} />);
 
     beforeEach(() => {
       useAppStore.setState({ isFirstRun: false, upgradePath: UPGRADE_PATH_STATE.PENDING });
-      mockColumn = upgradeColumnFor();
+      mockColumn = [S.WHATS_NEW, S.READER];
     });
 
-    it("opens at the upgrade welcome", async () => {
-      await renderUpgrade();
-
-      expect(currentStep()).toBe(S.UPGRADE_WELCOME);
-      expectBareFrame();
-    });
-
-    // Later and Keep close the path from the welcome; the flow then fades out.
+    // An exit closes the path; the flow then fades out.
     it("draws nothing again when an exit writes the path's state", async () => {
       const commits = jest.fn();
       await renderWithTheme(
@@ -1020,95 +735,15 @@ describe("OnboardingFlow", () => {
       );
       commits.mockClear();
 
-      await act(async () => useAppStore.getState().setUpgradePath(UPGRADE_PATH_STATE.LATER));
+      await act(async () => useAppStore.getState().setUpgradePath(UPGRADE_PATH_STATE.DONE));
 
       expect(commits).not.toHaveBeenCalled();
-    });
-
-    it("Appearance is step 1 of 3", async () => {
-      await renderUpgrade();
-      await act(async () => propsOf(S.UPGRADE_WELCOME).onNext());
-      afterTheLock();
-
-      expect(currentStep()).toBe(S.APPEARANCE);
-      expect(progressText()).toHaveTextContent(t("onboarding.progress", { current: 1, total: 3 }));
-    });
-
-    it("a resumed path opens at Appearance", async () => {
-      useAppStore.setState({ upgradePath: UPGRADE_PATH_STATE.RESUMED });
-      await renderUpgrade();
-
-      expect(currentStep()).toBe(S.APPEARANCE);
     });
 
     it("hands each step the path it walks", async () => {
       await renderUpgrade();
 
-      expect(propsOf(S.UPGRADE_WELCOME).path).toBe(UPGRADE);
-    });
-
-    // Numerals comes after Text size here, though before it on a first run.
-    it("plays forward from Text size to Numerals", async () => {
-      useAppStore.setState({ upgradePath: UPGRADE_PATH_STATE.RESUMED });
-      await renderUpgrade();
-      await press(ONBOARDING_PART.CONTINUE);
-      expect(currentStep()).toBe(S.TEXT_SIZE);
-
-      jest.mocked(useSharedValue).mockClear();
-      await press(ONBOARDING_PART.CONTINUE);
-
-      expect(currentStep()).toBe(S.NUMERALS);
-      expect(useSharedValue).toHaveBeenCalledWith(enterOffset(STEP_DIRECTION.FORWARD, false));
-      expect(useSharedValue).not.toHaveBeenCalledWith(enterOffset(STEP_DIRECTION.BACK, false));
-    });
-
-    it.each([
-      [UPGRADE_PATH_STATE.PENDING, S.UPGRADE_WELCOME],
-      [UPGRADE_PATH_STATE.RESUMED, S.APPEARANCE],
-    ])("a killed path reopens at its start and records no step (%s)", async (state, start) => {
-      // A first run's saved step has no say over the upgrade path.
-      useAppStore.setState({ upgradePath: state, onboardingStep: S.TEXT_SIZE });
-      const view = await renderUpgrade();
-      if (start === S.UPGRADE_WELCOME) {
-        await act(async () => propsOf(S.UPGRADE_WELCOME).onNext());
-        afterTheLock();
-      }
-      await press(ONBOARDING_PART.CONTINUE);
-      await press(ONBOARDING_PART.CONTINUE);
-      expect(currentStep()).toBe(S.NUMERALS);
-      expect(useAppStore.getState().onboardingStep).toBe(S.TEXT_SIZE);
-
-      await view.unmount();
-      resetStepStubs();
-      await renderUpgrade();
-
-      expect(currentStep()).toBe(start);
-    });
-
-    it("finishing the path writes done", async () => {
-      useAppStore.setState({ upgradePath: UPGRADE_PATH_STATE.RESUMED });
-      mockColumn = [S.UPGRADE_WELCOME, S.APPEARANCE, S.UPGRADE_COMPLETE];
-      await renderUpgrade();
-      await press(ONBOARDING_PART.CONTINUE);
-      expect(currentStep()).toBe(S.UPGRADE_COMPLETE);
-
-      await act(async () => propsOf(S.UPGRADE_COMPLETE).onNext());
-
-      expect(useAppStore.getState().upgradePath).toBe(UPGRADE_PATH_STATE.DONE);
-      expect(useAppStore.getState().isFirstRun).toBe(false);
-    });
-
-    // The completion step plays its own success haptic.
-    it("plays no step haptic on arriving at the upgrade completion", async () => {
-      useAppStore.setState({ upgradePath: UPGRADE_PATH_STATE.RESUMED });
-      mockColumn = [S.UPGRADE_WELCOME, S.APPEARANCE, S.UPGRADE_COMPLETE];
-      await renderUpgrade();
-      clearHaptics();
-
-      await press(ONBOARDING_PART.CONTINUE);
-
-      expect(currentStep()).toBe(S.UPGRADE_COMPLETE);
-      expect(firedHaptics()).toEqual([]);
+      expect(propsOf(S.WHATS_NEW).path).toBe(UPGRADE);
     });
   });
 });

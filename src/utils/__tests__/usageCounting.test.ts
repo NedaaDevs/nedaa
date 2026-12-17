@@ -3,7 +3,6 @@
 import { MushafVersion } from "@/enums/quran";
 import { usePreferencesStore } from "@/stores/preferences";
 import { useQuranReaderStore } from "@/stores/quranReader";
-import { fourStepSwitch, onboardingConstants } from "@/test-helpers/fourStepSwitch";
 
 const API = "https://api.example";
 const realDev = __DEV__;
@@ -16,7 +15,6 @@ const counters = () => {
   process.env.EXPO_PUBLIC_API_URL = API;
   let loaded: (() => void)[] = [];
   jest.isolateModules(() => {
-    jest.doMock("@/constants/Onboarding", () => onboardingConstants);
     jest.doMock("@/stores/preferences", () => ({ usePreferencesStore }));
     jest.doMock("@/stores/quranReader", () => ({ useQuranReaderStore }));
     const { trackPlay } = jest.requireActual("@/services/quran-audio/playStats");
@@ -31,7 +29,6 @@ const countAll = () => counters().forEach((count) => count());
 const urls = () => jest.mocked<typeof fetch>(sent).mock.calls.map(([url]) => url);
 
 beforeEach(() => {
-  fourStepSwitch.on = true;
   Object.assign(global, { __DEV__: false });
   sent.mockClear();
   usePreferencesStore.setState({ shareUsageStats: true });
@@ -70,11 +67,4 @@ it("counts nothing for a person who turned counting off", () => {
   countAll();
 
   expect(sent).not.toHaveBeenCalled();
-});
-
-it("counts as before while the longer onboarding shows the line itself", () => {
-  fourStepSwitch.on = false;
-  countAll();
-
-  expect(sent).toHaveBeenCalledTimes(2);
 });

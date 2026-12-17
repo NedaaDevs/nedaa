@@ -1,17 +1,13 @@
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Section, SettingRow } from "@/components/quran/settings/SettingsControls";
 import { Switch } from "@/components/ui/switch";
 import { SwitchGroup } from "@/components/ui/switch-group";
-import { FOUR_STEP_ONBOARDING } from "@/constants/Onboarding";
-import { DownloadStatus } from "@/enums/quran";
 import type { QuranChromeColors } from "@/hooks/useQuranChromeColors";
 import { canRunEngine } from "@/services/quran-engine/engineSupport";
-import { EngineData } from "@/services/quran-engine/engineData";
-import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
-import { hasCurrentEdition, startedEarlier } from "@/utils/classicReader";
+import { startedEarlier } from "@/utils/classicReader";
 
 // On: the Classic reader; off: the new one. Both keep the reader's place.
 const useClassicReader = () => {
@@ -20,23 +16,14 @@ const useClassicReader = () => {
   return { classic, setClassic: (on: boolean) => setEngineEnabled(!on) };
 };
 
-// The new reader shows the edition's pages until its own are installed.
-const useClassicPagesStandIn = () => {
-  const engine = useSyncExternalStore(EngineData.subscribe, EngineData.snapshot);
-  const edition = useQuranStore(hasCurrentEdition);
-  return edition && engine.status !== DownloadStatus.COMPLETE;
-};
-
 /** The new reader's way to the Classic reader; its sheet closes as it goes. */
 const ClassicReaderRow = ({ onClose }: { onClose: () => void }) => {
   const { t } = useTranslation();
   const { classic, setClassic } = useClassicReader();
-  // Over the edition's pages the switch would read off over Classic pages; the
-  // four-step onboarding promises it at any time, so there it stays.
-  const standIn = useClassicPagesStandIn() && !FOUR_STEP_ONBOARDING;
   // Read once per mount; each opening of the sheet reads anew.
   const [earlier] = useState(startedEarlier);
-  if (standIn || !canRunEngine() || (!earlier && !classic)) return null;
+  // Onboarding promises this switch at any time, also over the edition's pages.
+  if (!canRunEngine() || (!earlier && !classic)) return null;
   return (
     <SwitchGroup
       label={t("quran.settings.classicReader")}

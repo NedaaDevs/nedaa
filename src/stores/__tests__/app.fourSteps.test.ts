@@ -6,11 +6,6 @@ import { AppDirection, AppLocale, AppMode } from "@/enums/app";
 import { useAppStore } from "@/stores/app";
 import { onboardingPathFor } from "@/utils/onboardingPath";
 
-jest.mock("@/constants/Onboarding", () => ({
-  ...jest.requireActual("@/constants/Onboarding"),
-  FOUR_STEP_ONBOARDING: true,
-}));
-
 const mockSaved = new Map<string, string>();
 jest.mock("expo-sqlite/kv-store", () => ({
   __esModule: true,

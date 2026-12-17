@@ -15,7 +15,7 @@ import {
   type WhatsNewEntry,
 } from "@/constants/WhatsNew";
 import i18n from "@/localization/i18n";
-import { UPGRADE_PATH_STATE, type UpgradePathState } from "@/constants/UpgradePath";
+import { UPGRADE_PATH_STATE } from "@/constants/UpgradePath";
 import { OS_FONT_SCALE_OFFER_THRESHOLD } from "@/constants/TextSize";
 import { DEFAULT_FACES } from "@/constants/Fonts";
 import { useAppStore } from "@/stores/app";
@@ -306,7 +306,7 @@ describe("Release notes, one renderer", () => {
   });
 });
 
-// The upgrade path covers the new look, so the sheet never repeats it.
+// What's New waits for the upgrade path, whose two pages cover none of its entries.
 describe("What's New and the upgrade path", () => {
   afterEach(() => {
     jest.useRealTimers();
@@ -321,7 +321,7 @@ describe("What's New and the upgrade path", () => {
   };
 
   it("What's New waits until the path is done", async () => {
-    useAppStore.setState({ isFirstRun: false, upgradePath: UPGRADE_PATH_STATE.LATER });
+    useAppStore.setState({ isFirstRun: false, upgradePath: UPGRADE_PATH_STATE.PENDING });
 
     expect(await launchCards()).toHaveLength(0);
   });
@@ -337,25 +337,25 @@ describe("What's New and the upgrade path", () => {
   });
 
   // A 2.x user with large text who saw every other entry, upgrading to V3.
-  describe.each<[string, UpgradePathState]>([
-    ["Keep my settings", UPGRADE_PATH_STATE.DONE],
-    ["Later, then the card's dismiss", UPGRADE_PATH_STATE.LATER],
-  ])("after %s", (_exit, exit) => {
-    it("the next launch shows no Text-size sheet", async () => {
-      jest.spyOn(PixelRatio, "getFontScale").mockReturnValue(OS_FONT_SCALE_OFFER_THRESHOLD);
-      useAppStore.setState({
-        isFirstRun: false,
-        upgradePath: UPGRADE_PATH_STATE.PENDING,
-        dismissedFeatureCards: ALL_WHATS_NEW_IDS.filter((id) => id !== WhatsNewId.TEXT_SIZE),
-      });
-      // The first V3 launch shows the path, and the user leaves it.
-      useAppStore.getState().markUpgradeShown();
-      useAppStore.getState().setUpgradePath(exit);
-      // A later launch, with the path done for good.
-      useAppStore.setState({ upgradePath: UPGRADE_PATH_STATE.DONE, upgradeShownThisLaunch: false });
-
-      expect(await launchCards()).toHaveLength(0);
+  it("the launch after the path shows the Text-size entry, which the path does not cover", async () => {
+    jest.spyOn(PixelRatio, "getFontScale").mockReturnValue(OS_FONT_SCALE_OFFER_THRESHOLD);
+    useAppStore.setState({
+      isFirstRun: false,
+      upgradePath: UPGRADE_PATH_STATE.PENDING,
+      dismissedFeatureCards: ALL_WHATS_NEW_IDS.filter((id) => id !== WhatsNewId.TEXT_SIZE),
     });
+    // The first V3 launch shows the path, and the user finishes it.
+    useAppStore.getState().markUpgradeShown();
+    useAppStore.getState().setUpgradePath(UPGRADE_PATH_STATE.DONE);
+    // A later launch.
+    useAppStore.setState({ upgradeShownThisLaunch: false });
+
+    const cards = await launchCards();
+    expect(cards).toHaveLength(1);
+    expect(cards[0]).toHaveProp(
+      "accessibilityLabel",
+      expect.stringContaining(i18n.t("whatsNew.textSize.title"))
+    );
   });
 
   it("What's New shows once the path is done on a later launch", async () => {

@@ -1,11 +1,8 @@
 import {
   FIRST_RUN_STEP_ORDER,
-  FOUR_STEP_ONBOARDING,
   FOUR_STEP_ORDER,
-  LAST_STEP,
   ONBOARDING_PATH,
   ONBOARDING_STEP as S,
-  STEP_ORDER,
   TWO_PAGE_UPGRADE_ORDER,
   UPGRADE_STEP_ORDER,
   type FirstRunStepId,
@@ -195,25 +192,6 @@ export type Walk = {
   resume: (saved: OnboardingStepId | null) => OnboardingStepId | null;
 };
 
-const longerWalk = (
-  path: OnboardingPath,
-  column: (input: ColumnInput) => OnboardingStepId[]
-): Walk => ({
-  order: STEP_ORDER[path],
-  column,
-  uncounted: UNCOUNTED,
-  bare: UNCOUNTED,
-  completion: LAST_STEP[path],
-  keepsCount: false,
-  skipLeaves: false,
-  resume: (saved) => saved,
-});
-
-const LONGER_WALKS: Record<OnboardingPath, Walk> = {
-  [ONBOARDING_PATH.FIRST_RUN]: longerWalk(ONBOARDING_PATH.FIRST_RUN, onboardingColumn),
-  [ONBOARDING_PATH.UPGRADE]: longerWalk(ONBOARDING_PATH.UPGRADE, upgradeColumn),
-};
-
 /** The four-step flow's step that asks what each longer one asked. */
 const TAKEN_OVER_BY: Partial<Record<OnboardingStepId, OnboardingStepId>> = {
   [S.NUMERALS]: S.CITY,
@@ -253,8 +231,7 @@ const FOUR_STEP_WALKS: Record<OnboardingPath, Walk> = {
 };
 
 /** The walk this build opens for a path. */
-export const walkFor = (path: OnboardingPath): Walk =>
-  (FOUR_STEP_ONBOARDING ? FOUR_STEP_WALKS : LONGER_WALKS)[path];
+export const walkFor = (path: OnboardingPath): Walk => FOUR_STEP_WALKS[path];
 
 /** The steps of a column that "N of M" counts. */
 export const countedSteps = (

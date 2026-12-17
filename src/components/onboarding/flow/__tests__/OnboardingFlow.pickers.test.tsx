@@ -18,7 +18,7 @@ import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { never } from "@/test-helpers/promises";
 import { renderWithTheme } from "@/test-helpers/theme";
 import type { ManualLocation } from "@/types/location";
-import { requestLocationPermission } from "@/utils/location";
+import { checkLocationPermission } from "@/utils/location";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
@@ -33,7 +33,7 @@ jest.mock("@/utils/measureInWindow", () => ({ measureInWindow: () => Promise.res
 jest.mock("@/utils/date", () => jest.requireActual("@/test-helpers/hijriDateMock"));
 jest.mock("@/utils/location", () => ({
   ...jest.requireActual("@/utils/location"),
-  requestLocationPermission: jest.fn(),
+  checkLocationPermission: jest.fn(),
 }));
 
 const mockPicker: { onEnterCoordinates?: () => void } = {};
@@ -49,15 +49,7 @@ jest.mock("@/components/location/CoordinateEntry", () => ({
   default: () => null,
 }));
 
-const COLUMN: OnboardingStepId[] = [
-  S.WELCOME,
-  S.TEXT_SIZE,
-  S.LOCATION,
-  S.LOCATION_PERMISSION,
-  S.FETCH,
-  S.NOTIFICATIONS,
-  S.COMPLETE,
-];
+const COLUMN: OnboardingStepId[] = [S.WELCOME, S.CITY, S.TIMES, S.ALERTS];
 let mockColumn = COLUMN;
 jest.mock("@/components/onboarding/flow/useOnboardingColumn", () => ({
   ...jest.requireActual("@/components/onboarding/flow/useOnboardingColumn"),
@@ -82,37 +74,22 @@ const renderAt = async (step: OnboardingStepId) => {
   await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
 };
 
-/** Opens each host's city picker from the step's first view. */
-const OPEN_PICKER = {
-  [S.LOCATION]: async () => {
-    await user.press(
-      screen.getByRole("radio", { name: new RegExp(t("onboarding.location.city")) })
-    );
-    await user.press(screen.getByTestId(ONBOARDING_PART.CONTINUE));
-  },
-  [S.LOCATION_PERMISSION]: async () => {
-    await user.press(screen.getByTestId(ONBOARDING_PART.CONTINUE));
-    await user.press(screen.getByTestId(ONBOARDING_PART.CHOOSE_CITY));
-  },
-  [S.FETCH]: async () => {
-    await user.press(screen.getByTestId(ONBOARDING_PART.CHOOSE_CITY));
-  },
-} satisfies Partial<Record<OnboardingStepId, () => Promise<void>>>;
-const PICKER_HOSTS = Object.keys(OPEN_PICKER) as (keyof typeof OPEN_PICKER)[];
+const openPicker = () => user.press(screen.getByTestId(ONBOARDING_PART.CHOOSE_CITY));
 
 beforeEach(async () => {
   jest.useFakeTimers();
   await act(() => i18n.changeLanguage(AppLocale.EN));
   delete mockPicker.onEnterCoordinates;
-  jest.mocked(requestLocationPermission).mockResolvedValue({ granted: false });
+  // The phone's own read never answers: the step stays on its choice.
+  jest.mocked(checkLocationPermission).mockReturnValue(never());
   handlers.length = 0;
   jest.spyOn(BackHandler, "addEventListener").mockImplementation((_, handler) => {
     handlers.push(handler as () => boolean | null | undefined);
     return { remove: () => {} };
   });
-  useAppStore.setState({ isFirstRun: true, locale: AppLocale.EN });
+  useAppStore.setState({ isFirstRun: true, onboardingCounted: null, locale: AppLocale.EN });
   mockColumn = COLUMN;
-  // The fetch waits on a load that never answers: it stays on its loading view.
+  // Loads never answer, so no city has its times stored.
   useLocationStore.setState({
     locationMode: LocationMode.MANUAL,
     manualLocation: null,
@@ -130,22 +107,19 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-it.each(PICKER_HOSTS)(
-  "draws no Continue while the %s step's city picker shows; Skip stays",
-  async (step) => {
-    await renderAt(step);
+it("draws no Continue while the city picker shows; Skip stays", async () => {
+  await renderAt(S.CITY);
 
-    await OPEN_PICKER[step]();
+  await openPicker();
 
-    expect(heading("location.picker.title")).toBeOnTheScreen();
-    expect(continueShown()).toBe(false);
-    expect(screen.getByTestId(ONBOARDING_PART.SKIP)).toBeOnTheScreen();
-  }
-);
+  expect(heading("location.picker.title")).toBeOnTheScreen();
+  expect(continueShown()).toBe(false);
+  expect(screen.getByTestId(ONBOARDING_PART.SKIP)).toBeOnTheScreen();
+});
 
 it("walks back out of the sub-views on each trigger, then to the previous step", async () => {
-  await renderAt(S.LOCATION);
-  await OPEN_PICKER[S.LOCATION]();
+  await renderAt(S.CITY);
+  await openPicker();
   await act(async () => mockPicker.onEnterCoordinates?.());
   expect(heading("location.coordinates.title")).toBeOnTheScreen();
 
@@ -154,33 +128,12 @@ it("walks back out of the sub-views on each trigger, then to the previous step",
 
   await pressHardwareBack();
   expect(heading("onboarding.location.question")).toBeOnTheScreen();
-  expect(continueShown()).toBe(true);
 
   await escape();
-  expect(heading("onboarding.textSize.chooseTitle")).toBeOnTheScreen();
+  expect(heading("onboarding.welcome.title")).toBeOnTheScreen();
 });
 
-it("returns the fetch's picker to a new load, with no Continue", async () => {
-  await renderAt(S.FETCH);
-  await OPEN_PICKER[S.FETCH]();
-
-  await pressFrameBack();
-
-  expect(heading("onboarding.fetch.title")).toBeOnTheScreen();
-  expect(continueShown()).toBe(false);
-});
-
-it("returns the prime's picker to its denial, where Continue moves on", async () => {
-  await renderAt(S.LOCATION_PERMISSION);
-  await OPEN_PICKER[S.LOCATION_PERMISSION]();
-
-  await pressFrameBack();
-
-  expect(screen.getByText(t("onboarding.location.deniedBody"))).toBeOnTheScreen();
-  expect(continueShown()).toBe(true);
-});
-
-describe("leaving the fetch's picker on the automatic path", () => {
+describe("leaving the city picker", () => {
   const MECCA: ManualLocation = {
     cityId: 1,
     name: "Mecca",
@@ -192,18 +145,12 @@ describe("leaving the fetch's picker on the automatic path", () => {
     longitude: 39.8,
     timezone: "Asia/Riyadh",
   };
-  /** A resume on the prime keeps automatic; with no prime it lands on fetch. */
-  const resumeAtFetch = () => {
-    mockColumn = COLUMN.filter((id) => id !== S.LOCATION_PERMISSION);
-    return renderAt(S.LOCATION_PERMISSION);
-  };
   const cityKept = () => useLocationStore.getState().manualLocation !== null;
 
   it("keeps a city stored before the run", async () => {
     useLocationStore.setState({ manualLocation: MECCA, manualLocationChosenAt: Date.now() - 1 });
-    await resumeAtFetch();
-    expect(heading("onboarding.fetch.title")).toBeOnTheScreen();
-    await OPEN_PICKER[S.FETCH]();
+    await renderAt(S.CITY);
+    await openPicker();
 
     await pressFrameBack();
 
@@ -212,8 +159,8 @@ describe("leaving the fetch's picker on the automatic path", () => {
   });
 
   it("drops a city tried in this run", async () => {
-    await resumeAtFetch();
-    await OPEN_PICKER[S.FETCH]();
+    await renderAt(S.CITY);
+    await openPicker();
     // A pick there stored its city, then its times failed to load.
     useLocationStore.setState({ manualLocation: MECCA, manualLocationChosenAt: Date.now() });
 
