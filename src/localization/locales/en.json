@@ -159,6 +159,7 @@
   "a11y.customAthkar.deleteGroup": "Delete this athkar group",
   "a11y.customAthkar.deleteRow": "Delete dhikr {{number}}",
   "a11y.customAthkar.deleteThikir": "Remove thikir",
+  "a11y.customAthkar.preview": "Preview of the athkar as a session reads them",
   "a11y.customSound.pickFile": "Select audio file",
   "a11y.customSound.previewSound": "Preview sound {{name}}",
   "a11y.customSound.deleteSound": "Delete sound {{name}}",

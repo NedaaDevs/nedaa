@@ -225,6 +225,7 @@
   "a11y.customAthkar.deleteGroup": "حذف هذه المجموعة",
   "a11y.customAthkar.deleteRow": "حذف الذكر {{number}}",
   "a11y.customAthkar.deleteThikir": "حذف الذكر",
+  "a11y.customAthkar.preview": "معاينة الأذكار كما تظهر في الجلسة",
   "a11y.customSound.pickFile": "اختيار ملف صوتي",
   "a11y.customSound.previewSound": "معاينة الصوت {{name}}",
   "a11y.customSound.deleteSound": "حذف الصوت {{name}}",
