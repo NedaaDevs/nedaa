@@ -441,6 +441,54 @@ describe("the phone's answer", () => {
     expect(lastPrimary(props.setPrimary)).toBeNull();
   });
 
+  const BODY_KEYS = ["body", "bodyOwn", "bodyShort", "bodySilent"];
+  const promises = () => ({
+    body: BODY_KEYS.filter((key) => screen.queryByText(t(`onboarding.alerts.${key}`)) !== null),
+    focus: screen.queryByText(t("onboarding.notifications.focusNote")) !== null,
+  });
+
+  it.each([
+    ["not asked", PermissionStatus.UNDETERMINED, true],
+    ["free to ask again", PermissionStatus.DENIED, true],
+    ["allowed", PermissionStatus.GRANTED, true],
+    ["refused for good", PermissionStatus.DENIED, false],
+  ])("says what will play while %s", async (_, status, canAskAgain) => {
+    Platform.OS = PlatformType.IOS;
+    phoneSays(status, canAskAgain);
+    await renderWithTheme(<AlertsStep {...stepProps()} />);
+    await act(async () => {});
+
+    expect(promises()).toEqual({ body: canAskAgain ? ["body"] : [], focus: canAskAgain });
+    expect(
+      screen.getByRole("header", { name: t("onboarding.notifications.question") })
+    ).toBeOnTheScreen();
+    expect(screen.queryByTestId(ONBOARDING_PART.NOTIFICATIONS_DENIED) !== null).toBe(!canAskAgain);
+  });
+
+  it.each([
+    ["a prayer's own sound", { [PRAYER_ID.FAJR]: { prayer: { sound: SOUND.TAKBIR } } }, undefined],
+    ["a short sound", {}, SOUND.TAKBIR],
+    ["no sound", {}, SILENT_SOUND],
+  ])("promises nothing with %s once refused for good", async (_, overrides, sound) => {
+    const { settings } = useNotificationStore.getState();
+    const prayer = {
+      ...settings.defaults.prayer,
+      ...(sound ? { sound: sound as typeof settings.defaults.prayer.sound } : {}),
+    };
+    useNotificationStore.setState({
+      settings: { ...settings, overrides, defaults: { ...settings.defaults, prayer } },
+    });
+    Platform.OS = PlatformType.IOS;
+    phoneSays(PermissionStatus.DENIED);
+    await renderWithTheme(<AlertsStep {...stepProps()} />);
+    await screen.findByTestId(ONBOARDING_PART.NOTIFICATIONS_DENIED);
+
+    expect(promises()).toEqual({ body: [], focus: false });
+    expect(
+      screen.getByRole("button", { name: t("notification.permission.openSettings") })
+    ).toBeOnTheScreen();
+  });
+
   it("speaks a new no once on iOS", async () => {
     const before = Platform.OS;
     Platform.OS = PlatformType.IOS;

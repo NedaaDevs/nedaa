@@ -214,6 +214,9 @@ export const AlertsStep = ({
   useIosAnnouncement(denied ? deniedBody : null);
   const { access, action } = useNotificationAccess();
 
+  // Refused for good, nothing will play, so no line says it will.
+  const body = t(mixed ? "onboarding.alerts.bodyOwn" : bodyKey(sound));
+
   // Skip ends the walk while this step is still drawn.
   useEffect(() => {
     if (leaving) void soundPreviewManager.stopPreview();
@@ -255,7 +258,7 @@ export const AlertsStep = ({
         onHeadingLayout={onHeadingLayout}
         progress={progress}
         title={t("onboarding.notifications.question")}
-        body={t(mixed ? "onboarding.alerts.bodyOwn" : bodyKey(sound))}
+        body={denied ? undefined : body}
       />
       <SkyOccluder>
         <PrayerGrid nextOnly mark={Bell} />
@@ -292,8 +295,9 @@ export const AlertsStep = ({
         <VStack gap="$3">
           <Note icon={Pointer} text={t("onboarding.alerts.whereLater")} />
           {/* Only iOS marks the athan time-sensitive, which asks to come
-              through a Focus. With a prayer's own sound, no athan is certain. */}
-          {Platform.OS === PlatformType.IOS && !mixed ? (
+              through a Focus. With a prayer's own sound, or a refusal for
+              good, no athan is certain. */}
+          {Platform.OS === PlatformType.IOS && !mixed && !denied ? (
             <Note icon={Moon} text={t("onboarding.notifications.focusNote")} />
           ) : null}
           {denied ? (
