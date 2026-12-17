@@ -21,6 +21,9 @@ import { renderWithTheme } from "@/test-helpers/theme";
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: () => false }));
 jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
+jest.mock("react-native-safe-area-context", () =>
+  jest.requireActual("@/test-helpers/safeAreaMock")
+);
 
 const t = i18n.t.bind(i18n);
 /** Records each change handed to the theme dissolve, then runs it. */
