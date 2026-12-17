@@ -4,11 +4,13 @@ import EditCustomAthkar from "@/app/custom-athkar/[id]";
 import NewCustomAthkar from "@/app/custom-athkar/new";
 import { AccessibilityInfo, Alert, StyleSheet, Text } from "react-native";
 import { router, usePathname } from "expo-router";
-import { act, userEvent } from "@testing-library/react-native";
+import { act, userEvent, within } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 import { getTokenValue } from "tamagui";
 
 import { CUSTOM_EDITOR_PART } from "@/components/athkar/CustomAthkarEditor";
+import { CUSTOM_PREVIEW_PART } from "@/components/athkar/CustomAthkarPreview";
+import { PANE_PART } from "@/components/ui/pane-pair";
 import { STICKY_ACTION_PART } from "@/components/ui/sticky-action-bar";
 import { MessageToast } from "@/components/feedback";
 import { STEPPER_PART } from "@/components/ui/stepper";
@@ -22,7 +24,7 @@ import { usePreferencesStore } from "@/stores/preferences";
 import { controlProblems } from "@/test-helpers/controls";
 import { ThemeProvider } from "@/test-helpers/theme";
 import { PHONE, WINDOWS, setWindow } from "@/test-helpers/window";
-import { YOGA_ERRATA, layOutHost } from "@/test-helpers/yogaPlacement";
+import { YOGA_ERRATA, layOutHost, type Span } from "@/test-helpers/yogaPlacement";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
@@ -38,6 +40,12 @@ const GROUP = { id: 3, title: "After prayer", sortOrder: 0 };
 const NEW_ROUTE = CUSTOM_ATHKAR_HREF.NEW.slice(1);
 const EDIT_ROUTE = "custom-athkar/[id]";
 const EDIT_HREF = customAthkarEditHref(GROUP.id) as string;
+/** An iPhone 14's window: a phone, where only the form fits. */
+const PHONE_390 = { width: 390, height: 844 };
+/** The Duo's inner screen turned: wide enough for a second pane. */
+const DUO_INNER_TURNED = { width: WINDOWS.duoInner.height, height: WINDOWS.duoInner.width };
+/** What a reader acts on; the preview holds none of them. */
+const CONTROL_ROLES = ["button", "link", "switch", "textbox"] as const;
 const ITEMS = [
   { id: 30, groupId: GROUP.id, arabicText: "أستغفر الله", userCount: 3, sortOrder: 0 },
   { id: 31, groupId: GROUP.id, arabicText: "سبحان الله", userCount: 33, sortOrder: 1 },
@@ -69,6 +77,16 @@ const saveButton = () => screen.getByRole("button", { name: t("athkar.customAthk
 const deleteRowButton = (number: number) =>
   screen.getByRole("button", { name: t("a11y.customAthkar.deleteRow", { number }) });
 const pathname = () => screen.getByTestId("pathname");
+const preview = () => screen.getByTestId(CUSTOM_PREVIEW_PART.ROOT);
+/** Whether `first` ends before `next` begins. */
+const endsBefore = (first: Span, next: Span) => first.left + first.width <= next.left;
+/** The screen as Yoga places it in a window `width` wide. */
+const laidOut = (window: { width: number }, direction: AppDirection) =>
+  layOutHost(screen.getByTestId(CUSTOM_EDITOR_PART.ROOT), {
+    width: window.width,
+    direction,
+    errata: YOGA_ERRATA.REACT_NATIVE,
+  });
 
 /** The value of the field reader focus went to last. */
 const focusedValue = (focus: jest.SpyInstance) => {
@@ -118,6 +136,132 @@ describe.each([AppDirection.LTR, AppDirection.RTL])("on an expanded window, %s",
     const inset = layout.content(screen.getByTestId(CUSTOM_EDITOR_PART.CONTENT));
     expect(layout.content(header)).toEqual(inset);
     expect(layout.content(screen.getByTestId(STICKY_ACTION_PART.CONTENT))).toEqual(inset);
+  });
+});
+
+// One pane fits a phone: the pair shows the form alone, as the screen drew without one.
+describe("on a phone, 390 wide", () => {
+  it("draws the form the full width, its header, fields and Save bar in line, and no preview", async () => {
+    await setWindow(PHONE_390);
+    await renderAt(CUSTOM_ATHKAR_HREF.NEW);
+    const layout = await laidOut(PHONE_390, AppDirection.LTR);
+    const header = screen.getByRole("header", { name: t("athkar.customAthkar.new") }).parent!;
+    const form = layout.span(screen.getByTestId(CUSTOM_EDITOR_PART.CONTENT));
+    const inset = layout.content(screen.getByTestId(CUSTOM_EDITOR_PART.CONTENT));
+
+    expect(form.width).toBe(PHONE_390.width);
+    expect(layout.span(header)).toEqual(form);
+    expect(layout.content(header)).toEqual(inset);
+    // A phone's Save bar keeps its own, narrower, gutter.
+    const barGutter = getTokenValue("$group", "space");
+    expect(layout.content(screen.getByTestId(STICKY_ACTION_PART.CONTENT))).toEqual({
+      left: barGutter,
+      width: PHONE_390.width - 2 * barGutter,
+    });
+    expect(screen.getByTestId(PANE_PART.PAIR)).toBeOnTheScreen();
+    expect(screen.queryByTestId(PANE_PART.END)).toBeNull();
+    expect(screen.queryByTestId(CUSTOM_PREVIEW_PART.ROOT)).toBeNull();
+  });
+
+  it("takes a dhikr and asks for the name before it saves", async () => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    const user = userEvent.setup();
+    await setWindow(PHONE_390);
+    await renderAt(CUSTOM_ATHKAR_HREF.NEW);
+
+    await user.type(dhikrFields()[0], "الحمد لله");
+    await user.press(saveButton());
+
+    expect(alert).toHaveBeenCalledWith(t("athkar.customAthkar.nameRequired"));
+    expect(createGroup).not.toHaveBeenCalled();
+  });
+});
+
+// Two panes fit a wide window: the form on the start side, a preview on the end side.
+describe("on a wide window", () => {
+  const iPad = WINDOWS.ipad11;
+
+  it.each([AppDirection.LTR, AppDirection.RTL])(
+    "places the preview beside the form, %s",
+    async (direction) => {
+      await setWindow(iPad);
+      await renderAt(EDIT_HREF, direction === AppDirection.RTL);
+      const layout = await laidOut(iPad, direction);
+      const form = layout.span(screen.getByTestId(PANE_PART.START));
+      const beside = layout.span(screen.getByTestId(PANE_PART.END));
+      const [start, end] = direction === AppDirection.LTR ? [form, beside] : [beside, form];
+
+      expect(
+        within(screen.getByTestId(PANE_PART.START)).getByTestId(CUSTOM_EDITOR_PART.CONTENT)
+      ).toBeOnTheScreen();
+      expect(
+        within(screen.getByTestId(PANE_PART.END)).getByTestId(CUSTOM_PREVIEW_PART.ROOT)
+      ).toBeOnTheScreen();
+      expect(endsBefore(start, end)).toBe(true);
+      expect(form.width + beside.width).toBeLessThan(iPad.width);
+    }
+  );
+
+  it("previews a dhikr as it is typed, and nothing while it is blank", async () => {
+    const user = userEvent.setup();
+    await setWindow(iPad);
+    await renderAt(CUSTOM_ATHKAR_HREF.NEW);
+
+    expect(preview()).toHaveTextContent(/^\s*$/);
+    await user.type(dhikrFields()[0], "باسمك اللهم");
+    expect(preview()).toHaveTextContent("باسمك اللهم");
+
+    await user.press(screen.getByRole("button", { name: t("athkar.customAthkar.addRow") }));
+    expect(preview()).toHaveTextContent("باسمك اللهم");
+  });
+
+  it("previews the saved athkar and follows an edit", async () => {
+    const user = userEvent.setup();
+    await setWindow(iPad);
+    await renderAt(EDIT_HREF);
+
+    expect(preview()).toHaveTextContent(/أستغفر الله\s*سبحان الله/);
+    await user.type(dhikrFields()[1], " وحمدك");
+    expect(preview()).toHaveTextContent(/أستغفر الله\s*سبحان الله وحمدك/);
+  });
+
+  it("names the preview and leaves nothing in it to press", async () => {
+    await setWindow(iPad);
+    await renderAt(EDIT_HREF);
+    const end = within(screen.getByTestId(PANE_PART.END));
+
+    expect(preview()).toHaveProp("accessibilityLabel", t("a11y.customAthkar.preview"));
+    for (const role of CONTROL_ROLES) expect(end.queryByRole(role)).toBeNull();
+    expect(controlProblems()).toEqual([]);
+  });
+});
+
+// A fold or a turn changes the panes; it must not touch the form.
+describe("a window that changes width", () => {
+  it("keeps the form and what was typed as the preview comes and goes", async () => {
+    const user = userEvent.setup();
+    await setWindow(WINDOWS.duoOuter);
+    await renderAt(EDIT_HREF);
+    const form = screen.getByTestId(CUSTOM_EDITOR_PART.CONTENT);
+    const field = dhikrFields()[1];
+    await user.type(field, " وحمدك");
+
+    await setWindow(DUO_INNER_TURNED);
+    expect(screen.getByTestId(CUSTOM_EDITOR_PART.CONTENT)).toBe(form);
+    expect(dhikrFields()[1]).toBe(field);
+    expect(field.props.value).toBe("سبحان الله وحمدك");
+    expect(preview()).toHaveTextContent(/أستغفر الله\s*سبحان الله وحمدك/);
+
+    await setWindow(WINDOWS.duoOuter);
+    expect(screen.getByTestId(CUSTOM_EDITOR_PART.CONTENT)).toBe(form);
+    expect(dhikrFields()[1]).toBe(field);
+    expect(screen.queryByTestId(PANE_PART.END)).toBeNull();
+
+    await user.press(saveButton());
+    expect(updateGroup).toHaveBeenCalledWith(GROUP.id, GROUP.title, [
+      { id: 30, arabicText: "أستغفر الله", userCount: 3 },
+      { id: 31, arabicText: "سبحان الله وحمدك", userCount: 33 },
+    ]);
   });
 });
 

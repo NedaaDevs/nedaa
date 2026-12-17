@@ -4,6 +4,7 @@ import { useNavigation, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Plus } from "lucide-react-native";
 
+import { CustomAthkarPreview } from "@/components/athkar/CustomAthkarPreview";
 import { MessageToast } from "@/components/feedback";
 import { OpaqueBackground } from "@/components/ui/background";
 import { Button } from "@/components/ui/button";
@@ -12,6 +13,7 @@ import { HStack } from "@/components/ui/hstack";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { ListGroup } from "@/components/ui/list-group";
+import { NARROW, PanePair } from "@/components/ui/pane-pair";
 import { Pressable } from "@/components/ui/pressable";
 import { SCREEN_GUTTER, ScreenContent, ScreenGutterContext } from "@/components/ui/screen-content";
 import { ScreenHeader } from "@/components/ui/screen-header";
@@ -186,153 +188,162 @@ export const CustomAthkarEditor = ({
 
   return (
     <OpaqueBackground testID={CUSTOM_EDITOR_PART.ROOT}>
-      <ScreenGutterContext value={SCREEN_GUTTER}>
-        <ScreenHeader
-          title={title}
-          subtitle={t("athkar.customAthkar.subtitle")}
-          back={{ fallback: BACK_DESTINATION.ATHKAR }}
-        />
-      </ScreenGutterContext>
-      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-        <ScreenContent
-          testID={CUSTOM_EDITOR_PART.CONTENT}
-          paddingTop="$2"
-          paddingBottom="$section"
-          gap="$section">
-          <VStack gap="$inline">
-            <Text size="label" fontWeight="600" color="$muted">
-              {t("athkar.customAthkar.nameLabel")}
-            </Text>
-            <Input
-              value={name}
-              onChangeText={setName}
-              placeholder={t("athkar.customAthkar.titlePlaceholder")}
-              accessibilityLabel={t("athkar.customAthkar.nameLabel")}
-            />
-          </VStack>
-
-          <Section
-            title={t("athkar.customAthkar.rowsSection")}
-            kind={SECTION_KIND.LABEL}
-            accessory={
-              <Text size="helper" color="$muted">
-                {t("athkar.customAthkar.rowCount", { count: rows.length })}
-              </Text>
-            }>
-            <VStack gap="$stack">
-              {rows.map((row, index) => {
-                const rowTitle = t("athkar.customAthkar.rowTitle", { number: index + 1 });
-                return (
-                  <ListGroup key={row.key}>
-                    <VStack gap="$stack" padding="$stack">
-                      <HStack
-                        alignItems="center"
-                        justifyContent="space-between"
-                        minHeight="$target">
-                        <Text size="label" fontWeight="700" color="$accentText">
-                          {rowTitle}
-                        </Text>
-                        {rows.length > 1 ? (
-                          <Button
-                            intent="link"
-                            onPress={() => removeRow(index)}
-                            accessibilityLabel={t("a11y.customAthkar.deleteRow", {
-                              number: index + 1,
-                            })}>
-                            <Text size="label" fontWeight="600" color="$error">
-                              {t("athkar.customAthkar.delete")}
-                            </Text>
-                          </Button>
-                        ) : null}
-                      </HStack>
-                      <Face language={FONT_LANGUAGE.ARABIC}>
-                        <Input
-                          ref={(field) => {
-                            if (field) fields.current.set(row.key, field);
-                            else fields.current.delete(row.key);
-                          }}
-                          value={row.arabicText}
-                          onChangeText={(arabicText) => edit(row.key, { arabicText })}
-                          placeholder={t("athkar.customAthkar.thikirPlaceholder")}
-                          accessibilityLabel={rowTitle}
-                          multiline
-                          minHeight={DHIKR_MIN_HEIGHT}
-                          textAlign="right"
-                          textAlignVertical="top"
-                          paddingVertical="$stack"
-                        />
-                      </Face>
-                      <HStack alignItems="center" justifyContent="space-between" gap="$stack">
-                        <Text size="label" color="$muted" flexShrink={1}>
-                          {t("athkar.myAthkar.repeatCount")}
-                        </Text>
-                        <Box testID={CUSTOM_EDITOR_PART.STEPPER} minWidth={stepperMinWidth}>
-                          <Stepper
-                            value={row.userCount}
-                            onChange={(userCount) => edit(row.key, { userCount })}
-                            min={CUSTOM_DHIKR_REPEATS.MIN}
-                            accessibilityLabel={t("a11y.join", {
-                              first: rowTitle,
-                              second: t("athkar.myAthkar.repeatCount"),
-                            })}
-                            valueText={t("athkar.library.repeats", { count: row.userCount })}>
-                            <Text
-                              size={COUNT_SIZE}
-                              fontWeight="600"
-                              color="$fg"
-                              numeric
-                              numberOfLines={1}
-                              adjustsFontSizeToFit>
-                              {countText(row.userCount)}
-                            </Text>
-                          </Stepper>
-                        </Box>
-                      </HStack>
-                    </VStack>
-                  </ListGroup>
-                );
-              })}
-              <Pressable
-                onPress={() => setRows((prev) => [...prev, { ...BLANK, key: nextKey(prev) }])}
-                accessibilityRole="button"
-                accessibilityLabel={t("athkar.customAthkar.addRow")}
-                flexDirection="row"
-                alignItems="center"
-                justifyContent="center"
-                gap="$inline"
-                minHeight="$target"
-                borderRadius="$control"
-                borderWidth={1}
-                borderStyle="dashed"
-                borderColor="$accentEdge">
-                <Icon as={Plus} size="sm" color="$accentText" />
-                <Text size="label" fontWeight="600" color="$accentText">
-                  {t("athkar.customAthkar.addRow")}
-                </Text>
-              </Pressable>
-            </VStack>
-          </Section>
-
-          {note ? (
-            <Text size="helper" color="$muted" textAlign="center">
-              {note}
-            </Text>
-          ) : null}
-          {onDelete ? (
-            <HStack justifyContent="center">
-              <TextAction
-                label={t("athkar.customAthkar.deleteGroup")}
-                onPress={() => confirmDelete(onDelete)}
+      {/* One tree at any width, so a fold keeps the form and what was typed in it. */}
+      <PanePair
+        start={
+          <>
+            <ScreenGutterContext value={SCREEN_GUTTER}>
+              <ScreenHeader
+                title={title}
+                subtitle={t("athkar.customAthkar.subtitle")}
+                back={{ fallback: BACK_DESTINATION.ATHKAR }}
               />
-            </HStack>
-          ) : null}
-        </ScreenContent>
-      </ScrollView>
-      <StickyActionBar
-        state={saving ? STICKY_ACTION_STATE.BUSY : STICKY_ACTION_STATE.READY}
-        label={t("athkar.customAthkar.saveGroup")}
-        busyStatus={t("athkar.customAthkar.saving")}
-        onPress={() => void save()}
+            </ScreenGutterContext>
+            <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+              <ScreenContent
+                testID={CUSTOM_EDITOR_PART.CONTENT}
+                paddingTop="$2"
+                paddingBottom="$section"
+                gap="$section">
+                <VStack gap="$inline">
+                  <Text size="label" fontWeight="600" color="$muted">
+                    {t("athkar.customAthkar.nameLabel")}
+                  </Text>
+                  <Input
+                    value={name}
+                    onChangeText={setName}
+                    placeholder={t("athkar.customAthkar.titlePlaceholder")}
+                    accessibilityLabel={t("athkar.customAthkar.nameLabel")}
+                  />
+                </VStack>
+
+                <Section
+                  title={t("athkar.customAthkar.rowsSection")}
+                  kind={SECTION_KIND.LABEL}
+                  accessory={
+                    <Text size="helper" color="$muted">
+                      {t("athkar.customAthkar.rowCount", { count: rows.length })}
+                    </Text>
+                  }>
+                  <VStack gap="$stack">
+                    {rows.map((row, index) => {
+                      const rowTitle = t("athkar.customAthkar.rowTitle", { number: index + 1 });
+                      return (
+                        <ListGroup key={row.key}>
+                          <VStack gap="$stack" padding="$stack">
+                            <HStack
+                              alignItems="center"
+                              justifyContent="space-between"
+                              minHeight="$target">
+                              <Text size="label" fontWeight="700" color="$accentText">
+                                {rowTitle}
+                              </Text>
+                              {rows.length > 1 ? (
+                                <Button
+                                  intent="link"
+                                  onPress={() => removeRow(index)}
+                                  accessibilityLabel={t("a11y.customAthkar.deleteRow", {
+                                    number: index + 1,
+                                  })}>
+                                  <Text size="label" fontWeight="600" color="$error">
+                                    {t("athkar.customAthkar.delete")}
+                                  </Text>
+                                </Button>
+                              ) : null}
+                            </HStack>
+                            <Face language={FONT_LANGUAGE.ARABIC}>
+                              <Input
+                                ref={(field) => {
+                                  if (field) fields.current.set(row.key, field);
+                                  else fields.current.delete(row.key);
+                                }}
+                                value={row.arabicText}
+                                onChangeText={(arabicText) => edit(row.key, { arabicText })}
+                                placeholder={t("athkar.customAthkar.thikirPlaceholder")}
+                                accessibilityLabel={rowTitle}
+                                multiline
+                                minHeight={DHIKR_MIN_HEIGHT}
+                                textAlign="right"
+                                textAlignVertical="top"
+                                paddingVertical="$stack"
+                              />
+                            </Face>
+                            <HStack alignItems="center" justifyContent="space-between" gap="$stack">
+                              <Text size="label" color="$muted" flexShrink={1}>
+                                {t("athkar.myAthkar.repeatCount")}
+                              </Text>
+                              <Box testID={CUSTOM_EDITOR_PART.STEPPER} minWidth={stepperMinWidth}>
+                                <Stepper
+                                  value={row.userCount}
+                                  onChange={(userCount) => edit(row.key, { userCount })}
+                                  min={CUSTOM_DHIKR_REPEATS.MIN}
+                                  accessibilityLabel={t("a11y.join", {
+                                    first: rowTitle,
+                                    second: t("athkar.myAthkar.repeatCount"),
+                                  })}
+                                  valueText={t("athkar.library.repeats", { count: row.userCount })}>
+                                  <Text
+                                    size={COUNT_SIZE}
+                                    fontWeight="600"
+                                    color="$fg"
+                                    numeric
+                                    numberOfLines={1}
+                                    adjustsFontSizeToFit>
+                                    {countText(row.userCount)}
+                                  </Text>
+                                </Stepper>
+                              </Box>
+                            </HStack>
+                          </VStack>
+                        </ListGroup>
+                      );
+                    })}
+                    <Pressable
+                      onPress={() => setRows((prev) => [...prev, { ...BLANK, key: nextKey(prev) }])}
+                      accessibilityRole="button"
+                      accessibilityLabel={t("athkar.customAthkar.addRow")}
+                      flexDirection="row"
+                      alignItems="center"
+                      justifyContent="center"
+                      gap="$inline"
+                      minHeight="$target"
+                      borderRadius="$control"
+                      borderWidth={1}
+                      borderStyle="dashed"
+                      borderColor="$accentEdge">
+                      <Icon as={Plus} size="sm" color="$accentText" />
+                      <Text size="label" fontWeight="600" color="$accentText">
+                        {t("athkar.customAthkar.addRow")}
+                      </Text>
+                    </Pressable>
+                  </VStack>
+                </Section>
+
+                {note ? (
+                  <Text size="helper" color="$muted" textAlign="center">
+                    {note}
+                  </Text>
+                ) : null}
+                {onDelete ? (
+                  <HStack justifyContent="center">
+                    <TextAction
+                      label={t("athkar.customAthkar.deleteGroup")}
+                      onPress={() => confirmDelete(onDelete)}
+                    />
+                  </HStack>
+                ) : null}
+              </ScreenContent>
+            </ScrollView>
+            <StickyActionBar
+              state={saving ? STICKY_ACTION_STATE.BUSY : STICKY_ACTION_STATE.READY}
+              label={t("athkar.customAthkar.saveGroup")}
+              busyStatus={t("athkar.customAthkar.saving")}
+              onPress={() => void save()}
+            />
+          </>
+        }
+        end={<CustomAthkarPreview athkar={rows.map(({ arabicText }) => arabicText)} />}
+        narrow={NARROW.START}
       />
     </OpaqueBackground>
   );
