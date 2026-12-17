@@ -1,7 +1,16 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, View, type ScrollViewInstance, type ViewInstance } from "react-native";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams, useRoute } from "expo-router";
+import { useNavigationState } from "expo-router/react-navigation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { HelpCircle } from "lucide-react-native";
 
@@ -17,11 +26,14 @@ import {
   type TaskTrialTarget,
 } from "@/components/alarm";
 import AlarmGuide from "@/components/alarm/AlarmGuide";
+import { AlarmList } from "@/components/alarm/hub/AlarmList";
 import { ChoiceCaption } from "@/components/alarm/ChoiceCaption";
+import { PaneRoute } from "@/components/navigation/PaneRoute";
 import { Box } from "@/components/ui/box";
 import { BUTTON_INTENT, Button, type ButtonIntent } from "@/components/ui/button";
 import { ListGroup } from "@/components/ui/list-group";
 import { LIST_ROW_STYLE, LIST_ROW_VARIANT, ListRow } from "@/components/ui/list-row";
+import { NARROW, PanePair } from "@/components/ui/pane-pair";
 import { ScreenContent } from "@/components/ui/screen-content";
 import { ScreenHeader } from "@/components/ui/screen-header";
 import { Section } from "@/components/ui/section";
@@ -46,13 +58,17 @@ import { E2E_ID } from "@/constants/E2E";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { SECTION_KIND } from "@/constants/Section";
 import { TASK_TRIAL_PARAM, TASK_TRIAL_PATH } from "@/constants/WakeTaskShell";
+import { PANES } from "@/constants/Panes";
 import { PlatformType } from "@/enums/app";
 import { useAlarmGuide } from "@/hooks/useAlarmGuide";
 import { useAlarmOn } from "@/hooks/useAlarmOn";
 import { useAlarmTypeSettings } from "@/hooks/useAlarmTypeSettings";
 import { useHaptic } from "@/hooks/useHaptic";
+import { OpenBesideContext, type OpenPage } from "@/hooks/useOpenDetail";
+import { usePaneLayout } from "@/hooks/usePaneLayout";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useStatusBarFade } from "@/hooks/useStatusBarFade";
+import type { AlarmType } from "@/types/alarm";
 import { canTurnOnAlarm } from "@/utils/alarmReadiness";
 import { schedulePreviewAlarm } from "@/utils/alarmScheduler";
 import { toScheduledAlarmType } from "@/utils/alarmTypes";
@@ -78,11 +94,17 @@ const Pane = ({ children }: { children: ReactNode }) => (
   </VStack>
 );
 
-const AlarmTypeSettingsScreen = () => {
+type EditorProps = {
+  alarmType: AlarmType;
+  /** Set while a readiness check runs; outlives a swap to the other alarm. */
+  checkingRef: RefObject<boolean>;
+  /** The alarm the screen shows now; null once the person has left. */
+  shownRef: RefObject<AlarmType | null>;
+};
+
+const AlarmEditor = ({ alarmType, checkingRef, shownRef }: EditorProps) => {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const { type } = useLocalSearchParams<{ type: string }>();
-  const alarmType = type === ALARM_TYPE.FAJR ? ALARM_TYPE.FAJR : ALARM_TYPE.FRIDAY;
   const fajr = alarmType === ALARM_TYPE.FAJR;
   // Previews fire by scheduled type ("jummah"), not the settings key ("friday").
   const scheduledType = toScheduledAlarmType(alarmType);
@@ -163,19 +185,21 @@ const AlarmTypeSettingsScreen = () => {
   };
 
   // One readiness check at a time, so a quick second flip opens no second gate.
-  const checking = useRef(false);
-
+  // Turning off needs no check, so it always goes through.
   const handleEnabledToggle = async (enabled: boolean) => {
-    if (checking.current) return;
+    if (enabled && checkingRef.current) return;
     hapticSelection();
     if (enabled) {
-      checking.current = true;
+      checkingRef.current = true;
       // Never rejects: a failed read is a no.
       const ready = await canTurnOnAlarm();
-      checking.current = false;
+      checkingRef.current = false;
       // The gate shows what is missing: the city first, then the permissions.
       if (!ready) {
-        router.push(BACK_DESTINATION.SETTINGS_ALARM.href);
+        // No gate over the other alarm picked meanwhile; after a leave, as always.
+        const shown = shownRef.current;
+        if (shown === null || shown === alarmType)
+          router.push(BACK_DESTINATION.SETTINGS_ALARM.href);
         return;
       }
     }
@@ -373,6 +397,70 @@ const AlarmTypeSettingsScreen = () => {
         }
       />
     </ScreenSky>
+  );
+};
+
+type BesideOpenerProps = { route: ReturnType<typeof useRoute>; children: ReactElement };
+
+/** An editor opened elsewhere: the alarms beside it, its opener still behind. */
+const BesideOpener = ({ route, children }: BesideOpenerProps) => {
+  const two = usePaneLayout().panes === PANES.TWO;
+  const open: OpenPage = { route: route.name, params: { ...route.params } };
+  return (
+    <ScreenSky>
+      <PanePair
+        start={
+          two ? (
+            <OpenBesideContext value={{ open, pageKey: route.key }}>
+              <AlarmList />
+            </OpenBesideContext>
+          ) : null
+        }
+        end={children}
+        narrow={NARROW.END}
+      />
+    </ScreenSky>
+  );
+};
+
+/** One alarm's settings; the alarm list sits beside it where two panes fit. */
+const AlarmTypeSettingsScreen = () => {
+  const route = useRoute();
+  const { type } = useLocalSearchParams<{ type: string }>();
+  const alarmType = type === ALARM_TYPE.FAJR ? ALARM_TYPE.FAJR : ALARM_TYPE.FRIDAY;
+  const checkingRef = useRef(false);
+  const shownRef = useRef<AlarmType | null>(alarmType);
+  useLayoutEffect(() => {
+    shownRef.current = alarmType;
+  }, [alarmType]);
+  useLayoutEffect(
+    () => () => {
+      shownRef.current = null;
+    },
+    []
+  );
+  // From the hub's row, the hub is behind; anything else opened it directly.
+  const fromHub = useNavigationState((state) => {
+    const at = state.routes.findIndex(({ key }) => key === route.key);
+    return at > 0 && state.routes[at - 1]?.name === BACK_DESTINATION.SETTINGS_ALARM.route;
+  });
+  // Another alarm from the list is a new page, so a rehearsal's countdown
+  // ends as it does on leaving; its settings are already saved.
+  const editor = (
+    <AlarmEditor
+      key={alarmType}
+      alarmType={alarmType}
+      checkingRef={checkingRef}
+      shownRef={shownRef}
+    />
+  );
+  // PaneRoute puts the hub under a direct open, so back would skip the opener.
+  return fromHub ? (
+    <PaneRoute route={route} besideList={<AlarmList />}>
+      {editor}
+    </PaneRoute>
+  ) : (
+    <BesideOpener route={route}>{editor}</BesideOpener>
   );
 };
 

@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 
+import { AlarmsFirst, useHasAlarmList } from "@/components/navigation/pane-families/alarms";
 import {
   UmrahPrepareFirst,
   useHasUmrahPrepareTopics,
@@ -50,6 +51,12 @@ export const PANE_FAMILIES: readonly PaneFamily[] = [
     ],
     First: UmrahPrepareFirst,
     useHasEntries: useHasUmrahPrepareTopics,
+  },
+  {
+    list: BACK_DESTINATION.SETTINGS_ALARM,
+    pages: [BACK_DESTINATION.SETTINGS_ALARM_EDITOR],
+    First: AlarmsFirst,
+    useHasEntries: useHasAlarmList,
   },
 ];
 

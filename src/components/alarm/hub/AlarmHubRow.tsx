@@ -1,9 +1,11 @@
 import { useTranslation } from "react-i18next";
-import type { LucideIcon } from "lucide-react-native";
+import { Check, type LucideIcon } from "lucide-react-native";
 
 import { RingTime } from "@/components/alarm/RingTime";
+import { Box } from "@/components/ui/box";
+import { Icon } from "@/components/ui/icon";
 import { IconTile, ICON_TILE_TONE } from "@/components/ui/icon-tile";
-import { LIST_ROW_STYLE, LIST_ROW_VARIANT } from "@/components/ui/list-row";
+import { LIST_ROW_PART, LIST_ROW_STYLE, LIST_ROW_VARIANT } from "@/components/ui/list-row";
 import { Pressable } from "@/components/ui/pressable";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
@@ -21,11 +23,21 @@ type Props = {
   /** Its wake-up tasks and sound, in one line. */
   summary: string;
   on: boolean;
+  /** Its page shows beside the list now. */
+  selected?: boolean;
   onPress: () => void;
 };
 
 /** One alarm in the hub's list: its name, a summary, and when it rings. */
-export const AlarmHubRow = ({ type, icon, title, summary, on, onPress }: Props) => {
+export const AlarmHubRow = ({
+  type,
+  icon,
+  title,
+  summary,
+  on,
+  selected = false,
+  onPress,
+}: Props) => {
   const { t } = useTranslation();
   const ring = useAlarmRingTime(type);
   const enlarged = useEnlargedText();
@@ -43,11 +55,14 @@ export const AlarmHubRow = ({ type, icon, title, summary, on, onPress }: Props) 
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityHint={t("a11y.opens", { name: title })}
+      accessibilityState={selected ? { selected } : undefined}
+      // An open row leads nowhere, so it has nothing to hint.
+      accessibilityHint={selected ? undefined : t("a11y.opens", { name: title })}
       flexDirection="row"
       alignItems="center"
       gap="$3"
       {...STYLE.frame}
+      {...(selected && { backgroundColor: STYLE.press?.backgroundColor })}
       pressStyle={STYLE.press}>
       <IconTile icon={icon} tone={on ? ICON_TILE_TONE.ACCENT : ICON_TILE_TONE.MUTED} />
       <VStack flex={1}>
@@ -70,6 +85,12 @@ export const AlarmHubRow = ({ type, icon, title, summary, on, onPress }: Props) 
           {onOff}
         </Text>
       )}
+      {selected ? (
+        // A check, not the tint alone, marks the row whose page is open.
+        <Box testID={LIST_ROW_PART.SELECTED}>
+          <Icon as={Check} size="md" color="$fg" />
+        </Box>
+      ) : null}
     </Pressable>
   );
 };

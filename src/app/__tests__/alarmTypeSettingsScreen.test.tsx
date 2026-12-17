@@ -1,6 +1,7 @@
 // First: expo-router's testing library re-mocks Reanimated as it loads, and the
 // screen must bind to the mock below, not to its empty one.
 import AlarmTypeSettingsScreen from "@/app/settings/alarm/[type]";
+import AlarmSettings from "@/app/settings/alarm";
 import { AccessibilityInfo, ScrollView, Text } from "react-native";
 import { router, Stack, useLocalSearchParams, usePathname } from "expo-router";
 import { act, fireEvent, renderHook, userEvent } from "@testing-library/react-native";
@@ -8,29 +9,40 @@ import { renderRouter, screen, within } from "expo-router/testing-library";
 
 import {
   ALARM_PERMISSION,
+  ALARM_PERMISSION_TITLE_KEY,
   ALARM_SETTINGS_ROUTE,
   ALARM_TYPE,
   PREVIEW_ALARM_SECONDS,
   type AlarmPermissionId,
 } from "@/constants/Alarm";
+import { rootScreenLayout, screenTopEdgeId } from "@/components/navigation/screen-edge";
+import { PANE_PART } from "@/components/ui/pane-pair";
+import { SKY_PART } from "@/components/ui/sky-background";
 import { ALARM_GUIDE_CARDS, ALARM_TASK_SECTION_TEST_ID } from "@/constants/AlarmGuide";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { E2E_ID } from "@/constants/E2E";
+import { PANES } from "@/constants/Panes";
 import { WAKE_TASK_ID } from "@/constants/WakeTask";
 import { TASK_TRIAL_PARAM, TASK_TRIAL_PATH } from "@/constants/WakeTaskShell";
 import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
+import { AppDirection } from "@/enums/app";
 import { useStatusBarFade } from "@/hooks/useStatusBarFade";
 import i18n from "@/localization/i18n";
 import { useAlarmStore } from "@/stores/alarm";
 import { useAlarmGuideStore } from "@/stores/alarmGuide";
 import { useAlarmSettingsStore } from "@/stores/alarmSettings";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
+import { APP_STATE } from "@/constants/AppState";
+import { captureAppState, emitAppState } from "@/test-helpers/appStateMock";
 import { armFajr } from "@/test-helpers/armedAlarm";
 import { later } from "@/test-helpers/promises";
 import { normalizeRoutePath } from "@/test-helpers/routeTree";
 import { ThemeProvider } from "@/test-helpers/theme";
+import { PHONE, setWindow } from "@/test-helpers/window";
+import { YOGA_ERRATA, layOutHost } from "@/test-helpers/yogaPlacement";
 import { readAlarmPermissions, type AlarmPermission } from "@/utils/alarmPermissions";
 import { schedulePreviewAlarm } from "@/utils/alarmScheduler";
+import { paneLayout } from "@/utils/paneLayout";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
@@ -428,5 +440,362 @@ describe("the alarm guide", () => {
 
     expect(screen.queryByRole("button", { name: t("alarm.guide.tryTask") })).toBeNull();
     expect(screen.getByRole("button", { name: t("alarm.guide.done") })).toBeOnTheScreen();
+  });
+});
+
+describe("the editor beside the alarm list", () => {
+  const t = i18n.t.bind(i18n);
+  const { SETTINGS_ALARM } = BACK_DESTINATION;
+  const WIDE = { width: 1210, height: 834 };
+  /** The windows this piece is driven on, each in both directions. */
+  const windows = [
+    { width: 375, height: 812 },
+    { width: 674, height: 841 },
+    { width: 841, height: 674 },
+    { width: 951, height: 669 },
+    WIDE,
+  ].flatMap((window) =>
+    [false, true].map((isRTL) => ({
+      ...window,
+      isRTL,
+      two:
+        paneLayout({ width: window.width, insets: { left: 0, right: 0 }, textScale: 1 }).panes ===
+        PANES.TWO,
+    }))
+  );
+
+  const OPENER = "index";
+  const editorHref = (type: string) => `${SETTINGS_ALARM.href}/${type}`;
+
+  /** The app's root stack: an opener, the hub and the editor. */
+  const renderApp = (initialUrl: string, isRTL = false) =>
+    renderRouter(
+      {
+        _layout: () => (
+          <Stack screenOptions={{ headerShown: false }} screenLayout={rootScreenLayout} />
+        ),
+        [OPENER]: () => <Text>{OPENER}</Text>,
+        [SETTINGS_ALARM.route]: () => <AlarmSettings />,
+        [ALARM_SETTINGS_ROUTE]: () => <AlarmTypeSettingsScreen />,
+      },
+      {
+        initialUrl,
+        wrapper: ({ children }) => <ThemeProvider isRTL={isRTL}>{children}</ThemeProvider>,
+      }
+    );
+  /** The editor alone, as a deep link opens it. */
+  const renderInRoot = (type: string = ALARM_TYPE.FAJR, isRTL = false) =>
+    renderApp(editorHref(type), isRTL);
+
+  const stackOf = (app: Awaited<ReturnType<typeof renderApp>>) =>
+    app.getRouterState()?.routes[0]?.state?.routes.map(({ name, params }) => ({ name, params }));
+  const namesOf = (app: Awaited<ReturnType<typeof renderApp>>) =>
+    stackOf(app)?.map(({ name }) => name);
+  const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const rowName = (titleKey: string) =>
+    new RegExp(`^${literal(t("a11y.join", { first: t(titleKey), second: "" }))}`);
+  const start = () => within(screen.getByTestId(PANE_PART.START));
+  const end = () => within(screen.getByTestId(PANE_PART.END));
+  const editorTitle = (titleKey: string) => end().getByRole("header", { name: t(titleKey) });
+  const skippedRow = { name: new RegExp(`^${literal(t("alarm.hub.skipped.title"))}`) };
+
+  /** The hub, then one of its alarms opened from its row, as a person reaches it. */
+  const renderFromHub = async (titleKey = "alarm.settings.fajrAlarm") => {
+    const app = await renderApp(SETTINGS_ALARM.href);
+    await userEvent.press(await screen.findByRole("button", { name: rowName(titleKey) }));
+    expect(editorTitle(titleKey)).toBeOnTheScreen();
+    return app;
+  };
+  const previewName = t("a11y.alarm.previewAlarm", { seconds: PREVIEW_ALARM_SECONDS });
+
+  afterEach(async () => {
+    await setWindow(PHONE);
+  });
+
+  it.each(windows)(
+    "draws the list beside the editor where two panes fit: $width x $height, RTL $isRTL",
+    async ({ width, height, isRTL, two }) => {
+      await setWindow({ width, height });
+      const app = await renderInRoot(ALARM_TYPE.FAJR, isRTL);
+
+      expect(
+        await screen.findByRole("header", { name: t("alarm.settings.fajrAlarm") })
+      ).toBeOnTheScreen();
+      if (two) {
+        expect(
+          await start().findByRole("button", {
+            name: rowName("alarm.settings.fajrAlarm"),
+            selected: true,
+          })
+        ).toBeOnTheScreen();
+        expect(
+          start().queryByRole("button", {
+            name: rowName("alarm.settings.fridayAlarm"),
+            selected: true,
+          })
+        ).toBeNull();
+        expect(editorTitle("alarm.settings.fajrAlarm")).toBeOnTheScreen();
+      } else {
+        // A phone window draws the editor alone, as before.
+        expect(screen.queryByTestId(PANE_PART.START)).toBeNull();
+        expect(
+          screen.queryByRole("button", { name: rowName("alarm.settings.fridayAlarm") })
+        ).toBeNull();
+      }
+      // Nothing is put under an editor that was opened on its own.
+      expect(namesOf(app)).toEqual([ALARM_SETTINGS_ROUTE]);
+    }
+  );
+
+  it.each(windows.filter(({ isRTL }) => !isRTL))(
+    "leads back to the screen that opened the editor: $width x $height",
+    async ({ width, height, two }) => {
+      await setWindow({ width, height });
+      const app = await renderApp("/");
+
+      await act(() => router.push(editorHref(ALARM_TYPE.FAJR)));
+
+      expect(
+        await screen.findByRole("header", { name: t("alarm.settings.fajrAlarm") })
+      ).toBeOnTheScreen();
+      expect(namesOf(app)).toEqual([OPENER, ALARM_SETTINGS_ROUTE]);
+      if (two) {
+        expect(
+          start().getByRole("button", { name: rowName("alarm.settings.fajrAlarm"), selected: true })
+        ).toBeOnTheScreen();
+      }
+      await act(() => router.back());
+      expect(namesOf(app)).toEqual([OPENER]);
+    }
+  );
+
+  it("leads back to its opener after a fold", async () => {
+    await setWindow(WIDE);
+    const app = await renderApp("/");
+    await act(() => router.push(editorHref(ALARM_TYPE.FAJR)));
+    await start().findByRole("button", { name: rowName("alarm.settings.fajrAlarm") });
+
+    await setWindow(PHONE);
+
+    expect(namesOf(app)).toEqual([OPENER, ALARM_SETTINGS_ROUTE]);
+    await act(() => router.back());
+    expect(namesOf(app)).toEqual([OPENER]);
+  });
+
+  it("gives the list beside an editor opened elsewhere no back of its own", async () => {
+    await setWindow(WIDE);
+    await renderApp("/");
+    await act(() => router.push(editorHref(ALARM_TYPE.FAJR)));
+    await start().findByRole("button", { name: rowName("alarm.settings.fajrAlarm") });
+
+    const back = new RegExp(
+      `^(${literal(t("a11y.back"))}|${literal(t("a11y.backTo", { screen: "" }).trim())})`
+    );
+    expect(start().queryByRole("button", { name: back })).toBeNull();
+    expect(end().getByRole("button", { name: back })).toBeOnTheScreen();
+  });
+
+  it("places the list at the reading start in RTL", async () => {
+    await setWindow(WIDE);
+    await renderInRoot(ALARM_TYPE.FAJR, true);
+    await start().findByRole("button", { name: rowName("alarm.settings.fajrAlarm") });
+
+    const layout = await layOutHost(screen.getByTestId(PANE_PART.PAIR), {
+      width: WIDE.width,
+      direction: AppDirection.RTL,
+      errata: YOGA_ERRATA.REACT_NATIVE,
+    });
+    const list = layout.span(screen.getByTestId(PANE_PART.START));
+    const editor = layout.span(screen.getByTestId(PANE_PART.END));
+    expect(list.left).toBeGreaterThan(editor.left + editor.width - 1);
+  });
+
+  it("opens the other alarm in the same page beside the same list, and back leaves once", async () => {
+    await setWindow(WIDE);
+    const app = await renderFromHub();
+    // A remounted list would hand back new rows, its scroll and state gone.
+    const fajrRow = start().getByRole("button", { name: rowName("alarm.settings.fajrAlarm") });
+
+    await userEvent.press(
+      start().getByRole("button", { name: rowName("alarm.settings.fridayAlarm") })
+    );
+    await userEvent.press(
+      start().getByRole("button", { name: rowName("alarm.settings.fajrAlarm") })
+    );
+    await userEvent.press(
+      start().getByRole("button", { name: rowName("alarm.settings.fridayAlarm") })
+    );
+
+    expect(editorTitle("alarm.settings.fridayAlarm")).toBeOnTheScreen();
+    expect(
+      start().getByRole("button", { name: rowName("alarm.settings.fridayAlarm"), selected: true })
+    ).toBeOnTheScreen();
+    expect(stackOf(app)).toEqual([
+      expect.objectContaining({ name: SETTINGS_ALARM.route }),
+      { name: ALARM_SETTINGS_ROUTE, params: { type: ALARM_TYPE.FRIDAY } },
+    ]);
+    expect(start().getByRole("button", { name: rowName("alarm.settings.fajrAlarm") })).toBe(
+      fajrRow
+    );
+
+    await act(() => router.back());
+    expect(stackOf(app)?.map(({ name }) => name)).toEqual([SETTINGS_ALARM.route]);
+  });
+
+  it("ends a counting rehearsal's countdown on another row, as leaving does", async () => {
+    jest.mocked(schedulePreviewAlarm).mockClear().mockResolvedValue("preview");
+    useAlarmSettingsStore.setState({
+      [ALARM_TYPE.FAJR]: { ...useAlarmSettingsStore.getState()[ALARM_TYPE.FAJR], enabled: true },
+    });
+    armFajr();
+    await setWindow(WIDE);
+    await renderInRoot();
+
+    await userEvent.press(await end().findByRole("button", { name: previewName }));
+    expect(end().getByRole("button", { name: previewName })).toHaveTextContent(
+      t("alarm.settings.previewAlarmPending", { seconds: PREVIEW_ALARM_SECONDS })
+    );
+
+    await userEvent.press(
+      start().getByRole("button", { name: rowName("alarm.settings.fridayAlarm") })
+    );
+    expect(editorTitle("alarm.settings.fridayAlarm")).toBeOnTheScreen();
+    await userEvent.press(
+      start().getByRole("button", { name: rowName("alarm.settings.fajrAlarm") })
+    );
+
+    // The alarm it scheduled still rings; only this page's countdown is gone.
+    const button = await end().findByRole("button", { name: previewName });
+    expect(button).toHaveTextContent(t("alarm.settings.previewAlarm"));
+    expect(button).not.toBeDisabled();
+    expect(schedulePreviewAlarm).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets one readiness check cover both alarms, and opens no gate from a swapped one", async () => {
+    missing(N);
+    await setWindow(WIDE);
+    const app = await renderInRoot();
+    await start().findByRole("button", { name: rowName("alarm.settings.fajrAlarm") });
+    const read = later<AlarmPermission[]>();
+    jest.mocked(readAlarmPermissions).mockClear().mockReturnValueOnce(read.promise);
+
+    await flip(await enableSwitch());
+    await userEvent.press(
+      start().getByRole("button", { name: rowName("alarm.settings.fridayAlarm") })
+    );
+    expect(editorTitle("alarm.settings.fridayAlarm")).toBeOnTheScreen();
+    await flip(await enableSwitch());
+    await act(async () => read.release([]));
+
+    expect(readAlarmPermissions).toHaveBeenCalledTimes(1);
+    const names = namesOf(app) ?? [];
+    expect(names.slice(names.indexOf(ALARM_SETTINGS_ROUTE) + 1)).toEqual([]);
+    expect(mockSetEnabled).not.toHaveBeenCalled();
+  });
+
+  it("draws the skipped row on the hub only, and reads nothing more beside an alarm", async () => {
+    missing(B);
+    await setWindow(WIDE);
+    await renderApp(SETTINGS_ALARM.href);
+    await userEvent.press(await screen.findByRole("button", { name: t("common.notNow") }));
+    expect(await start().findByRole("button", skippedRow)).toBeOnTheScreen();
+    const reads = jest.mocked(readAlarmPermissions).mock.calls.length;
+
+    await userEvent.press(
+      start().getByRole("button", { name: rowName("alarm.settings.fajrAlarm") })
+    );
+
+    expect(editorTitle("alarm.settings.fajrAlarm")).toBeOnTheScreen();
+    // Beside an alarm the gates are not drawn, so the row would lead nowhere.
+    expect(start().queryByRole("button", skippedRow)).toBeNull();
+    expect(readAlarmPermissions).toHaveBeenCalledTimes(reads);
+  });
+
+  it("reads once per return to the app, for the hub and the list beside an alarm", async () => {
+    captureAppState();
+    const back = () => act(async () => emitAppState(APP_STATE.BACKGROUND, APP_STATE.ACTIVE));
+    await setWindow(WIDE);
+    await renderApp(SETTINGS_ALARM.href);
+    await start().findByRole("button", { name: rowName("alarm.settings.fajrAlarm") });
+    await back();
+    const reads = jest.mocked(readAlarmPermissions).mock.calls.length;
+
+    await userEvent.press(
+      start().getByRole("button", { name: rowName("alarm.settings.fajrAlarm") })
+    );
+    expect(editorTitle("alarm.settings.fajrAlarm")).toBeOnTheScreen();
+    expect(readAlarmPermissions).toHaveBeenCalledTimes(reads);
+
+    await back();
+    expect(readAlarmPermissions).toHaveBeenCalledTimes(reads + 1);
+  });
+
+  // Notifications turned off from the shade: the app never left the front.
+  it("reads again in the gate a flip opens, with the hub still open beneath", async () => {
+    await renderApp(SETTINGS_ALARM.href);
+    await userEvent.press(
+      await screen.findByRole("button", { name: rowName("alarm.settings.fajrAlarm") })
+    );
+    missing(N);
+
+    await turnOn();
+
+    expect(await screen.findByText(t(ALARM_PERMISSION_TITLE_KEY[N]))).toBeOnTheScreen();
+    expect(screen.queryByText(t("alarm.hub.deviceReady.title"))).toBeNull();
+    expect(mockSetEnabled).not.toHaveBeenCalled();
+  });
+
+  it("still opens the gate when the person leaves before the check answers", async () => {
+    missing(N);
+    const app = await renderApp("/");
+    await act(() => router.push(editorHref(ALARM_TYPE.FAJR)));
+    const read = later<AlarmPermission[]>();
+    jest.mocked(readAlarmPermissions).mockReturnValueOnce(read.promise);
+
+    await turnOn();
+    await act(() => router.back());
+    expect(namesOf(app)).toEqual([OPENER]);
+    await act(async () => read.release([]));
+
+    expect(namesOf(app)).toEqual([OPENER, SETTINGS_ALARM.route]);
+    expect(mockSetEnabled).not.toHaveBeenCalled();
+  });
+
+  it("lets a flip to off through while the other alarm's check reads", async () => {
+    useAlarmSettingsStore.setState({
+      [ALARM_TYPE.FRIDAY]: {
+        ...useAlarmSettingsStore.getState()[ALARM_TYPE.FRIDAY],
+        enabled: true,
+      },
+    });
+    await setWindow(WIDE);
+    await renderInRoot();
+    await start().findByRole("button", { name: rowName("alarm.settings.fajrAlarm") });
+    const read = later<AlarmPermission[]>();
+    jest.mocked(readAlarmPermissions).mockReturnValueOnce(read.promise);
+
+    await turnOn();
+    await userEvent.press(
+      start().getByRole("button", { name: rowName("alarm.settings.fridayAlarm") })
+    );
+    expect(editorTitle("alarm.settings.fridayAlarm")).toBeOnTheScreen();
+    await flip(await enableSwitch());
+
+    expect(mockSetEnabled).toHaveBeenCalledWith(false);
+    await act(async () => read.release([]));
+  });
+
+  it.each([
+    { from: "the hub", open: () => renderFromHub() },
+    { from: "elsewhere", open: () => renderInRoot() },
+  ])("draws one sky behind the list and the editor opened from $from", async ({ open }) => {
+    const hidden = { includeHiddenElements: true };
+    await setWindow(WIDE);
+    await open();
+    await start().findByRole("button", { name: rowName("alarm.settings.fajrAlarm") });
+
+    const route = within(screen.getByTestId(screenTopEdgeId(ALARM_SETTINGS_ROUTE)));
+    expect(route.getAllByTestId(SKY_PART.CANVAS, hidden)).toHaveLength(1);
+    expect(start().queryAllByTestId(SKY_PART.CANVAS, hidden)).toHaveLength(0);
   });
 });
