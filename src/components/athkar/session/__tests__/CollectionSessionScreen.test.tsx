@@ -1,5 +1,6 @@
-import { StyleSheet } from "react-native";
-import { act, screen, userEvent, waitFor, within } from "@testing-library/react-native";
+import type { ReactNode } from "react";
+import { ScrollView, StyleSheet, View, type ScrollViewProps } from "react-native";
+import { act, fireEvent, screen, userEvent, waitFor, within } from "@testing-library/react-native";
 
 const mockPush = jest.fn();
 const mockBack = jest.fn();
@@ -161,7 +162,21 @@ import { usePreferencesStore } from "@/stores/preferences";
 import { TEST_LOOK_ID, TEST_LOOK_PART } from "@/test-helpers/athkarLooks";
 import { controlProblems } from "@/test-helpers/controls";
 import { renderWithTheme } from "@/test-helpers/theme";
-import { PHONE, WINDOW_ROWS, cappedSpan, setWindow } from "@/test-helpers/window";
+import { PANE_PART } from "@/components/ui/pane-pair";
+import {
+  SESSION_LIST_LEAD_ROWS,
+  SESSION_LIST_PART,
+  SESSION_LIST_ROW_MIN_HEIGHT,
+} from "@/components/athkar/session/SessionList";
+import { SESSION_READER_PART } from "@/components/athkar/session/SessionReader";
+import { SKY_PART } from "@/components/ui/sky-background/parts";
+import { PANES } from "@/constants/Panes";
+import { TEXT_SIZE_MULTIPLIERS } from "@/constants/TextSize";
+import { TabBarScrollContext } from "@/contexts/TabBarScrollContext";
+import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
+import { paneLayout } from "@/utils/paneLayout";
+import { PHONE, WINDOWS, WINDOW_ROWS, cappedSpan, setWindow } from "@/test-helpers/window";
+import { useSharedValue } from "react-native-reanimated";
 import { YOGA_ERRATA, layOutHost } from "@/test-helpers/yogaPlacement";
 import { PLAYER_STATE } from "@/types/athkar-audio";
 import { focusHref } from "@/utils/athkarSessionSource";
@@ -599,6 +614,182 @@ test("Focus on a collection that is gone says it could not load, under the way o
   expect(screen.queryByTestId(SESSION_DONE_ID)).toBeNull();
 });
 
+const turned = ({ width, height }: { width: number; height: number }) => ({
+  width: height,
+  height: width,
+});
+const SESSION_WINDOWS = [
+  { ...WINDOWS.phone, paired: false },
+  { ...WINDOWS.duoInner, paired: false },
+  { ...turned(WINDOWS.duoInner), paired: true },
+  { ...WINDOWS.ipad11, paired: true },
+  { ...turned(WINDOWS.ipad11), paired: true },
+  { ...WINDOWS.ipad11Half, paired: false },
+  { ...WINDOWS.ipad13Half, paired: false },
+  { ...WINDOWS.freeForm, paired: true },
+];
+
+/** The place control of each look. */
+const POSITION = {
+  [ATHKAR_LOOK.CLASSIC]: CLASSIC_READER_PART.POSITION,
+  [ATHKAR_LOOK.HORIZON]: HORIZON_READER_PART.POSITION,
+  [ATHKAR_LOOK.SUBHA]: SUBHA_READER_PART.POSITION,
+};
+
+const TAB_LIST = "tab-bar-list";
+const TabList = ({ children }: Omit<ScrollViewProps, "onScroll">) => (
+  <View testID={TAB_LIST}>{children}</View>
+);
+/** A tab under the status bar: its lists fade there and fold the tab bar. */
+const OnATab = ({ children }: { children: ReactNode }) => {
+  const progress = useSharedValue(0);
+  const collapsed = useSharedValue(false);
+  const restUntil = useSharedValue(0);
+  const enabled = useSharedValue(true);
+  const reduced = useSharedValue(false);
+  const scroll = { progress, collapsed, restUntil, enabled, reduced, ScrollView: TabList };
+  return (
+    <UnderStatusBarContext value={24}>
+      <TabBarScrollContext value={scroll}>{children}</TabBarScrollContext>
+    </UnderStatusBarContext>
+  );
+};
+
+/** Watches every scroll view's moves; each call's `this` is the view that moved. */
+const watchScrolls = () =>
+  jest.spyOn(ScrollView.prototype, "scrollTo").mockImplementation(() => {});
+
+describe("the session list beside the reader", () => {
+  let scrollTo: ReturnType<typeof watchScrolls>;
+  beforeEach(() => {
+    scrollTo = watchScrolls();
+  });
+  afterEach(async () => {
+    scrollTo.mockRestore();
+    await setWindow(PHONE);
+  });
+  /** Where the pane's list was moved to, in order. */
+  const listMoves = () =>
+    scrollTo.mock.calls.filter(
+      (_, i) => scrollTo.mock.contexts[i].props.testID === SESSION_READER_PART.LIST
+    );
+  const layOutRow = (index: number, y: number) =>
+    fireEvent(
+      within(screen.getByTestId(PANE_PART.END)).getAllByTestId(SESSION_LIST_PART.ROW)[index],
+      "layout",
+      { nativeEvent: { layout: { x: 0, y, width: 400, height: SESSION_LIST_ROW_MIN_HEIGHT } } }
+    );
+
+  test("the list scrolls on its own: no status-bar fade, and the tab bar stays", async () => {
+    useLook(TEST_LOOK_ID);
+    await setWindow(WINDOWS.freeForm);
+    await renderWithTheme(
+      <SkyBackground>
+        <OnATab>
+          <CollectionSessionScreen source={HISN} title={TOPIC.titleEn} onBack={mockOnBack} />
+        </OnATab>
+      </SkyBackground>
+    );
+    const end = screen.getByTestId(PANE_PART.END);
+
+    expect(within(end).getAllByTestId(SESSION_LIST_PART.ROW)).toHaveLength(HISN_WORDS.length);
+    expect(within(end).queryByTestId(SKY_PART.STATUS_BAR_MASK)).toBeNull();
+    expect(within(end).queryByTestId(TAB_LIST)).toBeNull();
+    expect(within(end).getByTestId(SESSION_READER_PART.LIST).type).toBe("RCTScrollView");
+  });
+
+  test("the list opens at the current dhikr and keeps its place across a fold", async () => {
+    useLook(TEST_LOOK_ID);
+    seed([TARGET, TARGET]);
+    await setWindow(WINDOWS.freeForm);
+    await renderReader(HISN, TOPIC.titleEn);
+    const ROW_Y = 300;
+    const opensAt = ROW_Y - SESSION_LIST_LEAD_ROWS * SESSION_LIST_ROW_MIN_HEIGHT;
+
+    await layOutRow(2, ROW_Y);
+    expect(listMoves()).toEqual([[{ y: opensAt, animated: false }]]);
+
+    const SCROLLED = 120;
+    await fireEvent(screen.getByTestId(SESSION_READER_PART.LIST), "momentumScrollEnd", {
+      nativeEvent: { contentOffset: { x: 0, y: SCROLLED } },
+    });
+    await setWindow(PHONE);
+    await setWindow(WINDOWS.freeForm);
+    await fireEvent(screen.getByTestId(SESSION_READER_PART.LIST), "contentSizeChange", 400, 900);
+    await layOutRow(2, ROW_Y);
+
+    expect(listMoves().at(-1)).toEqual([{ y: SCROLLED, animated: false }]);
+    expect(listMoves()).toHaveLength(2);
+  });
+
+  test.each(LOOKS)("the %s look keeps its place control across a fold", async (look) => {
+    useLook(look);
+    await renderReader(HISN, TOPIC.titleEn);
+    const before = screen.getByTestId(POSITION[look]);
+    expect(before).toHaveProp("accessibilityHint", t("a11y.athkar.sessionListHint"));
+
+    await setWindow(WINDOWS.freeForm);
+    const beside = screen.getByTestId(POSITION[look]);
+    expect(beside).toBe(before);
+    // Beside its list the place is read, not offered as a button.
+    expect(beside).not.toHaveProp("role", "button");
+    expect(beside.props.accessibilityHint).toBeUndefined();
+    expect(beside).toHaveProp("accessibilityLabel", before.props.accessibilityLabel);
+  });
+
+  test("the list's name is a header in the pane", async () => {
+    useLook(TEST_LOOK_ID);
+    await setWindow(WINDOWS.freeForm);
+    await renderReader(HISN, TOPIC.titleEn);
+    expect(
+      within(screen.getByTestId(PANE_PART.END)).getByRole("header", { name: TOPIC.titleEn })
+    ).toBeOnTheScreen();
+  });
+
+  test.each(LOOKS)("the %s look follows the pane rule on every window", async (look) => {
+    useLook(look);
+    await renderReader(HISN, TOPIC.titleEn);
+    for (const { width, height, paired } of SESSION_WINDOWS) {
+      await setWindow({ width, height });
+      const end = screen.queryByTestId(PANE_PART.END);
+      if (paired) {
+        expect(end).toBeOnTheScreen();
+        expect(screen.getAllByTestId(SESSION_LIST_PART.ROW)).toHaveLength(HISN_WORDS.length);
+      } else {
+        expect(end).toBeNull();
+        expect(screen.queryAllByTestId(SESSION_LIST_PART.ROW)).toHaveLength(0);
+      }
+    }
+  });
+
+  test("a phone opens the sheet and closes it after jumping", async () => {
+    useLook(ATHKAR_LOOK.HORIZON);
+    const user = userEvent.setup();
+    await renderReader(HISN, TOPIC.titleEn);
+    await user.press(screen.getByTestId(HORIZON_READER_PART.POSITION));
+    await user.press(screen.getAllByTestId(SESSION_LIST_PART.ROW)[1]);
+    await waitFor(() => expect(screen.queryAllByTestId(SESSION_LIST_PART.ROW)).toHaveLength(0));
+    expect(screen.getByText(HISN_WORDS[1])).toBeOnTheScreen();
+  });
+
+  test("a row jumps and the count and selection survive a fold", async () => {
+    useLook(TEST_LOOK_ID);
+    const user = userEvent.setup();
+    await renderReader(HISN, TOPIC.titleEn);
+    await setWindow(WINDOWS.freeForm);
+    const rows = () => screen.getAllByTestId(SESSION_LIST_PART.ROW);
+    await user.press(rows()[1]);
+    expect(rows()[1]).toHaveProp("accessibilityState", expect.objectContaining({ selected: true }));
+    await user.press(screen.getByTestId(TEST_LOOK_PART.READER));
+
+    await setWindow(PHONE);
+    expect(screen.getByTestId(TEST_LOOK_PART.COUNT)).toHaveTextContent("1");
+    await setWindow(WINDOWS.freeForm);
+    expect(screen.getByTestId(TEST_LOOK_PART.COUNT)).toHaveTextContent("1");
+    expect(rows()[1]).toHaveProp("accessibilityState", expect.objectContaining({ selected: true }));
+  });
+});
+
 describe.each([AppDirection.LTR, AppDirection.RTL])(
   "the reader on every window, %s",
   (direction) => {
@@ -641,6 +832,19 @@ describe.each([AppDirection.LTR, AppDirection.RTL])(
       });
     };
     const render = () => renderReader(HISN, TOPIC.titleEn, isRTL);
+    const readerSpan = (
+      window: { width: number; height: number },
+      cap = window.width,
+      edge = 0,
+      paired = true
+    ) => {
+      const textScale = TEXT_SIZE_MULTIPLIERS[usePreferencesStore.getState().textSize];
+      const layout = paneLayout({ width: window.width, insets: { left: 0, right: 0 }, textScale });
+      if (!paired || layout.panes === PANES.ONE) return cappedSpan(window, cap, edge);
+      const span = cappedSpan({ ...window, width: layout.start }, cap, edge);
+      const offset = isRTL ? window.width - layout.lead - layout.start : layout.lead;
+      return { left: span.left + offset, width: span.width };
+    };
     /** Every row's span of one part, named by its window. */
     const spansOf = async (part: () => ReturnType<typeof screen.getByTestId>) => {
       const spans = [];
@@ -669,7 +873,7 @@ describe.each([AppDirection.LTR, AppDirection.RTL])(
         expect(await spansOf(() => screen.getByTestId(WIDEST[look]))).toEqual(
           WINDOW_ROWS.map((window) => ({
             ...window,
-            span: cappedSpan(window, EXPANDED_WIDTH.COLUMN - 2 * PAD, PAD),
+            span: readerSpan(window, EXPANDED_WIDTH.COLUMN - 2 * PAD, PAD),
           }))
         );
       }
@@ -680,23 +884,39 @@ describe.each([AppDirection.LTR, AppDirection.RTL])(
       await render();
       const edge = TEXT_EDGE[look];
 
-      expect(await spansOf(() => screen.getByText(HISN_WORDS[0]).parent!)).toEqual(
+      expect(
+        await spansOf(
+          () => within(screen.getByTestId(PANE_PART.START)).getByText(HISN_WORDS[0]).parent!
+        )
+      ).toEqual(
         WINDOW_ROWS.map((window) => ({
           ...window,
-          span: cappedSpan(window, EXPANDED_WIDTH.COLUMN - 2 * edge, edge),
+          span: readerSpan(window, EXPANDED_WIDTH.COLUMN - 2 * edge, edge),
+        }))
+      );
+    });
+
+    test("the sun dims behind the reader's column, in the reader's pane", async () => {
+      useLook(ATHKAR_LOOK.CLASSIC);
+      await render();
+
+      expect(await spansOf(() => screen.getByTestId(SESSION_READER_PART.SKY))).toEqual(
+        WINDOW_ROWS.map((window) => ({
+          ...window,
+          span: readerSpan(window, EXPANDED_WIDTH.COLUMN),
         }))
       );
     });
 
     // The margins beside the column scroll and count as the text does.
     test.each(LOOKS.flatMap((look) => LISTENS[look].map((part) => ({ look, part }))))(
-      "in the $look look, $part takes a touch across the whole window",
+      "in the $look look, $part takes a touch across the reader pane",
       async ({ look, part }) => {
         useLook(look);
         await render();
 
         expect(await spansOf(() => screen.getByTestId(part))).toEqual(
-          WINDOW_ROWS.map((window) => ({ ...window, span: { left: 0, width: window.width } }))
+          WINDOW_ROWS.map((window) => ({ ...window, span: readerSpan(window) }))
         );
       }
     );
@@ -708,7 +928,7 @@ describe.each([AppDirection.LTR, AppDirection.RTL])(
       expect(await spansOf(() => screen.getByTestId(SESSION_DONE_ID))).toEqual(
         WINDOW_ROWS.map((window) => ({
           ...window,
-          span: cappedSpan(window, EXPANDED_WIDTH.COLUMN - 2 * PAD, PAD),
+          span: readerSpan(window, EXPANDED_WIDTH.COLUMN - 2 * PAD, PAD),
         }))
       );
     });
@@ -722,7 +942,7 @@ describe.each([AppDirection.LTR, AppDirection.RTL])(
       expect(await spansOf(() => screen.getByTestId(STATE_PANEL_ROOT_ID))).toEqual(
         WINDOW_ROWS.map((window) => ({
           ...window,
-          span: cappedSpan(window, EXPANDED_WIDTH.COLUMN - 2 * PAD, PAD),
+          span: readerSpan(window, EXPANDED_WIDTH.COLUMN - 2 * PAD, PAD, false),
         }))
       );
     });
@@ -735,7 +955,7 @@ describe.each([AppDirection.LTR, AppDirection.RTL])(
       const phone = (await layOut(PHONE)).span(ring());
 
       expect(await spansOf(ring)).toEqual(
-        WINDOW_ROWS.map((window) => ({ ...window, span: cappedSpan(window, phone.width) }))
+        WINDOW_ROWS.map((window) => ({ ...window, span: readerSpan(window, phone.width) }))
       );
     });
 

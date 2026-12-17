@@ -42,6 +42,7 @@ export const CLASSIC_READER_PART = {
   TEXT_SCROLL: "classic-reader-text-scroll",
   NEXT: "classic-reader-next",
   FOCUS: "classic-reader-focus",
+  POSITION: "classic-reader-position",
 } as const;
 
 /** The room inside the card, in the reader's column. */
@@ -114,6 +115,7 @@ export const ClassicReader = ({
           <InCard>
             <HStack minHeight="$target" alignItems="center" gap="$2">
               <ClassicPosition
+                testID={CLASSIC_READER_PART.POSITION}
                 marks={session.marks}
                 figures={reader.figures}
                 fraction={reader.fraction}

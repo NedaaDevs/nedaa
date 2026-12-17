@@ -84,7 +84,7 @@ import {
   AthkarFocusScreen,
 } from "@/components/athkar/session/AthkarFocusScreen";
 import { SESSION_DONE_ID, SESSION_DONE_PART } from "@/components/athkar/session/SessionDone";
-import { SESSION_LIST_PART } from "@/components/athkar/session/SessionListSheet";
+import { SESSION_LIST_PART } from "@/components/athkar/session/SessionList";
 import { SKY_PART, SkyBackground } from "@/components/ui/sky-background";
 import { ATHKAR_LOOK, type AthkarLookId } from "@/constants/AthkarLook";
 import { A11Y_ACTION } from "@/constants/Accessibility";

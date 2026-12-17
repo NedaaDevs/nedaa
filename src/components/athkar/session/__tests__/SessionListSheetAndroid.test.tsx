@@ -1,6 +1,7 @@
 import { screen, within } from "@testing-library/react-native";
 
-import { SESSION_LIST_PART, SessionListSheet } from "@/components/athkar/session/SessionListSheet";
+import { SESSION_LIST_PART } from "@/components/athkar/session/SessionList";
+import { SessionListSheet } from "@/components/athkar/session/SessionListSheet";
 import { TEXT_END_ROOM } from "@/components/ui/text";
 import { AppLocale } from "@/enums/app";
 import { useAppStore } from "@/stores/app";

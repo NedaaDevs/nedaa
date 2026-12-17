@@ -4,7 +4,7 @@ import Animated, { FadeInDown } from "react-native-reanimated";
 
 import AthkarTextDisplay from "@/components/athkar/AthkarTextDisplay";
 import { HorizonArc } from "@/components/athkar/looks/horizon/HorizonArc";
-import type { AthkarLookProps } from "@/components/athkar/looks/types";
+import { placeControl, type AthkarLookProps } from "@/components/athkar/looks/types";
 import { ReaderColumn } from "@/components/athkar/session/ReaderColumn";
 import { ReaderCount } from "@/components/athkar/session/ReaderCount";
 import { ReaderFoot } from "@/components/athkar/session/ReaderFoot";
@@ -101,8 +101,7 @@ export const HorizonReader = ({
             width={ARC.WIDTH}
             height={ARC.HEIGHT}
             accessibilityLabel={reader.placeLine}
-            accessibilityHint={t("a11y.athkar.sessionListHint")}
-            onPress={onOpenList}>
+            {...placeControl(onOpenList, t("a11y.athkar.sessionListHint"))}>
             <HorizonArc
               kind={HORIZON_ARC_KIND.READER}
               marks={session.marks}

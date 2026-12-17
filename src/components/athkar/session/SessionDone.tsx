@@ -32,7 +32,7 @@ type Props = {
   /** The card's screen is the one in use. */
   front: boolean;
   /** Opens the session's list to read again. */
-  onSeeAll: () => void;
+  onSeeAll?: () => void;
   /** Takes back the last count; null when there is none to take back. */
   onUndo: (() => void) | null;
   /** When the other period starts, under the card. */
@@ -106,15 +106,17 @@ export const SessionDone = ({
             {run}
           </Text>
         ) : null}
-        <Button
-          intent="outline"
-          alignSelf="stretch"
-          marginTop="$4"
-          onPress={onSeeAll}
-          accessibilityLabel={seeAll}
-          accessibilityHint={t("a11y.athkar.sessionListHint")}>
-          <Button.Text textAlign="center">{seeAll}</Button.Text>
-        </Button>
+        {onSeeAll ? (
+          <Button
+            intent="outline"
+            alignSelf="stretch"
+            marginTop="$4"
+            onPress={onSeeAll}
+            accessibilityLabel={seeAll}
+            accessibilityHint={t("a11y.athkar.sessionListHint")}>
+            <Button.Text textAlign="center">{seeAll}</Button.Text>
+          </Button>
+        ) : null}
         {onUndo ? (
           <Button
             intent="link"
