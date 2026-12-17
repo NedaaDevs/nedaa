@@ -4,19 +4,23 @@ import ToolsScreen from "@/app/(tabs)/tools";
 import { Text } from "react-native";
 import { useLocalSearchParams, usePathname } from "expo-router";
 import { userEvent } from "@testing-library/react-native";
-import { renderRouter, screen, within } from "expo-router/testing-library";
+import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
 import { controlProblems } from "@/test-helpers/controls";
 
 import { PLAYBACK_MARK_PART } from "@/components/audio/PlaybackMark";
 import { GRID_PART } from "@/components/ui/grid";
+import { screenGutterWidth, spaceWidth } from "@/components/ui/screen-content";
 import { SKY_PART } from "@/components/ui/sky-background";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
-import { AppLocale } from "@/enums/app";
+import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
+import { AppLocale, TextSize, type TextSizeValue } from "@/enums/app";
 import i18n from "@/localization/i18n";
+import { TEXT_SIZE_MULTIPLIERS } from "@/constants/TextSize";
 import { PLACE_STATE } from "@/constants/QuranListen";
 import { useContinuePlace } from "@/hooks/useContinuePlace";
 import { useAppStore } from "@/stores/app";
 import { useLocationStore } from "@/stores/location";
+import { usePreferencesStore } from "@/stores/preferences";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { QURAN_PLAYER_STATE } from "@/types/quran-audio";
 import { localizedSurahName } from "@/utils/surahName";
@@ -31,7 +35,7 @@ jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/re
 const Pathname = () => <Text testID="pathname">{usePathname()}</Text>;
 const Params = () => <Text testID="params">{JSON.stringify(useLocalSearchParams())}</Text>;
 
-const renderMore = () =>
+const renderRoute = () =>
   renderRouter(
     {
       [BACK_DESTINATION.TOOLS.route]: () => (
@@ -53,6 +57,21 @@ const renderMore = () =>
       wrapper: ({ children }) => <ThemeProvider>{children}</ThemeProvider>,
     }
   );
+
+// The tiles are drawn once the grid has a width; jest has no layout pass.
+const layOutGrid = (width: number) =>
+  act(() =>
+    fireEvent(screen.getByTestId(GRID_PART.ROOT), "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width, height: 200 } },
+    })
+  );
+
+const PHONE_GRID_WIDTH = 353;
+
+const renderMore = async () => {
+  await renderRoute();
+  await layOutGrid(PHONE_GRID_WIDTH);
+};
 
 // The playback marks are silent: the status line says the state.
 const HIDDEN = { includeHiddenElements: true } as const;
@@ -214,6 +233,74 @@ describe("More", () => {
     expect(screen.getByText(i18n.t("tools.quranListen.preparing", { surah }))).toBeTruthy();
     expect(screen.queryByTestId(PLAYBACK_MARK_PART.PLAYING, HIDDEN)).toBeNull();
     expect(screen.queryByTestId(PLAYBACK_MARK_PART.PAUSED, HIDDEN)).toBeNull();
+  });
+
+  describe("tool columns", () => {
+    const GAP = spaceWidth("$2");
+    const WIDTHS = {
+      phone: [393, 812],
+      "split view": [507, 834],
+      "split view wide": [678, 834],
+      "Duo inner": [669, 951],
+      "Duo inner turned": [951, 669],
+      "iPad Pro 11": [834, 1194],
+      "iPad Pro 11 turned": [1194, 834],
+      "short wide window": [1000, 500],
+    } as const;
+    // The grid has the content column less both gutters; the column caps at COLUMN.
+    const gridWidth = (window: number) =>
+      Math.min(window, EXPANDED_WIDTH.COLUMN) - 2 * screenGutterWidth();
+
+    const columnsAt = async (window: readonly [number, number], textSize: TextSizeValue) => {
+      usePreferencesStore.setState({ textSize });
+      await renderMore();
+      const width = gridWidth(window[0]);
+      await layOutGrid(width);
+      const cells = screen.getAllByTestId(GRID_PART.ITEM);
+      const cap = Object.assign({}, ...[cells[0].props.style].flat(Infinity)).maxWidth;
+      return Math.round((width + GAP) / (cap + GAP));
+    };
+
+    afterEach(() => usePreferencesStore.setState({ textSize: TextSize.DEFAULT }));
+
+    // [window, text size, columns]
+    it.each(
+      Object.keys(WIDTHS).flatMap((name) => [
+        [name, TextSize.DEFAULT, name === "phone" ? 2 : 4],
+        [name, TextSize.MAX, 2],
+      ])
+    )("%s at %s text: %i columns", async (name, textSize, columns) => {
+      expect(await columnsAt(WIDTHS[name as keyof typeof WIDTHS], textSize as TextSizeValue)).toBe(
+        columns
+      );
+    });
+
+    // Three columns would leave the fourth tool alone on a row.
+    it.each(
+      Object.keys(WIDTHS).flatMap((name) =>
+        Object.keys(TEXT_SIZE_MULTIPLIERS).map((size) => [name, size])
+      )
+    )("%s at %s text: one row or two equal rows", async (name, size) => {
+      const columns = await columnsAt(WIDTHS[name as keyof typeof WIDTHS], size as TextSizeValue);
+
+      expect([2, 4]).toContain(columns);
+    });
+
+    it("keeps the alarm and listening rows after the tiles on a wide window", async () => {
+      await columnsAt(WIDTHS["iPad Pro 11"], TextSize.DEFAULT);
+
+      const names = screen.getAllByRole("button").map((node) => node.props.accessibilityLabel);
+      const last = i18n.t(TILE_ORDER[TILE_ORDER.length - 1]);
+      const listen = names.findIndex((name) => name?.startsWith(i18n.t("tools.quranListen.title")));
+      expect(names.indexOf(last)).toBeGreaterThanOrEqual(0);
+      expect(listen).toBeGreaterThan(names.indexOf(last));
+    });
+
+    it("keeps a 44pt target on every control on a wide window", async () => {
+      await columnsAt(WIDTHS["Duo inner"], TextSize.DEFAULT);
+
+      expect(controlProblems()).toEqual([]);
+    });
   });
 
   it("gives every control a role, a name and a 44pt target", async () => {

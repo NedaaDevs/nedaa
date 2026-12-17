@@ -24,23 +24,53 @@ const GridContext = createContext<Columns>({ share: "50%", animate: false });
 /** A space token by name; a raw number would bypass the scale. */
 type SpaceName = Extract<SpaceTokens, `$${string}`>;
 
-type GridProps = { columns: number; gap: SpaceName; children: ReactNode };
+/** The columns for a grid `width` wide with `gap` between cells. */
+export type ColumnRule = (room: { width: number; gap: number }) => number;
 
-/** Equal columns, items wrapping row by row; a wide item takes a whole row. */
-const GridRoot = ({ columns, gap, children }: GridProps) => {
+/**
+ * One row of `count` cells when each keeps `minCell`, else the most equal rows
+ * the count allows.
+ */
+export const columnsToFit = (
+  count: number,
+  { width, gap }: { width: number; gap: number },
+  minCell: number
+) => ((width - gap * (count - 1)) / count >= minCell ? count : Math.ceil(count / 2));
+
+type GridProps = { columns: number | ColumnRule; gap: SpaceName; children: ReactNode };
+
+/**
+ * Equal columns, items wrapping row by row; a wide item takes a whole row. A rule
+ * chooses the columns from the width the grid measures; the cells are not drawn
+ * until it has one, so a layout is never drawn and then changed.
+ */
+const GridRoot = ({ columns: wanted, gap, children }: GridProps) => {
   const reduced = useReducedMotion();
   const [width, setWidth] = useState<number>();
   const space = Number(getTokenValue(gap, "space"));
+  const held = typeof wanted !== "number" && width === undefined;
+  const columns =
+    typeof wanted === "number" ? wanted : width === undefined ? 1 : wanted({ width, gap: space });
   const column = width === undefined ? undefined : (width - space * (columns - 1)) / columns;
 
   return (
     <View
       testID={GRID_PART.ROOT}
       onLayout={({ nativeEvent }: LayoutChangeEvent) => setWidth(nativeEvent.layout.width)}
-      style={{ flexDirection: "row", flexWrap: "wrap", columnGap: space, rowGap: space }}>
+      style={{
+        flexDirection: "row",
+        flexWrap: "wrap",
+        columnGap: space,
+        rowGap: space,
+      }}>
       <GridContext
-        value={{ column, full: width, share: `${100 / columns - 2}%`, animate: !reduced }}>
-        {children}
+        value={{
+          column,
+          full: width,
+          share: `${100 / columns - 2}%`,
+          animate: !reduced,
+        }}>
+        {held ? null : children}
       </GridContext>
     </View>
   );

@@ -12,13 +12,13 @@ import {
 
 import { PlaybackMark } from "@/components/audio/PlaybackMark";
 import { Divider } from "@/components/ui/divider";
-import { Grid } from "@/components/ui/grid";
+import { Grid, columnsToFit } from "@/components/ui/grid";
 import { ListRow } from "@/components/ui/list-row";
-import { ScreenContent } from "@/components/ui/screen-content";
+import { ScreenContent, spaceWidth } from "@/components/ui/screen-content";
 import { ScreenHeader } from "@/components/ui/screen-header";
 import { Section } from "@/components/ui/section";
 import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
-import { Tile } from "@/components/ui/tile";
+import { TILE_PADDING, Tile } from "@/components/ui/tile";
 import { VStack } from "@/components/ui/vstack";
 import KaabaIcon from "@/components/umrah/icons/KaabaIcon";
 import { UmrahContinue } from "@/components/umrah/UmrahContinue";
@@ -30,6 +30,7 @@ import { useListenSummary } from "@/hooks/useListenSummary";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { usePlace } from "@/hooks/usePlace";
 import { useTabBarInset } from "@/hooks/useTabBarInset";
+import { useTextScale } from "@/hooks/useTextScale";
 
 type ToolItem = {
   id: string;
@@ -67,6 +68,10 @@ const TOOLS: readonly ToolItem[] = [
   },
 ];
 
+const TILE_GAP = "$2";
+/** Room a tile's text needs at the default size, in points: its longest word. */
+const LABEL_ROOM = 80;
+
 export default function ToolsScreen() {
   const { t } = useTranslation();
   const router = useRouter();
@@ -74,6 +79,7 @@ export default function ToolsScreen() {
   const alarmSupported = useAlarmSupported();
   const insets = useSafeAreaInsets();
   const tabBarInset = useTabBarInset();
+  const scale = useTextScale();
 
   const place = usePlace().name;
   const alarmStatus = useAlarmStatus();
@@ -100,7 +106,16 @@ export default function ToolsScreen() {
             <UmrahContinue />
 
             <Section title={t("tools.sections.utilities")}>
-              <Grid columns={2} gap="$2">
+              {/* One row while every tile holds its label at this text size, else even rows. */}
+              <Grid
+                columns={(room) =>
+                  columnsToFit(
+                    TOOLS.length,
+                    room,
+                    LABEL_ROOM * scale + 2 * spaceWidth(TILE_PADDING)
+                  )
+                }
+                gap={TILE_GAP}>
                 {TOOLS.map((tool) => (
                   <Grid.Item key={tool.id}>
                     <Tile
