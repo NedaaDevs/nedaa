@@ -28,6 +28,7 @@ import { OpeningTab } from "@/enums/app";
 import { useBarTabs } from "@/hooks/useBarTabs";
 import { useHaptic } from "@/hooks/useHaptic";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
+import { useTabBarInset } from "@/hooks/useTabBarInset";
 import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
 
@@ -43,11 +44,14 @@ const PreferencesScreen = () => (
 
 export default PreferencesScreen;
 
+export const PreferencesPane = () => <PreferencesContent embedded />;
+
 /** The screen over its sky, headed by Today in the style chosen below. */
-const PreferencesContent = () => {
+const PreferencesContent = ({ embedded = false }: { embedded?: boolean }) => {
   const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const tabBarInset = useTabBarInset();
   const selectionHaptic = useHaptic(HAPTIC_FEEDBACK.SELECTION);
   const locale = useAppStore((state) => state.locale);
   const tabs = useBarTabs();
@@ -93,13 +97,13 @@ const PreferencesContent = () => {
       contentContainerStyle={{
         flexGrow: 1,
         paddingTop: insets.top,
-        paddingBottom: insets.bottom,
+        paddingBottom: Math.max(tabBarInset, insets.bottom),
       }}>
       <SkyOccluder column>
         <ScreenHeader
           title={t("settings.preferences.title")}
           subtitle={t("settings.preferences.intro")}
-          back={{ fallback: BACK_DESTINATION.SETTINGS }}
+          back={embedded ? undefined : { fallback: BACK_DESTINATION.SETTINGS }}
         />
       </SkyOccluder>
 

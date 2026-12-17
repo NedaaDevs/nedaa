@@ -1,5 +1,7 @@
 import type { ComponentType } from "react";
 
+import { SettingsList, type SettingsListProps } from "@/components/settings/SettingsList";
+import { SETTINGS_PAGES } from "@/components/settings/settingsRows";
 import {
   UmrahHistoryFirst,
   UmrahHistoryList,
@@ -11,15 +13,20 @@ import { BACK_DESTINATION, type BackDestination } from "@/constants/BackDestinat
 export type PaneFamily = {
   list: BackDestination;
   pages: readonly BackDestination[];
-  /** The list's whole screen, drawn beside one of its pages. */
-  List: ComponentType;
-  /** What fills the page pane while the list has the route. */
-  First: ComponentType;
-  /** Whether the list holds a page to open; without one it takes the window. */
-  useHasEntries: () => boolean;
-};
+} & (
+  | {
+      listInTabs?: false;
+      List: ComponentType;
+      /** What fills the page pane while the list has the route. */
+      First: ComponentType;
+      /** Whether the list holds a page to open. */
+      useHasEntries: () => boolean;
+    }
+  /** The list has a tab host in the root stack. */
+  | { listInTabs: true; List: ComponentType<SettingsListProps> }
+);
 
-/** Every list whose pages share the window with it. */
+/** Root-stack lists whose pages share the window with them. */
 export const PANE_FAMILIES: readonly PaneFamily[] = [
   {
     list: BACK_DESTINATION.UMRAH_HISTORY,
@@ -30,8 +37,17 @@ export const PANE_FAMILIES: readonly PaneFamily[] = [
   },
 ];
 
-/** The family a root stack route is the list or a page of. */
+const TAB_PANE_FAMILIES: readonly PaneFamily[] = [
+  {
+    list: BACK_DESTINATION.SETTINGS,
+    listInTabs: true,
+    List: SettingsList,
+    pages: SETTINGS_PAGES,
+  },
+];
+
+/** The family a route is the list or a page of. */
 export const paneFamilyOf = (route: string): PaneFamily | undefined =>
-  PANE_FAMILIES.find(
+  [...PANE_FAMILIES, ...TAB_PANE_FAMILIES].find(
     ({ list, pages }) => list.route === route || pages.some((page) => page.route === route)
   );

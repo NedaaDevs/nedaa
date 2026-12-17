@@ -47,7 +47,10 @@ jest.mock("@/services/umrah-db", () => ({
 }));
 jest.mock("@/hooks/useScreenReader", () => ({ useScreenReader: jest.fn(() => false) }));
 jest.mock("@/utils/appLogger", () => ({
-  AppLogger: { create: () => ({ i: jest.fn(), w: jest.fn(), e: jest.fn() }) },
+  AppLogger: {
+    create: () => ({ i: jest.fn(), w: jest.fn(), e: jest.fn() }),
+    registerReportSection: jest.fn(),
+  },
 }));
 
 const { UMRAH, UMRAH_HISTORY, UMRAH_RECORD } = BACK_DESTINATION;

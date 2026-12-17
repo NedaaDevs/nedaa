@@ -10,8 +10,8 @@ export type OpenPage = { route: string; params: Readonly<Record<string, unknown>
 type Beside = {
   /** The page showing beside the list now. */
   open: OpenPage;
-  /** The list's key in the root stack. */
-  listKey: string;
+  /** The root stack key of the list or its tab host, when present. */
+  listKey?: string;
   /** The open page's key in the root stack. */
   pageKey: string;
 };
@@ -39,6 +39,7 @@ export const useOpenDetail = () => {
       navigation.dispatch({ ...CommonActions.setParams(params), source: pageKey });
       return;
     }
+    if (!listKey) return router.replace(href);
     const state = navigation.getState();
     const at = state?.routes.findIndex((route) => route.key === listKey) ?? -1;
     if (!state || at < 0) return router.push(href);
