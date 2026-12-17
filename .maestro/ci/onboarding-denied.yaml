@@ -65,7 +65,8 @@ appId: ${APP_ID}
     id: "onboarding-continue"
 - waitForAnimationToEnd:
     timeout: 3000
-# The alerts step asks the phone; decline, and the step says so.
+# The alerts step asks the phone; decline, and the step says so once the
+# phone will not ask again. Android asks twice, so Turn on asks once more.
 - tapOn:
     id: "onboarding-continue"
 - repeat:
@@ -83,6 +84,20 @@ appId: ${APP_ID}
                 text: "Don.t allow"
       - waitForAnimationToEnd:
           timeout: 3000
+      - runFlow:
+          when:
+            notVisible:
+              id: "onboarding-notifications-denied"
+          commands:
+            - runFlow:
+                when:
+                  notVisible:
+                    text: "Don.t allow"
+                commands:
+                  - tapOn:
+                      id: "onboarding-continue"
+                  - waitForAnimationToEnd:
+                      timeout: 3000
 - assertVisible:
     id: "onboarding-notifications-denied"
 # Continue, then Finish with the alarms as they are, lands on Today.
