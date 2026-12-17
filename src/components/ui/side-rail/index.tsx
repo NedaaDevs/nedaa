@@ -262,11 +262,14 @@ const PageBar = ({ items, selectedIndex, onHeight }: PageBarProps) => {
   // The toast rides above the bar while its page is in front, as over a tab.
   const setToastFloor = useToastFloorStore((state) => state.setFloor);
   const live = useScreenLive();
+  const [owner] = useState(() => Symbol());
   const [height, setHeight] = useState(0);
   useEffect(() => {
-    setToastFloor(live ? height : 0);
-  }, [setToastFloor, live, height]);
-  useEffect(() => () => setToastFloor(0), [setToastFloor]);
+    if (live) setToastFloor(height, owner);
+  }, [setToastFloor, live, height, owner]);
+  useEffect(() => {
+    if (live) return () => setToastFloor(0, owner);
+  }, [setToastFloor, live, owner]);
   return (
     <View
       testID={SIDE_RAIL_PART.BAR}
