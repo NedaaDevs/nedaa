@@ -35,6 +35,9 @@ type QuranReaderState = {
   // The page size the reader picked on a large screen; null until they pick.
   pageSize: EnginePageSize | null;
   setPageSize: (size: EnginePageSize) => void;
+  // Two facing pages wherever two fit at full size; off keeps one page.
+  twoPages: boolean;
+  setTwoPages: (on: boolean) => void;
   // The light page colour the reader picked; null derives it from 2.x values.
   pageTone: PageTone | null;
   setPageTone: (tone: PageTone) => void;
@@ -69,6 +72,7 @@ type Persisted = Pick<
   | "engineEnabled"
   | "enginePagesDue"
   | "pageSize"
+  | "twoPages"
   | "pageTone"
   | "view"
   | "tajweedColours"
@@ -92,6 +96,8 @@ export const useQuranReaderStore = create<QuranReaderState>()(
       setEnginePagesDue: (due) => set({ enginePagesDue: due }),
       pageSize: null,
       setPageSize: (size) => set({ pageSize: size }),
+      twoPages: true,
+      setTwoPages: (on) => set({ twoPages: on }),
       pageTone: null,
       setPageTone: (tone) => set({ pageTone: tone }),
       view: null,
@@ -120,6 +126,7 @@ export const useQuranReaderStore = create<QuranReaderState>()(
         engineEnabled: state.engineEnabled,
         enginePagesDue: state.enginePagesDue,
         pageSize: state.pageSize,
+        twoPages: state.twoPages,
         pageTone: state.pageTone,
         view: state.view,
         tajweedColours: state.tajweedColours,

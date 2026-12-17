@@ -13,6 +13,7 @@ import PageColourRow from "@/components/quran/engine/settings/PageColourRow";
 import ReaderViewRow from "@/components/quran/engine/settings/ReaderViewRow";
 import ReadingRow from "@/components/quran/engine/settings/ReadingRow";
 import TajweedRow from "@/components/quran/engine/settings/TajweedRow";
+import TwoPagesRow from "@/components/quran/engine/settings/TwoPagesRow";
 import ReaderBottomSheet from "@/components/quran/sheets/ReaderBottomSheet";
 import { Icon } from "@/components/ui/icon";
 import { Pressable } from "@/components/ui/pressable";
@@ -39,6 +40,7 @@ const SHARED_ROWS = [
   ReaderSettingsRow.VIEW,
   ReaderSettingsRow.PAGE,
   ReaderSettingsRow.READING,
+  ReaderSettingsRow.TWO_PAGES,
   ReaderSettingsRow.TAJWEED,
 ] as const;
 
@@ -113,6 +115,7 @@ const ROWS: Record<ReaderSettingsRow, { Component: ComponentType<RowProps>; titl
   [ReaderSettingsRow.VIEW]: { Component: ReaderViewRow, title: "quran.reader.view.title" },
   [ReaderSettingsRow.PAGE]: { Component: PageColourRow, title: "quran.display.page" },
   [ReaderSettingsRow.READING]: { Component: ReadingRow, title: "quran.display.reading" },
+  [ReaderSettingsRow.TWO_PAGES]: { Component: TwoPagesRow },
   [ReaderSettingsRow.TAJWEED]: { Component: TajweedRow },
   [ReaderSettingsRow.ALL_SETTINGS]: { Component: AllSettingsRow },
   [ReaderSettingsRow.SIMILAR_VERSES]: { Component: MutashabihatRow },

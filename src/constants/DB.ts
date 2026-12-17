@@ -69,6 +69,8 @@ export const EMERGENCY_QUIET_STORE_KEY = "emergency-quiet-storage" as const;
 export const QURAN_STORE_KEY = "quran-storage" as const;
 // The engine reader's settings, in the shared kv-store file.
 export const QURAN_READER_STORE_KEY = "quran-reader" as const;
+// The Mushaf bookmarks and their colour labels, in the shared kv-store file.
+export const QURAN_BOOKMARKS_STORE_KEY = "quran-bookmarks" as const;
 
 // Saved records of the stores a screen waits on, in the shared kv-store file.
 export const ALARM_SETTINGS_STORE_KEY = "alarm-settings-storage" as const;

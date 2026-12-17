@@ -72,6 +72,12 @@ jest.mock("@/services/quran-download", () => ({
   QuranDownload: { deleteVersion: jest.fn(), deleteDark: jest.fn(), startDark: jest.fn() },
 }));
 jest.mock("@/hooks/useAppIsDark", () => ({ useAppIsDark: () => mockAppIsDark }));
+// Whether two pages fit this screen; the rule has its own suite.
+let mockTwoPagesFit = false;
+jest.mock("@/hooks/useEngineReaderLayout", () => ({
+  ...jest.requireActual("@/hooks/useEngineReaderLayout"),
+  useEngineTwoPagesOffered: () => mockTwoPagesFit,
+}));
 
 const t = i18n.t.bind(i18n);
 const radio = (name: string) => screen.getByRole("radio", { name });
@@ -97,6 +103,7 @@ const rows = () => {
 
 beforeEach(() => {
   mockAppIsDark = false;
+  mockTwoPagesFit = false;
   mockEngine.status = DownloadStatus.COMPLETE;
   mockData.tajweed = true;
   useQuranReaderStore.setState({ pageTone: null, view: ReaderView.FULL });
@@ -383,6 +390,44 @@ describe("EngineSettingsSheet", () => {
     await user.press(radio(t("quran.display.pages")));
     expect(useQuranStore.getState().scrollDirection).toBe(ScrollDirection.HORIZONTAL);
     expect(selected(t("quran.display.pages"))).toBe(true);
+  });
+
+  describe("two pages", () => {
+    // The switch is named by its label, then its summary.
+    const twoPages = () =>
+      screen.queryByRole("switch", { name: new RegExp(`^${t("quran.settings.twoPageSpread")}`) });
+
+    it("offers two pages after the reading choice where they fit, on until turned off", async () => {
+      mockTwoPagesFit = true;
+      useQuranReaderStore.setState({ twoPages: true, view: ReaderView.SIMPLE });
+      await renderSheet();
+      const tajweed = screen.getByRole("switch", { name: t("quran.guide.category.tajweed") });
+      expect(rows().slice(-3)).toEqual([twoPages(), tajweed, allSettings()]);
+      expect(twoPages()?.props.accessibilityState?.checked).toBe(true);
+      expect(screen.getByText(t("quran.settings.twoPagesSummary"))).toBeOnTheScreen();
+
+      await userEvent.setup().press(twoPages()!);
+
+      expect(useQuranReaderStore.getState().twoPages).toBe(false);
+      expect(twoPages()?.props.accessibilityState?.checked).toBe(false);
+    });
+
+    it("leaves the choice out where two pages do not fit", async () => {
+      await renderSheet();
+      expect(twoPages()).toBeNull();
+    });
+
+    it("leaves the choice out while reading continuously or as text", async () => {
+      mockTwoPagesFit = true;
+      await renderSheet();
+      const user = userEvent.setup();
+      await user.press(radio(t("quran.settings.modeContinuous")));
+      expect(twoPages()).toBeNull();
+      await user.press(radio(t("quran.settings.modeText")));
+      expect(twoPages()).toBeNull();
+      await user.press(radio(t("quran.display.pages")));
+      expect(twoPages()).toBeOnTheScreen();
+    });
   });
 
   it("shows a 2.x scrolling reader on Continuous", async () => {

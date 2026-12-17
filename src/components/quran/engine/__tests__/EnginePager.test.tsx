@@ -37,7 +37,8 @@ import {
 import { engineThemeFor } from "@/utils/engineTheme";
 import { juzForPage } from "@/utils/juz";
 import { hideStripHeight } from "@/utils/hidePill";
-import { ReaderLayoutMode, resolveReaderLayout } from "@/utils/readerSpread";
+import { engineReaderLayout } from "@/hooks/useEngineReaderLayout";
+import { ReaderLayoutMode, resolveReaderLayout, type ReaderLayout } from "@/utils/readerSpread";
 import { PAGE_A11Y_PART, pageA11yId } from "@/utils/pageA11yOrder";
 
 const TIMED_RECITER = "word-timings";
@@ -127,6 +128,7 @@ const Host = ({
   pageSize,
   hiding = false,
   view,
+  layout = layoutOf(frame),
 }: {
   start: number;
   onPageChange: (page: number) => void;
@@ -134,6 +136,7 @@ const Host = ({
   pageSize?: EnginePageSize;
   hiding?: boolean;
   view?: ReaderView;
+  layout?: ReaderLayout;
 }) => {
   const [page, setPage] = useState(start);
   const props: PagerProps = {
@@ -141,7 +144,7 @@ const Host = ({
     frame,
     pageSize,
     view,
-    layout: layoutOf(frame),
+    layout,
     pageUri: uri,
     wordsUri: (p) => uri(p).replace(".qvp", ".words.json"),
     colors: engineThemeFor({ tone: PageTone.NEDAA, scheme: "light" }),
@@ -444,6 +447,60 @@ describe("EnginePager on an iPad in landscape", () => {
       rerender(<Host start={42} frame={IPAD_LANDSCAPE} onPageChange={onPageChange} />)
     );
     expect(shown()).toEqual([41, 42]);
+    expect(onPageChange).not.toHaveBeenCalled();
+  });
+});
+
+// The open Duo's inner display turned sideways, under its status bar.
+const DUO_SIDEWAYS = { width: 951, height: 645 };
+const duoLayout = (twoPages: boolean) =>
+  engineReaderLayout(
+    { width: 951, height: 669 },
+    { isPad: false, insets: { top: 24, bottom: 20, left: 0, right: 0 }, twoPages }
+  );
+
+describe("EnginePager on an open iPhone Duo held sideways", () => {
+  const renderDuo = (start: number, onPageChange = jest.fn()) =>
+    renderWithTheme(
+      <Host
+        start={start}
+        frame={DUO_SIDEWAYS}
+        onPageChange={onPageChange}
+        layout={duoLayout(true)}
+      />
+    ).then(() => onPageChange);
+
+  it("shows the odd page on the right and the even one on the left", async () => {
+    await renderDuo(42);
+    expect(shown()).toEqual([41, 42]);
+    expect(screen.getByText("page 41 right")).toBeTruthy();
+    expect(screen.getByText("page 42 left")).toBeTruthy();
+  });
+
+  it("turns a spread at a time and saves its right page", async () => {
+    const onPageChange = await renderDuo(41);
+    await swipe(41, 1);
+    expect(onPageChange).toHaveBeenLastCalledWith(43);
+    await swipe(44, -1);
+    expect(onPageChange).toHaveBeenLastCalledWith(41);
+  });
+
+  it("keeps the page in hand when the reader turns back to one page", async () => {
+    const onPageChange = jest.fn();
+    const { rerender } = await renderWithTheme(
+      <Host start={42} frame={DUO_SIDEWAYS} onPageChange={onPageChange} layout={duoLayout(true)} />
+    );
+    await act(async () =>
+      rerender(
+        <Host
+          start={42}
+          frame={DUO_SIDEWAYS}
+          onPageChange={onPageChange}
+          layout={duoLayout(false)}
+        />
+      )
+    );
+    expect(shown()).toEqual([42]);
     expect(onPageChange).not.toHaveBeenCalled();
   });
 });

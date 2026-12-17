@@ -214,7 +214,13 @@ jest.mock("@/hooks/useEngineReaderLayout", () => {
   return {
     ...actual,
     useEngineReaderLayout: () =>
-      mockIpad ? actual.engineReaderLayout(IPAD_LANDSCAPE, true) : actual.useEngineReaderLayout(),
+      mockIpad
+        ? actual.engineReaderLayout(IPAD_LANDSCAPE, {
+            isPad: true,
+            insets: { top: 0, bottom: 0, left: 0, right: 0 },
+            twoPages: true,
+          })
+        : actual.useEngineReaderLayout(),
   };
 });
 // Go to's index, as one row that picks the page a test sets.
