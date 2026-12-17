@@ -1,4 +1,6 @@
 // The real column hook: steps that change its inputs, then advance.
+import { useState } from "react";
+import { TextInput } from "react-native";
 import { act, screen, userEvent, waitFor } from "@testing-library/react-native";
 import { PermissionStatus } from "expo-notifications";
 
@@ -33,6 +35,7 @@ import {
 } from "@/test-helpers/onboardingStepStubs";
 import { RIYADH_DAY } from "@/test-helpers/prayerDay";
 import { renderWithTheme } from "@/test-helpers/theme";
+import { PHONE, WINDOWS, setWindow } from "@/test-helpers/window";
 import { phoneSupportsAlarms } from "@/utils/alarmSupport";
 import { checkLocationPermission } from "@/utils/location";
 import { checkPermissions } from "@/utils/notifications";
@@ -142,6 +145,50 @@ describe("OnboardingFlow with the real column", () => {
     await userEvent.press(screen.getByTestId(E2E_ID.ONBOARDING_GET_STARTED));
 
     expect(currentStep()).toBe(S.CITY);
+  });
+
+  describe("through a fold and a turn", () => {
+    const TYPED = "typed-answer";
+    /** A step whose answer lives in its own state, as a typed field's does. */
+    const TypingStep = () => {
+      const [value, setValue] = useState("");
+      return <TextInput testID={TYPED} value={value} onChangeText={setValue} />;
+    };
+    const turned = (window: { width: number; height: number }) => ({
+      width: window.height,
+      height: window.width,
+    });
+    // Phone, open, turned, closed, a turned tablet, then the phone again.
+    const WINDOW_PATH = [
+      WINDOWS.duoInner,
+      turned(WINDOWS.duoInner),
+      WINDOWS.duoOuter,
+      turned(WINDOWS.ipad11),
+      WINDOWS.freeForm,
+      PHONE,
+    ];
+    afterEach(() => setWindow(PHONE));
+
+    it("keeps the same step, its answers and the session", async () => {
+      realSteps.set(S.CITY, TypingStep);
+      await renderFlow();
+      mockNow += STEP_LOCK_MS;
+      await act(async () => propsOf(S.WELCOME).onNext());
+      expect(currentStep()).toBe(S.CITY);
+      await act(async () => propsOf(S.CITY).setSession({ calculationChanged: true }));
+      await userEvent.type(screen.getByTestId(TYPED), "Makkah");
+      const progress = propsOf(S.CITY).progress;
+
+      for (const window of WINDOW_PATH) {
+        await setWindow(window);
+        expect(currentStep()).toBe(S.CITY);
+        expect(screen.getByTestId(TYPED)).toHaveProp("value", "Makkah");
+      }
+
+      expect(stubMounts[S.CITY]).toBe(1);
+      expect(propsOf(S.CITY).session.calculationChanged).toBe(true);
+      expect(propsOf(S.CITY).progress).toBe(progress);
+    });
   });
 
   describe("on the upgrade path", () => {

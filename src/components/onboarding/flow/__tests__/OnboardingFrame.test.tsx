@@ -1,13 +1,17 @@
 import { readFileSync } from "fs";
 import { join } from "path";
-import { StyleSheet } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import ts from "typescript";
 import { screen, within } from "@testing-library/react-native";
 
 import { OnboardingFrame } from "@/components/onboarding/flow/OnboardingFrame";
 import { FRAME_MODE, ONBOARDING_PART } from "@/constants/Onboarding";
+import { AppDirection, TextSize } from "@/enums/app";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { usePreferencesStore } from "@/stores/preferences";
 import { renderWithTheme } from "@/test-helpers/theme";
+import { PHONE, WINDOWS, setWindow } from "@/test-helpers/window";
+import { YOGA_ERRATA, layOutHostRows } from "@/test-helpers/yogaPlacement";
 
 const INSETS = { top: 47, right: 0, bottom: 34, left: 0 };
 
@@ -168,4 +172,65 @@ it("sets onMagicTap only on a view react-native supplies", () => {
 
   expect(hosts.length).toBeGreaterThan(0);
   expect(hosts.filter((host) => !host.fromRN)).toEqual([]);
+});
+
+describe("in a short or turned window at the largest text", () => {
+  const ROOT = "root";
+  const turned = (window: { width: number; height: number }) => ({
+    width: window.height,
+    height: window.width,
+  });
+  const WINDOW_LIST = [
+    turned(WINDOWS.duoInner),
+    WINDOWS.duoInnerTurnedKeyboard,
+    turned(WINDOWS.ipad11),
+    WINDOWS.freeForm,
+    WINDOWS.ipadShort,
+    WINDOWS.tabletAndroidShort,
+  ];
+
+  beforeEach(() => usePreferencesStore.setState({ textSize: TextSize.MAX }));
+  afterEach(async () => {
+    usePreferencesStore.setState({ textSize: TextSize.DEFAULT });
+    await setWindow(PHONE);
+  });
+
+  // The step scrolls inside its room; the bars never scroll with it.
+  it.each(WINDOW_LIST)("keeps Back and Continue on screen at $width x $height", async (window) => {
+    await setWindow(window);
+    await renderWithTheme(
+      <View testID={ROOT} style={{ height: window.height }}>
+        <OnboardingFrame
+          mode={FRAME_MODE.CHROME}
+          progress="3 of 6"
+          fraction={0.5}
+          canGoBack
+          busy={false}
+          showPrimary
+          primaryLabel="Continue"
+          onPrimary={noop}
+          onBack={noop}
+          onSkip={noop}>
+          <ScrollView>
+            <View style={{ height: 3 * window.height }} />
+          </ScrollView>
+        </OnboardingFrame>
+      </View>
+    );
+
+    const rows = await layOutHostRows(screen.getByTestId(ROOT), {
+      width: window.width,
+      direction: AppDirection.LTR,
+      errata: YOGA_ERRATA.REACT_NATIVE,
+    });
+    const bottom = window.height - INSETS.bottom;
+    [ONBOARDING_PART.BOTTOM_BAR, ONBOARDING_PART.BACK, ONBOARDING_PART.CONTINUE].forEach((id) => {
+      const { top, height } = rows(screen.getByTestId(id));
+      expect(top).toBeGreaterThanOrEqual(INSETS.top);
+      expect(top + height).toBeLessThanOrEqual(bottom);
+    });
+    expect(rows(screen.getByTestId(ONBOARDING_PART.BOTTOM_BAR)).top).toBeGreaterThan(
+      rows(screen.getByTestId(ONBOARDING_PART.TOP_BAR)).top
+    );
+  });
 });
