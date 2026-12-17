@@ -243,3 +243,11 @@ export const OrnamentAsset = {
 } as const;
 // eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
 export type OrnamentAsset = (typeof OrnamentAsset)[keyof typeof OrnamentAsset];
+
+export const QuranDbReadyState = {
+  LOADING: "loading",
+  READY: "ready",
+  ERROR: "error",
+} as const;
+// eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
+export type QuranDbReadyState = (typeof QuranDbReadyState)[keyof typeof QuranDbReadyState];

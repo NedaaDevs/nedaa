@@ -1,40 +1,34 @@
 import { useCallback, useEffect, useState } from "react";
 
+import { QURAN_DB_GATE_DELAY_MS } from "@/constants/DB";
+import { QuranDbReadyState } from "@/enums/quran";
+import { useDelayedFlag } from "@/hooks/useDelayedFlag";
 import { QuranContentDB } from "@/services/quran-content-db";
 
-type DbReadyState = "loading" | "ready" | "error";
-
-// Gates the reader on the bundled `quran.db` being copied + opened. The copy is
-// async (and copy-once), so the reader can't assume the DB is there: on a fresh
-// install the first open does the copy, which takes a moment and can fail. This
-// exposes that as an explicit loading/ready/error state so the screen can show a
-// loader and a retry instead of silently rendering an empty page.
 export const useQuranContentDbReady = () => {
-  // Start ready when the DB is already open (warmed at app start), so re-entering
-  // the reader doesn't flash the loader for a connection that's already live.
-  const [state, setState] = useState<DbReadyState>(() =>
-    QuranContentDB.isContentDbReady() ? "ready" : "loading"
+  // Reuse an open connection, including one from the installed-only startup probe.
+  const [state, setState] = useState<QuranDbReadyState>(() =>
+    QuranContentDB.isContentDbReady() ? QuranDbReadyState.READY : QuranDbReadyState.LOADING
   );
   const [attempt, setAttempt] = useState(0);
 
+  const showLoading = useDelayedFlag(state === QuranDbReadyState.LOADING, QURAN_DB_GATE_DELAY_MS);
+
   useEffect(() => {
     let cancelled = false;
-    // openQuranDb() nulls its cached promise on failure, so a retry re-attempts
-    // the copy + open from scratch.
+    // A failed open clears the cached promise so retry can open again.
     QuranContentDB.openQuranDb()
-      .then(() => !cancelled && setState("ready"))
-      .catch(() => !cancelled && setState("error"));
+      .then(() => !cancelled && setState(QuranDbReadyState.READY))
+      .catch(() => !cancelled && setState(QuranDbReadyState.ERROR));
     return () => {
       cancelled = true;
     };
   }, [attempt]);
 
-  // Reset to the loader here (not in the effect) and bump attempt to re-run the
-  // open — keeps setState out of the effect body.
   const retry = useCallback(() => {
-    setState("loading");
+    setState(QuranDbReadyState.LOADING);
     setAttempt((n) => n + 1);
   }, []);
 
-  return { state, retry };
+  return { state, showGate: state === QuranDbReadyState.ERROR || showLoading, retry };
 };

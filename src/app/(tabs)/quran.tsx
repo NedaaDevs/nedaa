@@ -45,7 +45,13 @@ import {
 } from "@/constants/AudioPlayer";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { BRIGHTNESS } from "@/constants/Palette";
-import { MushafVersion, DownloadStatus, ReaderViewMode, type QuranThemeType } from "@/enums/quran";
+import {
+  MushafVersion,
+  DownloadStatus,
+  QuranDbReadyState,
+  ReaderViewMode,
+  type QuranThemeType,
+} from "@/enums/quran";
 import { TrayItem } from "@/enums/quranReader";
 import { PlatformType } from "@/enums/app";
 import { QuranDownload } from "@/services/quran-download";
@@ -139,7 +145,7 @@ const QuranBody = () => {
   const [engineText, setEngineText] = useState<boolean | null>(null);
   const pageColors = QURAN_THEME_COLORS[pageTheme];
   const prefersDark = usePrefersDarkReader();
-  const { state: dbState, retry: retryDb } = useQuranContentDbReady();
+  const { state: dbState, showGate: showDbGate, retry: retryDb } = useQuranContentDbReady();
   // Screenshot runs open on a fixed page so every capture frames the same spread.
   const screenshotSeed = useScreenshotSeed("quran");
   const { t } = useTranslation();
@@ -458,10 +464,8 @@ const QuranBody = () => {
     );
   }
 
-  // The reader reads from the bundled quran.db (ayah text + surah metadata), so
-  // hold it behind the copy/open gate: a loader while that completes, a retry if
-  // it fails — instead of rendering an empty page on a not-yet-ready DB.
-  if (dbState !== "ready") {
+  if (dbState !== QuranDbReadyState.READY) {
+    if (!showDbGate) return null;
     return <QuranDbGate state={dbState} quranTheme={quranTheme} onRetry={retryDb} />;
   }
 

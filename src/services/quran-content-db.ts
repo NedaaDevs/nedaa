@@ -100,11 +100,14 @@ const STAGING_NAME = `${QURAN_DB_NAME}.next`;
 
 type ContentManifest = NonNullable<Awaited<ReturnType<typeof QuranManifestService.getContent>>>;
 
-const getTargetDir = async (): Promise<Directory> => {
-  const dir = await getDirectory();
+const contentDirectory = (dir: string): Directory => {
   // On Android, defaultDatabaseDirectory is a plain path, not a file:// URI.
   const dirUri = dir.startsWith("file://") ? dir : `file://${dir}`;
-  const targetDir = new Directory(dirUri);
+  return new Directory(dirUri);
+};
+
+const getTargetDir = async (): Promise<Directory> => {
+  const targetDir = contentDirectory(await getDirectory());
   if (!targetDir.exists) targetDir.create({ intermediates: true });
   return targetDir;
 };
@@ -213,6 +216,11 @@ const applyStagedUpdate = (targetDir: Directory): void => {
   log.i("Content", `Applied staged content DB update v${version}`);
 };
 
+const getInstalledContentVersion = (targetDir: Directory): string | null => {
+  const versionFile = new File(targetDir, `${QURAN_DB_NAME}.version`);
+  return versionFile.exists ? versionFile.textSync() : null;
+};
+
 // Make sure an openable `quran.db` is installed. When one is already present and
 // stamped, open it immediately and leave the manifest/version check to the
 // background — so a cold open never waits on the network for a DB it already has.
@@ -222,8 +230,7 @@ const ensureInstalledDbForOpen = async (): Promise<void> => {
   applyStagedUpdate(targetDir);
 
   const targetFile = new File(targetDir, QURAN_DB_NAME);
-  const versionFile = new File(targetDir, `${QURAN_DB_NAME}.version`);
-  const installed = versionFile.exists ? versionFile.textSync() : null;
+  const installed = getInstalledContentVersion(targetDir);
 
   if (!mustDownloadBeforeOpen(targetFile.exists, installed)) {
     log.d("Content", `content DB v${installed} present`);
@@ -252,8 +259,7 @@ const checkForContentUpdate = async (): Promise<void> => {
   updateCheckInFlight = true;
   try {
     const targetDir = await getTargetDir();
-    const versionFile = new File(targetDir, `${QURAN_DB_NAME}.version`);
-    const installed = versionFile.exists ? versionFile.textSync() : null;
+    const installed = getInstalledContentVersion(targetDir);
 
     const content = await QuranManifestService.getContent();
     if (!content || !needsContentUpdate(installed, content.content.version)) return;
@@ -297,25 +303,19 @@ const closeQuietly = async (db: SQLite.SQLiteDatabase | null): Promise<boolean> 
 // closes them before it wipes.
 const unclosedContent = createUnclosedConnections("QuranContentDB.close");
 
-const openQuranDb = (): Promise<SQLite.SQLiteDatabase> => {
+const openContentDb = (prepareDirectory: () => Promise<string>): Promise<SQLite.SQLiteDatabase> => {
   if (!quranDbPromise) {
     quranDbPromise = (async () => {
       // Held outside the try so the recovery path can close a connection that opened
       // successfully and then failed its probe.
       let opened: SQLite.SQLiteDatabase | null = null;
       try {
-        await ensureInstalledDbForOpen();
-        opened = await SQLite.openDatabaseAsync(
-          QURAN_DB_NAME,
-          FTS_DB_OPEN_OPTIONS,
-          await getDirectory()
-        );
+        const directory = await prepareDirectory();
+        opened = await SQLite.openDatabaseAsync(QURAN_DB_NAME, FTS_DB_OPEN_OPTIONS, directory);
         // Integrity probe: a stamped file can still be truncated/schema-broken.
         // Reading the core `ayahs` table fails the open so the gate shows retry.
         await opened.getFirstAsync("SELECT 1 FROM ayahs LIMIT 1");
         quranDbReady = true;
-        // Non-blocking: refresh content for the next launch without gating the reader.
-        void checkForContentUpdate();
         return opened;
       } catch (error) {
         quranDbReady = false;
@@ -350,6 +350,38 @@ const openQuranDb = (): Promise<SQLite.SQLiteDatabase> => {
     })();
   }
   return quranDbPromise;
+};
+
+let updateScheduledFor: Promise<SQLite.SQLiteDatabase> | null = null;
+
+const openQuranDb = (): Promise<SQLite.SQLiteDatabase> => {
+  const opening = openContentDb(async () => {
+    await ensureInstalledDbForOpen();
+    return getDirectory();
+  });
+  if (updateScheduledFor !== opening) {
+    updateScheduledFor = opening;
+    void opening.then(checkForContentUpdate, () => undefined);
+  }
+  return opening;
+};
+
+const warmInstalledContentDb = async (): Promise<void> => {
+  try {
+    const directory = await getDirectory();
+    if (quranDbPromise) return;
+
+    const targetDir = contentDirectory(directory);
+    const targetFile = new File(targetDir, QURAN_DB_NAME);
+    if (mustDownloadBeforeOpen(targetFile.exists, getInstalledContentVersion(targetDir))) return;
+
+    // The foreground open applies pending updates before opening the live file.
+    if (new File(targetDir, `${STAGING_NAME}.version`).exists) return;
+
+    await openContentDb(async () => directory);
+  } catch {
+    // Startup warming is best effort.
+  }
 };
 
 const boundsDbFile = (version: MushafVersion): File => {
@@ -900,6 +932,7 @@ const getAyahTajweed = async (
 
 export const QuranContentDB = {
   openQuranDb,
+  warmInstalledContentDb,
   isContentDbReady,
   getMutashabihatGroupForAyah,
   getMutashabihatKeysForPage,

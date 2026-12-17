@@ -30,6 +30,8 @@ import { useKeyboardShown } from "@/hooks/useKeyboardShown";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useScreenReader } from "@/hooks/useScreenReader";
 
+import { QuranContentDB } from "@/services/quran-content-db";
+
 // Utils
 import { tabBarEdgeGap } from "@/utils/safeArea";
 import { tabBarMayCollapse } from "@/utils/tabBarScroll";
@@ -181,6 +183,8 @@ const AppTabBar = ({ state, tabs, readerActive }: AppTabBarProps) => {
 // re-navigating then would yank the user out of whatever tab they were on.
 let openingTabApplied = false;
 
+let contentDbWarmupStarted = false;
+
 const TabsLayout = () => {
   // The immersive reader owns the whole screen — the global Listen mini-player
   // would overlay the page and disrupt reading, so suppress it there.
@@ -188,6 +192,12 @@ const TabsLayout = () => {
   const { t } = useTranslation();
   const tabs = useBarTabs();
   const tabBarScroll = useTabBarScrollValues();
+
+  useEffect(() => {
+    if (contentDbWarmupStarted) return;
+    contentDbWarmupStarted = true;
+    void QuranContentDB.warmInstalledContentDb();
+  }, []);
 
   // Land on the user's chosen tab. The preference is persisted, so wait for
   // rehydration or the stored choice is missed on a cold start.
