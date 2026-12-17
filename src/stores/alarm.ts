@@ -106,7 +106,8 @@ const recordWrite = (write: () => boolean, failure: string): void => {
   }
 };
 
-const markCompleted = (alarmId: string): void =>
+/** Records the alarm ended, so native neither re-arms nor backs it up. Sync. */
+export const markCompleted = (alarmId: string): void =>
   recordWrite(() => ExpoAlarm.markAlarmCompleted(alarmId), `${alarmId}: completion not recorded`);
 
 const deleteAlarmRow = (alarmId: string): void =>
@@ -295,13 +296,13 @@ export const useAlarmStore = create<AlarmState>()(
           // Sound and backups have only global stops, so they still run,
           // and can silence another alarm ringing at that moment.
           const what = `completing ${alarmId}`;
+          // Sync, so a held native queue cannot delay it: a cancel reads as a
+          // dismissal, and an uncompleted one re-arms the bypass backup.
+          markCompleted(alarmId);
           const { global, liveActivities } = stopsFor(await challengeOwner(alarmId, what));
 
-          // AlarmKit reports each cancel below as a dismissal; the observer must
-          // already see the alarm completed, or it re-arms bypass protection.
           await runEach(what, [
             ...when(global, ["stopAllAlarmEffects", () => ExpoAlarm.stopAllAlarmEffects()]),
-            ["markAlarmCompleted", () => markCompleted(alarmId)],
             ...when(
               global,
               ["clearPendingChallenge", () => clearChallengeOf(alarmId)],

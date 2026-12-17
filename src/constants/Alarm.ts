@@ -29,6 +29,15 @@ export const isAlarmScreenPath = (path: string): boolean => ALARM_SCREEN_PATHS.i
 /** How long an alarm path waits for a store to load from disk. */
 export const ALARM_HYDRATION_TIMEOUT_MS = 5000;
 
+/** Cap on the ringing screen's native reads, as iOS can hold their queue. */
+export const ALARM_SCREEN_READ_TIMEOUT_MS = 1000;
+
+/** Stop's wait before leaving, as a held queue delays the native stops. */
+export const ALARM_END_WAIT_MS = 3000;
+
+/** Longest delay one alarm hold adds to permission reads, in all. */
+export const ALARM_WORK_FIRST_MAX_MS = 60_000;
+
 /** Persisted vibration patterns. */
 export const VIBRATION_PATTERN = {
   DEFAULT: "default",

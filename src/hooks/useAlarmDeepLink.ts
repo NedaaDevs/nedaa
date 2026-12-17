@@ -4,13 +4,18 @@ import { router } from "expo-router";
 import * as ExpoAlarm from "expo-alarm";
 import { getSnoozeQueue, clearSnoozeQueue } from "expo-alarm";
 import { ScheduledAlarmType } from "@/enums/alarm";
-import { ALARM_SCREEN_PATH, LIVE_ACTIVITY_STATE } from "@/constants/Alarm";
+import {
+  ALARM_SCREEN_PATH,
+  ALARM_SCREEN_READ_TIMEOUT_MS,
+  LIVE_ACTIVITY_STATE,
+} from "@/constants/Alarm";
 import { isAlarmLink, linkPath } from "@/utils/alarmLink";
 import { useAlarmStore } from "@/stores/alarm";
 import { useEmergencyQuietStore } from "@/stores/emergencyQuiet";
 import { completeAndRescheduleAlarm, waitForAlarmStores } from "@/utils/alarmScheduler";
 import { detectActiveAlarm } from "@/utils/activeAlarmDetector";
 import { alarmLog } from "@/utils/alarmReport";
+import { withTimeout } from "@/utils/withTimeout";
 
 const handledAlarmIds = new Map<string, number>();
 const STALE_HANDLED_THRESHOLD_MS = 2 * 60 * 60 * 1000; // 2 hours
@@ -38,6 +43,11 @@ export function setAlarmScreenActive(alarmId: string | null) {
     navGuard.lastNavTime = Date.now();
   }
 }
+
+/** Clears the guard only while it is this screen's, never a newer one's. */
+export const clearAlarmScreenActive = (alarmId: string) => {
+  if (navGuard.activeAlarmId === alarmId) navGuard.activeAlarmId = null;
+};
 
 export function markAlarmHandled(alarmId: string) {
   handledAlarmIds.set(alarmId, Date.now());
@@ -294,10 +304,15 @@ async function processAlarmUrl(url: string) {
     if (!alarmId) return;
     // A link can outlive its alarm: a stale notification or shade clock tap.
     // A failed read opens the screen: a ringing alarm needs a way out.
-    const completedIds = await ExpoAlarm.getCompletedAlarmIds().catch((e): string[] => {
-      alarmLog.w("DeepLink", `getCompletedAlarmIds failed: ${e?.message ?? e}`);
-      return [];
-    });
+    const completedIds = await withTimeout(
+      ExpoAlarm.getCompletedAlarmIds().catch((e): string[] => {
+        alarmLog.w("DeepLink", `getCompletedAlarmIds failed: ${e?.message ?? e}`);
+        return [];
+      }),
+      ALARM_SCREEN_READ_TIMEOUT_MS,
+      [],
+      () => alarmLog.w("DeepLink", "getCompletedAlarmIds timed out")
+    );
     if (completedIds.includes(alarmId)) return;
 
     navigateToAlarm(alarmId, alarmType, "deep-link");

@@ -2,9 +2,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ALARM_OUTCOME } from "expo-alarm";
 
-import { ACTIVE_ALARM_SOURCE, ALARM_DEFAULTS } from "@/constants/Alarm";
+import {
+  ACTIVE_ALARM_SOURCE,
+  ALARM_DEFAULTS,
+  ALARM_SCREEN_READ_TIMEOUT_MS,
+} from "@/constants/Alarm";
 import { ScheduledAlarmType } from "@/enums/alarm";
-import { nativeResults, resetNativeLog } from "@/test-helpers/expoAlarmLog";
+import { argsOf, nativeResults, resetNativeLog } from "@/test-helpers/expoAlarmLog";
 import { detectActiveAlarm, detectSnoozedAlarm, endsByAge } from "@/utils/activeAlarmDetector";
 import { generateDeterministicUUID, getQuietKey } from "@/utils/alarmId";
 
@@ -196,6 +200,135 @@ describe("detectActiveAlarm", () => {
     nativeResults.getFutureAlarmIds = [ALARM_ID];
 
     expect(await detectActiveAlarm(pastDueRecord(5 * 60 * 1000))).toBeNull();
+  });
+});
+
+describe("detectActiveAlarm while a native call ahead of it never answers", () => {
+  const never = () => new Promise<never>(() => undefined);
+  const STALE_AGE = ALARM_DEFAULTS.STALE_ALARM_THRESHOLD_MS + HOUR;
+  // A stale ending outlives its test, so each test ends its own stale id.
+  const STALE_BEHIND = "33333333-3333-4333-8333-333333333333";
+  const STALE_TWICE = "44444444-4444-4444-8444-444444444444";
+  /** A stale record listed before a due one, as the store may hold them. */
+  const staleThenDue = (staleId: string) => ({
+    [staleId]: {
+      ...pastDueRecord(STALE_AGE)[ALARM_ID],
+      alarmId: staleId,
+      triggerTime: Date.now() - STALE_AGE,
+    },
+    ...pastDueRecord(60_000),
+  });
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+  afterEach(() => jest.useRealTimers());
+  /** A read that answers `value` once `ms` pass. */
+  const answersAfter = (ms: number, value: unknown) => () =>
+    new Promise((resolve) => setTimeout(() => resolve(value), ms));
+  /** Whether `work` settles within `ms`. */
+  const settlesWithin = async (work: Promise<unknown>, ms: number) => {
+    let settled = false;
+    void work.then(() => (settled = true));
+    await jest.advanceTimersByTimeAsync(ms);
+    return settled;
+  };
+
+  it("still finds the past-due alarm when the completed list answers just in time", async () => {
+    nativeResults.getCompletedAlarmIds = answersAfter(ALARM_SCREEN_READ_TIMEOUT_MS - 1, []);
+    const found = detectActiveAlarm(pastDueRecord(60_000));
+    await jest.advanceTimersByTimeAsync(ALARM_SCREEN_READ_TIMEOUT_MS);
+
+    await expect(found).resolves.toMatchObject({ source: ACTIVE_ALARM_SOURCE.PAST_DUE });
+  });
+
+  it("opens the challenge native names when it answers just in time", async () => {
+    nativeResults.getPendingChallenge = answersAfter(
+      ALARM_SCREEN_READ_TIMEOUT_MS - 1,
+      pendingRow(60_000)
+    );
+    const found = detectActiveAlarm({});
+    await jest.advanceTimersByTimeAsync(ALARM_SCREEN_READ_TIMEOUT_MS);
+
+    await expect(found).resolves.toMatchObject({
+      source: ACTIVE_ALARM_SOURCE.PENDING_CHALLENGE,
+    });
+  });
+
+  it("opens nothing from the store when the completed list never answers", async () => {
+    // Native may hold this alarm completed: a Stop the app could not yet read.
+    nativeResults.getCompletedAlarmIds = never;
+    nativeResults.getPendingChallenge = never;
+    const found = detectActiveAlarm(pastDueRecord(60_000));
+    await jest.advanceTimersByTimeAsync(2 * ALARM_SCREEN_READ_TIMEOUT_MS);
+
+    await expect(found).resolves.toBeNull();
+  });
+
+  it("still opens the alarm whose open challenge native names", async () => {
+    nativeResults.getCompletedAlarmIds = never;
+    nativeResults.getPendingChallenge = pendingRow(60_000);
+    const found = detectActiveAlarm(pastDueRecord(60_000));
+    await jest.advanceTimersByTimeAsync(ALARM_SCREEN_READ_TIMEOUT_MS);
+
+    await expect(found).resolves.toMatchObject({
+      alarmId: ALARM_ID,
+      source: ACTIVE_ALARM_SOURCE.PENDING_CHALLENGE,
+    });
+  });
+
+  it("asks once: a held read is not queued again behind itself", async () => {
+    nativeResults.getPendingChallenge = never;
+    const found = detectActiveAlarm(pastDueRecord(60_000));
+    await jest.advanceTimersByTimeAsync(10 * ALARM_SCREEN_READ_TIMEOUT_MS);
+    await found;
+
+    expect(argsOf("getPendingChallenge")).toHaveLength(1);
+  });
+
+  it("finds the due alarm behind a stale one whose ending never settles", async () => {
+    mockComplete.mockImplementation(never);
+    const found = detectActiveAlarm(staleThenDue(STALE_BEHIND));
+    expect(await settlesWithin(found, ALARM_SCREEN_READ_TIMEOUT_MS - 1)).toBe(false);
+    await jest.advanceTimersByTimeAsync(1);
+
+    await expect(found).resolves.toMatchObject({
+      alarmId: ALARM_ID,
+      source: ACTIVE_ALARM_SOURCE.PAST_DUE,
+    });
+  });
+
+  it("ends a stale alarm once, however often it is found before that ends", async () => {
+    mockComplete.mockImplementation(never);
+    const first = detectActiveAlarm(staleThenDue(STALE_TWICE));
+    const second = detectActiveAlarm(staleThenDue(STALE_TWICE));
+    await jest.advanceTimersByTimeAsync(ALARM_SCREEN_READ_TIMEOUT_MS);
+    await Promise.all([first, second]);
+
+    expect(mockComplete.mock.calls.filter(([id]) => id === STALE_TWICE)).toHaveLength(1);
+  });
+});
+
+describe("detectActiveAlarm when the challenge read fails", () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it.each([
+    ["an error", new Error("database locked")],
+    ["no reason", undefined],
+  ])("asks again after a rejection with %s, and uses the answer", async (_label, reason) => {
+    let calls = 0;
+    nativeResults.getPendingChallenge = () => {
+      calls += 1;
+      return calls < 3 ? Promise.reject(reason) : pendingRow(60_000);
+    };
+    const found = detectActiveAlarm({});
+    await jest.advanceTimersByTimeAsync(2000);
+
+    await expect(found).resolves.toMatchObject({
+      alarmId: ALARM_ID,
+      source: ACTIVE_ALARM_SOURCE.PENDING_CHALLENGE,
+    });
+    expect(calls).toBe(3);
   });
 });
 

@@ -14,10 +14,12 @@ const MATH_3: WakeTask = { id: WAKE_TASK_ID.MATH, difficulty: CHALLENGE_DIFFICUL
 const TAP: WakeTask = { id: WAKE_TASK_ID.TAP };
 const DHIKR: WakeTask = { id: WAKE_TASK_ID.DHIKR, steps: 1 };
 
-const setUp = async (tasks: readonly WakeTask[]) => {
+const setUp = async (tasks: readonly WakeTask[], disabled = false) => {
   const onStart = jest.fn();
   const onStop = jest.fn();
-  await renderWithTheme(<TaskStart tasks={tasks} onStart={onStart} onStop={onStop} />);
+  await renderWithTheme(
+    <TaskStart tasks={tasks} disabled={disabled} onStart={onStart} onStop={onStop} />
+  );
   return { onStart, onStop, user: userEvent.setup() };
 };
 
@@ -54,5 +56,20 @@ describe("TaskStart", () => {
 
     expect(onStop).toHaveBeenCalledTimes(1);
     expect(onStart).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the task button", [TAP], t("alarm.task.startCount", { count: 1 })],
+    ["Stop", [], t("alarm.task.stop")],
+  ])("disables %s while the alarm ends, and says so", async (_label, tasks, label) => {
+    const { user, onStart, onStop } = await setUp(tasks, true);
+    const button = screen.getByRole("button", { name: new RegExp(label) });
+
+    expect(button).toBeDisabled();
+    expect(button.props.accessibilityState).toMatchObject({ disabled: true });
+    await user.press(button);
+
+    expect(onStart).not.toHaveBeenCalled();
+    expect(onStop).not.toHaveBeenCalled();
   });
 });

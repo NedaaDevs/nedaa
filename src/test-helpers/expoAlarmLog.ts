@@ -8,9 +8,15 @@ export const nativeCalls: [string, unknown[]][] = [];
 // defaults to true; a sync one answers as the real module does without native.
 export const nativeResults: Record<string, unknown> = {};
 
+// A suite's stand-in for the native queue: every async call passes through it.
+export const asyncCalls: {
+  through?: (name: string, settle: () => unknown) => Promise<unknown>;
+} = {};
+
 export const resetNativeLog = (): void => {
   nativeCalls.length = 0;
   for (const name of Object.keys(nativeResults)) delete nativeResults[name];
+  delete asyncCalls.through;
 };
 
 export const argsOf = (name: string): unknown[][] =>
@@ -30,7 +36,8 @@ const logged =
     const realResult = real(...args);
     if (realResult instanceof Promise) {
       realResult.catch(() => undefined);
-      return Promise.resolve(answer(name, args, true));
+      const settle = () => answer(name, args, true);
+      return asyncCalls.through ? asyncCalls.through(name, settle) : Promise.resolve(settle());
     }
     return answer(name, args, realResult);
   };

@@ -1,9 +1,18 @@
 import * as ExpoAlarm from "expo-alarm";
 import type { ScheduledAlarm } from "@/stores/alarm";
 import { completeAndRescheduleAlarm } from "@/utils/alarmScheduler";
-import { ACTIVE_ALARM_SOURCE, ALARM_DEFAULTS, type ActiveAlarmSource } from "@/constants/Alarm";
+import {
+  ACTIVE_ALARM_SOURCE,
+  ALARM_DEFAULTS,
+  ALARM_SCREEN_READ_TIMEOUT_MS,
+  type ActiveAlarmSource,
+} from "@/constants/Alarm";
 import { alarmLog } from "@/utils/alarmReport";
 import { runningQuietEnd } from "@/utils/emergencyQuiet";
+import { withTimeout } from "@/utils/withTimeout";
+
+/** The challenge read: its answer, or why it failed. */
+type PendingRead = { pending: ExpoAlarm.PendingChallenge | null } | { failure: unknown };
 
 export interface ActiveAlarmInfo {
   alarmId: string;
@@ -12,10 +21,27 @@ export interface ActiveAlarmInfo {
   source: ActiveAlarmSource;
 }
 
-async function autoCompleteStaleAlarm(alarmId: string): Promise<void> {
-  await completeAndRescheduleAlarm(alarmId, { outcome: ExpoAlarm.ALARM_OUTCOME.ABANDONED });
-  alarmLog.i("Detector", `auto-completed stale alarm ${alarmId}`);
-}
+// One ending per stale alarm, shared by every check that finds it meanwhile.
+const staleEndings = new Map<string, Promise<void>>();
+
+const endStale = (alarmId: string): Promise<void> => {
+  const running = staleEndings.get(alarmId);
+  if (running) return running;
+  const ending = completeAndRescheduleAlarm(alarmId, {
+    outcome: ExpoAlarm.ALARM_OUTCOME.ABANDONED,
+  })
+    .then(() => alarmLog.i("Detector", `auto-completed stale alarm ${alarmId}`))
+    .catch((e) => alarmLog.e("Detector", `stale alarm ${alarmId} not completed: ${e}`))
+    .finally(() => staleEndings.delete(alarmId));
+  staleEndings.set(alarmId, ending);
+  return ending;
+};
+
+// The ending waits on the native queue, so the check moves on at the limit.
+const autoCompleteStaleAlarm = (alarmId: string): Promise<void> =>
+  withTimeout(endStale(alarmId), ALARM_SCREEN_READ_TIMEOUT_MS, undefined, () =>
+    alarmLog.w("Detector", `stale alarm ${alarmId}: ending still waits`)
+  );
 
 // An alarm the Android service still rings never ends by age. Same rule as
 // PendingChallengeRule; stale-rule.tsv pins both.
@@ -28,12 +54,21 @@ export async function detectActiveAlarm(
   retryCount = 0
 ): Promise<ActiveAlarmInfo | null> {
   // Check completed alarms first to avoid showing challenge for already-completed alarms
+  let completedUnknown = false;
   const completedIds = new Set(
-    await ExpoAlarm.getCompletedAlarmIds().catch((e) => {
-      // Empty fallback risks re-showing a challenge for an already-completed alarm.
-      alarmLog.w("Detector", `getCompletedAlarmIds failed: ${e?.message ?? e}`);
-      return [];
-    })
+    await withTimeout(
+      ExpoAlarm.getCompletedAlarmIds().catch((e) => {
+        // Empty fallback risks re-showing a challenge for a completed alarm.
+        alarmLog.w("Detector", `getCompletedAlarmIds failed: ${e?.message ?? e}`);
+        return [];
+      }),
+      ALARM_SCREEN_READ_TIMEOUT_MS,
+      [],
+      () => {
+        completedUnknown = true;
+        alarmLog.w("Detector", "getCompletedAlarmIds timed out");
+      }
+    )
   );
 
   const now = Date.now();
@@ -47,8 +82,19 @@ export async function detectActiveAlarm(
   const endsNow = (alarmId: string, ageMs: number): boolean =>
     !waitsForLater(alarmId) && endsByAge(alarmId, ageMs, ExpoAlarm.getRingingAlarmId());
 
+  // A held native queue answers late or never: a timeout is not retried,
+  // since a retry would queue behind the same held call.
+  const read = ExpoAlarm.getPendingChallenge().then(
+    (pending): PendingRead => ({ pending }),
+    (failure: unknown): PendingRead => ({ failure })
+  );
   try {
-    const pending = await ExpoAlarm.getPendingChallenge();
+    const answer = await withTimeout(read, ALARM_SCREEN_READ_TIMEOUT_MS, { pending: null }, () =>
+      alarmLog.w("Detector", "getPendingChallenge timed out")
+    );
+    // Any rejection is retried, whatever its reason, a missing one included.
+    if ("failure" in answer) throw answer.failure;
+    const { pending } = answer;
 
     if (pending && !completedIds.has(pending.alarmId) && !handledIds?.has(pending.alarmId)) {
       if (endsNow(pending.alarmId, now - pending.timestamp)) {
@@ -75,6 +121,10 @@ export async function detectActiveAlarm(
       `getPendingChallenge failed after retries: ${(e as Error)?.message ?? e}`
     );
   }
+
+  // Unread, the completed list may hold an alarm a Stop already ended; only
+  // the challenge read, which native hides once completed, may open a screen.
+  if (completedUnknown) return null;
 
   // A quiet's re-ring is the quieted alarm, its task still owed.
   for (const alarm of Object.values(scheduledAlarms)) {
