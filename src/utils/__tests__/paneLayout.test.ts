@@ -2,8 +2,10 @@ import { readdirSync, readFileSync, statSync } from "fs";
 import { join, relative } from "path";
 
 import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
+import { FOLD_AXIS } from "@/constants/Fold";
 import { PANES, PANE_WIDTH } from "@/constants/Panes";
 import { TEXT_SIZE_MULTIPLIERS } from "@/constants/TextSize";
+import { AppDirection } from "@/enums/app";
 import { DEVICE_CLASS, resolveDeviceClass, type DeviceClass } from "@/hooks/useDeviceClass";
 import { WINDOWS, WINDOW_ROWS } from "@/test-helpers/window";
 import { paneLayout } from "@/utils/paneLayout";
@@ -168,6 +170,89 @@ describe("where the gap lies beside a side inset", () => {
   });
 });
 
+describe("where the gap lies on a fold", () => {
+  const TURNED_DUO = WINDOWS.duoInner.height;
+  /** The half-open Duo's fold, 40 pt wide, from its left edge. */
+  const DUO_FOLD = { axis: FOLD_AXIS.VERTICAL, start: 455.5, size: 40 };
+
+  it("makes the fold the gap, each pane filling its side", () => {
+    const layout = paneLayout({
+      width: TURNED_DUO,
+      insets: NO_INSETS,
+      textScale: 1,
+      fold: DUO_FOLD,
+    });
+    expect(layout).toEqual({ panes: TWO, lead: 0, start: 455.5, gap: 40, end: 455.5 });
+  });
+
+  it("follows a fold off the middle", () => {
+    const fold = { axis: FOLD_AXIS.VERTICAL, start: 400, size: 30 };
+    const layout = paneLayout({ width: 841, insets: NO_INSETS, textScale: 1, fold });
+    expect(layout).toEqual({ panes: TWO, lead: 0, start: 400, gap: 30, end: 411 });
+  });
+
+  it("lets a pane fill its side past the start's usual widest", () => {
+    const fold = { axis: FOLD_AXIS.VERTICAL, start: 540, size: 20 };
+    const layout = paneLayout({ width: 1100, insets: NO_INSETS, textScale: 1, fold });
+    expect(layout).toEqual({ panes: TWO, lead: 0, start: 540, gap: 20, end: 540 });
+  });
+
+  it("widens a fold narrower than the gap to the gap, around the fold", () => {
+    const fold = { axis: FOLD_AXIS.VERTICAL, start: 400, size: 0 };
+    const layout = paneLayout({ width: 841, insets: NO_INSETS, textScale: 1, fold });
+    expect(layout).toEqual({ panes: TWO, lead: 0, start: 392, gap: PANE_WIDTH.GAP, end: 433 });
+  });
+
+  it("measures the fold from the frame, inside a side inset", () => {
+    // The frame-relative fold: 455.5 from the window's left, less the 80 pt inset.
+    const fold = { ...DUO_FOLD, start: DUO_FOLD.start - SIDE_INSET };
+    const layout = paneLayout({
+      width: TURNED_DUO,
+      insets: { left: SIDE_INSET, right: 0 },
+      textScale: 1,
+      fold,
+    });
+    expect(layout).toEqual({ panes: TWO, lead: 0, start: 375.5, gap: 40, end: 455.5 });
+  });
+
+  it.each([
+    ["a side narrower than a pane", { axis: FOLD_AXIS.VERTICAL, start: 300, size: 20 }, 841, 1],
+    ["a side narrower than a pane at larger text", DUO_FOLD, TURNED_DUO, 1.5],
+    [
+      "a seamless fold whose gap leaves a side too narrow",
+      { axis: FOLD_AXIS.VERTICAL, start: 340, size: 0 },
+      696,
+      1,
+    ],
+  ])("shows one pane beside %s", (_name, fold, width, textScale) => {
+    expect(paneLayout({ width, insets: NO_INSETS, textScale, fold })).toEqual({ panes: ONE });
+  });
+
+  it("keeps two panes on the fold at a text size whose panes still fit each side", () => {
+    expect(
+      paneLayout({ width: TURNED_DUO, insets: NO_INSETS, textScale: 1.3, fold: DUO_FOLD })
+    ).toEqual({ panes: TWO, lead: 0, start: 455.5, gap: 40, end: 455.5 });
+  });
+
+  // A horizontal fold, or none, leaves the panes exactly as they are without one.
+  const ROOMS = WINDOW_ROWS.flatMap((window) =>
+    SCALES.flatMap((textScale) => INSETS.map((insets) => ({ ...window, textScale, insets })))
+  );
+
+  it.each(ROOMS)(
+    "$name $orientation, text x$textScale, insets $insets.left|$insets.right: a horizontal fold changes nothing",
+    ({ width, height, insets, textScale }) => {
+      const fold = { axis: FOLD_AXIS.HORIZONTAL, start: height / 2 - 20, size: 40 };
+      expect(paneLayout({ width, insets, textScale, fold })).toEqual(
+        paneLayout({ width, insets, textScale })
+      );
+      expect(paneLayout({ width, insets, textScale, fold: undefined })).toEqual(
+        paneLayout({ width, insets, textScale })
+      );
+    }
+  );
+});
+
 describe("the pane rule beside the device class", () => {
   const { COMPACT, EXPANDED } = DEVICE_CLASS;
   // Turned phones are compact yet hold two panes: phones are held upright, so
@@ -254,5 +339,60 @@ describe("one rule for the pane width", () => {
       .filter((path) => path.endsWith("Panes.ts") || IMPORT.test(readFileSync(path, "utf8")))
       .map((path) => relative(SRC, path));
     expect(readers.sort()).toEqual(OWNERS);
+  });
+});
+
+describe("the rule on any vertical fold", () => {
+  /** Where a fold crosses the window, as a share of its width, and how wide it is. */
+  const AT = [0.2, 0.35, 0.45, 0.5, 0.55, 0.7];
+  const SIZES = [0, 8, 26, 40];
+  const DIRECTIONS = [AppDirection.LTR, AppDirection.RTL];
+
+  /** A physical band, its frame-relative form as the reader gives it, and the room. */
+  const ROWS = WINDOW_ROWS.flatMap(({ name, orientation, width }) =>
+    AT.flatMap((at) =>
+      SIZES.flatMap((size) =>
+        INSETS.flatMap((insets) =>
+          DIRECTIONS.flatMap((direction) => {
+            const x = Math.round(width * at * 2) / 2;
+            const frame = width - insets.left - insets.right;
+            const start =
+              direction === AppDirection.LTR ? x - insets.left : width - insets.right - x - size;
+            // The reader gives a screen no fold outside its frame.
+            if (start <= 0 || start + size >= frame) return [];
+            return [{ name, orientation, width, x, size, insets, direction, frame, start }];
+          })
+        )
+      )
+    )
+  );
+
+  it.each(SCALES)("holds at text x%d", (textScale) => {
+    expect(ROWS.length).toBeGreaterThan(1000);
+    for (const row of ROWS) {
+      const { width, x, size, insets, direction, frame, start } = row;
+      const fold = { axis: FOLD_AXIS.VERTICAL, start, size };
+      const layout = paneLayout({ width, insets, textScale, fold });
+      const min = PANE_WIDTH.MIN * textScale;
+      const widen = Math.max(0, PANE_WIDTH.GAP - size) / 2;
+      const roomy = start - widen >= min && frame - start - size - widen >= min;
+      const where = { ...row, textScale };
+
+      expect({ where, panes: layout.panes }).toEqual({ where, panes: roomy ? TWO : ONE });
+      if (layout.panes !== TWO) continue;
+      expect({ where, sum: layout.lead + layout.start + layout.gap + layout.end }).toEqual({
+        where,
+        sum: frame,
+      });
+      // The gap, back on the window, covers the band the device reported.
+      const gapLeft =
+        direction === AppDirection.LTR
+          ? insets.left + layout.lead + layout.start
+          : width - insets.right - layout.lead - layout.start - layout.gap;
+      expect({ where, covers: gapLeft <= x && x + size <= gapLeft + layout.gap }).toEqual({
+        where,
+        covers: true,
+      });
+    }
   });
 });

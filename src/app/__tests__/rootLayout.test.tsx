@@ -17,6 +17,15 @@ import { ONBOARDING_PATH, type OnboardingPath } from "@/constants/Onboarding";
 import { AppDirection, AppLocale } from "@/enums/app";
 import { useAppStore } from "@/stores/app";
 import { PHONE_APP_PAIRS, drawnSides, onPhone } from "@/test-helpers/nativeSurface";
+import { FOLD_AXIS, FOLD_STATE } from "@/constants/Fold";
+import type { Fold } from "@/hooks/useFold";
+import {
+  CAMERA,
+  division,
+  regionsMock,
+  reportRegions,
+  resetRegions,
+} from "@/test-helpers/reservedRegionsMock";
 
 const passThrough = ({ children }: { children?: ReactNode }) => children;
 
@@ -71,6 +80,9 @@ jest.mock("@/components/ToastHost", () => ({ ToastHost: () => null }));
 jest.mock("@/components/CrashReportPrompt", () => () => null);
 jest.mock("@/components/WhatsNewSheet", () => () => null);
 jest.mock("@gorhom/bottom-sheet", () => ({ BottomSheetModalProvider: passThrough }));
+jest.mock("react-native-reserved-regions", () =>
+  jest.requireActual("@/test-helpers/reservedRegionsMock")
+);
 
 const mockLaunch = { ready: true, launchedByAlert: false, fromIcon: false };
 jest.mock("@/hooks/useLaunchSource", () => ({ useLaunchSource: () => mockLaunch }));
@@ -88,6 +100,7 @@ const mockSeen: {
   canNavigate?: boolean;
   controlsCanNavigate?: boolean;
   alertLaunch?: boolean;
+  fold?: Fold;
   screenLayout?: unknown;
   screens?: ScreenProps[];
 } = {};
@@ -104,6 +117,8 @@ jest.mock("@/hooks/useControlScreens", () => ({
 jest.mock("@/components/onboarding/flow/OnboardingGate", () => ({
   OnboardingGate: ({ path, children }: { path: unknown; children?: ReactNode }) => {
     mockSeen.gatePath = path;
+    const { useFold } = jest.requireActual<typeof import("@/hooks/useFold")>("@/hooks/useFold");
+    mockSeen.fold = useFold();
     // The app under the gate reads the launch's alert latch.
     const { use } = jest.requireActual("react");
     const { AlertLaunchContext } = jest.requireActual("@/contexts/AlertLaunchContext");
@@ -211,6 +226,82 @@ describe("RootLayout wiring", () => {
     expect(mockSeen.gatePath).toBeNull();
     expect(mockSeen.canNavigate).toBe(true);
     expect(mockSeen.controlsCanNavigate).toBe(true);
+  });
+});
+
+describe("RootLayout fold", () => {
+  const DIVISION = division({ x: 228, y: 0, width: 20, height: 841 });
+  const NO_FOLD: Fold = { state: FOLD_STATE.NONE };
+  const foldAt = (start: number): Fold => ({
+    state: FOLD_STATE.FLAT,
+    band: { axis: FOLD_AXIS.VERTICAL, start, size: 20 },
+  });
+
+  type Drawn = { type: string; props: { testID?: string }; children: Drawn[] | null };
+
+  /** What is drawn, without the handlers, which differ on every render. */
+  const drawnTree = async () => {
+    const view = await renderRoot();
+    const tree: Drawn = JSON.parse(JSON.stringify(view.toJSON()));
+    await view.unmount();
+    return tree;
+  };
+
+  const holdsFrame = ({ children }: Drawn) =>
+    children?.some(({ props }) => props.testID === ROOT_FRAME_ID) ?? false;
+
+  /** The tree with the view around the app's frame taken out, and that view. */
+  const unwrapFrame = (node: Drawn): { tree: Drawn; wrapper: Drawn | undefined } => {
+    const [child] = node.children ?? [];
+    if (!child) return { tree: node, wrapper: undefined };
+    if (holdsFrame(child)) return { tree: { ...node, children: child.children }, wrapper: child };
+    const { tree, wrapper } = unwrapFrame(child);
+    return { tree: { ...node, children: [tree] }, wrapper };
+  };
+
+  beforeEach(() => {
+    resetRegions();
+    regionsMock.box = { width: 674, height: 841 };
+  });
+  afterEach(resetRegions);
+
+  it.each([
+    ["a device with no fold", [CAMERA], NO_FOLD],
+    ["a fold", [CAMERA, DIVISION], foldAt(228)],
+  ])("tells the screens of %s", async (_name, regions, fold) => {
+    await reportRegions(regions);
+    await renderRoot();
+
+    expect(screen.getByTestId(ROOT_FRAME_ID)).toBeOnTheScreen();
+    expect(mockSeen.fold).toEqual(fold);
+  });
+
+  it.each([
+    ["LTR", AppLocale.EN, 148],
+    ["RTL", AppLocale.AR, 426],
+  ])("measures a screen's fold from the frame's padded edge in %s", async (...row) => {
+    const [, locale, fromFrame] = row;
+    useAppStore.setState({ locale });
+    mockInsets = { ...NONE, left: 80 };
+    await reportRegions([DIVISION]);
+    await renderRoot();
+
+    expect(mockSeen.fold).toEqual(foldAt(fromFrame));
+  });
+
+  it.each([
+    ["nothing is reported", []],
+    ["there is a fold", [DIVISION]],
+  ])("adds one bare view that fills the window when %s", async (_name, regions) => {
+    mockInsets = AT_RIGHT;
+    regionsMock.view = false;
+    const without = await drawnTree();
+    regionsMock.view = true;
+    await reportRegions(regions);
+    const { tree, wrapper } = unwrapFrame(await drawnTree());
+
+    expect(tree).toEqual(without);
+    expect(wrapper?.props).toEqual({ style: { flex: 1 } });
   });
 });
 
