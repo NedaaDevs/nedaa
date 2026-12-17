@@ -20,6 +20,7 @@ import { ScheduledAlarmType } from "@/enums/alarm";
 import { SCREENSHOT_ALARM_TASK } from "@/constants/Screenshot";
 import { WAKE_TASK_ID } from "@/constants/WakeTask";
 import { AppDirection, AppLocale, AppMode, TextSize } from "@/enums/app";
+import { useAlarmPrayer } from "@/hooks/useAlarmPrayer";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
@@ -44,6 +45,10 @@ let mockAlarmType: string = ScheduledAlarmType.JUMMAH;
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("expo-alarm", () => ({ ...jest.requireActual("expo-alarm") }));
+jest.mock("@/hooks/useAlarmPrayer", () => {
+  const { useAlarmPrayer } = jest.requireActual("@/hooks/useAlarmPrayer");
+  return { useAlarmPrayer: jest.fn(useAlarmPrayer) };
+});
 jest.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: jest.fn(() => false) }));
 jest.mock("react-native-safe-area-context", () => ({
   ...jest.requireActual("react-native-safe-area-context"),
@@ -312,6 +317,11 @@ describe("AlarmTriggeredScreen", () => {
   });
 
   describe("ringing with a task", () => {
+    it("reads active alarm prayer data through one hook per render", async () => {
+      await renderWithTheme(<AlarmTriggeredScreen />);
+      expect(useAlarmPrayer).toHaveBeenCalledTimes(1);
+    });
+
     it("heads the screen with the prayer and its time, spoken in words", async () => {
       await renderWithTheme(<AlarmTriggeredScreen />);
 

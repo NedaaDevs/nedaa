@@ -7,15 +7,17 @@ import { HStack } from "@/components/ui/hstack";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 
+type SecondaryColor = "$typographySecondary" | "$mutedSky";
+
 type DetailRowProps = {
+  secondaryColor: SecondaryColor;
   label: string;
   value: string;
 };
 
-// Muted text keeps AA on the sky as well as on the sheet.
-const DetailRow = ({ label, value }: DetailRowProps) => (
+const DetailRow = ({ label, value, secondaryColor }: DetailRowProps) => (
   <HStack justifyContent="space-between" alignItems="center" gap="$3" minHeight={44}>
-    <Text size="sm" color="$mutedSky">
+    <Text size="sm" color={secondaryColor}>
       {label}
     </Text>
     <Text size="sm" color="$typography" textAlign="right" flexShrink={1}>
@@ -33,6 +35,7 @@ export type CompassSensorDetails = {
 };
 
 export type CompassDetailsProps = {
+  secondaryColor?: SecondaryColor;
   sensor: CompassSensorDetails | null;
   locationText: string | null;
   isRefreshing: boolean;
@@ -42,6 +45,7 @@ export type CompassDetailsProps = {
 
 /** The compass and location details, in a pane or in a sheet. */
 export const CompassDetails = ({
+  secondaryColor = "$typographySecondary",
   sensor,
   locationText,
   isRefreshing,
@@ -58,19 +62,29 @@ export const CompassDetails = ({
 
       {sensor !== null && (
         <>
-          <DetailRow label={t("compass.details.heading")} value={sensor.headingText} />
           <DetailRow
+            secondaryColor={secondaryColor}
+            label={t("compass.details.heading")}
+            value={sensor.headingText}
+          />
+          <DetailRow
+            secondaryColor={secondaryColor}
             label={t("compass.details.sensorAccuracy")}
             value={`${sensor.accuracyText} · ${sensor.reliabilityText}`}
           />
           <DetailRow
+            secondaryColor={secondaryColor}
             label={t("compass.details.northReference")}
             value={sensor.northReferenceText}
           />
         </>
       )}
       {locationText !== null && (
-        <DetailRow label={t("compass.details.location")} value={locationText} />
+        <DetailRow
+          secondaryColor={secondaryColor}
+          label={t("compass.details.location")}
+          value={locationText}
+        />
       )}
 
       {canRefreshLocation && (
@@ -86,14 +100,14 @@ export const CompassDetails = ({
         </Button>
       )}
 
-      <Text size="xs" color="$mutedSky" textAlign="center">
+      <Text size="xs" color={secondaryColor} textAlign="center">
         {t("compass.disclaimer")}
       </Text>
     </VStack>
   );
 };
 
-type CompassDetailsSheetProps = CompassDetailsProps & {
+type CompassDetailsSheetProps = Omit<CompassDetailsProps, "secondaryColor"> & {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 };

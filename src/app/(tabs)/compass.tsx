@@ -650,7 +650,7 @@ const CompassScreen = () => {
     <SkyScrollView contentContainerStyle={scrollContent} keyboardShouldPersistTaps="handled">
       <ScreenContent paddingTop="$4" paddingBottom="$8">
         <SkyOccluder>
-          <CompassDetails {...details} />
+          <CompassDetails {...details} secondaryColor="$mutedSky" />
         </SkyOccluder>
       </ScreenContent>
     </SkyScrollView>
