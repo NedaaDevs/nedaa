@@ -19,6 +19,7 @@ import { XStack, YStack } from "tamagui";
 import { Bell, Bookmark, BookOpen, Highlighter, List, X } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 
+import { EXPANDED_WIDTH } from "@/components/ui/expanded";
 import { Text } from "@/components/ui/text";
 import { useQuranChromeColors } from "@/hooks/useQuranChromeColors";
 import { useQuranStore } from "@/stores/quran";
@@ -50,6 +51,9 @@ const TABS: { id: QuranLibraryTab; icon: typeof List; labelKey: string }[] = [
 ];
 
 const WIDTH_FRACTION = 0.9;
+// The drawer holds the tab bar's cap on a wide window.
+const MAX_WIDTH = EXPANDED_WIDTH.TAB_BAR;
+export const LIBRARY_DRAWER_ID = "reader-library-drawer";
 const SPRING = { damping: 26, stiffness: 240, overshootClamping: true } as const;
 
 // The reader's Library as a leading-edge side drawer over the page, opened from the
@@ -67,7 +71,11 @@ const ReaderLibraryDrawer = forwardRef<ReaderLibraryDrawerHandle, ReaderLibraryD
     const libraryTab = useQuranStore((s) => s.libraryTab);
     const setLibraryTab = useQuranStore((s) => s.setLibraryTab);
 
-    const drawerW = Math.round(width * WIDTH_FRACTION);
+    // The root frame pads the side insets, so the drawer shares the room between them.
+    const drawerW = Math.min(
+      Math.round((width - insets.left - insets.right) * WIDTH_FRACTION),
+      MAX_WIDTH
+    );
     // translateX is physical (RN doesn't RTL-flip transforms), so offset off-screen
     // toward whichever edge `start` anchored the panel to.
     const hiddenX = isRTL ? drawerW : -drawerW;
@@ -134,6 +142,7 @@ const ReaderLibraryDrawer = forwardRef<ReaderLibraryDrawerHandle, ReaderLibraryD
         </Animated.View>
 
         <Animated.View
+          testID={LIBRARY_DRAWER_ID}
           pointerEvents={open ? "auto" : "none"}
           style={[
             {
