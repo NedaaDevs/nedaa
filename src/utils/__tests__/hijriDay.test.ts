@@ -90,6 +90,18 @@ describe("hijriDateAtPlace", () => {
     expect(mockLogWarn).toHaveBeenCalledTimes(2);
   });
 
+  // A zone names a region, and the calendar's error repeats it.
+  it("keeps the zone out of the line", () => {
+    jest.spyOn(hijriCalendarModel, "fromTimestamp").mockImplementationOnce(() => {
+      throw new Error("Unknown time-zone ID: Asia/Riyadh");
+    });
+
+    hijriDateAtPlace(firstOfRamadan, "Asia/Riyadh", HIJRI_NO_OFFSET);
+
+    expect(mockLogWarn).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(mockLogWarn.mock.calls)).not.toMatch(/asia|riyadh/i);
+  });
+
   // hijri-native throws on a timestamp that is no number, in any zone.
   it("does not count a moment that is no time against the zone", () => {
     const noTime = new Date(Number.NaN);

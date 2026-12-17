@@ -7,6 +7,7 @@ import { Platform, Share } from "react-native";
 
 import { PlatformType } from "@/enums/app";
 import { AppLogger } from "@/utils/appLogger";
+import { cleanError } from "@/utils/logEvent";
 import { writeFileSync } from "@/utils/writeFileSync";
 
 const log = AppLogger.create("alarm");
@@ -37,6 +38,34 @@ export const ISSUE_CATEGORIES = [
 
 export type IssueCategory = (typeof ISSUE_CATEGORIES)[number];
 
+/**
+ * What the system lets alarms do. Without the native module every grant reads as a
+ * refusal, so that case is named on its own.
+ */
+export const describeAlarmPermissions = async (): Promise<string[]> => {
+  if (!ExpoAlarm.isNativeModuleAvailable()) return ["Alarm module: not in this build"];
+  const lines = [`Authorization: ${await ExpoAlarm.getAuthorizationStatus()}`];
+  if (Platform.OS === PlatformType.IOS) {
+    // AlarmKit alarms are silent while Live Activities are off.
+    const liveActivities = await ExpoAlarm.areLiveActivitiesEnabled();
+    lines.push(`Live Activities: ${liveActivities ? "on" : "off"}`);
+  }
+  if (Platform.OS === PlatformType.ANDROID) {
+    lines.push(
+      `Exact Alarms: ${ExpoAlarm.canScheduleExactAlarms()}`,
+      `Battery Exempt: ${ExpoAlarm.isBatteryOptimizationExempt()}`,
+      `Full Screen: ${ExpoAlarm.canUseFullScreenIntent()}`
+    );
+  }
+  return lines;
+};
+
+/** The error's type and masked message, safe to keep in a log line. */
+const failureText = (error: unknown): string => {
+  const { type, message } = cleanError(error);
+  return `${type} "${message}"`;
+};
+
 export async function getAlarmDiagnosticReport(category?: IssueCategory): Promise<string> {
   const sections: string[] = [];
 
@@ -61,21 +90,10 @@ export async function getAlarmDiagnosticReport(category?: IssueCategory): Promis
   sections.push("");
 
   try {
-    const authStatus = await ExpoAlarm.getAuthorizationStatus();
-    sections.push("--- Permissions ---");
-    sections.push(`Authorization: ${authStatus}`);
-    if (Platform.OS === PlatformType.IOS) {
-      // AlarmKit alarms are silent while Live Activities are off.
-      const liveActivities = await ExpoAlarm.areLiveActivitiesEnabled();
-      sections.push(`Live Activities: ${liveActivities ? "on" : "off"}`);
-    }
-    if (Platform.OS === "android") {
-      sections.push(`Battery Exempt: ${ExpoAlarm.isBatteryOptimizationExempt()}`);
-      sections.push(`Full Screen: ${ExpoAlarm.canUseFullScreenIntent()}`);
-    }
-    sections.push("");
+    const grants = await describeAlarmPermissions();
+    sections.push("--- Permissions ---", ...grants, "");
   } catch (e) {
-    sections.push(`--- Permissions (error: ${e}) ---`);
+    sections.push(`--- Permissions (error: ${failureText(e)}) ---`);
     sections.push("");
   }
 
@@ -90,7 +108,7 @@ export async function getAlarmDiagnosticReport(category?: IssueCategory): Promis
     }
     sections.push("");
   } catch (e) {
-    sections.push(`--- Scheduled Alarms (error: ${e}) ---`);
+    sections.push(`--- Scheduled Alarms (error: ${failureText(e)}) ---`);
     sections.push("");
   }
 
@@ -100,14 +118,13 @@ export async function getAlarmDiagnosticReport(category?: IssueCategory): Promis
     if (pending) {
       sections.push(`Alarm ID: ${pending.alarmId}`);
       sections.push(`Type: ${pending.alarmType}`);
-      sections.push(`Title: ${pending.title}`);
       sections.push(`Timestamp: ${new Date(pending.timestamp).toISOString()}`);
     } else {
       sections.push("(none)");
     }
     sections.push("");
   } catch (e) {
-    sections.push(`--- Pending Challenge (error: ${e}) ---`);
+    sections.push(`--- Pending Challenge (error: ${failureText(e)}) ---`);
     sections.push("");
   }
 
@@ -116,7 +133,7 @@ export async function getAlarmDiagnosticReport(category?: IssueCategory): Promis
     const nativeLog = ExpoAlarm.getPersistentLog();
     sections.push(nativeLog || "(empty)");
   } catch (e) {
-    sections.push(`(error: ${e})`);
+    sections.push(`(error: ${failureText(e)})`);
   }
   sections.push("");
 
@@ -135,7 +152,7 @@ export async function getAlarmDiagnosticReport(category?: IssueCategory): Promis
       sections.push("");
     }
   } catch (e) {
-    sections.push(`--- Native OSLog (error: ${e}) ---`);
+    sections.push(`--- Native OSLog (error: ${failureText(e)}) ---`);
     sections.push("");
   }
 
@@ -144,7 +161,7 @@ export async function getAlarmDiagnosticReport(category?: IssueCategory): Promis
     const logText = await log.getLogText();
     sections.push(logText || "(empty)");
   } catch (e) {
-    sections.push(`(error: ${e})`);
+    sections.push(`(error: ${failureText(e)})`);
   }
   sections.push("");
 
@@ -157,7 +174,7 @@ export async function copyAlarmReport(category?: IssueCategory): Promise<boolean
     await Clipboard.setStringAsync(report);
     return true;
   } catch (e) {
-    console.error("Failed to copy report:", e);
+    log.e("Report", `copy failed: ${failureText(e)}`);
     return false;
   }
 }
@@ -177,12 +194,12 @@ export async function shareAlarmReport(category?: IssueCategory): Promise<void> 
     }
     writeFileSync(file, report);
 
-    if (Platform.OS === "ios") {
+    if (Platform.OS === PlatformType.IOS) {
       await Share.share({ url: file.uri });
     } else {
       await Share.share({ message: report, title: fileName });
     }
   } catch (e) {
-    console.error("Failed to share report:", e);
+    log.e("Report", `share failed: ${failureText(e)}`);
   }
 }

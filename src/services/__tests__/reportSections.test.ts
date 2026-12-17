@@ -1,6 +1,6 @@
 import { PLAYBACK_MODE } from "@/constants/AthkarAudio";
 import { FEEDBACK_AREA } from "@/constants/Feedback";
-import { buildAreaSection } from "@/services/reportSections";
+import { buildAreaSection, readReportLine } from "@/services/reportSections";
 import { useAthkarAudioStore } from "@/stores/athkar-audio";
 import { getAlarmDiagnosticReport } from "@/utils/alarmReport";
 
@@ -12,6 +12,21 @@ const ALARM_REPORT = "=== NEDAA ALARM DIAGNOSTIC REPORT ===\nIssue: no_sound";
 
 beforeEach(() => {
   jest.mocked(getAlarmDiagnosticReport).mockReset().mockResolvedValue(ALARM_REPORT);
+});
+
+describe("readReportLine", () => {
+  it("gives the line a read returns", async () => {
+    await expect(readReportLine("hijri", () => "hijri: offset=1")).resolves.toBe("hijri: offset=1");
+  });
+
+  it("names a failed read, with a path in its error masked", async () => {
+    const line = await readReportLine("databases", () => {
+      throw new TypeError("cannot open /var/mobile/Containers/Data/notes.db");
+    });
+
+    expect(line).toMatch(/^databases: read failed TypeError "/);
+    expect(line).not.toMatch(/var\/mobile|notes\.db/);
+  });
 });
 
 describe("buildAreaSection", () => {
