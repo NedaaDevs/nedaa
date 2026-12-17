@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, type RefObject } from "react";
+import type { HostInstance } from "react-native";
 import { useTranslation } from "react-i18next";
 import { Pencil } from "lucide-react-native";
 
@@ -28,10 +29,12 @@ type Props = {
   onClose: () => void;
   /** Opens the add sheet filled in with this batch. */
   onEdit: (batch: QadaHistory) => void;
+  /** Gets screen-reader focus once the sheet has closed. */
+  finalFocusRef?: RefObject<HostInstance | null>;
 };
 
 /** An open batch's actions: record one day or all of them, edit the batch, or remove it. */
-export const BatchActionsSheet = ({ batch, onClose, onEdit }: Props) => {
+export const BatchActionsSheet = ({ batch, onClose, onEdit, finalFocusRef }: Props) => {
   const { t } = useTranslation();
   const batchText = useBatchText();
   const completeEntry = useQadaStore((s) => s.completeEntry);
@@ -87,7 +90,7 @@ export const BatchActionsSheet = ({ batch, onClose, onEdit }: Props) => {
   const text = shown ? batchText(shown) : null;
 
   return (
-    <Actionsheet isOpen={batch !== null} onClose={onClose} fitContent>
+    <Actionsheet isOpen={batch !== null} onClose={onClose} finalFocusRef={finalFocusRef} fitContent>
       <ActionsheetContent>
         <VStack gap="$group">
           <HStack alignItems="center" justifyContent="space-between" gap="$stack">

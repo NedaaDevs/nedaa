@@ -1500,6 +1500,16 @@ const ONE_RENDERER: readonly Rule[] = [
       text: 't("quran.engine.saved", { size })',
     },
   },
+  // The Qada tab's end pane and the page its row opens draw the ledger alike.
+  {
+    concept: "what is owed and made up",
+    shows: /"qada\.batches\.(owed|madeUp)"|<QadaLedger\b/,
+    within: /^(app|components)\//,
+    drawsWith: /<QadaLedger\b/,
+    home: "components/Qada/QadaLedger.tsx",
+    never: /"qada\.batches\.(owed|madeUp)"/,
+    fails: { path: "components/Qada/Fixture.tsx", text: 't("qada.batches.owed")' },
+  },
 ];
 
 const FILES: readonly Source[] = sources(SRC).map((path) => ({
