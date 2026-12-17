@@ -22,7 +22,7 @@ import { DEFAULT_FACES } from "@/constants/Fonts";
 import { SHEET_MOTION } from "@/constants/Motion";
 import { OTHER_TIMING, PRAYER_ID } from "@/constants/Prayer";
 import { ASR_SCHOOL, MIDNIGHT_MODE, PRAYER_TIME_PROVIDERS } from "@/constants/providers";
-import { AppLocale } from "@/enums/app";
+import { AppDirection, AppLocale, TextSize } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
 import { useLocationStore } from "@/stores/location";
@@ -31,7 +31,11 @@ import { usePreferencesStore } from "@/stores/preferences";
 import { useProviderSettingsStore } from "@/stores/providerSettings";
 import { animateSheet } from "@/test-helpers/bottomSheetMock";
 import { normalizeRoutePath } from "@/test-helpers/routeTree";
+import { PANE_PLACEMENT, panePlacement } from "@/test-helpers/panePlacement";
 import { ThemeProvider } from "@/test-helpers/theme";
+import { PHONE, WINDOWS, setWindow } from "@/test-helpers/window";
+import { PANE_PART } from "@/components/ui/pane-pair";
+import { SKY_HERO_ID } from "@/components/ui/sky-preview";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 import type { AladhanSettings } from "@/types/providers/aladhan";
 import { hijriAdjustmentLabel } from "@/utils/hijriAdjustment";
@@ -79,14 +83,22 @@ const TODAY: DayPrayerTimes = {
 
 const Pathname = () => <Text testID="pathname">{usePathname()}</Text>;
 
-const renderCalculation = (initial = BACK_DESTINATION.SETTINGS_PROVIDER.href as string) =>
+const renderCalculation = (
+  initial = BACK_DESTINATION.SETTINGS_PROVIDER.href as string,
+  direction: AppDirection = AppDirection.LTR
+) =>
   renderRouter(
     {
       [BACK_DESTINATION.SETTINGS_PROVIDER.route]: () => <CalculationSettings />,
       [SETTINGS_ADVANCE.route]: () => <AdvanceIndex />,
       [BACK_DESTINATION.SETTINGS_HIJRI.route]: () => <Pathname />,
     },
-    { initialUrl: initial, wrapper: ({ children }) => <ThemeProvider>{children}</ThemeProvider> }
+    {
+      initialUrl: initial,
+      wrapper: ({ children }) => (
+        <ThemeProvider isRTL={direction === AppDirection.RTL}>{children}</ThemeProvider>
+      ),
+    }
   );
 
 const applied = (patch: Partial<AladhanSettings> = {}) =>
@@ -818,5 +830,90 @@ describe("Adjustment sheet", () => {
       expect(focused).toContain(t("prayerTimes.asr"));
     });
     focus.mockRestore();
+  });
+});
+
+/** Windows where one pane fits, then where two do, at the default text size. */
+const ONE_PANE = [WINDOWS.phone, WINDOWS.foldEmulator] as const;
+const TWO_PANES = [
+  { width: WINDOWS.foldEmulator.height, height: WINDOWS.foldEmulator.width },
+  { width: WINDOWS.duoInner.height, height: WINDOWS.duoInner.width },
+  { width: WINDOWS.ipad11.height, height: WINDOWS.ipad11.width },
+] as const;
+
+describe("Calculation screen on each window", () => {
+  beforeEach(async () => {
+    await act(() => i18n.changeLanguage(AppLocale.EN));
+    useAppStore.setState({ locale: AppLocale.EN, hijriDaysOffset: 0 });
+    usePreferencesStore.setState({
+      use24HourTime: true,
+      useWesternNumerals: true,
+      textSize: TextSize.DEFAULT,
+    });
+    useLocationStore.setState({
+      localizedLocation: { city: "Riyadh", country: "Saudi Arabia" },
+      locationDetails: { ...useLocationStore.getState().locationDetails, timezone: ZONE },
+    } as never);
+    usePrayerTimesStore.setState({ todayTimings: TODAY, hasError: false, isLoading: false });
+    applied({ method: MAKKAH.id });
+  });
+  afterEach(() => setWindow(PHONE));
+
+  const methodName = () => t(`providers.aladhan.methods.${MAKKAH.nameKey}`);
+
+  it.each(ONE_PANE)("leads the choices with Today's times on $width wide", async (window) => {
+    await setWindow(window);
+    await renderCalculation();
+
+    expect(await panePlacement(window.width, AppDirection.LTR)).toBe(PANE_PLACEMENT.STACKED);
+    const start = within(screen.getByTestId(PANE_PART.START));
+    expect(start.getByTestId(SKY_HERO_ID)).toBeOnTheScreen();
+    expect(start.getByTestId(previewTimeId(PRAYER_ID.FAJR))).toHaveTextContent("04:33");
+    expect(start.getByRole("button", { name: new RegExp(methodName().replace(/[()]/g, ".")) }));
+    expect(within(screen.getByTestId(PANE_PART.END)).queryByTestId(SKY_HERO_ID)).toBeNull();
+  });
+
+  describe.each([AppDirection.LTR, AppDirection.RTL])("two panes, %s", (direction) => {
+    it.each(TWO_PANES)(
+      "puts the choices first and Today's times beside them on $width wide",
+      async (window) => {
+        await setWindow(window);
+        await renderCalculation(undefined, direction);
+
+        expect(await panePlacement(window.width, direction)).toBe(PANE_PLACEMENT.BESIDE);
+        const start = within(screen.getByTestId(PANE_PART.START));
+        const end = within(screen.getByTestId(PANE_PART.END));
+        expect(start.getByText(t("settings.calculation.sections.method"))).toBeOnTheScreen();
+        expect(start.queryByTestId(SKY_HERO_ID)).toBeNull();
+        expect(end.getByTestId(SKY_HERO_ID)).toBeOnTheScreen();
+        for (const prayer of [PRAYER_ID.FAJR, PRAYER_ID.ISHA]) {
+          expect(end.getByTestId(previewTimeId(prayer))).toBeOnTheScreen();
+        }
+        // One element with a label, and nothing in it to press.
+        expect(
+          end.getByLabelText(new RegExp(`^${t("settings.calculation.today.title")}`))
+        ).toBeOnTheScreen();
+        expect(end.queryByRole("button")).toBeNull();
+        expect(end.queryByRole("radio")).toBeNull();
+      }
+    );
+  });
+
+  it("keeps the choices and the sheet's draft as the largest text folds the panes", async () => {
+    const window = TWO_PANES[1];
+    await setWindow(window);
+    await renderCalculation();
+    const heading = screen.getByRole("header", {
+      name: t(BACK_DESTINATION.SETTINGS_PROVIDER.title),
+    });
+    expect(await panePlacement(window.width, AppDirection.LTR)).toBe(PANE_PLACEMENT.BESIDE);
+
+    await act(() => usePreferencesStore.getState().setTextSize(TextSize.MAX));
+
+    expect(await panePlacement(window.width, AppDirection.LTR)).toBe(PANE_PLACEMENT.STACKED);
+    expect(screen.getByRole("header", { name: t(BACK_DESTINATION.SETTINGS_PROVIDER.title) })).toBe(
+      heading
+    );
+    expect(screen.getAllByTestId(SKY_HERO_ID)).toHaveLength(1);
   });
 });

@@ -16,7 +16,7 @@ import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { NEDAA_LIGHT } from "@/constants/Palette";
 import { OTHER_TIMING, PRAYER_ID } from "@/constants/Prayer";
 import { TEXT_SIZE_MULTIPLIERS } from "@/constants/TextSize";
-import { AppLocale, AppMode, TextSize, type TextSizeValue } from "@/enums/app";
+import { AppDirection, AppLocale, AppMode, TextSize, type TextSizeValue } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
 import { useLocationStore } from "@/stores/location";
@@ -24,7 +24,10 @@ import { usePreferencesStore } from "@/stores/preferences";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 import { expectOnRestingSurface } from "@/test-helpers/surface";
+import { PANE_PLACEMENT, panePlacement } from "@/test-helpers/panePlacement";
 import { ThemeProvider } from "@/test-helpers/theme";
+import { PHONE, WINDOWS, setWindow } from "@/test-helpers/window";
+import { PANE_PART } from "@/components/ui/pane-pair";
 import { prayerNameKey } from "@/utils/prayerName";
 import { fontSizeOf, styleOf } from "@/test-helpers/text";
 
@@ -62,12 +65,14 @@ const CITY = "Riyadh";
 const WIDTH = 324;
 const AT = [12, 112, 212, 312] as const;
 
-const renderTextSize = async () => {
+const renderTextSize = async (direction: AppDirection = AppDirection.LTR) => {
   await renderRouter(
     { [BACK_DESTINATION.SETTINGS_TEXT_SIZE.route]: () => <TextSizeScreen /> },
     {
       initialUrl: BACK_DESTINATION.SETTINGS_TEXT_SIZE.href as string,
-      wrapper: ({ children }) => <ThemeProvider>{children}</ThemeProvider>,
+      wrapper: ({ children }) => (
+        <ThemeProvider isRTL={direction === AppDirection.RTL}>{children}</ThemeProvider>
+      ),
     }
   );
   await act(() =>
@@ -268,5 +273,85 @@ describe("Text size", () => {
     );
 
     expect(usePreferencesStore.getState().textSize).toBe(TextSize.LARGE);
+  });
+});
+
+/** Windows where one pane fits, then where two do, at the default text size. */
+const ONE_PANE = [WINDOWS.phone, WINDOWS.foldEmulator] as const;
+const TWO_PANES = [
+  { width: WINDOWS.foldEmulator.height, height: WINDOWS.foldEmulator.width },
+  { width: WINDOWS.duoInner.height, height: WINDOWS.duoInner.width },
+  { width: WINDOWS.ipad11.height, height: WINDOWS.ipad11.width },
+] as const;
+
+describe("Text size on each window", () => {
+  beforeEach(async () => {
+    jest.useFakeTimers({ now: new Date("2026-09-23T14:02:00.000Z") });
+    await act(() => i18n.changeLanguage(AppLocale.EN));
+    useAppStore.setState({ mode: AppMode.LIGHT, locale: AppLocale.EN, hijriDaysOffset: 0 });
+    usePreferencesStore.setState({ textSize: TextSize.DEFAULT, useWesternNumerals: false });
+    usePrayerTimesStore.setState({
+      yesterdayTimings: null,
+      todayTimings: TODAY,
+      tomorrowTimings: null,
+    });
+  });
+  afterEach(async () => {
+    await setWindow(PHONE);
+    jest.useRealTimers();
+  });
+
+  it.each(ONE_PANE)(
+    "stacks the slider, the preview and the note on $width wide",
+    async (window) => {
+      await setWindow(window);
+      await renderTextSize();
+
+      expect(await panePlacement(window.width, AppDirection.LTR)).toBe(PANE_PLACEMENT.STACKED);
+      const start = within(screen.getByTestId(PANE_PART.START));
+      const end = within(screen.getByTestId(PANE_PART.END));
+      expect(start.getByRole("adjustable")).toBeOnTheScreen();
+      expect(end.getByTestId(TEXT_SIZE_PREVIEW_PART.FRAME)).toBeOnTheScreen();
+      expect(end.getByText(t("settings.textSize.quranNote"))).toBeOnTheScreen();
+    }
+  );
+
+  describe.each([AppDirection.LTR, AppDirection.RTL])("two panes, %s", (direction) => {
+    it.each(TWO_PANES)(
+      "puts the slider first and Today's card beside it on $width wide",
+      async (window) => {
+        await setWindow(window);
+        await renderTextSize(direction);
+
+        expect(await panePlacement(window.width, direction)).toBe(PANE_PLACEMENT.BESIDE);
+        const start = within(screen.getByTestId(PANE_PART.START));
+        const end = within(screen.getByTestId(PANE_PART.END));
+        expect(start.getByRole("adjustable")).toBeOnTheScreen();
+        expect(start.queryByTestId(TEXT_SIZE_PREVIEW_PART.FRAME, hidden)).toBeNull();
+        expect(end.getByTestId(TEXT_SIZE_PREVIEW_PART.FRAME)).toBeOnTheScreen();
+        // The preview is one element with nothing to press.
+        expect(end.getByLabelText(t("a11y.textSize.preview"))).toBe(
+          end.getByTestId(TEXT_SIZE_PREVIEW_PART.FRAME)
+        );
+        expect(end.queryByRole("button")).toBeNull();
+        expect(end.queryByRole("adjustable")).toBeNull();
+      }
+    );
+  });
+
+  it("folds to one pane at the largest size and keeps the page and the slider", async () => {
+    const window = TWO_PANES[1];
+    await setWindow(window);
+    await renderTextSize();
+    const heading = screen.getByRole("header", { name: t("settings.textSize.title") });
+    const thumb = slider();
+    expect(await panePlacement(window.width, AppDirection.LTR)).toBe(PANE_PLACEMENT.BESIDE);
+
+    await act(() => usePreferencesStore.getState().setTextSize(TextSize.MAX));
+
+    expect(await panePlacement(window.width, AppDirection.LTR)).toBe(PANE_PLACEMENT.STACKED);
+    expect(screen.getByRole("header", { name: t("settings.textSize.title") })).toBe(heading);
+    expect(slider()).toBe(thumb);
+    expect(screen.getAllByTestId(TEXT_SIZE_PREVIEW_PART.FRAME)).toHaveLength(1);
   });
 });
