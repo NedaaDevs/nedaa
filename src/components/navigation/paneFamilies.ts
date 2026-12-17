@@ -1,5 +1,9 @@
 import type { ComponentType } from "react";
 
+import {
+  UmrahPrepareFirst,
+  useHasUmrahPrepareTopics,
+} from "@/components/navigation/pane-families/umrahPrepare";
 import { SettingsList, type SettingsListProps } from "@/components/settings/SettingsList";
 import { SETTINGS_PAGES } from "@/components/settings/settingsRows";
 import {
@@ -16,7 +20,8 @@ export type PaneFamily = {
 } & (
   | {
       listInTabs?: false;
-      List: ComponentType;
+      /** The default list when the page does not supply one. */
+      List?: ComponentType;
       /** What fills the page pane while the list has the route. */
       First: ComponentType;
       /** Whether the list holds a page to open. */
@@ -34,6 +39,17 @@ export const PANE_FAMILIES: readonly PaneFamily[] = [
     List: UmrahHistoryList,
     First: UmrahHistoryFirst,
     useHasEntries: useHasUmrahHistory,
+  },
+  {
+    list: BACK_DESTINATION.UMRAH_PREPARE,
+    pages: [
+      BACK_DESTINATION.UMRAH_MIQAT,
+      BACK_DESTINATION.UMRAH_IHRAM,
+      BACK_DESTINATION.UMRAH_PROHIBITIONS,
+      BACK_DESTINATION.UMRAH_CHECKLIST,
+    ],
+    First: UmrahPrepareFirst,
+    useHasEntries: useHasUmrahPrepareTopics,
   },
 ];
 

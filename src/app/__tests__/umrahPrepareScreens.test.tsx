@@ -6,10 +6,12 @@ import GarmentsScreen from "@/app/umrah/prepare/ihram";
 import MiqatScreen from "@/app/umrah/prepare/miqat";
 import ProhibitionsScreen from "@/app/umrah/prepare/prohibitions";
 import { Linking, Text } from "react-native";
-import { usePathname } from "expo-router";
+import { Stack, usePathname } from "expo-router";
 import { userEvent, within } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 
+import { rootScreenLayout } from "@/components/navigation/screen-edge";
+import { PANE_PART } from "@/components/ui/pane-pair";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { getMinistryLink, PRE_UMRAH_CHECKLIST } from "@/constants/UmrahChecklist";
 import { UMRAH_AUDIENCE_TEXT } from "@/constants/UmrahGuide";
@@ -22,6 +24,7 @@ import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
 import { UMRAH_GUIDE_STORAGE, useUmrahGuideStore } from "@/stores/umrahGuide";
 import { memoryKv, resetMemoryKv } from "@/test-helpers/memoryKvStore";
+import { PHONE, WINDOWS, setWindow } from "@/test-helpers/window";
 import { ThemeProvider } from "@/test-helpers/theme";
 import type { MiqatPoint } from "@/types/umrah";
 
@@ -43,6 +46,7 @@ jest.mock("@/services/umrah-db", () => ({
 const mockLogError = jest.fn();
 jest.mock("@/utils/appLogger", () => ({
   AppLogger: {
+    registerReportSection: jest.fn(),
     create: () => ({
       i: jest.fn(),
       w: jest.fn(),
@@ -80,9 +84,16 @@ const nearestGroup = (node: ReturnType<typeof screen.getByRole>) => {
 
 const Pathname = () => <Text testID="pathname">{usePathname()}</Text>;
 
-const renderPrepare = (href: string) =>
+const renderPrepare = (href: string, withRootLayout = false) =>
   renderRouter(
     {
+      ...(withRootLayout
+        ? {
+            _layout: () => (
+              <Stack screenOptions={{ headerShown: false }} screenLayout={rootScreenLayout} />
+            ),
+          }
+        : {}),
       [BACK_DESTINATION.UMRAH_PREPARE.route]: () => <PrepareHub />,
       [BACK_DESTINATION.UMRAH_MIQAT.route]: () => <MiqatScreen />,
       [BACK_DESTINATION.UMRAH_IHRAM.route]: () => <GarmentsScreen />,
@@ -111,6 +122,45 @@ beforeEach(() => {
 
 describe("the Prepare hub", () => {
   const row = (title: string) => screen.getByRole("button", { name: new RegExp(`^${title}`) });
+
+  it.each([false, true])("opens topics in the same stack on a wide window (%s)", async (wide) => {
+    const { UMRAH_PREPARE, UMRAH_IHRAM, UMRAH_CHECKLIST } = BACK_DESTINATION;
+    try {
+      const phone = { ...PHONE, width: 390 };
+      await setWindow(wide ? WINDOWS.ipad11 : phone);
+      const result = await renderPrepare(UMRAH_PREPARE.href, true);
+      const garments = new RegExp(`^${t(UMRAH_IHRAM.title)}`);
+      const checklist = new RegExp(`^${t(UMRAH_CHECKLIST.title)}`);
+      await userEvent.press(row(t(UMRAH_IHRAM.title)));
+      expect(screen).toHavePathname(UMRAH_IHRAM.href);
+
+      if (wide) {
+        const list = () => within(screen.getByTestId(PANE_PART.START));
+        const page = () => within(screen.getByTestId(PANE_PART.END));
+        expect(list().getByRole("button", { name: garments, selected: true })).toBeOnTheScreen();
+        const women = t(UMRAH_AUDIENCE_TEXT[UMRAH_AUDIENCE.WOMAN].title);
+        await userEvent.press(page().getByRole("radio", { name: women }));
+        const garmentsText = t("umrah.prepare.ihram.womenHijab");
+        const selectedGuidance = page().getByText(garmentsText);
+        await setWindow(phone);
+        expect(screen.queryByTestId(PANE_PART.START)).toBeNull();
+        expect(page().getByText(garmentsText)).toBe(selectedGuidance);
+        await setWindow(WINDOWS.ipad11);
+        expect(page().getByText(garmentsText)).toBe(selectedGuidance);
+
+        await userEvent.press(list().getByRole("button", { name: checklist }));
+        expect(screen).toHavePathname(UMRAH_CHECKLIST.href);
+        expect(result.getRouterState()?.routes[0]?.state?.routes.map(({ name }) => name)).toEqual([
+          UMRAH_PREPARE.route,
+          UMRAH_CHECKLIST.route,
+        ]);
+      } else {
+        expect(screen.queryByRole("button", { name: checklist })).toBeNull();
+      }
+    } finally {
+      await setWindow(PHONE);
+    }
+  });
 
   it("names each part's current value on its row", async () => {
     useUmrahGuideStore.setState({
@@ -194,6 +244,27 @@ describe("the Prepare hub", () => {
     await userEvent.press(screen.getByRole("button", { name: t("common.save") }));
 
     expect(store().selectedGender).toBe(UMRAH_AUDIENCE.WOMAN);
+  });
+
+  it("saves the audience from the list beside a directly opened topic", async () => {
+    try {
+      await setWindow(WINDOWS.ipad11);
+      await renderPrepare(BACK_DESTINATION.UMRAH_CHECKLIST.href, true);
+
+      const list = within(screen.getByTestId(PANE_PART.START));
+      await userEvent.press(
+        list.getByRole("button", { name: new RegExp(t("umrah.menu.audience")) })
+      );
+      const women = t(UMRAH_AUDIENCE_TEXT[UMRAH_AUDIENCE.WOMAN].title);
+      await userEvent.press(screen.getByRole("radio", { name: new RegExp(women) }));
+      await userEvent.press(screen.getByRole("button", { name: t("common.save") }));
+
+      expect(store().selectedGender).toBe(UMRAH_AUDIENCE.WOMAN);
+      expect(list.getByText(women)).toBeOnTheScreen();
+      expect(screen).toHavePathname(BACK_DESTINATION.UMRAH_CHECKLIST.href);
+    } finally {
+      await setWindow(PHONE);
+    }
   });
 
   it("opens the Ministry's guide in the browser", async () => {

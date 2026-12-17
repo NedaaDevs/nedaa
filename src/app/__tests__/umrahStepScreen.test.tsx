@@ -1,12 +1,14 @@
 // First: expo-router's testing library re-mocks Reanimated as it loads, and
 // the screen must bind to the mock below, not to its empty one.
 import StepScreen from "@/app/umrah/step";
-import { Text } from "react-native";
+import { StyleSheet, Text } from "react-native";
 import { usePathname } from "expo-router";
-import { act, userEvent } from "@testing-library/react-native";
+import { act, fireEvent, userEvent, within } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 
 import { QURAN_VERSE_TEST_ID } from "@/components/quran/QuranVerse";
+import { PANE_PART } from "@/components/ui/pane-pair";
+import { umrahRiteRowId } from "@/components/umrah/UmrahRiteList";
 import { SKY_PART } from "@/components/ui/sky-background";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { UMRAH_LAPS, UMRAH_STAGES } from "@/constants/UmrahGuide";
@@ -25,6 +27,7 @@ import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
 import { useUmrahGuideStore } from "@/stores/umrahGuide";
 import { captureAppState, emitAppState } from "@/test-helpers/appStateMock";
+import { PHONE, WINDOWS, setWindow } from "@/test-helpers/window";
 import { ThemeProvider } from "@/test-helpers/theme";
 import type { ActiveProgress, MiqatId } from "@/types/umrah";
 import { noLaps } from "@/utils/umrahLaps";
@@ -168,6 +171,60 @@ describe("with no Umrah under way", () => {
 });
 
 describe("the step frame", () => {
+  it.each([UMRAH_STAGE.TAWAF, UMRAH_STAGE.SAI])(
+    "keeps the %s lap target, undo and running visit across a fold",
+    async (rite) => {
+      jest.useFakeTimers();
+      jest.setSystemTime(NOW);
+      const phone = { ...PHONE, width: 390 };
+      const openVisit = { rite, enteredAt: new Date(NOW.getTime() - HOUR).toISOString() };
+      const countName = (number: number) =>
+        rite === UMRAH_STAGE.TAWAF
+          ? t("umrah.count.roundDone", { number })
+          : t(number === 1 ? "umrah.count.reachedMarwa" : "umrah.count.reachedSafa");
+      const counter = (number: number) => screen.getByRole("button", { name: countName(number) });
+      try {
+        await setWindow(phone);
+        const step = rite === UMRAH_STAGE.TAWAF ? "tawaf-rounds" : "sai-laps";
+        useUmrahGuideStore.setState({ activeProgress: { ...onStep(rite, step), openVisit } });
+        await renderStep(stageAt(rite));
+        expect(screen.queryByTestId(umrahRiteRowId(0))).toBeNull();
+
+        await act(() => fireEvent(counter(1), "accessibilityTap"));
+        const target = counter(2);
+        const undo = screen.getByRole("button", { name: t("umrah.count.undo") });
+
+        for (const window of [
+          WINDOWS.duoInner,
+          { width: WINDOWS.duoInner.height, height: WINDOWS.duoInner.width },
+          WINDOWS.ipad11,
+          phone,
+        ]) {
+          await setWindow(window);
+          expect(counter(2)).toBe(target);
+          expect(StyleSheet.flatten(target.props.style).minHeight).toBeGreaterThanOrEqual(44);
+          expect(screen.getByRole("button", { name: t("umrah.count.undo") })).toBe(undo);
+          expect(store().activeProgress?.laps[rite]).toHaveLength(1);
+          expect(store().activeProgress?.openVisit).toEqual(openVisit);
+          if (window === phone || window === WINDOWS.duoInner) {
+            expect(screen.queryByTestId(umrahRiteRowId(0))).toBeNull();
+          } else {
+            const rites = within(screen.getByTestId(PANE_PART.START));
+            expect(rites.getByTestId(umrahRiteRowId(stageAt(rite)))).toBeOnTheScreen();
+            expect(
+              within(screen.getByTestId(PANE_PART.END)).getByRole("button", {
+                name: countName(2),
+              })
+            ).toBe(target);
+          }
+        }
+      } finally {
+        await setWindow(PHONE);
+        jest.useRealTimers();
+      }
+    }
+  );
+
   it("names the step's place in its rite and each rite's state", async () => {
     await openStep(UMRAH_STAGE.TAWAF, "tawaf-start");
 

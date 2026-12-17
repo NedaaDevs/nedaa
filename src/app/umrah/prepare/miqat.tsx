@@ -12,6 +12,7 @@ import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-backg
 import { Section } from "@/components/ui/section";
 import { Text } from "@/components/ui/text";
 import { UmrahMiqatCard } from "@/components/umrah/UmrahMiqatCard";
+import { UmrahPrepareTopic } from "@/components/umrah/UmrahPrepareScreen";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { BelowFixedBar } from "@/contexts/UnderStatusBarContext";
 import { SECTION_KIND } from "@/constants/Section";
@@ -48,7 +49,7 @@ const PrepareMiqatScreen = () => {
       />
     ));
 
-  return (
+  const content = (
     <ScreenSky>
       <Box paddingTop={insets.top}>
         <SkyOccluder>
@@ -90,6 +91,8 @@ const PrepareMiqatScreen = () => {
       </BelowFixedBar>
     </ScreenSky>
   );
+
+  return <UmrahPrepareTopic>{content}</UmrahPrepareTopic>;
 };
 
 export default PrepareMiqatScreen;
