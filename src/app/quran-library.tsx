@@ -1,11 +1,14 @@
 import { useState } from "react";
-import { Pressable } from "react-native";
-import { XStack, YStack } from "tamagui";
+import { Pressable, ScrollView } from "react-native";
+import { getTokenValue, XStack, YStack } from "tamagui";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, ArrowRight, Highlighter, Bookmark, List, BookOpen } from "lucide-react-native";
 
+import { NARROW, PanePair } from "@/components/ui/pane-pair";
+import { PANES } from "@/constants/Panes";
+import { usePaneLayout } from "@/hooks/usePaneLayout";
 import { ScreenStatusBar } from "@/components/ui/screen-status-bar";
 import { centredAt, EXPANDED_WIDTH } from "@/components/ui/expanded";
 import { Text } from "@/components/ui/text";
@@ -37,9 +40,7 @@ const TABS: { id: LibTab; icon: typeof List; labelKey: string }[] = [
   { id: QURAN_LIBRARY_TAB.GUIDE, icon: BookOpen, labelKey: "quran.library.guide" },
 ];
 
-// The reader's Library hub — one screen hosting Highlights, Bookmarks, Khatmah,
-// and the Index (browse), switched by a bottom tab bar. Opened from the reader's
-// top-bar index icon; the per-ayah action sheet is separate.
+// The Library places its sections beside the active list when both panes fit.
 const QuranLibraryScreen = () => {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -49,6 +50,7 @@ const QuranLibraryScreen = () => {
   const setCurrentPage = useQuranStore((s) => s.setCurrentPage);
   const libraryTab = useQuranStore((s) => s.libraryTab);
   const setLibraryTab = useQuranStore((s) => s.setLibraryTab);
+  const paired = usePaneLayout().panes === PANES.TWO;
   const params = useLocalSearchParams<{ tab?: string }>();
 
   // Open to the deep-linked tab if given, else the last tab the user left on;
@@ -70,72 +72,100 @@ const QuranLibraryScreen = () => {
 
   const activeLabel = t(TABS.find((x) => x.id === tab)?.labelKey ?? "quran.library.title");
 
+  const back = (
+    <Pressable
+      onPress={() => router.back()}
+      accessibilityRole="button"
+      accessibilityLabel={t("common.back")}
+      style={touchBox(36)}>
+      <BackIcon color={chrome.accent} size={24} />
+    </Pressable>
+  );
+
+  const sections = TABS.map(({ id, icon: Icon, labelKey }) => {
+    const active = id === tab;
+    const color = active ? chrome.accent : chrome.subtleText;
+    const label = t(labelKey);
+    return (
+      <Pressable
+        key={id}
+        onPress={() => selectTab(id)}
+        accessibilityRole="tab"
+        accessibilityState={{ selected: active }}
+        accessibilityLabel={label}
+        style={{
+          flex: paired ? undefined : 1,
+          flexDirection: paired ? "row" : "column",
+          alignItems: "center",
+          justifyContent: paired ? undefined : "center",
+          gap: paired ? getTokenValue("$3", "space") : 3,
+          minHeight: 48,
+        }}>
+        <Icon color={color} size={22} strokeWidth={active ? 2.4 : 1.8} />
+        <Text
+          flexShrink={paired ? 1 : undefined}
+          fontSize={paired ? 16 : 11}
+          fontWeight={active ? "700" : "500"}
+          color={color}>
+          {label}
+        </Text>
+      </Pressable>
+    );
+  });
+
   return (
     <YStack flex={1} backgroundColor="$background">
       <ScreenStatusBar />
-      <YStack flex={1} {...centredAt(EXPANDED_WIDTH.COLUMN)}>
-        {/* Header: back + active-tab title */}
-        <XStack
-          alignItems="center"
-          gap="$3"
-          paddingHorizontal="$3"
-          paddingVertical="$2"
-          borderBottomWidth={1}
-          borderBottomColor="$borderColor">
-          <Pressable
-            onPress={() => router.back()}
-            accessibilityRole="button"
-            accessibilityLabel={t("common.back")}
-            style={touchBox(36)}>
-            <BackIcon color={chrome.accent} size={24} />
-          </Pressable>
-          <Text flex={1} fontSize={20} fontWeight="700" color={chrome.text}>
-            {activeLabel}
-          </Text>
-        </XStack>
+      <PanePair
+        narrow={NARROW.END}
+        start={
+          <YStack flex={1}>
+            <XStack paddingHorizontal="$3" paddingVertical="$2">
+              {back}
+            </XStack>
+            <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom }}>
+              <YStack paddingHorizontal="$3">{sections}</YStack>
+            </ScrollView>
+          </YStack>
+        }
+        end={
+          <YStack flex={1} {...centredAt(EXPANDED_WIDTH.COLUMN)}>
+            <XStack
+              alignItems="center"
+              gap="$3"
+              paddingHorizontal="$3"
+              paddingVertical="$2"
+              minHeight={paired ? "$target" : undefined}
+              borderBottomWidth={1}
+              borderBottomColor="$borderColor">
+              {paired ? null : back}
+              <Text flex={1} fontSize={20} fontWeight="700" color={chrome.text}>
+                {activeLabel}
+              </Text>
+            </XStack>
 
-        {/* Active tab content */}
-        <YStack flex={1}>
-          {tab === QURAN_LIBRARY_TAB.HIGHLIGHTS && <HighlightsTab onNavigate={navigate} />}
-          {tab === QURAN_LIBRARY_TAB.BOOKMARKS && <BookmarksTab onNavigate={navigate} />}
-          {tab === QURAN_LIBRARY_TAB.KHATMAH && <KhatmahTab />}
-          {tab === QURAN_LIBRARY_TAB.INDEX && <BrowseIndex onNavigate={navigate} />}
-          {tab === QURAN_LIBRARY_TAB.GUIDE && <GuideTab />}
-        </YStack>
+            {/* The active list keeps its pane across width changes. */}
+            <YStack flex={1}>
+              {tab === QURAN_LIBRARY_TAB.HIGHLIGHTS && <HighlightsTab onNavigate={navigate} />}
+              {tab === QURAN_LIBRARY_TAB.BOOKMARKS && <BookmarksTab onNavigate={navigate} />}
+              {tab === QURAN_LIBRARY_TAB.KHATMAH && <KhatmahTab />}
+              {tab === QURAN_LIBRARY_TAB.INDEX && <BrowseIndex onNavigate={navigate} />}
+              {tab === QURAN_LIBRARY_TAB.GUIDE && <GuideTab />}
+            </YStack>
 
-        {/* Bottom tab bar */}
-        <XStack
-          borderTopWidth={1}
-          borderTopColor="$borderColor"
-          backgroundColor="$background"
-          paddingTop="$2"
-          style={{ paddingBottom: Math.max(insets.bottom, 8) }}>
-          {TABS.map(({ id, icon: Icon, labelKey }) => {
-            const active = id === tab;
-            const color = active ? chrome.accent : chrome.subtleText;
-            return (
-              <Pressable
-                key={id}
-                onPress={() => selectTab(id)}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
-                accessibilityLabel={t(labelKey)}
-                style={{
-                  flex: 1,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 3,
-                  minHeight: 48,
-                }}>
-                <Icon color={color} size={22} strokeWidth={active ? 2.4 : 1.8} />
-                <Text fontSize={11} fontWeight={active ? "700" : "500"} color={color}>
-                  {t(labelKey)}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </XStack>
-      </YStack>
+            {paired ? null : (
+              <XStack
+                borderTopWidth={1}
+                borderTopColor="$borderColor"
+                backgroundColor="$background"
+                paddingTop="$2"
+                style={{ paddingBottom: Math.max(insets.bottom, 8) }}>
+                {sections}
+              </XStack>
+            )}
+          </YStack>
+        }
+      />
     </YStack>
   );
 };

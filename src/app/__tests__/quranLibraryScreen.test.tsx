@@ -1,3 +1,4 @@
+import { within } from "@testing-library/react-native";
 import { View } from "react-native";
 
 import QuranHighlightsScreen from "@/app/quran-highlights";
@@ -5,6 +6,9 @@ import QuranLibraryScreen from "@/app/quran-library";
 import { renderRouter, screen } from "expo-router/testing-library";
 
 import i18n from "@/localization/i18n";
+import { PANE_PART } from "@/components/ui/pane-pair";
+import { PANES } from "@/constants/Panes";
+import { paneLayout } from "@/utils/paneLayout";
 import { EXPANDED_WIDTH } from "@/components/ui/expanded";
 import { HIGHLIGHT_COLOR_ORDER, QURAN_LIBRARY_TAB } from "@/constants/Quran";
 import { AppDirection } from "@/enums/app";
@@ -34,6 +38,19 @@ const HIGHLIGHTS_ROUTE = "quran-highlights";
 const WINDOWS_BOTH_WAYS = WINDOW_ROWS.flatMap((window) =>
   [false, true].map((isRTL) => ({ window, isRTL }))
 );
+
+const libraryWindows = [
+  { ...PHONE, width: 390, name: "390-point phone", orientation: "upright" },
+  ...WINDOW_ROWS,
+].flatMap((window) =>
+  [false, true].map((isRTL) => ({
+    window,
+    isRTL,
+    layout: paneLayout({ width: window.width, insets: { left: 0, right: 0 }, textScale: 1 }),
+  }))
+);
+const phoneLibraryWindows = libraryWindows.filter(({ layout }) => layout.panes === PANES.ONE);
+const wideLibraryWindows = libraryWindows.filter(({ layout }) => layout.panes === PANES.TWO);
 
 const renderRoute = (route: string, Screen: () => React.JSX.Element, isRTL = false) =>
   renderRouter(
@@ -66,7 +83,7 @@ describe("QuranLibraryScreen", () => {
     await setWindow(PHONE);
   });
 
-  it.each(WINDOWS_BOTH_WAYS)(
+  it.each(phoneLibraryWindows)(
     "keeps the header, content and tabs in one column on $window.name $window.orientation ($window.width x $window.height), RTL $isRTL",
     async ({ window, isRTL }) => {
       await setWindow(window);
@@ -82,6 +99,26 @@ describe("QuranLibraryScreen", () => {
       const first = span(tabs[0]);
       expect(isRTL ? first.left + first.width : first.left).toBe(
         isRTL ? column.left + column.width : column.left
+      );
+    }
+  );
+
+  it.each(wideLibraryWindows)(
+    "places the sections before the list on $window.name $window.orientation, RTL $isRTL",
+    async ({ window, isRTL }) => {
+      await setWindow(window);
+      await renderLibrary(isRTL);
+      const { span } = await layOut(window.width, isRTL);
+      const start = screen.getByTestId(PANE_PART.START);
+      const end = screen.getByTestId(PANE_PART.END);
+      expect(within(start).getAllByRole("tab")).toHaveLength(4);
+      expect(within(start).getByRole("button", { name: i18n.t("common.back") })).toBe(back());
+      expect(within(end).getByText("browse-index")).toBeTruthy();
+      expect(within(end).queryByRole("tab")).toBeNull();
+      const first = span(start);
+      const last = span(end);
+      expect(isRTL ? last.left + last.width : first.left + first.width).toBeLessThan(
+        isRTL ? first.left : last.left
       );
     }
   );
