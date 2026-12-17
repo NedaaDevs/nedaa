@@ -97,15 +97,11 @@ const waitForBackgroundStores = async (): Promise<string[]> => {
 // trigger and the manual run share one code path and one log trail.
 const runBackgroundRefresh = async (): Promise<BackgroundTask.BackgroundTaskResult> => {
   const startTime = Date.now();
+  // Opens the run with its started row before any work; a run that never
+  // reaches the finally below is reported at the next start.
+  const runId = await BackgroundTaskLog.startRun(BACKGROUND_REFRESH_TASK);
 
   try {
-    await BackgroundTaskLog.log(
-      BACKGROUND_REFRESH_TASK,
-      BACKGROUND_EVENT.TASK_STARTED,
-      TASK_RESULT.SUCCESS,
-      `Started at ${new Date().toISOString()}`
-    );
-
     const notHydrated = await waitForBackgroundStores();
     if (notHydrated.length > 0) {
       await BackgroundTaskLog.log(
@@ -261,6 +257,7 @@ const runBackgroundRefresh = async (): Promise<BackgroundTask.BackgroundTaskResu
     );
     return BackgroundTask.BackgroundTaskResult.Failed;
   } finally {
+    await BackgroundTaskLog.finishRun(runId);
     // A headless process can die right after the task returns. The file logger
     // buffers lines, so an explicit flush keeps the run's trace on disk.
     AppLogger.flushAll();
@@ -357,7 +354,6 @@ export async function registerBackgroundRefresh(): Promise<boolean> {
   try {
     const status = await BackgroundTask.getStatusAsync();
     if (status === BackgroundTask.BackgroundTaskStatus.Restricted) {
-      console.warn("[BackgroundRefresh] Background tasks are restricted on this device");
       await BackgroundTaskLog.log(
         BACKGROUND_REFRESH_TASK,
         BACKGROUND_EVENT.REGISTRATION,
@@ -368,16 +364,12 @@ export async function registerBackgroundRefresh(): Promise<boolean> {
     }
 
     const isRegistered = await TaskManager.isTaskRegisteredAsync(BACKGROUND_REFRESH_TASK);
-    if (isRegistered) {
-      console.log("[BackgroundRefresh] Task already registered");
-      return true;
-    }
+    if (isRegistered) return true;
 
     await BackgroundTask.registerTaskAsync(BACKGROUND_REFRESH_TASK, {
       minimumInterval: MINIMUM_INTERVAL,
     });
 
-    console.log("[BackgroundRefresh] Task registered successfully");
     await BackgroundTaskLog.log(
       BACKGROUND_REFRESH_TASK,
       BACKGROUND_EVENT.REGISTERED,
@@ -385,7 +377,6 @@ export async function registerBackgroundRefresh(): Promise<boolean> {
     );
     return true;
   } catch (error) {
-    console.error("[BackgroundRefresh] Registration failed:", error);
     await BackgroundTaskLog.log(
       BACKGROUND_REFRESH_TASK,
       BACKGROUND_EVENT.REGISTRATION_ERROR,
@@ -401,7 +392,6 @@ export async function unregisterBackgroundRefresh(): Promise<void> {
     const isRegistered = await TaskManager.isTaskRegisteredAsync(BACKGROUND_REFRESH_TASK);
     if (isRegistered) {
       await BackgroundTask.unregisterTaskAsync(BACKGROUND_REFRESH_TASK);
-      console.log("[BackgroundRefresh] Task unregistered");
     }
   } catch (error) {
     await BackgroundTaskLog.log(

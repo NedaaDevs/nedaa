@@ -1,3 +1,5 @@
+import { BACKGROUND_TASK_LOG_EVENT } from "@/constants/logEvents/backgroundTasks";
+
 // Each event names its file, level and fields. A field takes no free text,
 // so nothing the user typed or where they are can reach a log line.
 
@@ -74,6 +76,7 @@ export const SETUP_STEP = {
 export type SetupStep = (typeof SETUP_STEP)[keyof typeof SETUP_STEP];
 
 export const LOG_EVENT = {
+  ...BACKGROUND_TASK_LOG_EVENT,
   /** One per process that mounts the app. */
   LAUNCH_STARTED: {
     name: "launch.started",

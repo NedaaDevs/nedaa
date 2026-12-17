@@ -9,6 +9,8 @@ export type TaskResult = (typeof TASK_RESULT)[keyof typeof TASK_RESULT];
 /** The steps the background refresh writes to the task log. */
 export const BACKGROUND_EVENT = {
   TASK_STARTED: "task_started",
+  /** Written at the next start for a run that wrote no end; the OS stopped its process. */
+  RUN_UNFINISHED: "run_unfinished",
   HYDRATION_TIMEOUT: "hydration_timeout",
   HYDRATION_INCOMPLETE: "hydration_incomplete",
   NO_TIMEZONE: "no_timezone",
