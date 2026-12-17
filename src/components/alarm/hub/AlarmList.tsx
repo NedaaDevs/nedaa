@@ -20,10 +20,7 @@ import {
 } from "lucide-react-native";
 
 import { AlarmGatePage } from "@/components/alarm/hub/AlarmGatePage";
-import {
-  setAlarmPermissions,
-  useAlarmHubPermissions,
-} from "@/components/alarm/hub/alarmHubPermissions";
+import { useAlarmHubPermissions } from "@/components/alarm/hub/alarmHubPermissions";
 import { AlarmHubRow } from "@/components/alarm/hub/AlarmHubRow";
 import { FajrAlarmHero } from "@/components/alarm/hub/FajrAlarmHero";
 import { useReportAlarmList } from "@/components/navigation/pane-families/alarms";
@@ -62,11 +59,7 @@ import { useAlarmSettingsStore } from "@/stores/alarmSettings";
 import { useDebugModeStore } from "@/stores/debugMode";
 import { AlarmTypeSettings } from "@/types/alarm";
 import { Report } from "@/types/feedback";
-import {
-  readAlarmPermissions,
-  requestAlarmPermission,
-  type AlarmPermission,
-} from "@/utils/alarmPermissions";
+import { requestAlarmPermission, type AlarmPermission } from "@/utils/alarmPermissions";
 import { formatNumberToLocale } from "@/utils/number";
 import { taskName } from "@/utils/taskRun";
 
@@ -161,7 +154,11 @@ export const AlarmList = () => {
   const fridayArmed = useAlarmArmed(ALARM_TYPE.FRIDAY);
 
   // One read for every list on screen; a hub reads again on each open.
-  const { isChecking: isCheckingPermissions, permissions } = useAlarmHubPermissions(!beside);
+  const {
+    isChecking: isCheckingPermissions,
+    permissions,
+    refreshAfterPrompt,
+  } = useAlarmHubPermissions(!beside);
   // Improvements passed with Not now; this hub only, the next one asks again.
   const [passed, setPassed] = useState<ReadonlySet<AlarmPermissionId>>(() => new Set());
 
@@ -177,9 +174,8 @@ export const AlarmList = () => {
 
   const handlePermissionRequest = async (permission: AlarmPermission) => {
     hapticMedium();
-    await requestAlarmPermission(permission);
     // An in-app prompt answers here; a settings screen answers on return.
-    setAlarmPermissions(await readAlarmPermissions());
+    await refreshAfterPrompt(() => requestAlarmPermission(permission));
   };
 
   const alarms = [

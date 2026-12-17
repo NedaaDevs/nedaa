@@ -38,12 +38,17 @@ import { useLocationStore } from "@/stores/location";
 import { usePreferencesStore } from "@/stores/preferences";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { armFajr, fajrRecord } from "@/test-helpers/armedAlarm";
+import { later } from "@/test-helpers/promises";
 import { holdHydration } from "@/test-helpers/hydration";
 import { normalizeRoutePath } from "@/test-helpers/routeTree";
 import { ThemeProvider } from "@/test-helpers/theme";
 import { PHONE, setWindow } from "@/test-helpers/window";
 import { Report } from "@/types/feedback";
-import { readAlarmPermissions, type AlarmPermission } from "@/utils/alarmPermissions";
+import {
+  readAlarmPermissions,
+  requestAlarmPermission,
+  type AlarmPermission,
+} from "@/utils/alarmPermissions";
 import { deviceTimeZone } from "@/utils/date";
 import { paneLayout } from "@/utils/paneLayout";
 import { spokenClockTime } from "@/utils/spokenClockTime";
@@ -563,6 +568,63 @@ describe("Alarm settings device check", () => {
 });
 
 describe("Alarm settings permission gate", () => {
+  it("keeps the newer permission read when an older prompt refresh finishes last", async () => {
+    const before = [{ id: E, granted: false, canRequestInApp: false }];
+    const after = [{ id: N, granted: false, canRequestInApp: false }];
+    const stale = later<AlarmPermission[]>();
+    jest
+      .mocked(readAlarmPermissions)
+      .mockResolvedValueOnce(before)
+      .mockReturnValueOnce(stale.promise)
+      .mockResolvedValue(after);
+    await renderScreen();
+    await screen.findByText(pageTitle(E));
+    const button = screen.getByRole("button", { name: t("alarm.permission.openSettings") });
+    await userEvent.press(button);
+    await userEvent.press(button);
+    await screen.findByText(pageTitle(N));
+
+    await act(() => stale.release(before));
+    expect(screen.queryByText(pageTitle(E))).toBeNull();
+    expect(screen.getByText(pageTitle(N))).toBeOnTheScreen();
+  });
+
+  it.each([true, false])(
+    "ignores a closed hub's prompt refresh (read started: %s)",
+    async (started) => {
+      const before = [{ id: E, granted: false, canRequestInApp: false }];
+      const after = [{ id: N, granted: false, canRequestInApp: false }];
+      const read = jest.mocked(readAlarmPermissions).mockResolvedValue(before);
+      const prompt = later<void>();
+      const stale = later<AlarmPermission[]>();
+      jest.mocked(requestAlarmPermission).mockReturnValueOnce(prompt.promise);
+      await renderScreen();
+      await screen.findByText(pageTitle(E));
+      await userEvent.press(
+        screen.getByRole("button", { name: t("alarm.permission.openSettings") })
+      );
+
+      if (started) {
+        read.mockReturnValueOnce(stale.promise);
+        await act(() => prompt.release());
+        expect(read).toHaveBeenCalledTimes(2);
+      }
+
+      await screen.unmount();
+      read.mockResolvedValue(after);
+      await renderScreen();
+      await screen.findByText(pageTitle(N));
+      const reads = read.mock.calls.length;
+
+      if (started) await act(() => stale.release(before));
+      else await act(() => prompt.release());
+
+      expect(read).toHaveBeenCalledTimes(reads);
+      expect(screen.queryByText(pageTitle(E))).toBeNull();
+      expect(screen.getByText(pageTitle(N))).toBeOnTheScreen();
+    }
+  );
+
   it("blocks on a missing needed item, with no way past it", async () => {
     missing(E, F);
     await renderScreen();
