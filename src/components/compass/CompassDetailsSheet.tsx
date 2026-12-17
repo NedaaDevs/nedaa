@@ -12,9 +12,10 @@ type DetailRowProps = {
   value: string;
 };
 
+// Muted text keeps AA on the sky as well as on the sheet.
 const DetailRow = ({ label, value }: DetailRowProps) => (
   <HStack justifyContent="space-between" alignItems="center" gap="$3" minHeight={44}>
-    <Text size="sm" color="$typographySecondary">
+    <Text size="sm" color="$mutedSky">
       {label}
     </Text>
     <Text size="sm" color="$typography" textAlign="right" flexShrink={1}>
@@ -23,77 +24,88 @@ const DetailRow = ({ label, value }: DetailRowProps) => (
   </HStack>
 );
 
-type CompassDetailsSheetProps = {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+/** What the compass reads, shown only while it is usable. */
+export type CompassSensorDetails = {
   headingText: string;
-  qiblaText: string | null;
-  distanceText: string | null;
-  sensorAccuracyText: string;
-  sensorReliabilityText: string;
+  accuracyText: string;
+  reliabilityText: string;
   northReferenceText: string;
+};
+
+export type CompassDetailsProps = {
+  sensor: CompassSensorDetails | null;
   locationText: string | null;
   isRefreshing: boolean;
   canRefreshLocation: boolean;
   onRefreshLocation: () => void;
 };
 
-export const CompassDetailsSheet = ({
-  open,
-  onOpenChange,
-  headingText,
-  qiblaText,
-  distanceText,
-  sensorAccuracyText,
-  sensorReliabilityText,
-  northReferenceText,
+/** The compass and location details, in a pane or in a sheet. */
+export const CompassDetails = ({
+  sensor,
   locationText,
   isRefreshing,
   canRefreshLocation,
   onRefreshLocation,
-}: CompassDetailsSheetProps) => {
+}: CompassDetailsProps) => {
   const { t } = useTranslation();
 
   return (
-    <Actionsheet isOpen={open} onClose={() => onOpenChange(false)} fitContent>
-      <ActionsheetContent>
-        <VStack gap="$3">
-          <Text size="lg" bold accessibilityRole="header">
-            {t("compass.details.title")}
-          </Text>
+    <VStack gap="$3">
+      <Text size="lg" bold accessibilityRole="header">
+        {t("compass.details.title")}
+      </Text>
 
-          <DetailRow label={t("compass.details.heading")} value={headingText} />
-          {qiblaText !== null && <DetailRow label={t("compass.details.qibla")} value={qiblaText} />}
-          {distanceText !== null && (
-            <DetailRow label={t("compass.details.distance")} value={distanceText} />
-          )}
+      {sensor !== null && (
+        <>
+          <DetailRow label={t("compass.details.heading")} value={sensor.headingText} />
           <DetailRow
             label={t("compass.details.sensorAccuracy")}
-            value={`${sensorAccuracyText} · ${sensorReliabilityText}`}
+            value={`${sensor.accuracyText} · ${sensor.reliabilityText}`}
           />
-          <DetailRow label={t("compass.details.northReference")} value={northReferenceText} />
-          {locationText !== null && (
-            <DetailRow label={t("compass.details.location")} value={locationText} />
-          )}
+          <DetailRow
+            label={t("compass.details.northReference")}
+            value={sensor.northReferenceText}
+          />
+        </>
+      )}
+      {locationText !== null && (
+        <DetailRow label={t("compass.details.location")} value={locationText} />
+      )}
 
-          {canRefreshLocation && (
-            <Button
-              size="md"
-              disabled={isRefreshing}
-              onPress={onRefreshLocation}
-              accessibilityRole="button"
-              accessibilityLabel={t("compass.details.refreshLocation")}
-              accessibilityState={{ disabled: isRefreshing }}>
-              {isRefreshing ? <Button.Spinner /> : <Button.Icon as={RefreshCw} />}
-              <Button.Text>{t("compass.details.refreshLocation")}</Button.Text>
-            </Button>
-          )}
+      {canRefreshLocation && (
+        <Button
+          size="md"
+          disabled={isRefreshing}
+          onPress={onRefreshLocation}
+          accessibilityRole="button"
+          accessibilityLabel={t("compass.details.refreshLocation")}
+          accessibilityState={{ disabled: isRefreshing }}>
+          {isRefreshing ? <Button.Spinner /> : <Button.Icon as={RefreshCw} />}
+          <Button.Text>{t("compass.details.refreshLocation")}</Button.Text>
+        </Button>
+      )}
 
-          <Text size="xs" color="$typographySecondary" textAlign="center">
-            {t("compass.disclaimer")}
-          </Text>
-        </VStack>
-      </ActionsheetContent>
-    </Actionsheet>
+      <Text size="xs" color="$mutedSky" textAlign="center">
+        {t("compass.disclaimer")}
+      </Text>
+    </VStack>
   );
 };
+
+type CompassDetailsSheetProps = CompassDetailsProps & {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+};
+
+export const CompassDetailsSheet = ({
+  open,
+  onOpenChange,
+  ...details
+}: CompassDetailsSheetProps) => (
+  <Actionsheet isOpen={open} onClose={() => onOpenChange(false)} fitContent>
+    <ActionsheetContent>
+      <CompassDetails {...details} />
+    </ActionsheetContent>
+  </Actionsheet>
+);

@@ -1,13 +1,16 @@
 import React from "react";
 import { AccessibilityInfo } from "react-native";
-import { act, render, screen, userEvent } from "@testing-library/react-native";
+import { act, render, screen, userEvent, within } from "@testing-library/react-native";
 
+import { PANE_PART } from "@/components/ui/pane-pair";
+import { PANES, PANE_WIDTH } from "@/constants/Panes";
 import { STATE_PANEL_KIND } from "@/constants/StatePanel";
 import {
   CompassLocationPermissionAccuracy,
   CompassLocationSource,
   CompassNorthReference,
   CompassOverlayVariant,
+  CompassReliabilityIssue,
   QiblaGuidanceKind,
   QiblaTurnSide,
 } from "@/enums/compass";
@@ -15,15 +18,47 @@ import { LocalPermissionStatus } from "@/enums/location";
 import type { CompassData } from "@/hooks/useCompass";
 import type { CompassLocationResult } from "@/hooks/useCompassLocation";
 import { useQiblaHaptics } from "@/hooks/useQiblaHaptics";
+import { EXPANDED_MIN_DP } from "@/hooks/useDeviceClass";
+import { PHONE, WINDOWS, setWindow } from "@/test-helpers/window";
 import type { CompassLocationFix } from "@/types/compass";
 import { calculateQiblaDirection } from "@/utils/compass";
+import { QIBLA_DIAL_MAX_SIZE } from "@/utils/qiblaDialGeometry";
 
 import CompassScreen from "@/app/(tabs)/compass";
 
 type Props = Record<string, unknown>;
-const mockCompassDial = jest.fn<null, [Props]>(() => null);
+const DIAL_ID = "qibla-dial";
+const DETAILS_TITLE = "compass.details.title";
+const BEARING_ROW = /^compass\.details\.qibla: /;
+const HEADING_LABEL = "compass.details.heading";
+const SHEET_ID = "details-sheet";
+const GUTTER = 20;
+const turned = ({ width, height }: { width: number; height: number }) => ({
+  width: height,
+  height: width,
+});
+// The narrowest window that holds two panes: the start pane at its minimum.
+const TWO_PANES_MIN = { width: 2 * PANE_WIDTH.MIN + PANE_WIDTH.GAP, height: EXPANDED_MIN_DP };
+const WINDOW_CASES = [
+  { window: WINDOWS.phone, panes: PANES.ONE, dialSize: QIBLA_DIAL_MAX_SIZE.COMPACT },
+  { window: WINDOWS.duoInner, panes: PANES.ONE, dialSize: QIBLA_DIAL_MAX_SIZE.EXPANDED },
+  { window: turned(WINDOWS.duoInner), panes: PANES.TWO, dialSize: QIBLA_DIAL_MAX_SIZE.EXPANDED },
+  { window: WINDOWS.ipad11, panes: PANES.TWO, dialSize: QIBLA_DIAL_MAX_SIZE.EXPANDED },
+  { window: turned(WINDOWS.ipad11), panes: PANES.TWO, dialSize: QIBLA_DIAL_MAX_SIZE.EXPANDED },
+  { window: WINDOWS.ipad11Half, panes: PANES.ONE, dialSize: QIBLA_DIAL_MAX_SIZE.EXPANDED },
+  { window: WINDOWS.ipad13Half, panes: PANES.ONE, dialSize: QIBLA_DIAL_MAX_SIZE.EXPANDED },
+  // Too short for the expanded class: the compact cap.
+  { window: WINDOWS.freeForm, panes: PANES.TWO, dialSize: QIBLA_DIAL_MAX_SIZE.COMPACT },
+  // The dial fills its pane less the gutters.
+  { window: TWO_PANES_MIN, panes: PANES.TWO, dialSize: PANE_WIDTH.MIN - 2 * GUTTER },
+];
+
+const mockCompassDial = jest.fn<React.ReactElement, [Props]>(() => {
+  const { View } = jest.requireActual("react-native");
+  return <View testID={DIAL_ID} />;
+});
 const mockCompassOverlay = jest.fn<null, [Props]>(() => null);
-const mockCompassDetailsSheet = jest.fn<null, [Props]>(() => null);
+const mockCompassDetailsSheet = jest.fn<void, [Props]>();
 const mockScreenHeader = jest.fn<null, [Props]>(() => null);
 const mockSpokenStatus = jest.fn<null, [Props]>(() => null);
 const mockStatePanel = jest.fn<null, [Props]>(() => null);
@@ -36,7 +71,7 @@ jest.mock("expo-router", () => ({
   useIsFocused: () => mockIsFocused(),
 }));
 
-jest.mock("lucide-react-native", () => ({ Info: "Info" }));
+jest.mock("lucide-react-native", () => ({ Info: "Info", RefreshCw: "RefreshCw" }));
 
 // Keys come back as they are; options, when given, follow as JSON.
 jest.mock("react-i18next", () => ({
@@ -51,8 +86,6 @@ jest.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => {} },
 }));
 
-// The font context reads the locale from the app store, which persists to SQLite.
-
 jest.mock("@/components/ui/screen-header", () => ({
   ScreenHeader: (props: Props) => mockScreenHeader(props),
 }));
@@ -63,8 +96,31 @@ jest.mock("@/components/compass/CompassOverlay", () => ({
   CompassOverlay: (props: Props) => mockCompassOverlay(props),
 }));
 jest.mock("@/components/compass/CompassDetailsSheet", () => ({
-  CompassDetailsSheet: (props: Props) => mockCompassDetailsSheet(props),
+  ...jest.requireActual("@/components/compass/CompassDetailsSheet"),
+  CompassDetailsSheet: (
+    props: React.ComponentProps<
+      typeof import("@/components/compass/CompassDetailsSheet").CompassDetailsSheet
+    >
+  ) => {
+    const { CompassDetailsSheet } = jest.requireActual("@/components/compass/CompassDetailsSheet");
+    mockCompassDetailsSheet(props);
+    return <CompassDetailsSheet {...props} />;
+  },
 }));
+jest.mock("@/components/ui/actionsheet", () => {
+  const { View } = jest.requireActual("react-native");
+  return {
+    Actionsheet: ({ isOpen, children }: { isOpen: boolean; children: React.ReactNode }) =>
+      isOpen ? <View testID="details-sheet">{children}</View> : null,
+    ActionsheetContent: ({ children }: { children: React.ReactNode }) => children,
+  };
+});
+jest.mock("@/components/ui/button", () => ({ Button: () => null }));
+jest.mock("@/components/ui/hstack", () => {
+  const { View } = jest.requireActual("react-native");
+  return { HStack: View };
+});
+jest.mock("@/hooks/useTextScale", () => ({ useTextScale: () => 1 }));
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
@@ -234,12 +290,16 @@ const rotateToReading = async (reading: CompassData) => {
 const rotateTo = (heading: number) => rotateToReading({ ...reliableCompass, heading });
 
 const QIBLA = calculateQiblaDirection(24.7136, 46.6753);
-const lastProps = (mock: jest.Mock<null, [Props]>) => mock.mock.calls.at(-1)?.[0];
+const lastProps = <Result,>(mock: jest.Mock<Result, [Props]>) => mock.mock.calls.at(-1)?.[0];
 const user = () => userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
 const mockUseQiblaHaptics = jest.mocked(useQiblaHaptics);
 const lastHaptics = () => mockUseQiblaHaptics.mock.calls.at(-1)?.[0];
 const noLocation = () =>
-  locationResult({ fix: null, source: CompassLocationSource.NONE, issue: "location_required" });
+  locationResult({
+    fix: null,
+    source: CompassLocationSource.NONE,
+    issue: CompassReliabilityIssue.LOCATION_REQUIRED,
+  });
 const hasText = (pattern: RegExp) => screen.queryAllByText(pattern).length > 0;
 
 describe("CompassScreen", () => {
@@ -256,7 +316,8 @@ describe("CompassScreen", () => {
     mockIsFocused.mockReturnValue(true);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await setWindow(PHONE);
     jest.useRealTimers();
     jest.restoreAllMocks();
   });
@@ -267,9 +328,78 @@ describe("CompassScreen", () => {
     expect(header?.title).toBe("tools.compass.title");
 
     const [info] = header?.actions as { label: string; onPress: () => void }[];
-    expect(info.label).toBe("compass.details.title");
+    expect(info.label).toBe(DETAILS_TITLE);
     await act(() => info.onPress());
     expect(lastProps(mockCompassDetailsSheet)?.open).toBe(true);
+  });
+
+  it.each(WINDOW_CASES)(
+    "lays out the dial and details at $window.width × $window.height",
+    async ({ window, panes, dialSize }) => {
+      await setWindow(window);
+      await renderScreen();
+
+      const start = within(screen.getByTestId(PANE_PART.START));
+      expect(start.getByTestId(DIAL_ID)).toBeOnTheScreen();
+      expect(mockCompassDial.mock.lastCall?.[0]).toEqual(
+        expect.objectContaining({ size: dialSize, heading: reliableCompass.heading })
+      );
+      // The bearing stays under the dial at every width.
+      expect(start.getByText(BEARING_ROW)).toBeOnTheScreen();
+
+      if (panes === PANES.ONE) {
+        expect(screen.queryByTestId(PANE_PART.END)).toBeNull();
+        expect(lastProps(mockCompassDetailsSheet)?.open).toBe(false);
+      } else {
+        const end = within(screen.getByTestId(PANE_PART.END));
+        expect(end.getByText(DETAILS_TITLE)).toBeOnTheScreen();
+        expect(end.getByText(HEADING_LABEL)).toBeOnTheScreen();
+        expect(end.queryByText(BEARING_ROW)).toBeNull();
+        expect(lastProps(mockScreenHeader)?.actions).toBeUndefined();
+      }
+    }
+  );
+
+  // The pane and the sheet show one body, gated in one place.
+  it.each([
+    { window: WINDOWS.ipad11Half, details: () => screen.getByTestId(SHEET_ID) },
+    { window: turned(WINDOWS.ipad11), details: () => screen.getByTestId(PANE_PART.END) },
+  ])(
+    "hides the sensor rows without a compass at $window.width × $window.height",
+    async ({ window, details }) => {
+      await setWindow(window);
+      mockUseCompass.mockReturnValue({
+        ...reliableCompass,
+        isAvailable: false,
+        error: CompassReliabilityIssue.SENSOR_UNAVAILABLE,
+      });
+      await renderScreen();
+      const info = (
+        lastProps(mockScreenHeader)?.actions as { onPress: () => void }[] | undefined
+      )?.at(0);
+      if (info) await act(() => info.onPress());
+
+      const body = within(details());
+      expect(body.getByText(DETAILS_TITLE)).toBeOnTheScreen();
+      expect(body.queryByText(HEADING_LABEL)).toBeNull();
+      expect(body.queryByText("compass.details.northReference")).toBeNull();
+      expect(screen.queryByTestId(DIAL_ID)).toBeNull();
+      expect(screen.getByText(BEARING_ROW)).toBeOnTheScreen();
+    }
+  );
+
+  // The pane stands in for the sheet; a fold back must not pop the sheet up untapped.
+  it("closes the sheet when the details move into a pane", async () => {
+    await setWindow(WINDOWS.ipad11Half);
+    await renderScreen();
+    const [info] = lastProps(mockScreenHeader)?.actions as { onPress: () => void }[];
+    await act(() => info.onPress());
+    expect(screen.getByTestId(SHEET_ID)).toBeOnTheScreen();
+
+    await setWindow(turned(WINDOWS.ipad11));
+    await setWindow(WINDOWS.ipad11Half);
+
+    expect(screen.queryByTestId(SHEET_ID)).toBeNull();
   });
 
   it("gives the dial the Qibla, the turn and a wedge sized by the real error", async () => {
@@ -423,7 +553,7 @@ describe("CompassScreen", () => {
     mockUseCompass.mockReturnValue({
       ...reliableCompass,
       isAvailable: false,
-      error: "sensor_unavailable",
+      error: CompassReliabilityIssue.SENSOR_UNAVAILABLE,
     });
     await renderScreen();
 

@@ -37,12 +37,12 @@ describe("wedgePath", () => {
 describe("getQiblaDialSize", () => {
   it.each([
     // A phone: the column less both gutters, capped at the compact maximum.
-    [{ windowWidth: 390, gutter: 20, expanded: false }, 320],
-    [{ windowWidth: 320, gutter: 20, expanded: false }, 280],
+    [{ availableWidth: 390, gutter: 20, expanded: false }, 320],
+    [{ availableWidth: 320, gutter: 20, expanded: false }, 280],
     // Expanded: a wide window still stops at the expanded maximum.
-    [{ windowWidth: 1024, gutter: 20, expanded: true }, 340],
+    [{ availableWidth: 1024, gutter: 20, expanded: true }, 340],
     // A split-screen sliver: the dial keeps a usable size.
-    [{ windowWidth: 200, gutter: 20, expanded: false }, 200],
+    [{ availableWidth: 200, gutter: 20, expanded: false }, 200],
   ])("sizes %p to %p", (input, expected) => {
     expect(getQiblaDialSize(input)).toBe(expected);
   });

@@ -40,11 +40,11 @@ export const QIBLA_DIAL_MAX_SIZE = { COMPACT: 320, EXPANDED: 340 } as const;
 /** The smallest the dial draws, so a split-screen sliver keeps it readable. */
 export const QIBLA_DIAL_MIN_SIZE = 200;
 
-type DialSizeInput = { windowWidth: number; gutter: number; expanded: boolean };
+type DialSizeInput = { availableWidth: number; gutter: number; expanded: boolean };
 
-/** The dial's diameter: the content column, capped per device class. */
-export const getQiblaDialSize = ({ windowWidth, gutter, expanded }: DialSizeInput): number => {
-  const column = expanded ? Math.min(windowWidth, EXPANDED_WIDTH.DIALOG) : windowWidth;
+/** The dial's diameter: the available column, capped per device class. */
+export const getQiblaDialSize = ({ availableWidth, gutter, expanded }: DialSizeInput): number => {
+  const column = expanded ? Math.min(availableWidth, EXPANDED_WIDTH.DIALOG) : availableWidth;
   const cap = expanded ? QIBLA_DIAL_MAX_SIZE.EXPANDED : QIBLA_DIAL_MAX_SIZE.COMPACT;
   return Math.max(QIBLA_DIAL_MIN_SIZE, Math.min(column - gutter * 2, cap));
 };

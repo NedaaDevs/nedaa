@@ -1,20 +1,23 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useWindowDimensions } from "react-native";
+import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useIsFocused } from "expo-router";
 import { Info } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 
-import { CompassDetailsSheet } from "@/components/compass/CompassDetailsSheet";
+import {
+  CompassDetails,
+  type CompassDetailsProps,
+  CompassDetailsSheet,
+} from "@/components/compass/CompassDetailsSheet";
 import { CompassDial } from "@/components/compass/CompassDial";
 import { CompassOverlay } from "@/components/compass/CompassOverlay";
+import { QiblaBearing } from "@/components/compass/QiblaBearing";
 import { Box } from "@/components/ui/box";
 import { CALLOUT_TONE, Callout } from "@/components/ui/callout";
 import { centredAt, EXPANDED_WIDTH } from "@/components/ui/expanded";
-import { ListGroup } from "@/components/ui/list-group";
-import { ListRow } from "@/components/ui/list-row";
 import { SpokenStatus } from "@/components/ui/live-region";
+import { NARROW, PanePair } from "@/components/ui/pane-pair";
 import { PILL_TONE, Pill, type PillTone } from "@/components/ui/pill";
 import { ScreenContent, screenGutterWidth } from "@/components/ui/screen-content";
 import { ScreenHeader } from "@/components/ui/screen-header";
@@ -25,6 +28,7 @@ import { TextAction } from "@/components/ui/text-action";
 import { VStack } from "@/components/ui/vstack";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
+import { PANES } from "@/constants/Panes";
 import { STATE_PANEL_KIND, type StatePanelKind } from "@/constants/StatePanel";
 import {
   CompassLocationSource,
@@ -46,6 +50,7 @@ import { DEVICE_CLASS, useDeviceClass } from "@/hooks/useDeviceClass";
 import { useHaptic } from "@/hooks/useHaptic";
 import { useQiblaHaptics } from "@/hooks/useQiblaHaptics";
 import { useMinuteClock } from "@/hooks/useMinuteClock";
+import { usePaneLayout, usePaneWidth } from "@/hooks/usePaneLayout";
 import { useNewestPlace } from "@/hooks/usePlace";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useTabBarInset } from "@/hooks/useTabBarInset";
@@ -186,14 +191,21 @@ const trustLabel = ({ level, degrees }: QiblaTrust, t: TFunction): TrustLabel =>
   }
 };
 
+/** The dial at the size of the pane it draws in. */
+const PaneDial = (props: Omit<ComponentProps<typeof CompassDial>, "size">) => {
+  const width = usePaneWidth();
+  const expanded = useDeviceClass() === DEVICE_CLASS.EXPANDED;
+  const size = getQiblaDialSize({ availableWidth: width, gutter: screenGutterWidth(), expanded });
+  return <CompassDial {...props} size={size} />;
+};
+
 const CompassScreen = () => {
   const { t } = useTranslation();
   // The chosen city the bearing is from, named as everywhere else.
   const chosenCity = useNewestPlace().city;
   const insets = useSafeAreaInsets();
   const tabBarInset = useTabBarInset();
-  const { width: windowWidth } = useWindowDimensions();
-  const deviceClass = useDeviceClass();
+  const hasDetailsPane = usePaneLayout().panes === PANES.TWO;
   const isFocused = useIsFocused();
   const { isActive: isAppActive } = useAppVisibility();
   const now = useMinuteClock();
@@ -206,6 +218,8 @@ const CompassScreen = () => {
   const reduceMotion = useReducedMotion();
   const [sensorRestartKey, setSensorRestartKey] = useState(0);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  // The pane stands in for the sheet, so a fold back leaves it closed.
+  if (hasDetailsPane && detailsOpen) setDetailsOpen(false);
   const [compassOnly, setCompassOnly] = useState(false);
   const locationMode = useLocationStore((state) => state.locationMode);
   const manualLocation = useLocationStore((state) => state.manualLocation);
@@ -442,11 +456,6 @@ const CompassScreen = () => {
     spokenGuidance && trustText
       ? t("a11y.sentences", { first: spokenGuidance, second: trustText.spoken })
       : t("a11y.compass.dial", { count: headingRounded, reference: northReferenceLabel });
-  const dialSize = getQiblaDialSize({
-    windowWidth,
-    gutter: screenGutterWidth(),
-    expanded: deviceClass === DEVICE_CLASS.EXPANDED,
-  });
 
   // Settings when the system will not ask again; none while a fix is coming.
   const locationAction = location.isRefreshing
@@ -484,162 +493,182 @@ const CompassScreen = () => {
         }
       : null;
 
+  const scrollContent = { flexGrow: 1, paddingTop: insets.top, paddingBottom: tabBarInset };
+  const start = (
+    <SkyScrollView
+      contentContainerStyle={scrollContent}
+      showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled">
+      <SkyOccluder column>
+        <ScreenHeader
+          title={t(BACK_DESTINATION.COMPASS.title)}
+          back={{ to: BACK_DESTINATION.TOOLS }}
+          actions={
+            hasDetailsPane
+              ? undefined
+              : [
+                  {
+                    icon: Info,
+                    label: t("compass.details.title"),
+                    hint: t("a11y.compass.details"),
+                    onPress: openDetails,
+                  },
+                ]
+          }
+        />
+      </SkyOccluder>
+
+      <ScreenContent flex={1} paddingTop="$4" paddingBottom="$8">
+        <VStack flex={1} gap="$5" {...centredAt(EXPANDED_WIDTH.DIALOG)}>
+          {panel ? (
+            <SkyOccluder>
+              <VStack gap="$3">
+                <StatePanel
+                  kind={panel.kind}
+                  title={panel.title}
+                  body={panel.body}
+                  action={panel.action}
+                />
+                {blockingIssue === CompassReliabilityIssue.TRUE_NORTH_UNAVAILABLE && (
+                  <Box alignSelf="center">
+                    <TextAction
+                      label={t("compass.action.compassOnly")}
+                      hint={t("a11y.compass.compassOnlyHint")}
+                      onPress={enableCompassOnly}
+                    />
+                  </Box>
+                )}
+              </VStack>
+            </SkyOccluder>
+          ) : (
+            <VStack alignItems="center" gap="$4">
+              <SkyOccluder>
+                <Box>
+                  <PaneDial
+                    heading={compass.heading}
+                    qiblaDirection={qiblaDirection}
+                    guidance={guidance}
+                    wedgeHalfWidth={guidance ? getQiblaWedgeHalfWidth(trust) : null}
+                    reduceMotion={reduceMotion}
+                    dimmed={showCalibrate || showHoldFlat}
+                    accessibilityLabel={dialLabel}
+                    translateDirection={t}
+                    headingDirection={headingDirection}
+                  />
+                  {showCalibrate && (
+                    <CompassOverlay
+                      variant={CompassOverlayVariant.CALIBRATE}
+                      reduceMotion={reduceMotion}
+                    />
+                  )}
+                  {showHoldFlat && (
+                    <CompassOverlay
+                      variant={CompassOverlayVariant.HOLD_FLAT}
+                      reduceMotion={reduceMotion}
+                    />
+                  )}
+                </Box>
+              </SkyOccluder>
+
+              {/* The dial already speaks these, so readers skip the repeat. */}
+              {guidance && trustText && (
+                <SkyOccluder>
+                  <VStack
+                    alignItems="center"
+                    gap="$2"
+                    accessibilityElementsHidden
+                    importantForAccessibility="no-hide-descendants">
+                    <Text size="headline" fontWeight="600" color="$fg" textAlign="center">
+                      {instructionText(guidance, t)}
+                    </Text>
+                    <Pill tone={trustText.tone} dot={trustText.dot}>
+                      {trustText.text}
+                    </Pill>
+                  </VStack>
+                </SkyOccluder>
+              )}
+              <SpokenStatus message={compassPaused ? null : spokenGuidance} />
+            </VStack>
+          )}
+
+          {effectiveFix === null && !panel && (
+            <SkyOccluder>
+              <Callout
+                tone={CALLOUT_TONE.INFO}
+                body={location.isRefreshing ? t("compass.locating") : t("compass.locationOff.body")}
+                action={locationAction}
+              />
+            </SkyOccluder>
+          )}
+
+          {qiblaText !== null && bearingRounded !== null && (
+            <SkyOccluder>
+              <VStack gap="$2">
+                <QiblaBearing
+                  bearingText={qiblaText}
+                  bearingDegrees={bearingRounded}
+                  distanceText={distanceText}
+                />
+                {placeHelper !== null && (
+                  <Text size="helper" color="$mutedSky">
+                    {placeHelper}
+                  </Text>
+                )}
+              </VStack>
+            </SkyOccluder>
+          )}
+
+          {isNearKaaba && (
+            <SkyOccluder>
+              <Text size="headline" fontWeight="600" color="$accentText" textAlign="center">
+                {t("compass.nearKaaba")}
+              </Text>
+            </SkyOccluder>
+          )}
+        </VStack>
+      </ScreenContent>
+    </SkyScrollView>
+  );
+
+  // One gate for the pane and the sheet: the compass rows only while it is usable.
+  const details: CompassDetailsProps = {
+    sensor: isReady
+      ? {
+          headingText,
+          accuracyText: sensorAccuracyText,
+          reliabilityText: sensorReliabilityText,
+          northReferenceText: northReferenceLabel,
+        }
+      : null,
+    locationText,
+    isRefreshing: location.isRefreshing,
+    canRefreshLocation: !isScreenshotMode,
+    onRefreshLocation: requestLocation,
+  };
+
+  const end = hasDetailsPane ? (
+    <SkyScrollView contentContainerStyle={scrollContent} keyboardShouldPersistTaps="handled">
+      <ScreenContent paddingTop="$4" paddingBottom="$8">
+        <SkyOccluder>
+          <CompassDetails {...details} />
+        </SkyOccluder>
+      </ScreenContent>
+    </SkyScrollView>
+  ) : null;
+
   return (
     <ScreenSky>
-      <SkyScrollView
-        contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top, paddingBottom: tabBarInset }}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled">
-        <SkyOccluder column>
-          <ScreenHeader
-            title={t(BACK_DESTINATION.COMPASS.title)}
-            back={{ to: BACK_DESTINATION.TOOLS }}
-            actions={[
-              {
-                icon: Info,
-                label: t("compass.details.title"),
-                hint: t("a11y.compass.details"),
-                onPress: openDetails,
-              },
-            ]}
-          />
-        </SkyOccluder>
-
-        <ScreenContent flex={1} paddingTop="$4" paddingBottom="$8">
-          <VStack flex={1} gap="$5" {...centredAt(EXPANDED_WIDTH.DIALOG)}>
-            {panel ? (
-              <SkyOccluder>
-                <VStack gap="$3">
-                  <StatePanel
-                    kind={panel.kind}
-                    title={panel.title}
-                    body={panel.body}
-                    action={panel.action}
-                  />
-                  {blockingIssue === CompassReliabilityIssue.TRUE_NORTH_UNAVAILABLE && (
-                    <Box alignSelf="center">
-                      <TextAction
-                        label={t("compass.action.compassOnly")}
-                        hint={t("a11y.compass.compassOnlyHint")}
-                        onPress={enableCompassOnly}
-                      />
-                    </Box>
-                  )}
-                </VStack>
-              </SkyOccluder>
-            ) : (
-              <VStack alignItems="center" gap="$4">
-                <SkyOccluder>
-                  <Box>
-                    <CompassDial
-                      size={dialSize}
-                      heading={compass.heading}
-                      qiblaDirection={qiblaDirection}
-                      guidance={guidance}
-                      wedgeHalfWidth={guidance ? getQiblaWedgeHalfWidth(trust) : null}
-                      reduceMotion={reduceMotion}
-                      dimmed={showCalibrate || showHoldFlat}
-                      accessibilityLabel={dialLabel}
-                      translateDirection={t}
-                      headingDirection={headingDirection}
-                    />
-                    {showCalibrate && (
-                      <CompassOverlay
-                        variant={CompassOverlayVariant.CALIBRATE}
-                        reduceMotion={reduceMotion}
-                      />
-                    )}
-                    {showHoldFlat && (
-                      <CompassOverlay
-                        variant={CompassOverlayVariant.HOLD_FLAT}
-                        reduceMotion={reduceMotion}
-                      />
-                    )}
-                  </Box>
-                </SkyOccluder>
-
-                {/* The dial already speaks these, so readers skip the repeat. */}
-                {guidance && trustText && (
-                  <SkyOccluder>
-                    <VStack
-                      alignItems="center"
-                      gap="$2"
-                      accessibilityElementsHidden
-                      importantForAccessibility="no-hide-descendants">
-                      <Text size="headline" fontWeight="600" color="$fg" textAlign="center">
-                        {instructionText(guidance, t)}
-                      </Text>
-                      <Pill tone={trustText.tone} dot={trustText.dot}>
-                        {trustText.text}
-                      </Pill>
-                    </VStack>
-                  </SkyOccluder>
-                )}
-                <SpokenStatus message={compassPaused ? null : spokenGuidance} />
-              </VStack>
-            )}
-
-            {effectiveFix === null && !panel && (
-              <SkyOccluder>
-                <Callout
-                  tone={CALLOUT_TONE.INFO}
-                  body={
-                    location.isRefreshing ? t("compass.locating") : t("compass.locationOff.body")
-                  }
-                  action={locationAction}
-                />
-              </SkyOccluder>
-            )}
-
-            {qiblaText !== null && bearingRounded !== null && (
-              <SkyOccluder>
-                <VStack gap="$2">
-                  <ListGroup>
-                    <ListRow
-                      title={t("compass.details.qibla")}
-                      status={qiblaText}
-                      spokenStatus={t("a11y.compass.degrees", { count: bearingRounded })}
-                      item
-                    />
-                    {distanceText !== null && (
-                      <ListRow title={t("compass.details.distance")} status={distanceText} item />
-                    )}
-                  </ListGroup>
-                  {placeHelper !== null && (
-                    <Text size="helper" color="$mutedSky">
-                      {placeHelper}
-                    </Text>
-                  )}
-                </VStack>
-              </SkyOccluder>
-            )}
-
-            {isNearKaaba && (
-              <SkyOccluder>
-                <Text size="headline" fontWeight="600" color="$accentText" textAlign="center">
-                  {t("compass.nearKaaba")}
-                </Text>
-              </SkyOccluder>
-            )}
-          </VStack>
-        </ScreenContent>
-      </SkyScrollView>
-
-      {/* Frozen while closed: the sheet re-measures on every content change. */}
-      <CompassDetailsSheet
-        open={detailsOpen}
-        onOpenChange={setDetailsOpen}
-        headingText={detailsOpen ? headingText : ""}
-        qiblaText={detailsOpen ? qiblaText : null}
-        distanceText={detailsOpen ? distanceText : null}
-        sensorAccuracyText={detailsOpen ? sensorAccuracyText : ""}
-        sensorReliabilityText={detailsOpen ? sensorReliabilityText : ""}
-        northReferenceText={detailsOpen ? northReferenceLabel : ""}
-        locationText={detailsOpen ? locationText : null}
-        isRefreshing={detailsOpen ? location.isRefreshing : false}
-        canRefreshLocation={!isScreenshotMode}
-        onRefreshLocation={requestLocation}
-      />
+      <PanePair start={start} end={end} narrow={NARROW.START} />
+      {!hasDetailsPane && (
+        // Empty while closed: the sheet re-measures on every content change.
+        <CompassDetailsSheet
+          open={detailsOpen}
+          onOpenChange={setDetailsOpen}
+          {...(detailsOpen
+            ? details
+            : { ...details, sensor: null, locationText: null, isRefreshing: false })}
+        />
+      )}
     </ScreenSky>
   );
 };

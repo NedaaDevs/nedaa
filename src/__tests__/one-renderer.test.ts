@@ -1556,6 +1556,16 @@ const ONE_RENDERER: readonly Rule[] = [
     never: /"qada\.batches\.(owed|madeUp)"/,
     fails: { path: "components/Qada/Fixture.tsx", text: 't("qada.batches.owed")' },
   },
+  // The Qibla screen and its details draw the bearing and its distance alike.
+  {
+    concept: "the Qibla bearing and its distance",
+    shows: /"compass\.details\.(qibla|distance)"|<QiblaBearing\b/,
+    within: /^(app|components)\//,
+    drawsWith: /<QiblaBearing\b/,
+    home: "components/compass/QiblaBearing.tsx",
+    never: /"compass\.details\.(qibla|distance)"/,
+    fails: { path: "components/compass/Fixture.tsx", text: 't("compass.details.qibla")' },
+  },
 ];
 
 const FILES: readonly Source[] = sources(SRC).map((path) => ({
