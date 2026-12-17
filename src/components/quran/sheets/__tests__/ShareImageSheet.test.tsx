@@ -6,6 +6,8 @@ import { MushafVersion, QuranTheme, ShareCardStyle } from "@/enums/quran";
 import { useQuranStore } from "@/stores/quran";
 import { ThemeProvider } from "@/test-helpers/theme";
 import { captureAndShare } from "@/utils/shareCard";
+import { styleOf } from "@/test-helpers/text";
+import { PHONE, WINDOWS, setWindow } from "@/test-helpers/window";
 import { SHARE_VERSES } from "@/utils/__tests__/fixtures/shareVerses";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
@@ -17,9 +19,10 @@ jest.mock("@gorhom/bottom-sheet", () => {
   const { ScrollView } = jest.requireActual<typeof import("react-native")>("react-native");
   return { BottomSheetScrollView: ScrollView };
 });
+let mockInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 jest.mock("react-native-safe-area-context", () => ({
   ...jest.requireActual("react-native-safe-area-context"),
-  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+  useSafeAreaInsets: () => mockInsets,
 }));
 jest.mock("@/components/quran/AyahImage", () => ({ __esModule: true, default: () => null }));
 jest.mock("@/utils/shareCard", () => ({
@@ -52,7 +55,9 @@ const radio = (name: string) => screen.getByRole("radio", { name });
 beforeEach(() => {
   shared.mockClear();
   useQuranStore.setState({ shareStyle: ShareCardStyle.TEXT, shareIncludeLogo: true });
+  mockInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 });
+afterEach(() => setWindow(PHONE));
 
 describe("ShareImageSheet", () => {
   it("offers every ready look, starting on the reader's paper", async () => {
@@ -101,5 +106,16 @@ describe("ShareImageSheet", () => {
     expect(screen.queryByRole("radio", { name: "Name" })).toBeNull();
     expect(radio("Logo")).toBeTruthy();
     expect(radio("Hidden")).toBeTruthy();
+  });
+
+  it.each([
+    { name: "no inset", insets: 0, width: 300 },
+    { name: "a camera column on each side", insets: 100, width: 234 },
+  ])("fits the preview to the room between side insets: $name", async ({ insets, width }) => {
+    mockInsets = { top: 0, right: insets, bottom: 0, left: insets };
+    await setWindow(WINDOWS.duoOuter);
+    await show(SHARE_VERSES.short);
+
+    expect(styleOf(screen.getByRole("image"))?.width).toBe(width);
   });
 });

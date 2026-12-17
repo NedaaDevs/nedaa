@@ -72,6 +72,8 @@ const ShareImageSheet = ({
   const { t } = useTranslation();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  // The sheet stops at a side inset, such as a camera column; the cards fit what is left.
+  const room = width - insets.left - insets.right;
   const c = QURAN_THEME_COLORS[quranTheme];
   const ink = c.textTint ?? c.headerColor;
   const arabicScript = isArabicScript();
@@ -103,7 +105,7 @@ const ShareImageSheet = ({
   const previewScale = Math.min(
     PREVIEW_MAX_W / canvasPt.width,
     PREVIEW_MAX_H / canvasPt.height,
-    (width - 32) / canvasPt.width
+    (room - 32) / canvasPt.width
   );
   const fit = fitFlowingText(verseWithMarker(text, ayah), canvas.box);
   const cardCount = fit.cards.length;
@@ -278,7 +280,7 @@ const ShareImageSheet = ({
                 text={text}
                 surahName={surahName}
                 ayahRef={ayahRef}
-                width={Math.min(width - 64, 360)}
+                width={Math.min(room - 64, 360)}
               />
             </View>
           )}

@@ -13,6 +13,8 @@ import { useTranslation } from "react-i18next";
 import { Moon, Sun, X } from "lucide-react-native";
 
 import { Text } from "@/components/ui/text";
+import { useRTL } from "@/contexts/RTLContext";
+import { sidePadding } from "@/utils/safeArea";
 import { ModalStatusBar } from "@/components/ui/screen-status-bar";
 import { BRIGHTNESS } from "@/constants/Palette";
 import { MushafVersion, QuranTheme } from "@/enums/quran";
@@ -35,6 +37,7 @@ interface MushafPreviewModalProps {
 }
 
 const HEADER_HEIGHT = 52;
+export const PREVIEW_PAGE_ID = "mushaf-preview-page";
 
 // Full-page preview: swipe the sample pages at full size, rendered like the
 // reader (ink tinted onto paper for monochrome editions, full colour for V4).
@@ -42,6 +45,7 @@ const HEADER_HEIGHT = 52;
 const MushafPreviewModal = ({ version, visible, onClose }: MushafPreviewModalProps) => {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
+  const { direction, isRTL } = useRTL();
   const { width, height } = useWindowDimensions();
   const versionId = version.id as MushafVersion;
   const colored = isColoredVersion(versionId);
@@ -69,6 +73,8 @@ const MushafPreviewModal = ({ version, visible, onClose }: MushafPreviewModalPro
     setLoadedPages({});
   };
 
+  // The pages stop at a side inset, such as a camera column.
+  const room = width - insets.left - insets.right;
   const availableHeight = height - insets.top - insets.bottom - HEADER_HEIGHT - 24;
 
   // Warm both the light and dark page sets the moment the viewer opens, so the
@@ -91,7 +97,12 @@ const MushafPreviewModal = ({ version, visible, onClose }: MushafPreviewModalPro
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       <ModalStatusBar style={dark ? BRIGHTNESS.LIGHT : BRIGHTNESS.DARK} />
-      <YStack flex={1} backgroundColor={paper.background} paddingTop={insets.top}>
+      {/* A native modal hosts its children outside the root frame's direction and side padding. */}
+      <YStack
+        flex={1}
+        backgroundColor={paper.background}
+        paddingTop={insets.top}
+        style={{ ...sidePadding(insets, isRTL), direction }}>
         <XStack height={HEADER_HEIGHT} alignItems="center" paddingHorizontal={16} gap="$2">
           <Pressable
             onPress={onClose}
@@ -126,13 +137,13 @@ const MushafPreviewModal = ({ version, visible, onClose }: MushafPreviewModalPro
           contentContainerStyle={{ alignItems: "center" }}>
           {previews.map((p) => {
             const aspect = p.height / p.width;
-            const pageWidth = Math.min(width - 32, availableHeight / aspect);
+            const pageWidth = Math.min(room - 32, availableHeight / aspect);
             const pageHeight = Math.round(pageWidth * aspect);
             const loaded = loadedPages[p.url];
             return (
               <View
                 key={p.page}
-                width={width}
+                width={room}
                 height={availableHeight}
                 alignItems="center"
                 justifyContent="center">
@@ -143,6 +154,7 @@ const MushafPreviewModal = ({ version, visible, onClose }: MushafPreviewModalPro
                   justifyContent="center">
                   <Image
                     key={p.url}
+                    testID={PREVIEW_PAGE_ID}
                     source={{ uri: p.url }}
                     onLoad={() => setLoadedPages((s) => ({ ...s, [p.url]: true }))}
                     style={{
