@@ -28,6 +28,8 @@ import { polarPoint, wedgePath } from "@/utils/qiblaDialGeometry";
 
 /** Test ids for the parts of the dial that carry meaning. */
 export const COMPASS_DIAL_PART = {
+  FACE: "dial-face",
+  LETTER: "dial-letter",
   WEDGE: "qibla-wedge",
   BEARING: "qibla-bearing",
   MARKER: "kaaba-ring-marker",
@@ -195,7 +197,9 @@ export const CompassDial = ({
         pointerEvents="none"
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants">
-        <Animated.View style={[faceStyle, { width: size, height: size }]}>
+        <Animated.View
+          testID={COMPASS_DIAL_PART.FACE}
+          style={[faceStyle, styles.face, { width: size, height: size }]}>
           <Svg width={size} height={size} viewBox={`0 0 ${VIEWBOX} ${VIEWBOX}`}>
             {qiblaDirection !== null && wedgeHalfWidth !== null && (
               <Path
@@ -249,6 +253,7 @@ export const CompassDial = ({
               return (
                 <Animated.View
                   key={key}
+                  testID={`${COMPASS_DIAL_PART.LETTER}-${key}`}
                   style={[
                     uprightStyle,
                     styles.letter,
@@ -284,6 +289,8 @@ export const CompassDial = ({
                   position: "absolute",
                   left: (marker.x - MARKER_WIDTH / 2) * scale,
                   top: (marker.y - markerHeight / 2) * scale,
+                  width: MARKER_WIDTH * scale,
+                  height: markerHeight * scale,
                 },
               ]}>
               <KaabaGlyph size={MARKER_WIDTH * scale} />
@@ -391,5 +398,7 @@ const DialCentre = ({ heading, guidance, headingDirection, reduceMotion }: DialC
 };
 
 const styles = StyleSheet.create({
+  // A compass never mirrors; RTL would read each `left` as `start`.
+  face: { direction: "ltr" },
   letter: { position: "absolute", alignItems: "center", justifyContent: "center" },
 });
