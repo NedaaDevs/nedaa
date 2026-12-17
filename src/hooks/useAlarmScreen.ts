@@ -3,22 +3,29 @@ import { Vibration, BackHandler, Platform } from "react-native";
 import { router } from "expo-router";
 import * as ExpoAlarm from "expo-alarm";
 
-import { type QuietResult, useAlarmStore } from "@/stores/alarm";
+import { markCompleted, type QuietResult, type SnoozeResult, useAlarmStore } from "@/stores/alarm";
 import { useAlarmSettingsStore } from "@/stores/alarmSettings";
 import { useEmergencyQuietStore } from "@/stores/emergencyQuiet";
 import { completeAndRescheduleAlarm } from "@/utils/alarmScheduler";
 import { alarmLog } from "@/utils/alarmReport";
 import { getNativeSoundName } from "@/utils/nativeSoundName";
-import { markAlarmHandled, isAlarmHandled, setAlarmScreenActive } from "@/hooks/useAlarmDeepLink";
+import {
+  clearAlarmScreenActive,
+  isAlarmHandled,
+  markAlarmHandled,
+  setAlarmScreenActive,
+} from "@/hooks/useAlarmDeepLink";
 import { VIBRATION_PATTERNS, DEFAULT_ALARM_TYPE_SETTINGS } from "@/types/alarm";
-import { ALARM_HYDRATION_TIMEOUT_MS, ALARM_TYPE } from "@/constants/Alarm";
+import { ALARM_END_WAIT_MS, ALARM_HYDRATION_TIMEOUT_MS, ALARM_TYPE } from "@/constants/Alarm";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { PlatformType } from "@/enums/app";
 import { snoozeLeft, snoozeOpen } from "@/utils/alarmRinging";
 import { isScheduledAlarmType, toSettingsAlarmType } from "@/utils/alarmTypes";
+import { useAlarmWorkFirst } from "@/utils/alarmWorkFirst";
 import { AppLogger } from "@/utils/appLogger";
 import { canSnoozeWith, quietEndsAt, runningQuietEnd } from "@/utils/emergencyQuiet";
 import { waitForHydration } from "@/utils/storeHydration";
+import { withTimeout } from "@/utils/withTimeout";
 
 const log = AppLogger.create("alarm");
 
@@ -96,6 +103,43 @@ export function useAlarmScreen(alarmId: string, alarmType: string) {
     ? VIBRATION_PATTERNS[alarmSettings.vibration.pattern]
     : null;
 
+  const dismissedRef = useRef(false);
+  // Set from the snooze request until the snooze ends.
+  const snoozingRef = useRef(false);
+  // The snooze request until it is set or fails; an ending waits for it.
+  const snoozeInFlightRef = useRef<Promise<SnoozeResult | null> | null>(null);
+  const [snoozeInFlight, setSnoozeInFlight] = useState(false);
+  // Stop waits for a snooze request, but no longer than ALARM_END_WAIT_MS.
+  const snoozeAskedRef = useRef(false);
+  const [snoozeAsked, setSnoozeAsked] = useState(false);
+  // From the quiet's confirm until it is set or fails; a snooze waits it out.
+  const quietAskedRef = useRef(false);
+  // The ending settled, or Stop's wait for it passed.
+  const [endWaitOver, setEndWaitOver] = useState(false);
+  // Bumped by each silencing, so a sound restart that lands after one yields.
+  const quietGenRef = useRef(0);
+  const ringCountRef = useRef(0);
+
+  /** Undoes a sound start that landed after a silencing; true when it did. */
+  const yieldLateStart = useCallback((gen: number, ringCount: number): boolean => {
+    if (dismissedRef.current || snoozingRef.current) {
+      // The stop or snooze ran before this start, so it is undone again.
+      ExpoAlarm.stopAllAlarmEffects();
+      if (dismissedRef.current) ExpoAlarm.restoreSystemVolume();
+      return true;
+    }
+    if (quietGenRef.current !== gen) {
+      // The native stop is shared, so only the newest ring may stop the sound.
+      if (ringCountRef.current === ringCount) ExpoAlarm.stopAlarmSound();
+      return true;
+    }
+    return false;
+  }, []);
+
+  // Alarm work goes before permission reads, but not through a snooze's or a
+  // quiet's wait, nor after the ending's wait.
+  useAlarmWorkFirst(!isSnoozed && !quiet && !endWaitOver);
+
   useEffect(() => {
     const handled = isAlarmHandled(activeAlarmId);
     if (handled && !isSnoozed && !snoozeEndTime) {
@@ -106,10 +150,12 @@ export function useAlarmScreen(alarmId: string, alarmType: string) {
   // Android's alarm service plays the sound natively; iOS plays it from here.
   useEffect(() => {
     if (Platform.OS !== PlatformType.IOS || isSnoozed || isDismissed || quiet) return;
-    ensureSound(alarmSettings.sound, alarmSettings.volume).catch((error: unknown) =>
-      log.w("Sound", `alarm sound did not start: ${String(error)}`)
-    );
-  }, [isSnoozed, isDismissed, quiet, alarmSettings.sound, alarmSettings.volume]);
+    const gen = quietGenRef.current;
+    const ringCount = ++ringCountRef.current;
+    ensureSound(alarmSettings.sound, alarmSettings.volume)
+      .then(() => yieldLateStart(gen, ringCount))
+      .catch((error: unknown) => log.w("Sound", `alarm sound did not start: ${String(error)}`));
+  }, [isSnoozed, isDismissed, quiet, alarmSettings.sound, alarmSettings.volume, yieldLateStart]);
 
   useEffect(() => {
     if (Platform.OS !== PlatformType.ANDROID) return;
@@ -120,11 +166,8 @@ export function useAlarmScreen(alarmId: string, alarmType: string) {
 
   useEffect(() => {
     setAlarmScreenActive(activeAlarmId);
-    return () => setAlarmScreenActive(null);
+    return () => clearAlarmScreenActive(activeAlarmId);
   }, [activeAlarmId]);
-
-  // Set from the snooze request until the snooze ends.
-  const snoozingRef = useRef(false);
 
   // An ended alarm keeps its snoozed view; its snooze never ends here.
   useEffect(() => {
@@ -161,10 +204,6 @@ export function useAlarmScreen(alarmId: string, alarmType: string) {
     return () => Vibration.cancel();
   }, [isSnoozed, isDismissed, quiet, vibrationPattern]);
 
-  const dismissedRef = useRef(false);
-  // Bumped by each silencing, so a sound restart that lands after one yields.
-  const quietGenRef = useRef(0);
-  const ringCountRef = useRef(0);
   // From the quiet's silence until the quiet shows, or until it fails.
   const quietPendingRef = useRef(false);
   useEffect(() => {
@@ -174,42 +213,77 @@ export function useAlarmScreen(alarmId: string, alarmType: string) {
   // The quiet being confirmed; an ending waits for it.
   const quietInFlightRef = useRef<Promise<QuietResult | null> | null>(null);
 
-  /** Silences the alarm for good and records how it ended. */
+  // The one ending; a second press shares it and reaches native no second time.
+  const endingRef = useRef<Promise<void> | null>(null);
+  const leftRef = useRef(false);
+
+  /** Silences the alarm for good and records how it ended, once. */
   const endAlarm = useCallback(
-    async (outcome: ExpoAlarm.AlarmOutcome) => {
-      dismissedRef.current = true;
-      quietGenRef.current += 1;
-      setIsDismissed(true);
-      Vibration.cancel();
-      ExpoAlarm.stopAllAlarmEffects();
-      ExpoAlarm.restoreSystemVolume();
-      // A quiet that committed first leaves its re-ring as the armed alarm.
-      const quieted = await quietInFlightRef.current?.catch(() => null);
-      const endingId = quieted?.quietId ?? activeAlarmId;
-      markAlarmHandled(endingId);
-      await completeAndRescheduleAlarm(endingId, { outcome });
+    (outcome: ExpoAlarm.AlarmOutcome): Promise<void> => {
+      endingRef.current ??= (async () => {
+        dismissedRef.current = true;
+        quietGenRef.current += 1;
+        setIsDismissed(true);
+        // A quiet or snooze in flight delays the completion below; the press
+        // records it.
+        if (quietInFlightRef.current || snoozeInFlightRef.current) {
+          markCompleted(activeAlarmId);
+        }
+        Vibration.cancel();
+        try {
+          ExpoAlarm.stopAllAlarmEffects();
+        } catch (error) {
+          alarmLog.e("AlarmScreen", `silencing threw: ${String(error)}`);
+        }
+        ExpoAlarm.restoreSystemVolume();
+        // A quiet or snooze that committed first leaves its alarm armed.
+        const quieted = await quietInFlightRef.current?.catch(() => null);
+        const snoozed = await snoozeInFlightRef.current;
+        const endingId = snoozed?.snoozeId ?? quieted?.quietId ?? activeAlarmId;
+        markAlarmHandled(endingId);
+        await completeAndRescheduleAlarm(endingId, { outcome });
+      })();
+      return endingRef.current;
     },
     [activeAlarmId]
   );
 
+  // A held native queue can keep the ending waiting; the person leaves anyway.
+  // A snooze being set owns the alarm until it is set, fails or its wait ends.
+  const endAndLeave = useCallback(
+    async (outcome: ExpoAlarm.AlarmOutcome) => {
+      if (leftRef.current || snoozeAskedRef.current) return;
+      leftRef.current = true;
+      const ending = endAlarm(outcome).catch((error: unknown) =>
+        alarmLog.e("AlarmScreen", `ending failed: ${String(error)}`)
+      );
+      await withTimeout(ending, ALARM_END_WAIT_MS, undefined);
+      setEndWaitOver(true);
+      router.replace(BACK_DESTINATION.HOME.href);
+    },
+    [endAlarm]
+  );
+
   // The solved panel stays until its Close; another alarm may open over it.
   const handleChallengeComplete = useCallback(async () => {
-    await endAlarm(ExpoAlarm.ALARM_OUTCOME.SOLVED);
-    setAlarmScreenActive(null);
-  }, [endAlarm]);
+    const ending = endAlarm(ExpoAlarm.ALARM_OUTCOME.SOLVED).catch((error: unknown) =>
+      alarmLog.e("AlarmScreen", `ending failed: ${String(error)}`)
+    );
+    await withTimeout(ending, ALARM_END_WAIT_MS, undefined);
+    setEndWaitOver(true);
+    await ending;
+    clearAlarmScreenActive(activeAlarmId);
+  }, [endAlarm, activeAlarmId]);
 
   /** An alarm with no task stops at its one press. */
-  const handlePlainStop = useCallback(async () => {
-    await endAlarm(ExpoAlarm.ALARM_OUTCOME.SOLVED);
-    router.replace(BACK_DESTINATION.HOME.href);
-  }, [endAlarm]);
+  const handlePlainStop = useCallback(
+    () => endAndLeave(ExpoAlarm.ALARM_OUTCOME.SOLVED),
+    [endAndLeave]
+  );
 
   const handleClose = useCallback(() => router.replace(BACK_DESTINATION.HOME.href), []);
 
-  const handleStop = useCallback(async () => {
-    await endAlarm(ExpoAlarm.ALARM_OUTCOME.STOPPED);
-    router.replace(BACK_DESTINATION.HOME.href);
-  }, [endAlarm]);
+  const handleStop = useCallback(() => endAndLeave(ExpoAlarm.ALARM_OUTCOME.STOPPED), [endAndLeave]);
 
   const ringAgain = useCallback(async () => {
     const gen = quietGenRef.current;
@@ -217,17 +291,7 @@ export function useAlarmScreen(alarmId: string, alarmType: string) {
     await startSound(alarmSettings.sound, alarmSettings.volume).catch((error: unknown) =>
       log.w("Sound", `alarm sound did not start: ${String(error)}`)
     );
-    if (dismissedRef.current) {
-      // The stop ran before this start, so it is undone again.
-      ExpoAlarm.stopAllAlarmEffects();
-      ExpoAlarm.restoreSystemVolume();
-      return;
-    }
-    if (quietGenRef.current !== gen) {
-      // The native stop is shared, so only the newest ring may stop the sound.
-      if (ringCountRef.current === ringCount) ExpoAlarm.stopAlarmSound();
-      return;
-    }
+    if (yieldLateStart(gen, ringCount)) return;
     if (vibrationPattern) {
       ExpoAlarm.startAlarmVibration(alarmSettings.vibration.pattern);
       Vibration.vibrate([...vibrationPattern], true);
@@ -237,6 +301,7 @@ export function useAlarmScreen(alarmId: string, alarmType: string) {
     alarmSettings.volume,
     alarmSettings.vibration.pattern,
     vibrationPattern,
+    yieldLateStart,
   ]);
 
   /** Pauses the sound and vibration while the person works on the task. */
@@ -255,18 +320,34 @@ export function useAlarmScreen(alarmId: string, alarmType: string) {
   }, [quiet, ringAgain]);
 
   const handleSnooze = useCallback(async () => {
-    if (!canSnooze) return;
+    // One snooze at a time, none once Stop or a quiet began: first verb wins.
+    if (!canSnooze || snoozingRef.current || endingRef.current || quietAskedRef.current) return;
 
     Vibration.cancel();
     quietGenRef.current += 1;
     snoozingRef.current = true;
+    snoozeAskedRef.current = true;
+    setSnoozeAsked(true);
+    setSnoozeInFlight(true);
+    const letStop = () => {
+      snoozeAskedRef.current = false;
+      setSnoozeAsked(false);
+    };
 
     const snoozeDuration = alarmSettings.snooze.durationMinutes;
     // A snooze that throws is a failed snooze, so the guard never outlives it.
-    const result = await snoozeAlarm(activeAlarmId, snoozeDuration).catch((error: unknown) => {
+    const asking = snoozeAlarm(activeAlarmId, snoozeDuration).catch((error: unknown) => {
       alarmLog.e("AlarmScreen", `snooze threw: ${String(error)}`);
       return null;
     });
+    snoozeInFlightRef.current = asking;
+    void withTimeout(asking, ALARM_END_WAIT_MS, null).then(letStop);
+    const result = await asking;
+    snoozeInFlightRef.current = null;
+    setSnoozeInFlight(false);
+    letStop();
+    // A Stop pressed meanwhile owns the alarm and ends what the snooze armed.
+    if (dismissedRef.current) return;
     if (!result) {
       // The alarm is still armed, so it rings until the challenge is solved.
       snoozingRef.current = false;
@@ -282,7 +363,8 @@ export function useAlarmScreen(alarmId: string, alarmType: string) {
   }, [activeAlarmId, canSnooze, alarmSettings.snooze.durationMinutes, snoozeAlarm, ringAgain]);
 
   const confirmQuiet = useCallback(async () => {
-    if (quieting || dismissedRef.current) return;
+    if (quieting || dismissedRef.current || snoozingRef.current) return;
+    quietAskedRef.current = true;
     setQuieting(true);
     setFailed(false);
     try {
@@ -321,6 +403,7 @@ export function useAlarmScreen(alarmId: string, alarmType: string) {
       setFailed(true);
     } finally {
       quietInFlightRef.current = null;
+      quietAskedRef.current = false;
       setQuieting(false);
     }
   }, [quieting, quietAlarm, activeAlarmId]);
@@ -328,7 +411,8 @@ export function useAlarmScreen(alarmId: string, alarmType: string) {
   const emergency: EmergencyQuietControl = {
     hasTask: alarmSettings.tasks.length > 0,
     preview: alarm?.isPreview === true,
-    snoozed: isSnoozed,
+    // A snooze being set hides the offer, as a set one does.
+    snoozed: isSnoozed || snoozeInFlight,
     used: alarm?.quietUsed === true,
     quietUntil,
     confirming,
@@ -345,6 +429,10 @@ export function useAlarmScreen(alarmId: string, alarmType: string) {
   return {
     isSnoozed,
     isDismissed,
+    /** Stop began, or a snooze request still within its wait. */
+    stopDisabled: isDismissed || snoozeAsked,
+    /** Stop or a snooze request began. */
+    snoozeDisabled: isDismissed || snoozeInFlight,
     snoozeEndTime,
     snoozeTimeRemaining,
     canSnooze,

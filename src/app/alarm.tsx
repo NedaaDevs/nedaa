@@ -37,6 +37,10 @@ import { focusOn } from "@/utils/accessibilityFocus";
 import { SCREENSHOT_ALARM_TASK } from "@/constants/Screenshot";
 import { IS_SCREENSHOT_MODE } from "@/screenshot-mode/flag";
 import { isAlarmDue } from "@/utils/alarmDue";
+import { useAlarmWorkFirst } from "@/utils/alarmWorkFirst";
+import { waitForHydration } from "@/utils/storeHydration";
+import { withTimeout } from "@/utils/withTimeout";
+import { ALARM_HYDRATION_TIMEOUT_MS, ALARM_SCREEN_READ_TIMEOUT_MS } from "@/constants/Alarm";
 import { ringingHeader, ringingTypeOf, snoozePlace } from "@/utils/alarmRinging";
 import { formatTimeRemaining } from "@/utils/timeRemaining";
 import { wayOutShown } from "@/utils/taskClock";
@@ -68,23 +72,27 @@ export default function AlarmRoute() {
     task?: string;
   }>();
   const [status, setStatus] = useState<DueStatus>(DUE_STATUS.CHECKING);
+  // The ringing screen adds its hold before this release reaches a read.
+  useAlarmWorkFirst(status === DUE_STATUS.CHECKING);
 
   useEffect(() => {
     let active = true;
-    ExpoAlarm.getPendingChallenge()
-      .catch(() => null)
-      .then((pending) => {
-        if (!active) return;
-        // Read once: a snooze later replaces the record but not this decision.
-        const record = useAlarmStore.getState().scheduledAlarms[alarmId];
-        const due = isAlarmDue({
-          alarmId,
-          record,
-          pendingAlarmId: pending?.alarmId ?? null,
-          now: Date.now(),
-        });
-        setStatus(due ? DUE_STATUS.DUE : DUE_STATUS.NOT_DUE);
+    // A held queue answers late or never; past the limit the record decides.
+    Promise.all([
+      withTimeout(ExpoAlarm.getPendingChallenge(), ALARM_SCREEN_READ_TIMEOUT_MS, null),
+      waitForHydration(useAlarmStore.persist, { timeoutMs: ALARM_HYDRATION_TIMEOUT_MS }),
+    ]).then(([pending]) => {
+      if (!active) return;
+      // Read once: a late answer or a snooze's new record cannot change it.
+      const record = useAlarmStore.getState().scheduledAlarms[alarmId];
+      const due = isAlarmDue({
+        alarmId,
+        record,
+        pendingAlarmId: pending?.alarmId ?? null,
+        now: Date.now(),
       });
+      setStatus(due ? DUE_STATUS.DUE : DUE_STATUS.NOT_DUE);
+    });
     return () => {
       active = false;
     };
@@ -117,6 +125,8 @@ function AlarmTriggeredScreen({
   const {
     isSnoozed,
     isDismissed,
+    stopDisabled,
+    snoozeDisabled,
     snoozeEndTime,
     snoozeTimeRemaining,
     snoozeIsOpen,
@@ -188,6 +198,7 @@ function AlarmTriggeredScreen({
             <SnoozedView
               snoozeTimeRemaining={snoozeTimeRemaining}
               tasks={tasks}
+              disabled={stopDisabled}
               onStart={openTask}
               onStop={handlePlainStop}
             />
@@ -205,6 +216,8 @@ function AlarmTriggeredScreen({
               emergency={emergency}
               // A run Back left with the way out showing keeps the quiet hidden.
               wayOut={run?.saved ? wayOutShown(run.saved.clock) : false}
+              stopDisabled={stopDisabled}
+              snoozeDisabled={snoozeDisabled}
               onStart={openTask}
               onStop={handlePlainStop}
               onSnooze={handleSnooze}
@@ -223,11 +236,14 @@ function AlarmTriggeredScreen({
 function SnoozedView({
   snoozeTimeRemaining,
   tasks,
+  disabled,
   onStart,
   onStop,
 }: {
   snoozeTimeRemaining: number;
   tasks: readonly WakeTask[];
+  /** The alarm is ending; its controls take no press. */
+  disabled: boolean;
   onStart: () => void;
   onStop: () => void;
 }) {
@@ -271,7 +287,7 @@ function SnoozedView({
         </Text>
       </VStack>
       <VStack paddingBottom="$section">
-        <TaskStart tasks={tasks} onStart={onStart} onStop={onStop} />
+        <TaskStart tasks={tasks} disabled={disabled} onStart={onStart} onStop={onStop} />
       </VStack>
     </RingingColumn>
   );
@@ -292,6 +308,8 @@ function ActiveAlarmView({
   snooze,
   emergency,
   wayOut,
+  stopDisabled,
+  snoozeDisabled,
   onStart,
   onStop,
   onSnooze,
@@ -302,6 +320,10 @@ function ActiveAlarmView({
   snooze: Snooze;
   emergency: EmergencyQuietControl;
   wayOut: boolean;
+  /** Stop began, or a snooze request still within its wait. */
+  stopDisabled: boolean;
+  /** Stop or a snooze request began. */
+  snoozeDisabled: boolean;
   onStart: () => void;
   onStop: () => void;
   onSnooze: () => void;
@@ -375,10 +397,16 @@ function ActiveAlarmView({
 
       <VStack gap="$stack" paddingBottom="$section">
         {emergency.quietUntil !== null && <QuietBanner until={emergency.quietUntil} />}
-        <TaskStart ref={mainButton} tasks={tasks} onStart={onStart} onStop={onStop} />
+        <TaskStart
+          ref={mainButton}
+          tasks={tasks}
+          disabled={stopDisabled}
+          onStart={onStart}
+          onStop={onStop}
+        />
         {/* The confirm stands in snooze's place; a running quiet holds none. */}
         {canSnoozeWith(!quietOffer.confirmOpen, emergency.quietUntil) && (
-          <SnoozeSlot snooze={snooze} onSnooze={onSnooze} />
+          <SnoozeSlot snooze={snooze} disabled={snoozeDisabled} onSnooze={onSnooze} />
         )}
         <EmergencyQuiet control={emergency} offer={quietOffer} />
       </VStack>
@@ -387,7 +415,15 @@ function ActiveAlarmView({
 }
 
 /** Snooze, or one line in its place, so the main button keeps its place. */
-const SnoozeSlot = ({ snooze, onSnooze }: { snooze: Snooze; onSnooze: () => void }) => {
+const SnoozeSlot = ({
+  snooze,
+  disabled,
+  onSnooze,
+}: {
+  snooze: Snooze;
+  disabled: boolean;
+  onSnooze: () => void;
+}) => {
   const { t } = useTranslation();
 
   const place = snoozePlace(snooze.open, snooze.enabled);
@@ -411,6 +447,7 @@ const SnoozeSlot = ({ snooze, onSnooze }: { snooze: Snooze; onSnooze: () => void
       borderColor="$hairline"
       backgroundColor="$surface"
       borderRadius="$control"
+      disabled={disabled}
       onPress={onSnooze}
       accessibilityLabel={t("a11y.join", { first: title, second: left })}>
       <VStack alignItems="center" gap="$0.5">

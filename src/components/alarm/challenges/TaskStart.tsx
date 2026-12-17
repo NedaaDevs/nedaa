@@ -15,12 +15,14 @@ type Props = {
   onStart: () => void;
   /** An alarm with no task stops at the press. */
   onStop: () => void;
+  /** The alarm is ending, so the button takes no press. */
+  disabled?: boolean;
   /** The main button, so a screen can move the reader's focus to it. */
   ref?: Ref<ViewInstance>;
 };
 
 /** The ringing screen's main button: it opens the task, or stops the alarm. */
-const TaskStart = ({ tasks, onStart, onStop, ref }: Props) => {
+const TaskStart = ({ tasks, onStart, onStop, disabled = false, ref }: Props) => {
   const { t } = useTranslation();
   const hapticSuccess = useHaptic(HAPTIC_FEEDBACK.SUCCESS);
 
@@ -32,6 +34,7 @@ const TaskStart = ({ tasks, onStart, onStop, ref }: Props) => {
         size="xl"
         width="100%"
         minHeight="$20"
+        disabled={disabled}
         onPress={() => {
           hapticSuccess();
           onStop();
@@ -52,6 +55,7 @@ const TaskStart = ({ tasks, onStart, onStop, ref }: Props) => {
         size="xl"
         width="100%"
         minHeight="$20"
+        disabled={disabled}
         onPress={onStart}
         accessibilityLabel={start.label}>
         <VStack alignItems="center" gap="$0.5">

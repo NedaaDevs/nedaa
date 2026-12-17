@@ -9,7 +9,7 @@ import { VIBRATION_PATTERN } from "@/constants/Alarm";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { EMERGENCY_QUIET_MS } from "@/constants/EmergencyQuiet";
 import { ScheduledAlarmType } from "@/enums/alarm";
-import { setAlarmScreenActive } from "@/hooks/useAlarmDeepLink";
+import { clearAlarmScreenActive } from "@/hooks/useAlarmDeepLink";
 import { useAlarmScreen } from "@/hooks/useAlarmScreen";
 import { DEFAULT_VIBRATION_CONFIG, type VibrationPattern } from "@/types/alarm";
 import { DEFAULT_WAKE_TASKS } from "@/constants/WakeTask";
@@ -94,7 +94,9 @@ jest.mock("expo-alarm", () => {
     startAlarmVibration: (pattern: string) => mockStartAlarmVibration(pattern),
   };
 });
+const mockMarkCompleted = jest.fn();
 jest.mock("@/stores/alarm", () => ({
+  markCompleted: (id: string) => mockMarkCompleted(id),
   useAlarmStore: (select: (state: object) => unknown) =>
     select({
       snoozeAlarm: mockSnoozeAlarm,
@@ -121,6 +123,7 @@ jest.mock("@/hooks/useAlarmDeepLink", () => ({
   markAlarmHandled: (id: string) => mockMarkAlarmHandled(id),
   isAlarmHandled: (id: string) => mockIsAlarmHandled(id),
   setAlarmScreenActive: jest.fn(),
+  clearAlarmScreenActive: jest.fn(),
 }));
 
 const ALARM_ID = "11111111-1111-4111-8111-111111111111";
@@ -248,13 +251,13 @@ describe("useAlarmScreen", () => {
   // The deep link waits for the screen's guard; a solve recorded releases it.
   it("releases the screen's guard once the solve is recorded", async () => {
     const { result } = await mount();
-    jest.mocked(setAlarmScreenActive).mockClear();
+    jest.mocked(clearAlarmScreenActive).mockClear();
 
     await act(async () => {
       await result.current.handleChallengeComplete();
     });
 
-    expect(setAlarmScreenActive).toHaveBeenCalledWith(null);
+    expect(clearAlarmScreenActive).toHaveBeenCalledWith(ALARM_ID);
   });
 
   describe("solved during a snooze", () => {
@@ -624,6 +627,8 @@ describe("useAlarmScreen", () => {
       });
 
       const [, { ringsAt }] = mockQuietAlarm.mock.calls[0];
+      // The quiet held the ending, so the press recorded the replaced alarm.
+      expect(mockMarkCompleted).toHaveBeenCalledWith(ALARM_ID);
       expect(mockCompleteAndReschedule).toHaveBeenCalledTimes(1);
       expect(mockCompleteAndReschedule).toHaveBeenCalledWith(storeReRing(ringsAt), {
         outcome: ExpoAlarm.ALARM_OUTCOME.STOPPED,

@@ -11,6 +11,8 @@ import { cleanupManager } from "@/services/cleanup";
 
 // Enums
 import { PlatformType } from "@/enums/app";
+import { ALARM_WORK_FIRST_MAX_MS } from "@/constants/Alarm";
+import { afterAlarmWork } from "@/utils/alarmWorkFirst";
 
 // Types
 import type { NotificationOptions } from "@/types/notification";
@@ -197,11 +199,13 @@ export const cleanupNotificationListeners = () => {
   }
 };
 
+// On iOS this read can hold the native queue a ringing alarm's reads share.
 /** The phone's answer; `canAskAgain` false or absent means no prompt will show. */
 export const checkPermissions = async (): Promise<{
   status: Notifications.PermissionStatus;
   canAskAgain?: boolean;
 }> => {
+  await afterAlarmWork(ALARM_WORK_FIRST_MAX_MS);
   const { status, canAskAgain } = await Notifications.getPermissionsAsync();
   return { status, canAskAgain };
 };
