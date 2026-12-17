@@ -2,6 +2,8 @@ import type { ReactElement } from "react";
 import { StyleSheet, type StyleProp, type ViewStyle } from "react-native";
 import { act, fireEvent, screen } from "@testing-library/react-native";
 
+import { AudioPlayerBar } from "@/components/audio/AudioPlayerBar";
+import { PlayerPanel, usePlayerPage } from "@/components/audio/PlayerPanel";
 import { ActionsheetItem } from "@/components/ui/actionsheet";
 import { Button } from "@/components/ui/button";
 import { BUTTON_INTENT, type ButtonIntent } from "@/components/ui/button/intents";
@@ -9,11 +11,13 @@ import { Card } from "@/components/ui/card";
 import { Modal, ModalCloseButton, ModalContent } from "@/components/ui/modal";
 import { Pressable } from "@/components/ui/pressable";
 import { Tile } from "@/components/ui/tile";
+import { AUDIO_PLAYER_STATE } from "@/constants/AudioPlayer";
 import { DESIGN_DARK, DESIGN_LIGHT, designColour } from "@/constants/DesignSystem";
 import { BRIGHTNESS, NEDAA_DARK, NEDAA_LIGHT } from "@/constants/Palette";
 import { PHASE } from "@/constants/Phase";
 import { AppMode } from "@/enums/app";
 import i18n from "@/localization/i18n";
+import { liveView } from "@/test-helpers/audioPlayerView";
 import { contrast, over } from "@/test-helpers/contrast";
 import { renderWithTheme, type TestTheme } from "@/test-helpers/theme";
 import { skyScene } from "@/utils/sky";
@@ -48,6 +52,20 @@ const named = (draw: () => ReactElement): Control => ({
   draw,
   name: () => LABEL,
   ring: focusColour,
+});
+
+/** An accent fill shares the focus hue, so its ring takes the page's ground. */
+const onAccent = (theme: TestTheme) => PALETTE[theme].bg.hex;
+
+const paused = () => liveView(AUDIO_PLAYER_STATE.PAUSED);
+
+const Panel = () => <PlayerPanel view={paused()} at={usePlayerPage()} active />;
+
+/** The play button on an accent fill, by its spoken name. */
+const playOnAccent = (draw: () => ReactElement): Control => ({
+  draw,
+  name: () => i18n.t("audioPlayer.play"),
+  ring: onAccent,
 });
 
 /** The accent fill matches the focus hue: its ring takes the label ink. */
@@ -85,6 +103,8 @@ const CONTROLS: readonly [string, Control][] = [
     },
   ],
   ["ActionsheetItem", named(() => <ActionsheetItem accessibilityLabel={LABEL} />)],
+  ["PlayerPanel play", playOnAccent(() => <Panel />)],
+  ["AudioPlayerBar play", playOnAccent(() => <AudioPlayerBar view={paused()} onOpen={() => {}} />)],
 ];
 
 /** The control's resting fill over the page, else the page. */

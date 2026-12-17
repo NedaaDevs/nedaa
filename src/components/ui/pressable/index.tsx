@@ -3,18 +3,23 @@ import type { ViewInstance } from "react-native";
 import { styled, View } from "tamagui";
 import type { GetProps } from "tamagui";
 
+import { DESIGN_LIGHT } from "@/constants/DesignSystem";
+
 /** How far a control fades under a finger. */
 export const PRESSED_OPACITY = 0.7;
 
+/** The package's focus width; both themes declare the same. */
+const FOCUS_WIDTH = parseFloat(DESIGN_LIGHT.semantic["size.focus-width"]);
+
 /**
- * The keyboard focus ring: `$accentText`, 2pt, drawn inside the control's own
- * edge, so a parent that clips never cuts it and focus moves no layout.
+ * The keyboard focus ring: `$accentText` at the package's width, drawn inside
+ * the control's own edge, so a parent that clips never cuts it and focus moves no layout.
  * Android reports keyboard focus only; iOS draws its own ring.
  */
 export const FOCUS_RING = {
   outlineColor: "$accentText",
-  outlineWidth: 2,
-  outlineOffset: -2,
+  outlineWidth: FOCUS_WIDTH,
+  outlineOffset: -FOCUS_WIDTH,
   outlineStyle: "solid",
 } as const;
 
@@ -33,6 +38,10 @@ const PressableFrame = styled(View, {
     target: {
       default: { minHeight: "$target", minWidth: "$target" },
       tab: { minHeight: "$targetTab", minWidth: "$targetTab" },
+    },
+    /** An accent fill shares the ring's hue, so its ring takes the ground's. */
+    accent: {
+      true: { backgroundColor: "$accent", focusStyle: { ...FOCUS_RING, outlineColor: "$bg" } },
     },
     disabled: {
       true: {

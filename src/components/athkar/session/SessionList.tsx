@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type { LayoutChangeEvent } from "react-native";
 import { useTranslation } from "react-i18next";
 import { Check } from "lucide-react-native";
@@ -26,15 +27,16 @@ const TEXT_LINE_HEIGHT = 32;
 type RowProps = {
   item: SessionItem;
   count: number;
-  /** The row's place in the session, from 1. */
-  place: number;
+  /** The row's index in the session, from 0. */
+  index: number;
   current: boolean;
   /** Absent in a list read only. */
-  onPress?: () => void;
+  onJump?: (index: number) => void;
   onLayout?: (event: LayoutChangeEvent) => void;
 };
 
-const Row = ({ item, count, place, current, onPress, onLayout }: RowProps) => {
+// Memoised with stable props, so a count beside the reader redraws its own row only.
+const Row = memo(({ item, count, index, current, onJump, onLayout }: RowProps) => {
   const { t } = useTranslation();
   const { line } = useDhikrText();
   const countText = useCountText();
@@ -76,7 +78,7 @@ const Row = ({ item, count, place, current, onPress, onLayout }: RowProps) => {
           numeric
           glyph
           numberOfLines={1}>
-          {countText(place)}
+          {countText(index + 1)}
         </Text>
       </Box>
       <VStack flex={1} minWidth={0}>
@@ -109,7 +111,7 @@ const Row = ({ item, count, place, current, onPress, onLayout }: RowProps) => {
   );
 
   // A row read only is one spoken item, not a button.
-  if (!onPress) {
+  if (!onJump) {
     return (
       <Box {...frame} accessible>
         {content}
@@ -121,11 +123,12 @@ const Row = ({ item, count, place, current, onPress, onLayout }: RowProps) => {
       {...frame}
       pressStyle={{ opacity: 1, backgroundColor: "$pressed" }}
       accessibilityState={{ selected: current }}
-      onPress={onPress}>
+      onPress={() => onJump(index)}>
       {content}
     </Pressable>
   );
-};
+});
+Row.displayName = "SessionListRow";
 
 export type SessionListProps = {
   items: readonly SessionItem[];
@@ -161,9 +164,9 @@ export const SessionList = ({
         key={item.id}
         item={item}
         count={counts[item.id] ?? 0}
-        place={i + 1}
+        index={i}
         current={i === index}
-        onPress={onJump && (() => onJump(i))}
+        onJump={onJump}
         onLayout={
           onRowLayout
             ? ({ nativeEvent }) => onRowLayout(i, nativeEvent.layout.y)
