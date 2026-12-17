@@ -1,6 +1,6 @@
 import { useContext, useEffect } from "react";
-import { Platform, useWindowDimensions } from "react-native";
-import { router, useIsFocused, type Href } from "expo-router";
+import { Platform, StyleSheet, View, useWindowDimensions } from "react-native";
+import { router, useIsFocused } from "expo-router";
 import {
   Tabs,
   BottomTabBarHeightCallbackContext,
@@ -15,9 +15,9 @@ import { usePreferencesStore } from "@/stores/preferences";
 import { useTabBarFrameStore } from "@/stores/tabBarFrame";
 
 // Enums
-import { HiddenTab, OpeningTab, PlatformType, type OpeningTabValue } from "@/enums/app";
+import { HiddenTab, OpeningTab, PlatformType } from "@/enums/app";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
-import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { PANES } from "@/constants/Panes";
 import { TAB_BAR_MORPH, TAB_BAR_MORPH_MODE, TAB_ITEMS, type TabItem } from "@/constants/TabBar";
 
 // Contexts
@@ -29,17 +29,33 @@ import { useHaptic } from "@/hooks/useHaptic";
 import { useKeyboardShown } from "@/hooks/useKeyboardShown";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useScreenReader } from "@/hooks/useScreenReader";
+import { useTextScale } from "@/hooks/useTextScale";
 
 import { QuranContentDB } from "@/services/quran-content-db";
 
 // Utils
+import { paneLayout } from "@/utils/paneLayout";
 import { tabBarEdgeGap } from "@/utils/safeArea";
 import { tabBarMayCollapse } from "@/utils/tabBarScroll";
 
 // Components
 import { AudioPlayer } from "@/components/audio/AudioPlayer";
 import { Box } from "@/components/ui/box";
-import { TabBar, TabBarDock, TabBarItem } from "@/components/ui/tab-bar-item";
+import {
+  RAIL_PLAYER_ID,
+  SideRail,
+  TAB_EDGE,
+  TAB_HREF,
+  TAB_PLACE,
+  TabsRoom,
+  besideTabs,
+  railFrameWidth,
+  railWidth,
+  useTabButtons,
+  useTabPlacement,
+  type TabPlacement,
+} from "@/components/ui/side-rail";
+import { TabBar, TabBarDock } from "@/components/ui/tab-bar-item";
 import {
   openTabBar,
   resetTabBar,
@@ -47,14 +63,6 @@ import {
 } from "@/components/ui/tab-bar-item/scroll";
 import { tabIcon } from "@/components/ui/tab-bar-item/tabIcon";
 import { tabScreenLayout } from "@/components/navigation/screen-edge";
-
-/** Where each bar tab lives; the opening-tab preference lands there too. */
-const TAB_HREF = {
-  [OpeningTab.HOME]: BACK_DESTINATION.HOME.href,
-  [OpeningTab.QURAN]: BACK_DESTINATION.QURAN.href,
-  [OpeningTab.ATHKAR]: BACK_DESTINATION.ATHKAR.href,
-  [OpeningTab.TOOLS]: BACK_DESTINATION.TOOLS.href,
-} as const satisfies Record<OpeningTabValue, Href>;
 
 /** Every route the tabs declare: the bar's tabs, then the ones it hides. */
 export const TAB_ROUTES = [...TAB_ITEMS.map((tab) => tab.name), ...Object.values(HiddenTab)];
@@ -79,6 +87,8 @@ const AppTabBar = ({ state, tabs, readerActive }: AppTabBarProps) => {
   const focused = state.routes[state.index].name;
   // Quran is full screen, so the mini player pads the bottom inset.
   const tabBarHidden = focused === OpeningTab.QURAN;
+  // The open tab decides, so a page pushed over Quran leaves its reader alone.
+  const placement = useTabPlacement(tabBarHidden);
   const bar = useTabBarScroll();
   const reduced = useReducedMotion();
   const screenReader = useScreenReader();
@@ -87,10 +97,11 @@ const AppTabBar = ({ state, tabs, readerActive }: AppTabBarProps) => {
   const keyboard = useKeyboardShown();
   // False while a screen pushed over the tabs hides the bar.
   const shown = useIsFocused();
-  const selectedIndex = tabs.findIndex((tab) => tab.name === focused);
+  const { items, selectedIndex } = useTabButtons(focused, false);
   const chosen = tabs[selectedIndex];
   // A tab off the bar has no button to fold into, so its bar stays open.
   const mayFold =
+    placement.place === TAB_PLACE.BAR &&
     chosen !== undefined &&
     tabBarMayCollapse({
       screenReader,
@@ -131,53 +142,98 @@ const AppTabBar = ({ state, tabs, readerActive }: AppTabBarProps) => {
         }
       : undefined;
 
+  const edgeGap = tabBarEdgeGap({
+    android: Platform.OS === PlatformType.ANDROID,
+    insetBottom: insets.bottom,
+  });
+  const side = besideTabs(placement);
+  const atEnd = placement.place === TAB_PLACE.COLUMN && placement.edge === TAB_EDGE.END;
+  const pane = useFootPane(placement);
+  const report = (height: number) => {
+    reportHeight?.(height);
+    setFrameHeight(height);
+  };
+
+  // One frame and one player in every placement, so a turn, an unfold or a
+  // tab change only moves them; side tabs fill the frame on their side.
   return (
     <Box
       testID={TAB_BAR_PART.FRAME}
       // The frame spans the screen; the gaps beside the pill stay the screen's.
       pointerEvents="box-none"
-      onLayout={({ nativeEvent }) => {
-        reportHeight?.(nativeEvent.layout.height);
-        setFrameHeight(nativeEvent.layout.height);
-      }}
+      onLayout={side ? undefined : ({ nativeEvent }) => report(nativeEvent.layout.height)}
       {...(tabBarHidden
         ? { backgroundColor: "$backgroundSecondary" }
-        : { position: "absolute", start: 0, end: 0, bottom: 0 })}>
-      <TabBarDock progress={fold?.progress} fade={fade} overBar={!tabBarHidden}>
-        <AudioPlayer hideQuran={readerActive && tabBarHidden} padBottomInset={tabBarHidden} />
-      </TabBarDock>
-      {!tabBarHidden && !covered && (
-        <TabBar
-          selectedIndex={selectedIndex}
-          count={tabs.length}
-          fold={fold}
-          edgeGap={tabBarEdgeGap({
-            android: Platform.OS === PlatformType.ANDROID,
-            insetBottom: insets.bottom,
-          })}>
-          {tabs.map((tab) => {
-            const route = state.routes.find((candidate) => candidate.name === tab.name);
-            if (!route) return null;
-            const selected = focused === tab.name;
-            return (
-              <TabBarItem
-                key={route.key}
-                label={t(tab.title)}
-                icon={tabIcon(tab.name)}
-                selected={selected}
-                onPress={() => {
-                  if (selected) return;
-                  void selectionHaptic();
-                  router.navigate(TAB_HREF[tab.name]);
-                }}
-              />
-            );
-          })}
-        </TabBar>
+        : side
+          ? {
+              position: "absolute",
+              top: 0,
+              bottom: 0,
+              start: 0,
+              end: 0,
+              alignItems: atEnd ? "flex-end" : "flex-start",
+            }
+          : { position: "absolute", start: 0, end: 0, bottom: 0 })}>
+      <View
+        testID={RAIL_PLAYER_ID}
+        pointerEvents="box-none"
+        // Beside side tabs only the player takes room at the foot.
+        onLayout={
+          side
+            ? ({ nativeEvent }) => {
+                const { height } = nativeEvent.layout;
+                report(height > 0 ? height + edgeGap : 0);
+              }
+            : undefined
+        }
+        style={side ? { position: "absolute", bottom: edgeGap, ...pane } : undefined}>
+        <TabBarDock progress={fold?.progress} fade={fade} overBar={!tabBarHidden}>
+          <AudioPlayer hideQuran={readerActive && tabBarHidden} padBottomInset={tabBarHidden} />
+        </TabBarDock>
+      </View>
+      {side ? (
+        <View style={styles.side}>
+          <SideRail
+            column={placement.place === TAB_PLACE.COLUMN}
+            width={railWidth()}
+            selectedIndex={selectedIndex}>
+            {items}
+          </SideRail>
+        </View>
+      ) : (
+        !tabBarHidden &&
+        !covered && (
+          <TabBar selectedIndex={selectedIndex} count={tabs.length} fold={fold} edgeGap={edgeGap}>
+            {items}
+          </TabBar>
+        )
       )}
     </Box>
   );
 };
+
+// The page pane's foot beside side tabs: the end pane, or the whole frame.
+// Side tabs never stand on a vertical hinge, so the screen has no fold.
+const useFootPane = (placement: TabPlacement) => {
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const textScale = useTextScale();
+  const frame = railFrameWidth(
+    { width, insets: { left: insets.left, right: insets.right } },
+    placement
+  );
+  const layout = paneLayout({ width: frame, insets: { left: 0, right: 0 }, textScale });
+  const atEnd = placement.place === TAB_PLACE.COLUMN && placement.edge === TAB_EDGE.END;
+  const lead = besideTabs(placement) && !atEnd ? railWidth() : 0;
+  return layout.panes === PANES.TWO
+    ? { start: lead + layout.lead + layout.start + layout.gap, width: layout.end }
+    : { start: lead, width: frame };
+};
+
+const styles = StyleSheet.create({
+  // A row, so the strip inside stands the frame's full height.
+  side: { flex: 1, flexDirection: "row" },
+});
 
 // Honoured once per app launch: the effect below runs again when the bar changes, and
 // re-navigating then would yank the user out of whatever tab they were on.
@@ -192,6 +248,11 @@ const TabsLayout = () => {
   const { t } = useTranslation();
   const tabs = useBarTabs();
   const tabBarScroll = useTabBarScrollValues();
+  // The room side tabs take from every screen but Quran's, which has none.
+  const placement = useTabPlacement(false);
+  const sideRoom = besideTabs(placement) ? railWidth() : 0;
+  const atEnd = placement.place === TAB_PLACE.COLUMN && placement.edge === TAB_EDGE.END;
+  const sceneSide = atEnd ? { paddingEnd: sideRoom } : { paddingStart: sideRoom };
 
   useEffect(() => {
     if (contentDbWarmupStarted) return;
@@ -233,8 +294,15 @@ const TabsLayout = () => {
     <TabBarScrollContext value={tabBarScroll}>
       <Tabs
         tabBar={renderTabBar}
-        screenOptions={{ headerShown: false }}
-        screenLayout={tabScreenLayout}>
+        screenOptions={({ route }) => ({
+          headerShown: false,
+          sceneStyle: route.name === OpeningTab.QURAN || sideRoom === 0 ? undefined : sceneSide,
+        })}
+        screenLayout={(props) => (
+          <TabsRoom quran={props.route.name === OpeningTab.QURAN}>
+            {tabScreenLayout(props)}
+          </TabsRoom>
+        )}>
         {TAB_ROUTES.map((name) => {
           const item = TAB_ITEMS.find((tab) => tab.name === name);
           return <Tabs.Screen key={name} name={name} options={item && { title: t(item.title) }} />;

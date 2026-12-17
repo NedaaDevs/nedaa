@@ -5,6 +5,7 @@ import { paneFamilyOf, type PaneFamily } from "@/components/navigation/paneFamil
 import type { SettingsListProps } from "@/components/settings/SettingsList";
 import { useSettingsListProps } from "@/components/settings/useSettingsListProps";
 import { NARROW, PanePair } from "@/components/ui/pane-pair";
+import { RouteTabs, TabsRoom } from "@/components/ui/side-rail";
 import {
   ListBesideContext,
   PaneRouteKeyContext,
@@ -30,7 +31,9 @@ const ListRoute = ({ family: { First, useHasEntries }, children }: StackFamilyPr
   const end = useHasEntries() ? <First /> : null;
   return (
     <ScreenSky>
-      <PanePair start={children} end={end} narrow={NARROW.START} />
+      <RouteTabs>
+        <PanePair start={children} end={end} narrow={NARROW.START} />
+      </RouteTabs>
     </ScreenSky>
   );
 };
@@ -72,15 +75,17 @@ const PageRoute = ({ family: { list, List }, route, children, besideList }: Stac
   ) : null;
   return (
     <ScreenSky>
-      <PanePair
-        start={start}
-        end={
-          <ListBesideContext value={two && listKey ? list.route : null}>
-            {children}
-          </ListBesideContext>
-        }
-        narrow={NARROW.END}
-      />
+      <RouteTabs>
+        <PanePair
+          start={start}
+          end={
+            <ListBesideContext value={two && listKey ? list.route : null}>
+              {children}
+            </ListBesideContext>
+          }
+          narrow={NARROW.END}
+        />
+      </RouteTabs>
     </ScreenSky>
   );
 };
@@ -113,17 +118,19 @@ const TabPageRoute = ({
   const open: OpenPage = { route: route.name, params: { ...route.params } };
   return (
     <ScreenSky>
-      <PanePair
-        start={
-          two ? (
-            <OpenBesideContext value={{ open, listKey, pageKey: route.key }}>
-              <TabPaneList List={List} />
-            </OpenBesideContext>
-          ) : null
-        }
-        end={<ListBesideContext value={two ? list.route : null}>{children}</ListBesideContext>}
-        narrow={NARROW.END}
-      />
+      <RouteTabs>
+        <PanePair
+          start={
+            two ? (
+              <OpenBesideContext value={{ open, listKey, pageKey: route.key }}>
+                <TabPaneList List={List} />
+              </OpenBesideContext>
+            ) : null
+          }
+          end={<ListBesideContext value={two ? list.route : null}>{children}</ListBesideContext>}
+          narrow={NARROW.END}
+        />
+      </RouteTabs>
     </ScreenSky>
   );
 };
@@ -132,24 +139,31 @@ const TabPageRoute = ({
 export const PaneRoute = ({ route, children, besideList }: Props) => {
   const family = paneFamilyOf(route.name);
   if (!family) return children;
+  // The tabs stay beside a family's list and page; the room is what they leave.
   if (family.listInTabs) {
     return (
-      <TabPageRoute family={family} route={route}>
-        {children}
-      </TabPageRoute>
+      <TabsRoom quran={false}>
+        <TabPageRoute family={family} route={route}>
+          {children}
+        </TabPageRoute>
+      </TabsRoom>
     );
   }
   if (family.list.route === route.name) {
     return (
-      <ListRoute family={family} route={route}>
-        {children}
-      </ListRoute>
+      <TabsRoom quran={false}>
+        <ListRoute family={family} route={route}>
+          {children}
+        </ListRoute>
+      </TabsRoom>
     );
   }
   if (!family.List && !besideList) return children;
   return (
-    <PageRoute family={family} route={route} besideList={besideList}>
-      {children}
-    </PageRoute>
+    <TabsRoom quran={false}>
+      <PageRoute family={family} route={route} besideList={besideList}>
+        {children}
+      </PageRoute>
+    </TabsRoom>
   );
 };
