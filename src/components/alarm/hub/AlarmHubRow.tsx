@@ -1,11 +1,14 @@
 import { useTranslation } from "react-i18next";
-import { Check, type LucideIcon } from "lucide-react-native";
+import type { LucideIcon } from "lucide-react-native";
 
 import { RingTime } from "@/components/alarm/RingTime";
-import { Box } from "@/components/ui/box";
-import { Icon } from "@/components/ui/icon";
 import { IconTile, ICON_TILE_TONE } from "@/components/ui/icon-tile";
-import { LIST_ROW_PART, LIST_ROW_STYLE, LIST_ROW_VARIANT } from "@/components/ui/list-row";
+import {
+  LIST_ROW_STYLE,
+  LIST_ROW_VARIANT,
+  SelectedMark,
+  selectedRowProps,
+} from "@/components/ui/list-row";
 import { Pressable } from "@/components/ui/pressable";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
@@ -56,13 +59,11 @@ export const AlarmHubRow = ({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={selected ? { selected } : undefined}
-      // An open row leads nowhere, so it has nothing to hint.
-      accessibilityHint={selected ? undefined : t("a11y.opens", { name: title })}
       flexDirection="row"
       alignItems="center"
       gap="$3"
       {...STYLE.frame}
-      {...(selected && { backgroundColor: STYLE.press?.backgroundColor })}
+      {...selectedRowProps(selected, t("a11y.opens", { name: title }))}
       pressStyle={STYLE.press}>
       <IconTile icon={icon} tone={on ? ICON_TILE_TONE.ACCENT : ICON_TILE_TONE.MUTED} />
       <VStack flex={1}>
@@ -85,12 +86,7 @@ export const AlarmHubRow = ({
           {onOff}
         </Text>
       )}
-      {selected ? (
-        // A check, not the tint alone, marks the row whose page is open.
-        <Box testID={LIST_ROW_PART.SELECTED}>
-          <Icon as={Check} size="md" color="$fg" />
-        </Box>
-      ) : null}
+      {selected ? <SelectedMark /> : null}
     </Pressable>
   );
 };

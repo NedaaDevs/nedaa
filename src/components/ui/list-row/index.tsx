@@ -97,6 +97,20 @@ export const LIST_ROW_STYLE: Record<ListRowVariant, VariantStyle> = {
   },
 };
 
+/** An open row's tint and hint; it leads nowhere, so it has nothing to hint. */
+export const selectedRowProps = (
+  selected: boolean,
+  hint: string | undefined
+): Pick<HStackProps, "backgroundColor" | "accessibilityHint"> =>
+  selected ? { backgroundColor: "$pressed" } : { accessibilityHint: hint };
+
+/** A check, not the tint alone, marks the row whose page is open. */
+export const SelectedMark = () => (
+  <Box testID={LIST_ROW_PART.SELECTED}>
+    <Icon as={Check} size="md" color="$fg" />
+  </Box>
+);
+
 type BaseProps = {
   icon?: IconProps["as"];
   /** Sets the icon in the accent on a tinted tile; bare and muted otherwise. */
@@ -285,13 +299,11 @@ export const ListRow = ({
           t
         )
       }
-      // An open row leads nowhere, so it has nothing to hint.
-      accessibilityHint={selected ? undefined : hint}
       flexDirection="row"
       alignItems="center"
       gap="$3"
       {...style.frame}
-      {...(selected && { backgroundColor: "$pressed" })}
+      {...selectedRowProps(selected, hint)}
       {...(style.press && { pressStyle: style.press })}
       {...(style.rests && scale)}
       style={lift}>
@@ -331,10 +343,7 @@ export const ListRow = ({
         </Text>
       ) : null}
       {selected ? (
-        // A check, not the tint alone, marks the row whose page is open.
-        <Box testID={LIST_ROW_PART.SELECTED}>
-          <Icon as={Check} size="md" color="$fg" />
-        </Box>
+        <SelectedMark />
       ) : (
         <Box testID={LIST_ROW_PART.CHEVRON} opacity={style.chevronOpacity}>
           <Icon
