@@ -8,6 +8,7 @@ import { dateToInt } from "@/utils/date";
 import { writeFileSync } from "@/utils/writeFileSync";
 
 import type { AthkarWidgetSnapshotData } from "@/services/athkar-db";
+import type { QadaWidgetLedger } from "@/services/qada-db";
 import type { HijriDateParts, WidgetImportantDay, WidgetRamadan } from "@/services/widgetPayloads";
 import type { DayPrayerTimes, OtherTimings, PrayerTimings } from "@/types/prayerTimes";
 
@@ -41,7 +42,16 @@ export type WidgetSnapshot = {
    * at the write credits. `periods` lets the widget turn at Fajr and Asr on its own.
    */
   athkar: { date: number; creditedDay: number; periods: AthkarSpan[] } & AthkarWidgetSnapshotData;
-  qada: { date: number; totalMissed: number; totalCompleted: number; completedToday: number };
+  qada: {
+    date: number;
+    totalMissed: number;
+    totalCompleted: number;
+    completedToday: number;
+    /** The tables the widget's record rule reads (QadaRecordRule.kt); null when unread. */
+    ledger: Omit<QadaWidgetLedger, "applied"> | null;
+    /** The newest widget tap the database holds, so the widget drops it from its journal. */
+    widgetOpsApplied: number;
+  };
   /** The place the times are for, as the app names it; empty when unknown. */
   city: string;
 };
@@ -60,7 +70,14 @@ export type WidgetSnapshotInputs = {
   athkar: AthkarWidgetSnapshotData;
   qadaTotals: { totalMissed: number; totalCompleted: number };
   qadaCompletedToday: number;
+  qadaLedger?: QadaWidgetLedger | null;
   city?: string;
+};
+
+const qadaLedgerGroup = (ledger: QadaWidgetLedger | null | undefined) => {
+  if (!ledger) return { ledger: null, widgetOpsApplied: 0 };
+  const { applied, ...tables } = ledger;
+  return { ledger: tables, widgetOpsApplied: applied };
 };
 
 /** The day the athkar period at `nowMs` credits, by the app's own rule. */
@@ -104,7 +121,12 @@ export const buildWidgetSnapshot = (input: WidgetSnapshotInputs): WidgetSnapshot
       periods: athkarSpans(input.prayerDays, input.timezone),
       ...input.athkar,
     },
-    qada: { date: today, ...input.qadaTotals, completedToday: input.qadaCompletedToday },
+    qada: {
+      date: today,
+      ...input.qadaTotals,
+      completedToday: input.qadaCompletedToday,
+      ...qadaLedgerGroup(input.qadaLedger),
+    },
     city: input.city ?? "",
   };
 };
@@ -121,10 +143,9 @@ export const todayUtcBounds = (
   };
 };
 
-// Written in full to a temp file first, so Kotlin can never read a torn document.
-// `move()` refuses an existing destination, so the target is deleted for the duration of
-// the rename; a reader in that window sees no file and takes the same path as a first
-// launch. Awaited because the native move lands on a background dispatcher.
+// Written in full to a temp file first, so Kotlin never reads a torn document.
+// expo-file-system's overwrite move deletes the target, then renames, in one native
+// call; Kotlin retries a read that finds no file. Awaited: the move runs off-thread.
 export const writeSnapshotFile = async (snapshot: WidgetSnapshot): Promise<void> => {
   const dir = new Directory(Paths.document, SNAPSHOT_DIR);
   if (!dir.exists) dir.create();
@@ -133,6 +154,5 @@ export const writeSnapshotFile = async (snapshot: WidgetSnapshot): Promise<void>
   tmp.create();
   writeFileSync(tmp, JSON.stringify(snapshot));
   const target = new File(dir, SNAPSHOT_FILE);
-  if (target.exists) target.delete();
-  await tmp.move(target);
+  await tmp.move(target, { overwrite: true });
 };

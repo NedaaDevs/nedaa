@@ -8,6 +8,7 @@ import type { PrayerTimesStore } from "@/stores/prayerTimes";
 import type { NotificationStore } from "@/stores/notification";
 
 // Stores
+import { drainWidgetOps } from "@/services/qadaWidgetOps";
 import { useQadaStore } from "@/stores/qada";
 import { useUmrahGuideStore } from "@/stores/umrahGuide";
 import { awaitPendingReapply, useProviderSettingsStore } from "@/stores/providerSettings";
@@ -62,7 +63,8 @@ export const appSetup = async (
     await pushSavedWakeTasks();
     await ensureAlarmsScheduled();
 
-    // Load qada data (needed for notification scheduling)
+    // Load qada data (needed for notification scheduling), with the widget's taps written first
+    await drainWidgetOps();
     const qadaStore = useQadaStore.getState();
     await qadaStore.loadData();
 

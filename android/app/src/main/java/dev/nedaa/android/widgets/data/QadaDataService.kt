@@ -1,39 +1,29 @@
 package dev.nedaa.android.widgets.data
 
 import android.content.Context
-import dev.nedaa.android.widgets.common.Snapshot
 import dev.nedaa.android.widgets.common.SnapshotQada
-import dev.nedaa.android.widgets.common.WidgetSnapshot
-import java.util.TimeZone
+import dev.nedaa.android.widgets.qada.QadaJournalFile
+import dev.nedaa.android.widgets.qada.QadaJournalRule
+import dev.nedaa.android.widgets.qada.QadaLedger
+import dev.nedaa.android.widgets.qada.QadaOffer
 
-/** Qada (missed fasts) totals for the widgets, read from the snapshot JS writes. */
-class QadaDataService(private val context: Context) {
+/** Qada (missed fasts) totals for the widgets, from the snapshot JS writes. */
+class QadaDataService(private val context: Context, private val qada: SnapshotQada?) {
 
     companion object {
-        /** Totals are last known; today's completions reset at midnight. */
-        internal fun summaryFrom(qada: SnapshotQada?, today: Int): QadaSummary {
+        /** The last known totals, or the drawn tables' totals when the widget has them. */
+        internal fun summaryFrom(qada: SnapshotQada?, drawn: QadaLedger? = null): QadaSummary {
             if (qada == null) return QadaSummary.empty()
-            return QadaSummary(
-                totalMissed = qada.totalMissed,
-                totalCompleted = qada.totalCompleted,
-                todayCompleted = if (qada.date == today) qada.completedToday else 0,
-            )
+            val totals = drawn?.totals ?: return QadaSummary(qada.totalMissed, qada.totalCompleted)
+            return QadaSummary(totals.missed, totals.completed)
         }
     }
 
-    private val snapshot: Snapshot? by lazy { WidgetSnapshot.load(context) }
-
-    private fun dayAt(now: Long): Int {
-        val zone = snapshot?.config?.timezone?.takeIf { it.isNotEmpty() }?.let { TimeZone.getTimeZone(it) }
-            ?: TimeZone.getDefault()
-        return WidgetSnapshot.dateIntFor(now, zone)
+    /** The totals with the widget's unwritten taps, and what it offers to tap. */
+    fun getWidgetState(now: Long): Pair<QadaSummary, QadaOffer?> {
+        val drawn = QadaJournalRule.drawn(qada?.ledger, qada?.widgetOpsApplied ?: 0L, QadaJournalFile.read(context))
+            ?: return summaryFrom(qada) to null
+        return summaryFrom(qada, drawn.ledger) to
+            QadaJournalRule.offer(drawn.ledger, drawn.journal, now)
     }
-
-    fun getQadaSummary(now: Long): QadaSummary = summaryFrom(snapshot?.qada, dayAt(now))
-
-    fun getRemainingCount(now: Long): Int = getQadaSummary(now).totalMissed
-
-    fun getCompletedCount(now: Long): Int = getQadaSummary(now).totalCompleted
-
-    fun hasQadaData(now: Long): Boolean = getQadaSummary(now).hasData
 }

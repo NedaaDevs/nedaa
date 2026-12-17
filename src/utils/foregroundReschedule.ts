@@ -7,6 +7,7 @@ import { LocationMode } from "@/enums/location";
 import { useLocationStore } from "@/stores/location";
 import { useNotificationStore } from "@/stores/notification";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
+import { drainWidgetOps } from "@/services/qadaWidgetOps";
 import { useQadaStore } from "@/stores/qada";
 import { markAppLeft, runCityCheck } from "@/services/cityCheck";
 import { syncWidgetSnapshot } from "@/services/widgetSnapshot";
@@ -56,7 +57,10 @@ const runForegroundWork = async (): Promise<void> => {
     else await ensureAlarmsScheduled();
   });
   // A day the Qada widget recorded reaches the store and its reminders.
-  await step("qada", () => useQadaStore.getState().reloadIfChanged());
+  await step("qada", async () => {
+    const qada = useQadaStore.getState();
+    return (await drainWidgetOps()) ? qada.reloadAfterWidgetWrite() : qada.reloadIfChanged();
+  });
   // Widgets draw from the refreshed window too; on iOS the athkar spans
   // roll forward so the four stored days never lapse.
   await step("widgets", syncWidgetSnapshot);

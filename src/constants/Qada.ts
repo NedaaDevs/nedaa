@@ -40,3 +40,7 @@ export type QadaReminderType = (typeof QADA_REMINDER_TYPE)[keyof typeof QADA_REM
 
 /** Test ids for the Qada home's column. */
 export const QADA_SCREEN_PART = { COLUMN: "qada-column" } as const;
+
+/** A tap on the Android widget, as its journal (QADA_WIDGET_OPS_FILE) names it. */
+export const QADA_WIDGET_OP = { RECORD: "record", UNDO: "undo" } as const;
+export type QadaWidgetOpKind = (typeof QADA_WIDGET_OP)[keyof typeof QADA_WIDGET_OP];

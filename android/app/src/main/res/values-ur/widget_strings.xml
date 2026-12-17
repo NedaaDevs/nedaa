@@ -129,6 +129,12 @@
         <item quantity="one">%2$d میں سے %1$d دن کی قضا ہو گئی</item>
         <item quantity="other">%2$d میں سے %1$d دن کی قضا ہو گئی</item>
     </plurals>
+    <string name="widget_qada_record">دن درج کریں</string>
+    <string name="widget_qada_record_hint">باقی دنوں میں سے ایک دن کم کرتا ہے۔</string>
+    <string name="widget_qada_recorded">درج ہو گیا</string>
+    <string name="widget_qada_undo">کالعدم کریں</string>
+    <string name="widget_qada_undo_label">دن کا اندراج کالعدم کریں</string>
+    <string name="widget_qada_undo_hint">یہ دن باقی دنوں میں واپس شامل کرتا ہے۔</string>
     <string name="widget_suhoor_ends">سحری کا اختتام</string>
     <string name="widget_ramadan_day_of">%2$s میں سے دن %1$s</string>
     <string name="widget_ramadan_off_body">رمضان میں سحری اور افطار کے اوقات یہاں نظر آئیں گے۔</string>

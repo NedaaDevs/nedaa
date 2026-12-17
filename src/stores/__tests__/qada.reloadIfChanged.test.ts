@@ -107,11 +107,22 @@ describe("qada store → a write made outside the app", () => {
     expect(useQadaStore.getState().writes).toBe(1);
   });
 
+  test("a widget record and its Undo reload though the totals match", async () => {
+    jest.mocked(QadaDB.getQadaFast).mockResolvedValue(fastRow(3, 1));
+    await expect(useQadaStore.getState().reloadAfterWidgetWrite()).resolves.toBe(true);
+
+    expect(QadaDB.getPendingEntries).toHaveBeenCalledTimes(1);
+    // The app's own Undo offer is withdrawn.
+    expect(useQadaStore.getState().writes).toBe(1);
+  });
+
   test("a store that has not read the database leaves it to the screen", async () => {
     useQadaStore.setState({ loaded: false });
     jest.mocked(QadaDB.getQadaFast).mockResolvedValue(fastRow(2, 2));
 
     await expect(useQadaStore.getState().reloadIfChanged()).resolves.toBe(false);
+    await expect(useQadaStore.getState().reloadAfterWidgetWrite()).resolves.toBe(false);
     expect(QadaDB.getQadaFast).not.toHaveBeenCalled();
+    expect(QadaDB.getPendingEntries).not.toHaveBeenCalled();
   });
 });

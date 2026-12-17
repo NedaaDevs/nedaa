@@ -126,6 +126,12 @@
     <plurals name="widget_qada_made_up">
         <item quantity="other">%1$d daripada %2$d hari telah diqada</item>
     </plurals>
+    <string name="widget_qada_record">Rekod sehari</string>
+    <string name="widget_qada_record_hint">Mengurangkan satu hari daripada baki hari.</string>
+    <string name="widget_qada_recorded">Direkodkan</string>
+    <string name="widget_qada_undo">Buat asal</string>
+    <string name="widget_qada_undo_label">Buat asal rekod hari itu</string>
+    <string name="widget_qada_undo_hint">Mengembalikan hari itu kepada baki hari.</string>
     <string name="widget_suhoor_ends">Sahur berakhir</string>
     <string name="widget_ramadan_day_of">Hari %1$s daripada %2$s</string>
     <string name="widget_ramadan_off_body">Waktu sahur dan berbuka dipaparkan di sini pada bulan Ramadan.</string>

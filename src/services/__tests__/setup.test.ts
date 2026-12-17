@@ -23,8 +23,21 @@ jest.mock("@/stores/providerSettings", () => ({
     getState: () => ({ clearPendingReapply: mockClearPendingReapply }),
   },
 }));
+const mockQadaCalls: string[] = [];
+jest.mock("@/services/qadaWidgetOps", () => ({
+  drainWidgetOps: async () => {
+    mockQadaCalls.push("drain");
+    return false;
+  },
+}));
 jest.mock("@/stores/qada", () => ({
-  useQadaStore: { getState: () => ({ loadData: async () => {} }) },
+  useQadaStore: {
+    getState: () => ({
+      loadData: async () => {
+        mockQadaCalls.push("load");
+      },
+    }),
+  },
 }));
 jest.mock("@/stores/umrahGuide", () => ({
   useUmrahGuideStore: { getState: () => ({ initializeDb: async () => {} }) },
@@ -71,6 +84,16 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockScreenshotMode.on = false;
   mockRunCityCheck.mockReturnValue(Promise.resolve());
+});
+
+describe("appSetup Qada", () => {
+  it("writes the widget's taps before the store loads", async () => {
+    mockQadaCalls.length = 0;
+
+    await launch(true);
+
+    expect(mockQadaCalls).toEqual(["drain", "load"]);
+  });
 });
 
 describe("appSetup city check", () => {

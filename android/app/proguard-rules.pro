@@ -38,3 +38,9 @@
 
 # Expo maps JS strings to these enums through their `value`; R8 strips it.
 -keep enum expo.modules.haptics.arguments.** { *; }
+
+# Glance creates each ActionCallback by class name through its no-arg constructor.
+-keep class * implements androidx.glance.appwidget.action.ActionCallback {
+    public <init>();
+    public *** onAction(...);
+}

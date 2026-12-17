@@ -13,7 +13,7 @@ import dev.nedaa.android.widgets.common.WidgetConfig
 import dev.nedaa.android.widgets.common.WidgetRedraw
 import java.util.concurrent.TimeUnit
 
-/** Redraws the Qada widget at each sky change and at midnight. */
+/** Redraws the Qada widget at each sky change, at midnight and when Undo ends. */
 class QadaWorker(
     private val context: Context,
     params: WorkerParameters
@@ -34,6 +34,10 @@ class QadaWorker(
                 .enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.REPLACE, workRequest)
         }
 
+        /** To the next sky change, midnight, or the end of the Undo offer. */
+        fun waitAfter(context: Context, now: Long): Long =
+            SkyRedraw.delay(context, WidgetConfig.get(context), now, listOf(QadaTaps.offerEnd(context, now)))
+
         fun cancelUpdates(context: Context) {
             WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
             WorkManager.getInstance(context).cancelUniqueWork(LEGACY_WORK_NAME)
@@ -43,8 +47,9 @@ class QadaWorker(
     override suspend fun doWork(): Result {
         return try {
             WorkManager.getInstance(context).cancelUniqueWork(LEGACY_WORK_NAME)
+            QadaTaps.prune(context)
             val wait = WidgetBoundaries.redrawThenWait(System::currentTimeMillis, { WidgetRedraw.all(context, QadaWidget(), it) }) {
-                it + SkyRedraw.delay(context, WidgetConfig.get(context), it)
+                it + waitAfter(context, it)
             }
             scheduleUpdate(context, wait)
             Result.success()
