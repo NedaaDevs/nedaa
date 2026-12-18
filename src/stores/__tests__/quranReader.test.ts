@@ -50,7 +50,7 @@ describe("quran-reader store", () => {
     expect(memoryKv.get(QURAN_STORE_KEY)).toBe(QURAN_2X);
     expect(JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY) ?? "null")).toMatchObject({
       state: { engineEnabled: false },
-      version: 3,
+      version: 4,
     });
   });
 
@@ -129,7 +129,7 @@ describe("quran-reader store", () => {
       await store.persist.rehydrate();
       expect(store.getState()).toMatchObject({
         engineEnabled: true,
-        pageSize: EnginePageSize.LARGER,
+        pageSize: null,
         view: ReaderView.SIMPLE,
         followLevel: RecitationFollowLevel.OFF,
         lastRead: place,
@@ -155,7 +155,7 @@ describe("quran-reader store", () => {
       await store.persist.rehydrate();
       expect(store.getState()).toMatchObject({
         engineEnabled: true,
-        pageSize: EnginePageSize.LARGER,
+        pageSize: null,
         view: ReaderView.SIMPLE,
         followLevel: RecitationFollowLevel.WORD,
         autoScrollPace: AutoScrollSpeed.FAST,
@@ -187,9 +187,13 @@ describe("quran-reader store", () => {
       expect(store.getState().engineEnabled).toBe(false);
     });
 
-    it("reads a 3 through migration with every setting kept", () => {
-      const saved = { engineEnabled: false, followLevel: RecitationFollowLevel.OFF };
-      expect(store.persist.getOptions().migrate?.(saved, 3)).toEqual(saved);
+    it("reads a 4 through migration with every setting kept", () => {
+      const saved = {
+        engineEnabled: false,
+        pageSize: EnginePageSize.WHOLE,
+        followLevel: RecitationFollowLevel.OFF,
+      };
+      expect(store.persist.getOptions().migrate?.(saved, 4)).toEqual(saved);
     });
 
     it.each([
@@ -203,6 +207,49 @@ describe("quran-reader store", () => {
         engineEnabled: true,
         followLevel: RecitationFollowLevel.VERSE,
       });
+    });
+  });
+
+  describe("moving to version 4", () => {
+    const place = { surah: 2, ayah: 255 };
+    const others = {
+      engineEnabled: false,
+      pageTone: PageTone.SEPIA,
+      view: ReaderView.SIMPLE,
+      followLevel: RecitationFollowLevel.WORD,
+      lastRead: place,
+      note1405Seen: true,
+    };
+    const migrate = (state: object, version: number) =>
+      store.persist.getOptions().migrate?.(state, version);
+
+    it.each([
+      ["a larger pick", EnginePageSize.LARGER],
+      ["a whole pick", EnginePageSize.WHOLE],
+      ["no pick", null],
+    ])("clears the page size of a 3 with %s and keeps every other setting", (_name, pageSize) => {
+      expect(migrate({ ...others, pageSize }, 3)).toEqual({ ...others, pageSize: null });
+    });
+
+    it.each([1, 2])("clears the page size of a %i too", (version) => {
+      expect(migrate({ ...others, pageSize: EnginePageSize.LARGER }, version)).toMatchObject({
+        ...others,
+        engineEnabled: true,
+        pageSize: null,
+      });
+    });
+
+    it("clears a stored pick once and keeps the next pick", async () => {
+      memoryKv.set(
+        QURAN_READER_STORE_KEY,
+        JSON.stringify({ state: { ...others, pageSize: EnginePageSize.LARGER }, version: 3 })
+      );
+      await store.persist.rehydrate();
+      expect(store.getState()).toMatchObject({ ...others, pageSize: null });
+
+      store.getState().setPageSize(EnginePageSize.LARGER);
+      await store.persist.rehydrate();
+      expect(store.getState().pageSize).toBe(EnginePageSize.LARGER);
     });
   });
 
@@ -228,7 +275,7 @@ describe("quran-reader store", () => {
   it("reads a stored page size back", async () => {
     memoryKv.set(
       QURAN_READER_STORE_KEY,
-      JSON.stringify({ state: { engineEnabled: true, pageSize: EnginePageSize.WHOLE }, version: 1 })
+      JSON.stringify({ state: { engineEnabled: true, pageSize: EnginePageSize.WHOLE }, version: 4 })
     );
     await store.persist.rehydrate();
     expect(store.getState().pageSize).toBe(EnginePageSize.WHOLE);
@@ -240,7 +287,7 @@ describe("quran-reader store", () => {
     store.getState().setFollowLevel(RecitationFollowLevel.WORD);
     expect(JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY) ?? "null")).toMatchObject({
       state: { followLevel: RecitationFollowLevel.WORD },
-      version: 3,
+      version: 4,
     });
   });
 
@@ -255,7 +302,7 @@ describe("quran-reader store", () => {
     await store.persist.rehydrate();
     expect(store.getState()).toMatchObject({ followLevel, engineEnabled: true });
     const written = JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY) ?? "null");
-    expect(written).toMatchObject({ state: { followLevel, engineEnabled: true }, version: 3 });
+    expect(written).toMatchObject({ state: { followLevel, engineEnabled: true }, version: 4 });
     expect(written.state).not.toHaveProperty("followPages");
   });
 
@@ -295,7 +342,7 @@ describe("quran-reader store", () => {
     store.getState().setRecitedWordLook(RecitedWordLook.COLOURED);
     expect(JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY) ?? "null")).toMatchObject({
       state: { recitedWordLook: RecitedWordLook.COLOURED },
-      version: 3,
+      version: 4,
     });
   });
 
@@ -402,7 +449,7 @@ describe("two pages on a screen where they fit", () => {
     store.getState().setTwoPages(false);
     expect(JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY) ?? "null")).toMatchObject({
       state: { twoPages: false },
-      version: 3,
+      version: 4,
     });
   });
 
@@ -452,7 +499,7 @@ describe("two pages on a screen where they fit", () => {
     memoryKv.set(QURAN_READER_STORE_KEY, JSON.stringify({ state: saved, version: 3 }));
     memoryKv.set(QURAN_BOOKMARKS_STORE_KEY, BOOKMARKS);
     await store.persist.rehydrate();
-    expect(store.getState()).toMatchObject({ ...saved, twoPages: true });
+    expect(store.getState()).toMatchObject({ ...saved, pageSize: null, twoPages: true });
     expect(memoryKv.get(QURAN_BOOKMARKS_STORE_KEY)).toBe(BOOKMARKS);
   });
 });
