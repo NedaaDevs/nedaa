@@ -126,7 +126,7 @@ class AlarmAudioManager(private val context: Context) {
         gentleWakeUpDurationMinutes: Int
     ): Boolean {
         stopAlarmSound()
-        log("Starting alarm sound=$soundName volumeLevel=$volumeLevel gentle=$gentleWakeUpEnabled/${gentleWakeUpDurationMinutes}min")
+        log("Starting alarm sound=${SoundLabel.of(soundName)} volumeLevel=$volumeLevel gentle=$gentleWakeUpEnabled/${gentleWakeUpDurationMinutes}min")
         try {
             volume = volumeLevel.coerceIn(MIN_VOLUME, 1f)
 
@@ -149,7 +149,7 @@ class AlarmAudioManager(private val context: Context) {
             }
             return true
         } catch (e: Exception) {
-            log("Failed to start alarm sound: ${e.message}")
+            log("Failed to start alarm sound: ${NativeCause.cleanMessage(e.message)}")
             cancelVolumeRamp()
             mediaPlayer?.release()
             mediaPlayer = null
@@ -165,7 +165,7 @@ class AlarmAudioManager(private val context: Context) {
             Uri.parse(soundName)
         } else {
             resourceUri(findSoundResource(soundName)).also {
-                if (it == null) log("No bundled resource for sound: $soundName")
+                if (it == null) log("No bundled resource for sound: ${SoundLabel.of(soundName)}")
             }
         }
         return listOfNotNull(
@@ -189,6 +189,8 @@ class AlarmAudioManager(private val context: Context) {
             return false
         }
         val uri = candidates[index]
+        // The position, never the address: a custom sound is a content address.
+        val source = "source ${index + 1}/${candidates.size}"
 
         // A stop (or a newer start) can run between prepareAsync and the queued
         // callbacks; a generation token plus identity check make the callback a no-op
@@ -214,9 +216,9 @@ class AlarmAudioManager(private val context: Context) {
                     if (generation == mediaPlayerGeneration && mp === mediaPlayer) {
                         try {
                             mp.start()
-                            log("MediaPlayer prepared and started: $uri")
+                            log("MediaPlayer prepared and started: $source")
                         } catch (e: Exception) {
-                            log("MediaPlayer start failed on $uri: ${e.message}")
+                            log("MediaPlayer start failed on $source: ${NativeCause.cleanMessage(e.message)}")
                             releasePlayer(mp)
                             startPlayer(candidates, startVolume, index + 1)
                         }
@@ -226,7 +228,7 @@ class AlarmAudioManager(private val context: Context) {
             player.setOnErrorListener { mp, what, extra ->
                 synchronized(this) {
                     if (generation == mediaPlayerGeneration) {
-                        log("MediaPlayer error on $uri: what=$what extra=$extra")
+                        log("MediaPlayer error on $source: what=$what extra=$extra")
                         releasePlayer(mp)
                         startPlayer(candidates, startVolume, index + 1)
                     }
@@ -236,7 +238,7 @@ class AlarmAudioManager(private val context: Context) {
             player.prepareAsync()
             true
         } catch (e: Exception) {
-            log("Cannot open $uri: ${e.message}")
+            log("Cannot open $source: ${NativeCause.cleanMessage(e.message)}")
             releasePlayer(player)
             startPlayer(candidates, startVolume, index + 1)
         }

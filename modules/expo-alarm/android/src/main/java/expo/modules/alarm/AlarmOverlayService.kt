@@ -469,7 +469,7 @@ class AlarmOverlayService : Service() {
         // Also removes the abandoned-challenge re-arm scheduled under this id.
         scheduler.cancelAlarm(alarmId)
 
-        AlarmService.stop(this)
+        AlarmService.stop(this, StopBy.SNOOZED)
         val nm = getSystemService(NotificationManager::class.java)
         nm.cancel(AlarmNotificationManager.NOTIFICATION_ID)
 
@@ -514,7 +514,7 @@ class AlarmOverlayService : Service() {
             isRunning = false
         }
 
-        AlarmService.stop(this)
+        AlarmService.stop(this, StopBy.forOutcome(outcome))
 
         val nm = getSystemService(NotificationManager::class.java)
         nm.cancel(AlarmNotificationManager.NOTIFICATION_ID)
