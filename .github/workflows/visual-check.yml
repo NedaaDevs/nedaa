@@ -19,7 +19,7 @@ on:
       - "package.json"
       - "bun.lock"
   push:
-    branches: [v3]
+    branches: [v3, master]
     paths: *paths
 
 concurrency:

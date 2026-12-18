@@ -36,9 +36,9 @@ on:
       - "metro.config.js"
       - "tsconfig.json"
       - "src/constants/E2E.ts"
-  # A schedule fires only from the default branch; v3 pushes check v3 directly.
+  # A schedule fires only from the default branch; pushes check their own branch.
   push:
-    branches: [v3]
+    branches: [v3, master]
     paths: *paths
 
 concurrency:
