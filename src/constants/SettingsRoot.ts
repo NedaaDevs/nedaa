@@ -11,6 +11,7 @@ export const SETTINGS_ROW = {
   ALARMS: "alarms",
   ATHKAR: "athkar",
   WIDGETS: "widgets",
+  FEEDBACK: "feedback",
   ABOUT: "about",
 } as const;
 
@@ -33,7 +34,7 @@ type SectionLayout = {
   rows: readonly SettingsRowId[];
 };
 
-/** Each section: its label and its rows; Rate and Share lead Nedaa. */
+/** Each section: its label and its rows; Rate and Share lead Nedaa, then Feedback. */
 export const SETTINGS_LAYOUT: readonly SectionLayout[] = [
   {
     id: SETTINGS_SECTION.MOST_USED,
@@ -55,5 +56,9 @@ export const SETTINGS_LAYOUT: readonly SectionLayout[] = [
     labelKey: "settings.sections.device",
     rows: [SETTINGS_ROW.WIDGETS],
   },
-  { id: SETTINGS_SECTION.NEDAA, labelKey: "brand.name", rows: [SETTINGS_ROW.ABOUT] },
+  {
+    id: SETTINGS_SECTION.NEDAA,
+    labelKey: "brand.name",
+    rows: [SETTINGS_ROW.FEEDBACK, SETTINGS_ROW.ABOUT],
+  },
 ];

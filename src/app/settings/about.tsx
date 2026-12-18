@@ -13,7 +13,6 @@ import {
   ListChecks,
   MapPin,
   MapPinned,
-  MessageSquareText,
   Play,
   RotateCcw,
   ShieldCheck,
@@ -69,11 +68,6 @@ const HELP_ROWS: readonly AboutRow[] = [
     destination: BACK_DESTINATION.SETTINGS_HELP,
     summaryKey: "settings.about.helpSummary",
     icon: CircleHelp,
-  },
-  {
-    destination: BACK_DESTINATION.SETTINGS_FEEDBACK,
-    summaryKey: "settings.about.feedbackSummary",
-    icon: MessageSquareText,
   },
 ];
 

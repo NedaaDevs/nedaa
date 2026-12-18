@@ -171,8 +171,7 @@ it("keeps the Feedback input mounted through a fold and restores its draft after
   const user = userEvent.setup();
   const content = "Silent at Fajr";
 
-  await user.press(start().getByRole("button", { name: label(SETTINGS_ABOUT.title) }));
-  await user.press(end().getByRole("button", { name: label(SETTINGS_FEEDBACK.title) }));
+  await user.press(start().getByRole("button", { name: label(SETTINGS_FEEDBACK.title) }));
   const input = message();
   const contact = () => screen.getByLabelText(t("feedback.contactLabel"));
   await fireEvent.changeText(input, content);
@@ -188,8 +187,7 @@ it("keeps the Feedback input mounted through a fold and restores its draft after
 
   await user.press(start().getByRole("button", { name: label(SETTINGS_PREFERENCES.title) }));
   expect(stackOf(app)).toEqual([TAB_GROUP, SETTINGS_PREFERENCES.route]);
-  await user.press(start().getByRole("button", { name: label(SETTINGS_ABOUT.title) }));
-  await user.press(end().getByRole("button", { name: label(SETTINGS_FEEDBACK.title) }));
+  await user.press(start().getByRole("button", { name: label(SETTINGS_FEEDBACK.title) }));
   expect(message().props.value).toBe(content);
   expect(contact().props.value).toBe("reader@example.com");
 
@@ -198,7 +196,7 @@ it("keeps the Feedback input mounted through a fold and restores its draft after
   await user.press(screen.getByRole("button", { name: t("feedback.send") }));
   await screen.findByText(t("feedback.success.title"));
   await act(() => router.back());
-  await user.press(end().getByRole("button", { name: label(SETTINGS_FEEDBACK.title) }));
+  await user.press(start().getByRole("button", { name: label(SETTINGS_FEEDBACK.title) }));
   expect(message().props.value).toBe("");
   expect(contact().props.value).toBe("");
 });

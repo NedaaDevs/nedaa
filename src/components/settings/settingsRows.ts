@@ -8,6 +8,7 @@ import {
   Info,
   LayoutGrid,
   MapPin,
+  MessageSquareText,
   SlidersHorizontal,
   Sun,
 } from "lucide-react-native";
@@ -78,13 +79,16 @@ export const SETTINGS_ROWS: Record<SettingsRowId, SettingsRowTarget> = {
     destination: BACK_DESTINATION.SETTINGS_WIDGETS,
     icon: LayoutGrid,
   },
+  [SETTINGS_ROW.FEEDBACK]: {
+    destination: BACK_DESTINATION.SETTINGS_FEEDBACK,
+    icon: MessageSquareText,
+  },
   [SETTINGS_ROW.ABOUT]: {
     destination: BACK_DESTINATION.SETTINGS_ABOUT,
     pages: [
       BACK_DESTINATION.SETTINGS_PRIVACY,
       BACK_DESTINATION.SETTINGS_ACKNOWLEDGEMENTS,
       BACK_DESTINATION.SETTINGS_HELP,
-      BACK_DESTINATION.SETTINGS_FEEDBACK,
     ],
     icon: Info,
   },
