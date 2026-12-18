@@ -2,8 +2,8 @@
 // the screens must bind to the mock below, not to its empty one.
 import { rootScreenLayout } from "@/components/navigation/screen-edge";
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
-import { Stack } from "expo-router";
+import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { router, Stack } from "expo-router";
 import { renderRouter, screen } from "expo-router/testing-library";
 import { act, fireEvent, within } from "@testing-library/react-native";
 import { getTokenValue } from "tamagui";
@@ -17,6 +17,8 @@ import { TAB_BAR_ITEM_PART } from "@/components/ui/tab-bar-item";
 import { ScreenSky } from "@/components/ui/sky-background";
 import { UmrahPrepareTopic } from "@/components/umrah/UmrahPrepareScreen";
 import { REGION_KIND } from "@/constants/Fold";
+import { DEVICE_CLASS, useDeviceClass } from "@/hooks/useDeviceClass";
+import { usePaneWidth } from "@/hooks/usePaneLayout";
 import { FoldProvider } from "@/hooks/useFold";
 import { reportRegions, resetRegions } from "@/test-helpers/reservedRegionsMock";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
@@ -111,6 +113,70 @@ afterEach(async () => {
 });
 
 describe("the tabs while a page is open beside its list", () => {
+  it("gives a pushed page the whole compact frame after folding with a system bar edge", async () => {
+    const { HOME, SETTINGS_FEEDBACK } = BACK_DESTINATION;
+    const DRAFT = "feedback draft";
+    const SCROLL = "feedback scroll";
+    const ROOM = "feedback pane width";
+    const MESSAGE = "Window closes over the form";
+    const Detail = () => {
+      const [draft, setDraft] = useState("");
+      const width = usePaneWidth();
+      const deviceClass = useDeviceClass();
+      return (
+        <ScrollView testID={SCROLL}>
+          <Text>{deviceClass}</Text>
+          <Text testID={ROOM}>{width}</Text>
+          <TextInput testID={DRAFT} value={draft} onChangeText={setDraft} />
+        </ScrollView>
+      );
+    };
+
+    mockEdge = APPLE_EDGE.TRAILING;
+    await setWindow(WINDOWS.duoInner);
+    await renderRouter(
+      {
+        [LAYOUT]: () => (
+          <Stack screenOptions={{ headerShown: false }} screenLayout={rootScreenLayout} />
+        ),
+        [HOME.route]: () => <Text>{HOME.route}</Text>,
+        [SETTINGS_FEEDBACK.route]: Detail,
+      },
+      {
+        initialUrl: HOME.href,
+        wrapper: ({ children }) => (
+          <ThemeProvider>
+            <View testID={ROOT} style={{ flex: 1 }}>
+              {children}
+            </View>
+          </ThemeProvider>
+        ),
+      }
+    );
+    await act(() => router.push(SETTINGS_FEEDBACK.href));
+    expect(screen.getByText(DEVICE_CLASS.EXPANDED)).toBeOnTheScreen();
+    expect(screen.getByTestId(SIDE_RAIL_PART.COLUMN)).toBeOnTheScreen();
+    expect(screen.getByTestId(ROOM)).toHaveTextContent(String(WINDOWS.duoInner.width - RAIL));
+    const scroll = screen.getByTestId(SCROLL);
+    await fireEvent.changeText(screen.getByTestId(DRAFT), MESSAGE);
+
+    const { width } = WINDOWS.duoOuter;
+    await setWindow(WINDOWS.duoOuter);
+    expect(screen.getByText(DEVICE_CLASS.COMPACT)).toBeOnTheScreen();
+    expect(screen.getByDisplayValue(MESSAGE)).toBeOnTheScreen();
+    expect(screen.getByTestId(SCROLL)).toBe(scroll);
+    expect({
+      span: (await spans(width, AppDirection.LTR)).span(screen.getByTestId(PANE_PART.END)),
+      room: screen.getByTestId(ROOM).props.children,
+      sideTabs: screen.queryAllByRole("tab").length,
+    }).toEqual({ span: { left: 0, width }, room: width, sideTabs: 0 });
+
+    await setWindow(WINDOWS.duoInner);
+    expect(screen.getByTestId(SIDE_RAIL_PART.COLUMN)).toBeOnTheScreen();
+    expect(screen.getByDisplayValue(MESSAGE)).toBeOnTheScreen();
+    expect(screen.getByTestId(SCROLL)).toBe(scroll);
+  });
+
   it("keeps them in a rail on a wide window", async () => {
     await setWindow(IPAD_TURNED);
     await renderPage();

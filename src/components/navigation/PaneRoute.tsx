@@ -145,7 +145,7 @@ export const PaneRoute = ({ route, children, besideList }: Props) => {
   // The tabs stay beside a family's list and page; the room is what they leave.
   if (family.listInTabs) {
     return (
-      <TabsRoom quran={false}>
+      <TabsRoom quran={false} pushed>
         <TabPageRoute family={family} route={route}>
           {children}
         </TabPageRoute>
@@ -154,7 +154,7 @@ export const PaneRoute = ({ route, children, besideList }: Props) => {
   }
   if (family.list.route === route.name) {
     return (
-      <TabsRoom quran={false}>
+      <TabsRoom quran={false} pushed>
         <ListRoute family={family} route={route}>
           {children}
         </ListRoute>
@@ -163,7 +163,7 @@ export const PaneRoute = ({ route, children, besideList }: Props) => {
   }
   if (!family.List && !besideList) return children;
   return (
-    <TabsRoom quran={false}>
+    <TabsRoom quran={false} pushed>
       <PageRoute family={family} route={route} besideList={besideList}>
         {children}
       </PageRoute>
