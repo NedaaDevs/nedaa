@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, userEvent } from "@testing-library/react-native";
+import { act, fireEvent, screen, userEvent, within } from "@testing-library/react-native";
 import { createContext, createRef, type ComponentProps, type ReactNode } from "react";
 import { Pressable, StyleSheet } from "react-native";
 
@@ -13,6 +13,8 @@ import FullChrome, {
 } from "@/components/quran/engine/chrome/FullChrome";
 import SimpleChrome, { SIMPLE_CHROME_PART } from "@/components/quran/engine/chrome/SimpleChrome";
 import { TRAY_PART } from "@/components/quran/engine/chrome/Tray";
+import { PaperTheme } from "@/components/quran/engine/PaperTheme";
+import { ACTIONSHEET_PART } from "@/components/ui/actionsheet";
 import { ICON_SIZES } from "@/components/ui/icon/sizing";
 import { Pressable as Control } from "@/components/ui/pressable";
 import {
@@ -25,15 +27,19 @@ import {
   AUDIO_PROGRESS,
   AUDIO_SOURCE,
 } from "@/constants/AudioPlayer";
+import { NEDAA_DARK, NEDAA_LIGHT } from "@/constants/Palette";
 import { QURAN_PLAY_ERROR } from "@/constants/QuranListen";
-import { AutoScrollSpeed, QuranTheme } from "@/enums/quran";
+import { SHEET_CHROME_PART } from "@/constants/SheetChrome";
+import { AppMode } from "@/enums/app";
+import { AutoScrollSpeed, QuranTheme, type QuranThemeType } from "@/enums/quran";
 import { TrayItem } from "@/enums/quranReader";
 import i18n from "@/localization/i18n";
 import { usePreferencesStore } from "@/stores/preferences";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { failedView, liveView } from "@/test-helpers/audioPlayerView";
+import { BottomSheetModalProvider } from "@/test-helpers/bottomSheetMock";
 import { hostNodesIn, styleOf } from "@/test-helpers/text";
-import { renderWithTheme } from "@/test-helpers/theme";
+import { renderWithTheme, type TestTheme } from "@/test-helpers/theme";
 import { type AudioLiveState, type AudioPlayerView, type AudioSource } from "@/types/audioPlayer";
 import { QURAN_PLAYER_STATE } from "@/types/quran-audio";
 import { CHROME_HIDE_AFTER_MS } from "@/utils/readerGestures";
@@ -404,4 +410,48 @@ describe("larger reader controls", () => {
       expect(iconWidth(step)).toBe(ICON_SIZES["2xl"]);
     }
   });
+});
+
+// The reader draws its bars in the page's scheme; gorhom draws the sheet at
+// the app's root, in the phone's. The player's sheet must keep the page's.
+describe("the reader's player sheet over the page", () => {
+  const hidden = { includeHiddenElements: true };
+  const colourOf = (testID: string) =>
+    StyleSheet.flatten(screen.getByTestId(testID, hidden).props.style).backgroundColor;
+
+  it.each([
+    [AppMode.DARK, QuranTheme.LIGHT, NEDAA_LIGHT],
+    [AppMode.LIGHT, QuranTheme.DARK, NEDAA_DARK],
+  ] as [TestTheme, QuranThemeType, typeof NEDAA_LIGHT][])(
+    "draws the sheet in the page's scheme: phone %s, page %s",
+    async (phone, paper, palette) => {
+      mockViews.quran = playing(AUDIO_SOURCE.QURAN);
+      await renderWithTheme(
+        <BottomSheetModalProvider>
+          <PaperTheme quranTheme={paper}>
+            <FullChrome
+              page={42}
+              quranTheme={paper}
+              onTurn={jest.fn()}
+              onGoTo={jest.fn()}
+              actions={chromeActions()}>
+              {page}
+            </FullChrome>
+          </PaperTheme>
+        </BottomSheetModalProvider>,
+        { theme: phone }
+      );
+      await wait(QUIET_MS);
+      await tap();
+
+      await user().press(listen());
+      expect(sheetOpen()).toBe(true);
+
+      expect(colourOf(SHEET_CHROME_PART.BACKGROUND)).toBe(palette.raised.hex);
+      expect(colourOf(ACTIONSHEET_PART.GRABBER)).toBe(palette.handle.hex);
+      const body = screen.getByTestId(ACTIONSHEET_PART.BODY, hidden);
+      const title = within(body).getByText("Al-Kahf", hidden);
+      expect(StyleSheet.flatten(title.props.style).color).toBe(palette.fg.hex);
+    }
+  );
 });

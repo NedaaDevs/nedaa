@@ -149,15 +149,20 @@ const TEXT = "ٱللَّهُ لَآ إِلَٰهَ إِلَّا هُوَ";
 const DB_PAGE = 42;
 const t = i18n.t.bind(i18n);
 
-const renderSheet = async (
+async function renderSheet(
   target: AyahPress,
-  more: { onGoTo?: (jump: AyahJump) => void; view?: ReaderView; phone?: TestTheme } = {}
-) => {
+  more: {
+    onGoTo?: (jump: AyahJump) => void;
+    view?: ReaderView;
+    phone?: TestTheme;
+    page?: ComponentProps<typeof EngineAyahSheet>["quranTheme"];
+  } = {}
+) {
   const onClose = jest.fn();
   const utils = await renderWithTheme(
     <EngineAyahSheet
       target={target}
-      quranTheme={QuranTheme.LIGHT}
+      quranTheme={more.page ?? QuranTheme.LIGHT}
       onClose={onClose}
       onGoTo={more.onGoTo}
       view={more.view}
@@ -165,7 +170,7 @@ const renderSheet = async (
     { theme: more.phone }
   );
   return { ...utils, onClose };
-};
+}
 
 // As the reader and root layout mount it: an open sheet's layer draws the toast,
 // and the root draws it once no layer is up. gorhom's portal drops the layer a
@@ -916,52 +921,59 @@ describe("EngineAyahSheet", () => {
 });
 
 describe("EngineAyahSheet in the Full view", () => {
-  it("hands gorhom a handle and a surface in the page's scheme, not the phone's", async () => {
-    const { unmount } = await renderSheet(
-      { surah: 2, ayah: 255, word: null },
-      { phone: AppMode.DARK }
-    );
-    await settle();
-    const sheet = modalProps.mock.lastCall?.[0];
-    const Handle = sheet?.handleComponent;
-    const Background = sheet?.backgroundComponent;
-    if (!sheet || !Handle || !Background) throw new Error("the sheet drew no handle or surface");
-    await act(async () => unmount());
-    // gorhom's portal host sits at the app's root, in the phone's theme.
-    await renderWithTheme(
-      <>
-        <Handle />
-        <Background style={sheet.backgroundStyle} />
-      </>,
-      { theme: AppMode.DARK }
-    );
-    const light = config.themes[AppMode.LIGHT];
-    const hidden = { includeHiddenElements: true };
-    const grabber = screen.getByTestId(ACTIONSHEET_PART.GRABBER, hidden);
-    expect(StyleSheet.flatten(grabber.props.style).backgroundColor).toBe(light.handle.val);
-    const surface = screen.getByTestId(SHEET_CHROME_PART.BACKGROUND, hidden);
-    expect(StyleSheet.flatten(surface.props.style).backgroundColor).toBe(light.raised.val);
-  });
+  it.each([
+    [AppMode.DARK, QuranTheme.LIGHT],
+    [AppMode.LIGHT, QuranTheme.NEDAA_DARK],
+  ] as const)(
+    "draws the sheet handle and surface in app theme %s on paper %s",
+    async function (phone, page) {
+      const { unmount } = await renderSheet({ surah: 2, ayah: 255, word: null }, { phone, page });
+      await settle();
+      const sheet = modalProps.mock.lastCall?.[0];
+      const Handle = sheet?.handleComponent;
+      const Background = sheet?.backgroundComponent;
+      const Container = sheet?.containerComponent;
+      if (!sheet || !Handle || !Background || !Container) {
+        throw new Error("the sheet is missing its container, handle or surface");
+      }
+      await act(async function () {
+        unmount();
+      });
+      // gorhom's portal host sits at the app's root, in the phone's theme.
+      await renderWithTheme(
+        <Container>
+          <Handle />
+          <Background style={sheet.backgroundStyle} />
+        </Container>,
+        { theme: phone }
+      );
+      const theme = config.themes[phone];
+      const hidden = { includeHiddenElements: true };
+      const grabber = screen.getByTestId(ACTIONSHEET_PART.GRABBER, hidden);
+      expect(StyleSheet.flatten(grabber.props.style).backgroundColor).toBe(theme.handle.val);
+      const surface = screen.getByTestId(SHEET_CHROME_PART.BACKGROUND, hidden);
+      expect(StyleSheet.flatten(surface.props.style).backgroundColor).toBe(theme.raised.val);
+    }
+  );
 
-  it("lays its surface and its ink on the page, with no paper theme above", async () => {
+  it("uses the app theme for the surface and text", async () => {
     await renderSheet({ surah: 2, ayah: 255, word: null }, { phone: AppMode.DARK });
     await settle();
-    const light = config.themes[AppMode.LIGHT];
+    const dark = config.themes[AppMode.DARK];
     // The surface is hidden from assistive tech, so the query includes it.
     const surface = screen.getByTestId(SHEET_CHROME_PART.BACKGROUND, {
       includeHiddenElements: true,
     });
-    expect(StyleSheet.flatten(surface.props.style).backgroundColor).toBe(light.raised.val);
+    expect(StyleSheet.flatten(surface.props.style).backgroundColor).toBe(dark.raised.val);
     const row = screen.getByText(t("quran.listen.playFromHere"));
-    expect(StyleSheet.flatten(row.props.style).color).toBe(light.fg.val);
+    expect(StyleSheet.flatten(row.props.style).color).toBe(dark.fg.val);
   });
 
-  it("draws its rows in the page's scheme, whatever the phone's", async () => {
+  it("draws its rows in the app theme", async () => {
     await renderSheet({ surah: 2, ayah: 255, word: null }, { phone: AppMode.DARK });
     await settle();
     const row = screen.getByText(t("quran.listen.playFromHere"));
-    // The sheet's page is LIGHT paper, so its text is the light scheme's ink.
-    expect(StyleSheet.flatten(row.props.style).color).toBe(config.themes[AppMode.LIGHT].fg.val);
+    expect(StyleSheet.flatten(row.props.style).color).toBe(config.themes[AppMode.DARK].fg.val);
   });
 });
 
@@ -969,12 +981,11 @@ describe("EngineAyahSheet in the Simple view", () => {
   const SIMPLE = { view: ReaderView.SIMPLE };
   const MORE = () => t("quran.ayahSheet.more");
 
-  it("draws the rows in the page's scheme, whatever the phone's", async () => {
+  it("draws the rows in the app theme", async () => {
     await renderSheet({ surah: 2, ayah: 255, word: null }, { ...SIMPLE, phone: AppMode.DARK });
     await settle();
     const row = screen.getByText(t("quran.listen.playFromHere"));
-    // The sheet's page is LIGHT paper, so its text is the light scheme's ink.
-    expect(StyleSheet.flatten(row.props.style).color).toBe(config.themes[AppMode.LIGHT].fg.val);
+    expect(StyleSheet.flatten(row.props.style).color).toBe(config.themes[AppMode.DARK].fg.val);
   });
 
   it("offers four large rows, then the way to the rest", async () => {

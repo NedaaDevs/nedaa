@@ -586,12 +586,14 @@ const QuranBody = () => {
             />
           </EngineReader>
           {engineActive ? (
-            <ReaderReciterChoice
-              ref={reciterChoiceRef}
-              player={playerRef}
-              ayahSheet={ayahSheet}
-              onActiveChange={setHandingOff}
-            />
+            <EnginePaperTheme paper={enginePaper}>
+              <ReaderReciterChoice
+                ref={reciterChoiceRef}
+                player={playerRef}
+                ayahSheet={ayahSheet}
+                onActiveChange={setHandingOff}
+              />
+            </EnginePaperTheme>
           ) : null}
 
           {/* Floating controls above the bottom chrome (≈120pt), suppressed while a
