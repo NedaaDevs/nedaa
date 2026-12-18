@@ -5,7 +5,11 @@ import { Asset } from "expo-asset";
 
 // Constants
 import { CITIES_DB_NAME, CITIES_SEED_DB_NAME, FTS_DB_OPEN_OPTIONS } from "@/constants/DB";
-import { NEAREST_CITY_INITIAL_DEGREES, NEAREST_CITY_MAX_DEGREES } from "@/constants/Cities";
+import {
+  CITY_SPELLINGS,
+  NEAREST_CITY_INITIAL_DEGREES,
+  NEAREST_CITY_MAX_DEGREES,
+} from "@/constants/Cities";
 import { appGroupId } from "@/constants/App";
 import { KM_PER_DEGREE } from "@/constants/Location";
 
@@ -53,6 +57,25 @@ const getDbDirectory = () => {
   return Paths.document;
 };
 
+/** Shorter prefixes fit too many spellings to say which city is meant. */
+const MIN_SPELLING_PREFIX = 3;
+
+const quotedPrefix = (word: string) => `"${word.replace(/"/g, '""')}"*`;
+
+/** The word as typed, or any stored spelling of the name it begins. */
+const wordQuery = (word: string): string => {
+  const typed = word.toLowerCase();
+  const stored =
+    typed.length < MIN_SPELLING_PREFIX
+      ? []
+      : Object.entries(CITY_SPELLINGS)
+          .filter(([spelling]) => spelling.startsWith(typed))
+          .map(([, name]) => name);
+  if (stored.length === 0) return quotedPrefix(word);
+
+  return `(${[word, ...stored].map(quotedPrefix).join(" OR ")})`;
+};
+
 /**
  * An FTS5 MATCH expression, or null when the query has no searchable content. Every
  * name variant is indexed in one table, so a Latin or Arabic query reaches the same row.
@@ -65,7 +88,8 @@ export const buildFtsQuery = (query: string): string | null => {
     .filter(Boolean);
   if (tokens.length === 0) return null;
 
-  return tokens.map((word) => `"${word.replace(/"/g, '""')}"*`).join(" ");
+  // FTS5 takes no implicit AND beside a bracketed group.
+  return tokens.map(wordQuery).join(" AND ");
 };
 
 /** The closest candidate to a point, or null when there are none. */

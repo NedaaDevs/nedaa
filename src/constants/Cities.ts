@@ -49,3 +49,21 @@ export const CITY_SEARCH_STATUS = {
   FAILED: "failed",
 } as const;
 export type CitySearchStatus = (typeof CITY_SEARCH_STATUS)[keyof typeof CITY_SEARCH_STATUS];
+
+/**
+ * Latin spellings people type, each with the spelling the cities database stores. The
+ * database indexes one name per language, so these match nothing on their own.
+ */
+export const CITY_SPELLINGS = {
+  mecca: "makkah",
+  medina: "madinah",
+  jidda: "jeddah",
+  quds: "jerusalem",
+  kerbala: "karbala",
+  marrakech: "marrakesh",
+  fez: "fes",
+  bombay: "mumbai",
+  calcutta: "kolkata",
+  dacca: "dhaka",
+  jogjakarta: "yogyakarta",
+} as const;

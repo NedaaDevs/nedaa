@@ -1,3 +1,7 @@
+import { DatabaseSync } from "node:sqlite";
+import { join } from "node:path";
+
+import { CITY_SPELLINGS } from "@/constants/Cities";
 import { buildFtsQuery, pickNearest, toSearchResult, type CityRow } from "@/services/cities-db";
 import type { CitySearchResult } from "@/types/cities";
 
@@ -30,11 +34,11 @@ describe("buildFtsQuery", () => {
   });
 
   test("joins multiple words so every token must match", () => {
-    expect(buildFtsQuery("New York")).toBe('"New"* "York"*');
+    expect(buildFtsQuery("New York")).toBe('"New"* AND "York"*');
   });
 
   test("collapses repeated whitespace between tokens", () => {
-    expect(buildFtsQuery("  New    York  ")).toBe('"New"* "York"*');
+    expect(buildFtsQuery("  New    York  ")).toBe('"New"* AND "York"*');
   });
 
   test("strips Arabic diacritics so a vocalized query matches stored names", () => {
@@ -52,6 +56,32 @@ describe("buildFtsQuery", () => {
 
   test("returns null when a query is nothing but diacritics", () => {
     expect(buildFtsQuery("ًٌ")).toBeNull();
+  });
+});
+
+describe("common spellings against the bundled cities", () => {
+  const db = new DatabaseSync(join(process.cwd(), "assets/db/cities-seed.db"), { readOnly: true });
+  const find = (query: string) =>
+    db
+      .prepare(
+        `SELECT name FROM city WHERE gid IN (SELECT gid FROM city_fts WHERE city_fts MATCH ?)`
+      )
+      .all(buildFtsQuery(query))
+      .map((found) => String(found.name).toLowerCase());
+
+  afterAll(() => db.close());
+
+  test.each(Object.entries(CITY_SPELLINGS))("%s finds %s", (typed, stored) => {
+    expect(find(typed)).toContain(stored);
+  });
+
+  test("finds the city before the spelling is finished", () => {
+    expect(find("Mecc")).toContain("makkah");
+  });
+
+  test("keeps every other word required", () => {
+    expect(find("Mecca nowhere")).toEqual([]);
+    expect(find("New York")).toContain("new york city");
   });
 });
 
