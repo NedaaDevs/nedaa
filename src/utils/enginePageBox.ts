@@ -1,4 +1,4 @@
-import { PAGE_HEAD_LINE } from "@/constants/Quran";
+import { LINES_PER_PAGE, PAGE_HEAD_LINE } from "@/constants/Quran";
 import { EnginePageSize, PageSide } from "@/enums/quranReader";
 import { ReaderLayoutMode, SPREAD_TOP_PAD, pagesOfSpread } from "@/utils/readerSpread";
 
@@ -33,9 +33,6 @@ export const enginePageBox = (a: PagePlace): EnginePageBox => {
 // and a page exactly a tenth wider is admitted.
 export const ENGINE_LARGER_MIN_GAIN_PERCENT = 110;
 const PERCENT = 100;
-
-// The page size a reader gets until they choose one.
-export const DEFAULT_ENGINE_PAGE_SIZE: EnginePageSize = EnginePageSize.LARGER;
 
 export type EnginePageFrame = {
   // The engine view's own size.
@@ -81,6 +78,22 @@ export const enginePageFrame = (a: PagePlace & { size: EnginePageSize }): Engine
     }
   }
 };
+
+// The height per line of a printed page fitted whole into a box, at the
+// printed spacing: the engine scales the page as one piece.
+export const engineLineHeight = (box: EnginePageBox): number =>
+  Math.min(box.w * ENGINE_PAGE_ASPECT, box.h) / LINES_PER_PAGE;
+
+// The smallest line a whole page may show by default: that of a full-width
+// page on a 360 pt phone, the narrowest common phone width.
+export const ENGINE_MIN_LINE_HEIGHT = 38;
+
+// The page size a reader gets until they choose one: the whole page wherever
+// its lines are no smaller than a phone's, the larger page elsewhere.
+export const defaultEnginePageSize = (a: PagePlace): EnginePageSize =>
+  engineLineHeight(enginePageBox(a)) >= ENGINE_MIN_LINE_HEIGHT
+    ? EnginePageSize.WHOLE
+    : EnginePageSize.LARGER;
 
 // True where a page is taller than its place on the screen, so it scrolls.
 export const enginePageScrolls = ({ view, shown }: EnginePageFrame): boolean => view.h > shown.h;

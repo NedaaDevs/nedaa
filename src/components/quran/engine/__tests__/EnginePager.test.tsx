@@ -125,7 +125,7 @@ const Host = ({
   start,
   onPageChange,
   frame,
-  pageSize,
+  pageSize = EnginePageSize.WHOLE,
   hiding = false,
   view,
   layout = layoutOf(frame),
@@ -172,7 +172,7 @@ const renderPager = async (
     frame = PHONE,
     isRTL = false,
     onPageChange = jest.fn(),
-    // Tests size the whole page unless they name another; null leaves it unset.
+    // Tests size the whole page unless they name another.
     pageSize = EnginePageSize.WHOLE,
     hiding = false,
     readerView,
@@ -180,7 +180,7 @@ const renderPager = async (
     frame?: { width: number; height: number };
     isRTL?: boolean;
     onPageChange?: (page: number) => void;
-    pageSize?: EnginePageSize | null;
+    pageSize?: EnginePageSize;
     hiding?: boolean;
     readerView?: ReaderView;
   } = {}
@@ -190,7 +190,7 @@ const renderPager = async (
       start={start}
       frame={frame}
       onPageChange={onPageChange}
-      pageSize={pageSize ?? undefined}
+      pageSize={pageSize}
       hiding={hiding}
       view={readerView}
     />,
@@ -511,8 +511,8 @@ describe("EnginePager page size on an iPad in landscape", () => {
   const scrollers = () => screen.queryAllByTestId(ENGINE_PAGE_SCROLLER);
   const larger = { frame: IPAD_LANDSCAPE, pageSize: EnginePageSize.LARGER };
 
-  it("shows the larger page until the reader chooses", async () => {
-    await renderPager(41, { frame: IPAD_LANDSCAPE, pageSize: null });
+  it("makes each page as wide as its place when the reader chose the larger page", async () => {
+    await renderPager(41, larger);
     expect(styleOf(41).width).toBe(slot);
     expect(scrollers()).toHaveLength(1);
   });
@@ -715,6 +715,7 @@ describe("EnginePager page size on an iPad in landscape", () => {
 const pagerProps = (overrides: Partial<PagerProps>): PagerProps => ({
   page: 3,
   frame: PHONE,
+  pageSize: EnginePageSize.WHOLE,
   layout: layoutOf(overrides.frame ?? PHONE),
   onPageChange: jest.fn(),
   pageUri: uri,

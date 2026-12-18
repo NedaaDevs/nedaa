@@ -2769,7 +2769,7 @@ describe("EngineReader on an iPad held sideways", () => {
     mockIpad = false;
   });
 
-  it("waits for the stored pick, asks over the larger page, and draws the whole page on Whole", async () => {
+  it("waits for the stored pick, asks over the whole page, and draws the larger page on Larger", async () => {
     const hold = holdHydration(useQuranReaderStore);
     try {
       await renderWithTheme(readerAt(41, true, MushafVersion.V4, true));
@@ -2778,12 +2778,12 @@ describe("EngineReader on an iPad held sideways", () => {
 
       await act(async () => hold.land());
       expect(screen.getByTestId(ENGINE_PAGE_SIZE_CHOICE.CARD)).toBeTruthy();
-      const larger = pageWidth();
+      const whole = pageWidth();
 
       await userEvent
         .setup()
-        .press(screen.getByRole("radio", { name: t("quran.engine.pageSize.whole") }));
-      expect(pageWidth()).toBeLessThan(larger);
+        .press(screen.getByRole("radio", { name: t("quran.engine.pageSize.larger") }));
+      expect(pageWidth()).toBeGreaterThan(whole);
     } finally {
       hold.restore();
     }
