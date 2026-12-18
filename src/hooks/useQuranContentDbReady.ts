@@ -10,6 +10,7 @@ export const useQuranContentDbReady = () => {
   const [state, setState] = useState<QuranDbReadyState>(() =>
     QuranContentDB.isContentDbReady() ? QuranDbReadyState.READY : QuranDbReadyState.LOADING
   );
+  const [requiresDownload, setRequiresDownload] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
   const loading = state === QuranDbReadyState.LOADING;
@@ -18,19 +19,29 @@ export const useQuranContentDbReady = () => {
 
   useEffect(() => {
     let cancelled = false;
+    const unsubscribe = QuranContentDB.subscribeToBlockingDownload(() => {
+      setRequiresDownload(true);
+    });
     // A failed open clears the cached promise so retry can open again.
     QuranContentDB.openQuranDb()
       .then(() => !cancelled && setState(QuranDbReadyState.READY))
       .catch(() => !cancelled && setState(QuranDbReadyState.ERROR));
     return () => {
       cancelled = true;
+      unsubscribe();
     };
   }, [attempt]);
 
   const retry = useCallback(() => {
+    setRequiresDownload(false);
     setState(QuranDbReadyState.LOADING);
     setAttempt((n) => n + 1);
   }, []);
 
-  return { state, showGate: state === QuranDbReadyState.ERROR || showLoading, retry };
+  return {
+    state,
+    requiresDownload,
+    showGate: state === QuranDbReadyState.ERROR || showLoading,
+    retry,
+  };
 };

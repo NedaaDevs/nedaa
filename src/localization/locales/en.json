@@ -2055,6 +2055,8 @@
   "quran.browse.surahs": "Surahs",
   "quran.browse.title": "Browse",
   "quran.browse.verses": "Verses",
+  "quran.db.downloadingDetail": "This happens once on this device. The pages download next.",
+  "quran.db.downloadingTitle": "Downloading the Quran text",
   "quran.db.error": "Couldn't open the Quran. Please try again.",
   "quran.db.preparing": "Preparing the Quran…",
   "quran.db.retry": "Try again",

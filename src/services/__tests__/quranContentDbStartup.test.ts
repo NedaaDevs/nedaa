@@ -63,6 +63,42 @@ describe("Quran content DB startup", () => {
     mockOpenDatabaseAsync.mockResolvedValue({ getFirstAsync: jest.fn() });
   });
 
+  it.each([false, true])(
+    "reports a blocking install only when required (stamped DB present: %s)",
+    async (installed) => {
+      if (installed) {
+        mockFiles.add(QURAN_DB_NAME);
+        mockFiles.add(versionFile);
+      }
+      const content = Promise.withResolvers<null>();
+      mockGetContent.mockReturnValue(content.promise);
+      const db = loadDb();
+      const onDownload = jest.fn();
+      const unsubscribe = db.subscribeToBlockingDownload(onDownload);
+
+      const opening = db.openQuranDb();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+
+      expect(onDownload).toHaveBeenCalledTimes(installed ? 0 : 1);
+      unsubscribe();
+      const onJoin = jest.fn();
+      const unsubscribeJoin = db.subscribeToBlockingDownload(onJoin);
+      expect(onJoin).toHaveBeenCalledTimes(installed ? 0 : 1);
+
+      content.resolve(null);
+      if (installed) {
+        await expect(opening).resolves.toBeDefined();
+      } else {
+        await expect(opening).rejects.toThrow();
+      }
+      unsubscribeJoin();
+
+      const afterOpen = jest.fn();
+      db.subscribeToBlockingDownload(afterOpen)();
+      expect(afterOpen).not.toHaveBeenCalled();
+    }
+  );
+
   it("opens the installed, stamped DB without checking the remote manifest", async () => {
     mockFiles.add(QURAN_DB_NAME);
     mockFiles.add(versionFile);

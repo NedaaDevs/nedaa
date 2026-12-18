@@ -2527,6 +2527,8 @@
   "quran.browse.surahs": "السور",
   "quran.browse.title": "تصفح",
   "quran.browse.verses": "الآيات",
+  "quran.db.downloadingDetail": "مرة واحدة فقط على هذا الجهاز، وبعدها تُنزَّل صفحات المصحف.",
+  "quran.db.downloadingTitle": "جارٍ تنزيل نص القرآن",
   "quran.db.error": "تعذّر فتح القرآن. حاول مرة أخرى.",
   "quran.db.preparing": "جارٍ تجهيز القرآن…",
   "quran.db.retry": "إعادة المحاولة",

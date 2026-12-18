@@ -6,17 +6,23 @@ import { useQuranContentDbReady } from "@/hooks/useQuranContentDbReady";
 import { QuranContentDB } from "@/services/quran-content-db";
 
 jest.mock("@/services/quran-content-db", () => ({
-  QuranContentDB: { isContentDbReady: jest.fn(), openQuranDb: jest.fn() },
+  QuranContentDB: {
+    isContentDbReady: jest.fn(),
+    openQuranDb: jest.fn(),
+    subscribeToBlockingDownload: jest.fn(),
+  },
 }));
 
 const mockReady = jest.mocked(QuranContentDB.isContentDbReady);
 const mockOpen = jest.mocked(QuranContentDB.openQuranDb);
+const mockSubscribe = jest.mocked(QuranContentDB.subscribeToBlockingDownload);
 
 describe("Quran content DB gate", () => {
   beforeEach(() => {
     jest.useFakeTimers();
     jest.resetAllMocks();
     mockReady.mockReturnValue(false);
+    mockSubscribe.mockReturnValue(jest.fn());
   });
 
   afterEach(() => jest.useRealTimers());
@@ -55,6 +61,22 @@ describe("Quran content DB gate", () => {
 
     expect(result.current.showGate).toBe(true);
   });
+  it("rechecks the blocking install on retry", async () => {
+    mockSubscribe.mockImplementationOnce((listener) => {
+      listener();
+      return jest.fn();
+    });
+    mockOpen
+      .mockRejectedValueOnce(new Error("SQLite open failed"))
+      .mockImplementation(() => new Promise(() => {}));
+    const { result } = await renderHook(useQuranContentDbReady);
+
+    expect(result.current.requiresDownload).toBe(true);
+    await act(() => result.current.retry());
+
+    expect(result.current.requiresDownload).toBe(false);
+  });
+
   it("shows loading immediately when retrying an open error", async () => {
     mockOpen
       .mockRejectedValueOnce(new Error("SQLite open failed"))

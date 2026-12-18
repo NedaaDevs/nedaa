@@ -33,6 +33,17 @@ let quranDbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 // can render ready on the first frame instead of flashing a loader while the
 // already-open connection resolves a microtask later.
 let quranDbReady = false;
+let blockingDownloadRequired = false;
+const blockingDownloadListeners = new Set<() => void>();
+
+const subscribeToBlockingDownload = (listener: () => void): (() => void) => {
+  blockingDownloadListeners.add(listener);
+  // Callers can join an open after it reaches the blocking install.
+  if (blockingDownloadRequired) listener();
+  return () => {
+    blockingDownloadListeners.delete(listener);
+  };
+};
 const boundsDbMap = new Map<MushafVersion, Promise<SQLite.SQLiteDatabase>>();
 
 // True once the content DB is open and integrity-probed; false before first open,
@@ -273,6 +284,9 @@ const ensureInstalledDbForOpen = async (): Promise<void> => {
     return;
   }
 
+  blockingDownloadRequired = true;
+  blockingDownloadListeners.forEach((listener) => listener());
+
   const content = await QuranManifestService.getContent();
   if (!content) {
     // Offline with the DB already installed → use it; otherwise fail loudly.
@@ -438,7 +452,15 @@ const openQuranDb = (): Promise<SQLite.SQLiteDatabase> => {
   }, recoverContentDb);
   if (updateScheduledFor !== opening) {
     updateScheduledFor = opening;
-    void opening.then(checkForContentUpdate, () => undefined);
+    void opening.then(
+      () => {
+        blockingDownloadRequired = false;
+        return checkForContentUpdate();
+      },
+      () => {
+        blockingDownloadRequired = false;
+      }
+    );
   }
   return opening;
 };
@@ -1042,6 +1064,7 @@ export const QuranContentDB = {
   openQuranDb,
   warmInstalledContentDb,
   isContentDbReady,
+  subscribeToBlockingDownload,
   getMutashabihatGroupForAyah,
   getMutashabihatKeysForPage,
   getMutashabihatKeysForAyahs,

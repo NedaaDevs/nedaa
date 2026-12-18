@@ -148,7 +148,12 @@ const QuranBody = () => {
   const [engineText, setEngineText] = useState<boolean | null>(null);
   const pageColors = QURAN_THEME_COLORS[pageTheme];
   const prefersDark = usePrefersDarkReader();
-  const { state: dbState, showGate: showDbGate, retry: retryDb } = useQuranContentDbReady();
+  const {
+    state: dbState,
+    requiresDownload,
+    showGate: showDbGate,
+    retry: retryDb,
+  } = useQuranContentDbReady();
   // Screenshot runs open on a fixed page so every capture frames the same spread.
   const screenshotSeed = useScreenshotSeed("quran");
   const { t } = useTranslation();
@@ -475,6 +480,7 @@ const QuranBody = () => {
     return (
       <QuranDbGate
         state={dbState}
+        requiresDownload={requiresDownload}
         showLoading={showDbGate}
         quranTheme={quranTheme}
         onRetry={retryDb}
