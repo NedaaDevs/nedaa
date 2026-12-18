@@ -33,7 +33,7 @@ describe("quranAudioTimings parse", () => {
   it("drops backward-reset duplicates, keeping strictly-increasing indices", () => {
     const map = _parseTimings({
       "2:237": [
-        [1, 0, 100],
+        [1, 0, 90],
         [2, 100, 200],
         [3, 200, 300],
         [1, 300, 400], // reset — dropped
@@ -45,7 +45,7 @@ describe("quranAudioTimings parse", () => {
     expect(map["2:237"].map((s) => s[0])).toEqual([1, 2, 3, 4]);
     // the kept segments retain their original (earlier) timings
     expect(map["2:237"]).toEqual([
-      [1, 0, 100],
+      [1, 0, 90],
       [2, 100, 200],
       [3, 200, 300],
       [4, 600, 700],

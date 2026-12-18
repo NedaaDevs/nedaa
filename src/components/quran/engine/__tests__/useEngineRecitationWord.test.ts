@@ -31,7 +31,7 @@ import {
 } from "@/components/quran/engine/useEngineRecitationWord";
 import { REPEAT_EACH, REPEAT_PASSAGE } from "@/constants/QuranRepeat";
 import { RecitationFollowLevel } from "@/enums/quranReader";
-import { CROSSED_WORD_MS } from "@/services/quran-audio/readAlongTrack";
+import { CROSSED_WORD_MS, HIGHLIGHT_LEAD_MS } from "@/services/quran-audio/readAlongTrack";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { useQuranReaderStore } from "@/stores/quranReader";
 import { answerTimingsFetch } from "@/test-helpers/quranTimings";
@@ -60,9 +60,10 @@ const wait = (ms: number) =>
 
 beforeEach(async () => {
   jest.useFakeTimers({ now: START });
+  // Each fixture ayah leaves a gap after word 1: a gap-free ayah keeps the verse mark.
   answerTimingsFetch({
     "18:1": [
-      [1, 0, 1000],
+      [1, 0, 950],
       [2, 1000, 2000],
       [3, 2000, 3000],
       [4, 3000, 6000],
@@ -99,8 +100,9 @@ describe("useEngineRecitationWord", () => {
     await report(0.5, 1);
     expect(word()).toBe(1);
 
-    // Word 2 starts 390 ms of audio after the led position.
-    await wait(380);
+    // Word 2 starts at 1000 ms of audio, ahead of the led position.
+    const untilWord2 = 1000 - 500 - HIGHLIGHT_LEAD_MS;
+    await wait(untilWord2 - 10);
     expect(word()).toBe(1);
     await wait(20);
     expect(word()).toBe(2);
@@ -160,16 +162,16 @@ describe("useEngineRecitationWord", () => {
     beforeEach(() => {
       answerTimingsFetch({
         "2:5": [
-          [1, 0, 1000],
+          [1, 0, 950],
           [2, 1000, 2000],
           [3, 2000, 6000],
         ],
         "2:6": [
-          [1, 0, 1000],
+          [1, 0, 950],
           [2, 1000, 4000],
         ],
         "2:7": [
-          [1, 0, 800],
+          [1, 0, 750],
           [2, 800, 1500],
         ],
       });
@@ -315,7 +317,7 @@ describe("useEngineRecitationWord", () => {
     const LATE = "engine-late-fixture";
     const MAP: AyahSegmentMap = {
       "18:1": [
-        [1, 0, 1000],
+        [1, 0, 950],
         [2, 1000, 2000],
         [3, 2000, 3000],
         [4, 3000, 6000],

@@ -18,27 +18,48 @@ const isValidSegment = (s: unknown): s is WordSegment =>
   typeof s[1] === "number" &&
   typeof s[2] === "number";
 
+// Whether every segment ends exactly where the next begins. The aligner behind
+// most ayahs leaves gaps at the reciter's pauses; a gap-free ayah comes from a
+// second aligner whose boundaries sit up to about a second off at those pauses,
+// so the ayah keeps the verse mark instead of a word.
+const isGapless = (segs: WordSegment[]): boolean =>
+  segs.length >= 2 && segs.every((seg, i) => i === 0 || segs[i - 1][2] === seg[1]);
+
+type ParsedTimings = {
+  map: AyahSegmentMap;
+  // Whether a segment is retained or a valid gapless ayah is omitted.
+  usable: boolean;
+};
+
 // Accept the stripped artifact shape (`{"s:a": [[...]]}`) or the raw QUL shape
 // (`{"s:a": { segments: [[...]] }}`), keeping only well-formed `[idx, start, end]`
 // triples so malformed upstream data can't feed wrong comparisons into wordAt().
-const parse = (raw: unknown): AyahSegmentMap => {
+const parse = (raw: unknown): ParsedTimings => {
   const out: AyahSegmentMap = {};
-  if (!raw || typeof raw !== "object") return out;
+  let usable = false;
+  if (!raw || typeof raw !== "object") return { map: out, usable };
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
     const segs = Array.isArray(v) ? v : (v as { segments?: unknown })?.segments;
     if (!Array.isArray(segs)) continue;
+    const valid = segs.filter(isValidSegment);
     // Keep well-formed triples whose word index strictly increases. A few ayahs
     // carry a backward index reset upstream (e.g. …11,12,13,11,12,13,14…); dropping
     // the reset segments stops wordAt() from jumping the highlight back mid-ayah —
     // the last good word simply holds through the bad span.
     const monotonic: WordSegment[] = [];
     let maxIndex = 0;
-    for (const seg of segs) {
-      if (isValidSegment(seg) && seg[0] > maxIndex) {
+    for (const seg of valid) {
+      if (seg[0] > maxIndex) {
         monotonic.push(seg);
         maxIndex = seg[0];
       }
     }
+    if (isGapless(valid)) {
+      usable ||= monotonic.length === valid.length;
+      continue;
+    }
+    if (monotonic.length === 0) continue;
+    usable = true;
     // Aligner tail repair: ~16% of ayahs end with a degenerate final segment (a
     // few-ms sliver at EOF after a >1s gap) because the aligner mis-bounds the
     // final madd word. Pull its start back to the previous segment's end so the
@@ -51,14 +72,14 @@ const parse = (raw: unknown): AyahSegmentMap => {
         monotonic[monotonic.length - 1] = [last[0], prev[2], last[2]];
       }
     }
-    if (monotonic.length > 0) out[k] = monotonic;
+    out[k] = monotonic;
   }
-  return out;
+  return { map: out, usable };
 };
 
 // Fetch + cache a recitation's word-timing map. Null when the recitation ships no
 // `timings` artifact or the fetch/parse fails (caller falls back to ayah-level
-// highlight). A response that parses to no usable segments is NOT cached, so a bad
+// highlight). An unusable response stays eligible for retry, so a bad
 // deploy/captive-portal 200 can recover on a later attempt instead of poisoning the
 // whole session.
 const load = async (recitation: QuranRecitation): Promise<AyahSegmentMap | null> => {
@@ -78,8 +99,8 @@ const load = async (recitation: QuranRecitation): Promise<AyahSegmentMap | null>
         log.w("Timings", `fetch ${res.status} for ${recitation.id}`);
         return null;
       }
-      const map = parse(await res.json());
-      if (Object.keys(map).length === 0) {
+      const { map, usable } = parse(await res.json());
+      if (!usable) {
         log.w("Timings", `empty/invalid timings for ${recitation.id} — not caching`);
         return null;
       }
@@ -180,4 +201,4 @@ export const quranAudioTimings = {
 };
 
 // Exported for unit tests.
-export const _parseTimings = parse;
+export const _parseTimings = (raw: unknown): AyahSegmentMap => parse(raw).map;

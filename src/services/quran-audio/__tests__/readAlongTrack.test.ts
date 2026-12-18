@@ -27,14 +27,15 @@ const UNLOADED = "never-loaded";
 const START = 100_000;
 
 // Word 1 opens with the file's leading silence; word 4 is the timings' tail.
+// Word 1 ends before word 2 starts: a gap-free ayah keeps the verse mark.
 const AYAH: WordSegment[] = [
-  [1, 0, 1000],
+  [1, 0, 950],
   [2, 1000, 2500],
   [3, 2500, 4000],
   [4, 4000, 4200],
 ];
 const LATE_START: WordSegment[] = [
-  [1, 300, 900],
+  [1, 300, 850],
   [2, 900, 1500],
 ];
 
@@ -183,7 +184,8 @@ describe("createReadAlongTrack wordAt", () => {
     expect(track.wordAt(600, ALL_WORDS, playing())).toMatchObject({ word: 1 });
     // One sample lands in word 4: words 2 and 3 were recited unseen. Looks
     // inside a walked word's frames, as a report arriving then, keep it lit.
-    const lit = [0, 4, 50, 60, 100].map((now) => {
+    const step = CROSSED_WORD_MS;
+    const lit = [0, 4, step, step + 10, 2 * step].map((now) => {
       const pos = 4100 + now;
       const result = track.wordAt(pos, ALL_WORDS, playing(1000 + now));
       return [result.step === READ_ALONG_STEP.WORD && result.word, track.wakeAfter(pos, 1)];

@@ -43,6 +43,7 @@ type QuranAudioState = {
   positionUpdatedAt: number;
   // How fast the position moves on from that moment: seconds of audio a second.
   positionRate: number;
+  syntheticResume: boolean;
   // A report has arrived since the queue, ayah or repeat round changed.
   ayahPositionReady: boolean;
   // Counts the seeks, so a listener tells one from a late report.
@@ -81,6 +82,23 @@ type QuranAudioState = {
   resetPlayback: () => void;
 };
 
+type ProgressClock = Pick<
+  QuranAudioState,
+  "playerState" | "position" | "duration" | "positionUpdatedAt" | "positionRate"
+>;
+
+// The position the audio has reached by `now`: the last report moved on at its
+// rate while the audio plays, capped at the track's end. A stopped or unreported
+// clock stays where it is.
+const reachedPosition = (state: ProgressClock, now: number): number => {
+  if (state.playerState !== QURAN_PLAYER_STATE.PLAYING || state.positionUpdatedAt <= 0) {
+    return state.position;
+  }
+  const moved = ((now - state.positionUpdatedAt) * state.positionRate) / 1000;
+  const end = state.duration > 0 ? state.duration : Infinity;
+  return Math.min(state.position + Math.max(moved, 0), end);
+};
+
 export const useQuranAudioStore = create<QuranAudioState>()(
   persist(
     (set) => ({
@@ -99,6 +117,7 @@ export const useQuranAudioStore = create<QuranAudioState>()(
       duration: 0,
       positionUpdatedAt: 0,
       positionRate: AUDIO_NORMAL_RATE,
+      syntheticResume: false,
       ayahPositionReady: false,
       seekVersion: 0,
       playError: null,
@@ -115,12 +134,22 @@ export const useQuranAudioStore = create<QuranAudioState>()(
             return { playbackRate };
           }
           const now = Date.now();
-          const moved = ((now - state.positionUpdatedAt) * state.positionRate) / 1000;
-          const end = state.duration > 0 ? state.duration : Infinity;
-          const position = Math.min(state.position + moved, end);
+          const position = reachedPosition(state, now);
           return { playbackRate, position, positionUpdatedAt: now, positionRate: playbackRate };
         }),
-      setPlayerState: (playerState) => set({ playerState }),
+      // Audio that stops keeps the position it reached, not its last report, which
+      // trails by up to a report interval; a resume or stall reads on from there.
+      setPlayerState: (playerState) =>
+        set((state) => {
+          if (
+            state.playerState !== QURAN_PLAYER_STATE.PLAYING ||
+            playerState === QURAN_PLAYER_STATE.PLAYING
+          ) {
+            return { playerState };
+          }
+          const now = Date.now();
+          return { playerState, position: reachedPosition(state, now), positionUpdatedAt: now };
+        }),
       setCurrentAyah: (currentSurah, currentAyah) =>
         set((state) => ({
           currentSurah,
@@ -146,6 +175,7 @@ export const useQuranAudioStore = create<QuranAudioState>()(
           duration,
           positionUpdatedAt,
           positionRate,
+          syntheticResume: false,
           ayahPositionReady: true,
           seekVersion: state.seekVersion + Number(seeked),
         })),
@@ -163,6 +193,7 @@ export const useQuranAudioStore = create<QuranAudioState>()(
           duration: 0,
           positionUpdatedAt: 0,
           positionRate: AUDIO_NORMAL_RATE,
+          syntheticResume: false,
           ayahPositionReady: false,
           playError: null,
           fromDevice: false,

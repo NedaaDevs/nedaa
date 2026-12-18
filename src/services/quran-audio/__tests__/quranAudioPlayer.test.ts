@@ -381,13 +381,19 @@ describe("a resume after a pause", () => {
     await quranAudioPlayer.playSurah(KAHF);
     audioEngineFake.state(AUDIO_STATE.PLAYING);
     useQuranAudioStore.getState().setProgress(30, 600, 1_000, 1);
+    // The pause comes 400 ms after the last report.
+    const clock = jest.spyOn(Date, "now").mockReturnValue(1_400);
     audioEngineFake.state(AUDIO_STATE.PAUSED);
 
-    jest.spyOn(Date, "now").mockReturnValue(61_000);
+    clock.mockReturnValue(61_000);
     audioEngineFake.state(AUDIO_STATE.PLAYING);
 
-    expect(store().position).toBe(30);
+    expect(store().position).toBeCloseTo(30.4);
     expect(store().positionUpdatedAt).toBe(61_000);
+    expect(store().syntheticResume).toBe(true);
+
+    store().setProgress(30.5, 600, 61_200, 1);
+    expect(store().syntheticResume).toBe(false);
   });
 
   it("keeps the last sample while playing goes on", async () => {
