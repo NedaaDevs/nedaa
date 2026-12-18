@@ -4,7 +4,12 @@ import { launchImageLibraryAsync } from "expo-image-picker";
 import { File } from "expo-file-system";
 import { Platform } from "react-native";
 
-import { FEEDBACK_IMAGE_LIMIT, IMAGE_MAX_BYTES, type FeedbackImage } from "@/constants/Feedback";
+import {
+  FEEDBACK_IMAGE_LIMIT,
+  FEEDBACK_IMAGE_PICK,
+  IMAGE_MAX_BYTES,
+  type FeedbackImagePickResult,
+} from "@/constants/Feedback";
 import { PlatformType } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { AppLogger, getInstallSource } from "@/utils/appLogger";
@@ -111,22 +116,30 @@ export const readFeedbackImageSize = (uri: string): number => {
   }
 };
 
-export const pickImageAttachment = async (): Promise<FeedbackImage | null | undefined> => {
+export const pickImageAttachment = async (): Promise<FeedbackImagePickResult> => {
   const result = await launchImageLibraryAsync({
     mediaTypes: ["images"],
     allowsEditing: false,
     allowsMultipleSelection: FEEDBACK_IMAGE_LIMIT > 1,
     selectionLimit: FEEDBACK_IMAGE_LIMIT,
   });
-  if (result.canceled) return undefined;
+  if (result.canceled) return { status: FEEDBACK_IMAGE_PICK.CANCELLED };
 
   const asset = result.assets[0];
-  if (!asset) return null;
-  const mime = asset.mimeType ?? EXT_MIME[new File(asset.uri).extension.toLowerCase()];
-  const bytes = readFeedbackImageSize(asset.uri);
-  if (!IMAGE_MIMES.includes(mime) || bytes <= 0 || bytes > IMAGE_MAX_BYTES) return null;
+  if (!asset) return { status: FEEDBACK_IMAGE_PICK.REJECTED_UNSUPPORTED };
 
-  return { kind: Attachment.IMAGE, mime, bytes, body: { uri: asset.uri } };
+  const bytes = readFeedbackImageSize(asset.uri);
+  if (!Number.isFinite(bytes) || bytes <= 0)
+    return { status: FEEDBACK_IMAGE_PICK.REJECTED_UNSUPPORTED };
+
+  const mime = asset.mimeType ?? EXT_MIME[new File(asset.uri).extension.toLowerCase()];
+  if (!IMAGE_MIMES.includes(mime)) return { status: FEEDBACK_IMAGE_PICK.REJECTED_UNSUPPORTED };
+  if (bytes > IMAGE_MAX_BYTES) return { status: FEEDBACK_IMAGE_PICK.REJECTED_TOO_LARGE };
+
+  return {
+    status: FEEDBACK_IMAGE_PICK.PICKED,
+    image: { kind: Attachment.IMAGE, mime, bytes, body: { uri: asset.uri } },
+  };
 };
 
 // One operation to the caller: onProgress reports a single 0→1 track across create/upload/submit.

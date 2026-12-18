@@ -50,6 +50,7 @@ import {
   FEEDBACK_AREA,
   FEEDBACK_AREA_KEY,
   FEEDBACK_AREA_UNSET,
+  FEEDBACK_IMAGE_PICK,
   FEEDBACK_KIND,
   FEEDBACK_SCREENSHOT_ID,
   FEEDBACK_KIND_COPY,
@@ -86,6 +87,11 @@ const KIND_ICON = {
   [FEEDBACK_KIND.OTHER]: MessageCircle,
 } as const;
 
+const IMAGE_PICK_ERROR_KEY = {
+  [FEEDBACK_IMAGE_PICK.REJECTED_TOO_LARGE]: "feedback.image.tooLarge",
+  [FEEDBACK_IMAGE_PICK.REJECTED_UNSUPPORTED]: "feedback.image.unsupported",
+} as const;
+
 type Receipt = { id: string; kind: FeedbackKind; contact: string };
 
 const FeedbackScreen = () => {
@@ -120,6 +126,7 @@ const FeedbackScreen = () => {
   }, [hydrated, presetType, presetArea, seedPreset]);
 
   const [picking, setPicking] = useState(false);
+  const [imagePickError, setImagePickError] = useState<keyof typeof IMAGE_PICK_ERROR_KEY>();
   const pickInFlight = useRef(false);
   const [choosing, setChoosing] = useState(false);
   const [needsText, setNeedsText] = useState(false);
@@ -175,15 +182,17 @@ const FeedbackScreen = () => {
       return;
     pickInFlight.current = true;
     setPicking(true);
+    setImagePickError(undefined);
     try {
       const selected = await pickImageAttachment();
-      if (selected === null) setImage(undefined, true);
-      if (selected) {
-        setImage(selected);
+      if (selected.status === FEEDBACK_IMAGE_PICK.PICKED) {
+        setImage(selected.image);
         markEdited();
+      } else if (selected.status !== FEEDBACK_IMAGE_PICK.CANCELLED) {
+        setImagePickError(selected.status);
       }
     } catch {
-      setImage(undefined, true);
+      setImagePickError(FEEDBACK_IMAGE_PICK.REJECTED_UNSUPPORTED);
     } finally {
       pickInFlight.current = false;
       setPicking(false);
@@ -441,6 +450,9 @@ const FeedbackScreen = () => {
                           <Button.Text>{t("feedback.image.add")}</Button.Text>
                         </Button>
                       )}
+                      {imagePickError ? (
+                        <ErrorLine message={t(IMAGE_PICK_ERROR_KEY[imagePickError])} announce />
+                      ) : null}
                       {imageDropCount > 0 ? (
                         <ErrorLine
                           key={imageDropCount}
