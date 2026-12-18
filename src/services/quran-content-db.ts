@@ -154,6 +154,12 @@ const installContentDb = async (
       headers: { "User-Agent": getUserAgent() },
     }).downloadAsync();
     if (!downloaded) throw new Error("[QuranContentDB] content DB download failed");
+    try {
+      bytes = Number(zipFile.size);
+    } catch {
+      // Archive size is diagnostic only.
+    }
+    report(LOG_EVENT.QURAN_DOWNLOAD_PROGRESS);
 
     step = QuranDownloadStep.UNZIP;
     report(LOG_EVENT.QURAN_DOWNLOAD_PROGRESS);
@@ -167,7 +173,6 @@ const installContentDb = async (
     if (!extracted.exists || extracted.size === 0) {
       throw new Error("[QuranContentDB] content zip missing quran.db");
     }
-    bytes = Number(extracted.size);
     logContentFileCheck(step, targetDir.exists);
     step = QuranDownloadStep.MOVE;
     report(LOG_EVENT.QURAN_DOWNLOAD_PROGRESS);

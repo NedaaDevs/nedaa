@@ -72,7 +72,7 @@ export type EngineIo = {
     url: string;
     dest: string;
     resumeState: string | null;
-    onProgress: (fraction: number) => void;
+    onProgress: (fraction: number | null, bytesWritten: number) => void;
   }) => EngineDownload;
   unzip: (zip: string, dir: string) => Promise<void>;
 };
@@ -527,11 +527,18 @@ export const createEngineData = (
             url: source.zipUrl(zip),
             dest: zipPath,
             resumeState: resume?.task ?? null,
-            onProgress: (fraction) => {
-              if (!installed) set({ progress: fraction });
+            onProgress: (fraction, bytesWritten) => {
+              bytes = bytesWritten;
+              if (!installed && fraction !== null) set({ progress: fraction });
             },
           });
-          const pausedAt = await active.done;
+          const pausedAt = await active.done.finally(() => {
+            try {
+              bytes = io.size(zipPath) || bytes;
+            } catch {
+              // Archive size is diagnostic only.
+            }
+          });
           active = null;
           downloading = false;
           if (pausedAt !== null) {

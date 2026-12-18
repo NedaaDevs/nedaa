@@ -1,3 +1,5 @@
+import type { DownloadTaskOptions } from "expo-file-system";
+
 import { expoEngineIo } from "@/services/quran-engine/engineIo";
 
 // expo-file-system as the download path uses it: files by URI, and a task
@@ -118,6 +120,25 @@ describe("expoEngineIo", () => {
     mockFiles.set(DEST, BigInt(43_000_000));
     expect(expoEngineIo.size(DEST)).toBe(43_000_000);
     expect(expoEngineIo.size("file:///cache/none")).toBe(0);
+  });
+
+  it("forwards native bytes when the transfer has no known total", async () => {
+    const resumeAsync = jest.fn().mockResolvedValue(null);
+    mockTask.fromSavable.mockImplementation((_state, options: DownloadTaskOptions) => {
+      options.onProgress?.({ bytesWritten: 5, totalBytes: -1 });
+      return { resumeAsync, savable: () => ({}) };
+    });
+    const onProgress = jest.fn();
+    const download = expoEngineIo.download({
+      url: "https://x/p.zip",
+      dest: DEST,
+      resumeState: "{}",
+      onProgress,
+    });
+
+    await download.done;
+
+    expect(onProgress).toHaveBeenCalledWith(null, 5);
   });
 
   it("starts a stale resume over, from an empty file", async () => {

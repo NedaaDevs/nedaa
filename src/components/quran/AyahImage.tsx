@@ -73,9 +73,12 @@ const AyahImage = ({
     Image.getSize(
       uri,
       (_w, h) => setSourceHeight(h),
-      () => setSourceHeight(0)
+      () => {
+        logQuranDrawError(QuranDrawError.AYAH_IMAGE, page, { surah, ayah });
+        setSourceHeight(0);
+      }
     );
-  }, [isPageMode, dirSegment, page]);
+  }, [isPageMode, dirSegment, page, surah, ayah]);
 
   const srcLineHeight =
     isPageMode && sourceHeight > 0 ? sourceHeight / LINES_PER_PAGE : IMAGE_SOURCE_LINE_HEIGHT;

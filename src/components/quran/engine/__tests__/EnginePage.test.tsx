@@ -383,9 +383,21 @@ describe("EnginePage asked to place a landing", () => {
     log.mockRestore();
   });
 
-  it("listens for no failure when no landing waits on it", async () => {
+  it("logs a page load failure without a landing", async () => {
+    const log = jest.spyOn(AppLogger, "event").mockImplementationOnce(() => {
+      throw new Error("log unavailable");
+    });
     await renderPage(5);
-    expect(screen.getByTestId("qvp-page-view").props.onError).toBeUndefined();
+    const view = screen.getByTestId("qvp-page-view");
+    await act(async () => view.props.onError?.({ message: "no page data" }));
+    expect(log).toHaveBeenCalledWith(LOG_EVENT.QURAN_DRAW_FAILED, {
+      kind: QuranDrawError.ENGINE,
+      page: 5,
+      line: 0,
+      surah: 0,
+      ayah: 0,
+    });
+    log.mockRestore();
   });
 });
 

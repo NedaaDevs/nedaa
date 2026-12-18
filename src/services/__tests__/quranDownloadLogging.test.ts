@@ -337,17 +337,19 @@ describe("content DB download diagnostics", () => {
     });
   });
 
-  it("opens the downloaded DB and records bytes even if logging throws", async () => {
+  it("reports archive bytes during download and completion even if logging throws", async () => {
     await expect(QuranContentDB.openQuranDb()).resolves.toBeDefined();
     expect(QuranContentDB.isContentDbReady()).toBe(true);
-    expect(AppLogger.event).toHaveBeenCalledWith(
-      LOG_EVENT.QURAN_DOWNLOAD_PROGRESS,
-      expect.objectContaining({
-        asset: QuranDownloadAsset.CONTENT,
-        step: QuranDownloadStep.COMPLETE,
-        bytes: 8,
-        expected_bytes: 400,
-      })
-    );
+    for (const step of [QuranDownloadStep.DOWNLOAD, QuranDownloadStep.COMPLETE]) {
+      expect(AppLogger.event).toHaveBeenCalledWith(
+        LOG_EVENT.QURAN_DOWNLOAD_PROGRESS,
+        expect.objectContaining({
+          asset: QuranDownloadAsset.CONTENT,
+          step,
+          bytes: 3,
+          expected_bytes: 400,
+        })
+      );
+    }
   });
 });
