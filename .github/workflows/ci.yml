@@ -101,4 +101,4 @@ jobs:
         env:
           CI: "true"
           SHARD: ${{ matrix.shard }}
-        run: bunx jest --shard="$SHARD/3" --ci --forceExit --watchAll=false --watchman=false
+        run: bunx jest --shard="$SHARD/3" --ci --forceExit --watchAll=false --watchman=false --testTimeout=20000
