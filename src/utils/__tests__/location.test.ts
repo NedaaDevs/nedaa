@@ -30,13 +30,14 @@ jest.mock("@/adapters/location", () => ({
   getCurrentPositionAsync: jest.fn(),
   getLastKnownPositionAsync: jest.fn(),
   hasServicesEnabledAsync: jest.fn(),
+  usesHmsLocation: () => false,
   LocationAccuracy: { LOW: 2, HIGH: 4 },
 }));
 
 // One logger for every domain, so a test can read what the module logged.
 jest.mock("@/utils/appLogger", () => {
   const log = { d: jest.fn(), i: jest.fn(), w: jest.fn(), e: jest.fn() };
-  return { AppLogger: { create: () => log } };
+  return { AppLogger: { create: () => log, event: jest.fn() } };
 });
 const log = AppLogger.create("location");
 

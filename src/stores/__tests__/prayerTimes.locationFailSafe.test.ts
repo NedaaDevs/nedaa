@@ -1,6 +1,17 @@
 import Storage from "expo-sqlite/kv-store";
 
-import { PLACE_UNKNOWN } from "@/constants/Location";
+import {
+  LOCATION_FAILURE,
+  PLACE_UNKNOWN,
+  TIMES_PLACE,
+  type TimesPlace,
+} from "@/constants/Location";
+import { LOG_EVENT } from "@/constants/LogEvents";
+import {
+  LOCATION_UPDATE_STEP,
+  TIMES_SOURCE,
+  type TimesSource,
+} from "@/constants/logEvents/placeAndTimes";
 import { LocationMode } from "@/enums/location";
 import { useLocationStore, type LocationStore } from "@/stores/location";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
@@ -87,7 +98,7 @@ jest.mock("@/utils/appLogger", () => {
     logs.set(domain, log);
     return log;
   };
-  return { AppLogger: { create } };
+  return { AppLogger: { create, event: jest.fn() } };
 });
 
 jest.mock("@/utils/date", () => ({
@@ -102,6 +113,10 @@ jest.mock("expo-widgets", () => ({ refreshAllWidgets: jest.fn() }));
 
 const locationLog = AppLogger.create("location");
 const prayerTimesLog = AppLogger.create("prayertimes");
+const logEvent = AppLogger.event as jest.Mock;
+/** The `times.shown` line a load wrote. */
+const expectShown = (source: TimesSource, place: TimesPlace) =>
+  expect(logEvent).toHaveBeenCalledWith(LOG_EVENT.TIMES_SHOWN, { source, place, today: true });
 
 const resetStores = () => {
   useLocationStore.setState({
@@ -503,15 +518,35 @@ describe("a device fix that lands after a city was chosen", () => {
     expect(locationLog.i).toHaveBeenCalledWith("Init", expect.stringContaining("abandoned fix"));
   });
 
-  it("logs a failed fix as an error while the place stays automatic", async () => {
-    mockGetLocationWithTimeout.mockRejectedValue(new Error("Location request timed out"));
+  it("logs a failed fix as an error event while the place stays automatic", async () => {
+    const failure = new Error("Location request timed out");
+    mockGetLocationWithTimeout.mockRejectedValue(failure);
 
     await expect(useLocationStore.getState().initializeLocation()).rejects.toThrow();
 
-    expect(locationLog.e).toHaveBeenCalledWith(
-      "Init",
-      "initialize location failed",
-      expect.any(Error)
+    // The event's cleaner masks the error text; the plain logger would write it raw.
+    expect(locationLog.e).not.toHaveBeenCalled();
+    expect(logEvent).toHaveBeenCalledWith(
+      LOG_EVENT.LOCATION_UPDATE_FAILED,
+      { step: LOCATION_UPDATE_STEP.INIT, failure: LOCATION_FAILURE.UNAVAILABLE },
+      failure
+    );
+  });
+
+  it("logs a failed refresh of the device place as an error event", async () => {
+    const failure = new Error("Location request timed out");
+    mockGetLocationWithTimeout.mockRejectedValue(failure);
+
+    await useLocationStore
+      .getState()
+      .updateCurrentLocation()
+      .catch(() => undefined);
+
+    expect(locationLog.e).not.toHaveBeenCalled();
+    expect(logEvent).toHaveBeenCalledWith(
+      LOG_EVENT.LOCATION_UPDATE_FAILED,
+      { step: LOCATION_UPDATE_STEP.UPDATE, failure: LOCATION_FAILURE.UNAVAILABLE },
+      failure
     );
   });
 
@@ -682,6 +717,7 @@ describe("a place verified after the default place's days were stored", () => {
     fetch.release(true);
     await load;
     expect(usingDefault()).toBe(false);
+    expectShown(TIMES_SOURCE.FETCHED, TIMES_PLACE.VERIFIED);
   });
 
   // Best effort, so a launch with no network still runs the rest of its setup.
@@ -696,6 +732,7 @@ describe("a place verified after the default place's days were stored", () => {
     expect(usePrayerTimesStore.getState().todayTimings).toEqual(storedDay(TODAY));
     expect(usePrayerTimesStore.getState().hasError).toBe(false);
     expect(prayerTimesLog.w).toHaveBeenCalledWith("Load", expect.stringContaining("refetch"));
+    expectShown(TIMES_SOURCE.KEPT, TIMES_PLACE.AWAITING_TIMES);
   });
 
   it("still throws when that refetch fails with a day missing", async () => {
@@ -707,6 +744,8 @@ describe("a place verified after the default place's days were stored", () => {
 
     expect(usingDefault()).toBe(true);
     expect(usePrayerTimesStore.getState().hasError).toBe(true);
+    expect(logEvent).toHaveBeenCalledWith(LOG_EVENT.TIMES_LOAD_FAILED, {}, expect.any(Error));
+    expect(logEvent).not.toHaveBeenCalledWith(LOG_EVENT.TIMES_SHOWN, expect.anything());
   });
 
   it("still throws when a forced refetch fails", async () => {
@@ -740,6 +779,7 @@ describe("a place verified after the default place's days were stored", () => {
 
     expect(fetchAsked).not.toHaveBeenCalled();
     expect(usingDefault()).toBe(false);
+    expectShown(TIMES_SOURCE.STORED, TIMES_PLACE.VERIFIED);
   });
 
   it("does not refetch the default place's stored days while no fix lands", async () => {
@@ -750,6 +790,7 @@ describe("a place verified after the default place's days were stored", () => {
 
     expect(fetchAsked).not.toHaveBeenCalled();
     expect(usingDefault()).toBe(true);
+    expectShown(TIMES_SOURCE.STORED, TIMES_PLACE.DEFAULT);
   });
 });
 

@@ -7,6 +7,8 @@ import { useLocationStore } from "@/stores/location";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { useProviderSettingsStore } from "@/stores/providerSettings";
 import { AppLogger } from "@/utils/appLogger";
+import { LOG_EVENT } from "@/constants/LogEvents";
+import { TIMES_STAGE } from "@/constants/logEvents/placeAndTimes";
 
 const ALADHAN = PRAYER_TIME_PROVIDERS.ALADHAN;
 const MAKKAH = ALADHAN.methods.find((m) => m.nameKey === "makkah")!.id;
@@ -132,16 +134,16 @@ describe("a failed fetch's log", () => {
 
   // The API client resolves a failed request as a response, not an Error.
   it("keeps the message of the response the API failed with", async () => {
-    const logError = jest.spyOn(AppLogger.create("prayertimes"), "e");
+    const logEvent = jest.spyOn(AppLogger, "event");
     mockGet.mockResolvedValue({ success: false, message: "Network Error" });
 
     await expect(usePrayerTimesStore.getState().getAndStorePrayerTimes(2027)).resolves.toBe(
       TIMES_FETCH.FAILED
     );
 
-    expect(logError).toHaveBeenCalledWith(
-      "Fetch",
-      "prayer times fetch failed (2027/all)",
+    expect(logEvent).toHaveBeenCalledWith(
+      LOG_EVENT.TIMES_FETCH_FAILED,
+      { stage: TIMES_STAGE.FETCH, current_year: false },
       expect.objectContaining({ message: "Network Error" })
     );
   });

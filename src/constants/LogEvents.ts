@@ -1,4 +1,5 @@
 import { BACKGROUND_TASK_LOG_EVENT } from "@/constants/logEvents/backgroundTasks";
+import { PLACE_TIMES_EVENT } from "@/constants/logEvents/placeAndTimes";
 
 // Each event names its file, level and fields. A field takes no free text,
 // so nothing the user typed or where they are can reach a log line.
@@ -117,6 +118,7 @@ export const LOG_EVENT = {
     level: LOG_LEVEL.ERROR,
     fields: {},
   },
+  ...PLACE_TIMES_EVENT,
 } as const satisfies Record<string, LogEventSpec>;
 export type LogEvent = (typeof LOG_EVENT)[keyof typeof LOG_EVENT];
 /** The `LOG_EVENT` member with this name, whatever spec carried the name. */

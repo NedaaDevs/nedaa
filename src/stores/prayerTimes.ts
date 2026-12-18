@@ -35,6 +35,13 @@ import { placeFromFacts, timesMoved } from "@/utils/placeFromFacts";
 import { LocationMode } from "@/enums/location";
 import { TIMES_PLACE } from "@/constants/Location";
 import { TIMES_FETCH, type TimesFetch } from "@/constants/PrayerTimes";
+import { LOG_EVENT } from "@/constants/LogEvents";
+import {
+  TIMES_SOURCE,
+  TIMES_STAGE,
+  type TimesSource,
+  type TimesStage,
+} from "@/constants/logEvents/placeAndTimes";
 import { AppLogger } from "@/utils/appLogger";
 import { errorText } from "@/utils/errorText";
 
@@ -144,11 +151,9 @@ const takeDeviceFixOnce = async (get: GetTimes): Promise<void> => {
   ) {
     try {
       await locationStore.getState().initializeLocation();
-    } catch (error) {
-      log.w(
-        "Load",
-        `current location failed; falling back to saved or default coordinates: ${errorText(error)}`
-      );
+    } catch {
+      // A fixed line: the error text may name the place.
+      log.w("Load", "current location failed; falling back to saved or default coordinates");
     }
   }
 };
@@ -188,14 +193,11 @@ const adjacentYearOf = (now: Date, fetchedNow: Date): { year: number; needed: bo
 const askedOf = (yearOverride?: number, month?: number) =>
   `${yearOverride ?? "current"}/${month ?? "all"}`;
 
-/** The part of a year's fetch that failed, as its log line names it. */
-const TIMES_STAGE = { FETCH: "fetch", STORE: "store" } as const;
-type TimesStage = (typeof TIMES_STAGE)[keyof typeof TIMES_STAGE];
-
-const logTimesFailure = (stage: TimesStage, asked: string, error: unknown) =>
-  log.e(
-    "Fetch",
-    `prayer times ${stage} failed (${asked})`,
+/** Logs a failed year; a failed API answer is a response, not an Error. */
+const logTimesFailure = (stage: TimesStage, yearOverride: number | undefined, error: unknown) =>
+  AppLogger.event(
+    LOG_EVENT.TIMES_FETCH_FAILED,
+    { stage, current_year: yearOverride === undefined },
     error instanceof Error ? error : new Error(errorText(error))
   );
 
@@ -208,7 +210,7 @@ const fetchYear = async (
   try {
     return await get().getPrayerTimes(yearOverride, month);
   } catch (error: unknown) {
-    logTimesFailure(TIMES_STAGE.FETCH, askedOf(yearOverride, month), error);
+    logTimesFailure(TIMES_STAGE.FETCH, yearOverride, error);
     return null;
   }
 };
@@ -237,7 +239,7 @@ const storeYear = async (
     log.i("Fetch", `stored prayer times (${asked})`);
     return TIMES_FETCH.STORED;
   } catch (error: unknown) {
-    logTimesFailure(TIMES_STAGE.STORE, asked, error);
+    logTimesFailure(TIMES_STAGE.STORE, yearOverride, error);
     return TIMES_FETCH.FAILED;
   }
 };
@@ -360,6 +362,7 @@ const loadTimes = async (
 
     const now = timeZonedNow(locationDetails.timezone);
     let landed = true;
+    let source: TimesSource = TIMES_SOURCE.STORED;
     if (required || placeNewlyVerified) {
       const reason = forceGetAndStore
         ? "forced"
@@ -380,6 +383,7 @@ const loadTimes = async (
       }
       landed = refetch.complete;
       if (refetch.stands) {
+        source = TIMES_SOURCE.FETCHED;
         await get().refreshTimingsFromDb();
         // After the refresh, so the old rows never read as verified.
         set({ usingDefaultLocation: !verified });
@@ -389,6 +393,7 @@ const loadTimes = async (
         throw new Error("Failed to fetch and store prayer times");
       } else {
         // The default place's rows and flag stand; the next load retries.
+        source = TIMES_SOURCE.KEPT;
         log.w("Load", "place-verified refetch failed; the default place's times stay");
       }
     } else {
@@ -408,9 +413,17 @@ const loadTimes = async (
     }
 
     await get().cleanupOldData();
+    AppLogger.event(LOG_EVENT.TIMES_SHOWN, {
+      source,
+      place: placeFromFacts({
+        usingDefaultLocation: get().usingDefaultLocation,
+        hasCoords: verified,
+      }),
+      today: get().todayTimings !== null,
+    });
     return landed;
   } catch (error: any) {
-    log.e("Load", "loadPrayerTimes failed", error instanceof Error ? error : undefined);
+    AppLogger.event(LOG_EVENT.TIMES_LOAD_FAILED, {}, error);
     set({
       hasError: true,
       errorMessage: error.message || "Failed to load prayer times",

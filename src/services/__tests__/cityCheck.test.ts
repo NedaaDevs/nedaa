@@ -64,7 +64,7 @@ jest.mock("@/services/cities-db", () => {
 });
 jest.mock("@/utils/phoneZone", () => ({ readPhoneZone: () => mockPhoneZone() }));
 jest.mock("@/utils/appLogger", () => ({
-  AppLogger: { create: () => mockLog, registerReportSection: jest.fn() },
+  AppLogger: { create: () => mockLog, event: jest.fn(), registerReportSection: jest.fn() },
 }));
 
 const SECOND_MS = 1_000;

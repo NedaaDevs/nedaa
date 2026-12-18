@@ -1,4 +1,5 @@
 import {
+  usesHmsLocation,
   getCurrentPositionAsync,
   getForegroundPermissionsAsync,
   getLastKnownPositionAsync,
@@ -7,6 +8,7 @@ import {
   LocationAccuracy,
   type LocationObject,
   type LocationOptions,
+  type LocationPermissionResponse,
 } from "@/adapters/location";
 import {
   FIX_SOURCE,
@@ -14,6 +16,16 @@ import {
   type FixSource,
   type LocationFailure,
 } from "@/constants/Location";
+import { LOG_EVENT } from "@/constants/LogEvents";
+import {
+  ACCURACY_CLASS,
+  LOCATION_PROVIDER,
+  PERMISSION_ANSWER,
+  PERMISSION_PRECISION,
+  type AccuracyClass,
+  type LocationProviderName,
+  type PermissionPrecision,
+} from "@/constants/logEvents/placeAndTimes";
 
 // Enums
 import { LocalPermissionStatus } from "@/enums/location";
@@ -36,6 +48,36 @@ export const LOCATION_REQUEST_TIMEOUT_EXTENDED = 35000; // 35 seconds
 export const LAST_KNOWN_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 // The cached-fix read is local; one that stalls counts as no cached fix.
 export const LAST_KNOWN_REQUEST_TIMEOUT = 3000;
+/** The widest radius, in metres, of each accuracy band a log line names. */
+const FINE_FIX_METERS = 100;
+const COARSE_FIX_METERS = 3000;
+
+const providerName = (): LocationProviderName =>
+  usesHmsLocation() ? LOCATION_PROVIDER.HMS : LOCATION_PROVIDER.SYSTEM;
+
+/** A fix's accuracy radius as a band, so the log holds no measurement. */
+export const accuracyClassOf = (meters: number | null | undefined): AccuracyClass => {
+  if (meters == null || !Number.isFinite(meters)) return ACCURACY_CLASS.UNKNOWN;
+  if (meters <= FINE_FIX_METERS) return ACCURACY_CLASS.FINE;
+  return meters <= COARSE_FIX_METERS ? ACCURACY_CLASS.COARSE : ACCURACY_CLASS.ROUGH;
+};
+
+const PRECISION_BY_ACCURACY: Readonly<Record<string, PermissionPrecision>> = {
+  fine: PERMISSION_PRECISION.PRECISE,
+  full: PERMISSION_PRECISION.PRECISE,
+  coarse: PERMISSION_PRECISION.APPROXIMATE,
+  reduced: PERMISSION_PRECISION.APPROXIMATE,
+  none: PERMISSION_PRECISION.NONE,
+};
+
+/** The precision a permission answer allows; Android and iOS name it apart. */
+export const permissionPrecisionOf = ({
+  android,
+  ios,
+}: Pick<LocationPermissionResponse, "android" | "ios">): PermissionPrecision => {
+  const accuracy = android?.accuracy ?? ios?.accuracy;
+  return (accuracy && PRECISION_BY_ACCURACY[accuracy]) || PERMISSION_PRECISION.UNKNOWN;
+};
 
 export const checkLocationPermission = async (): Promise<LocationPermission> => {
   try {
@@ -53,10 +95,28 @@ export const checkLocationPermission = async (): Promise<LocationPermission> => 
 
 export const requestLocationPermission = async () => {
   try {
-    const { status } = await requestForegroundPermissionsAsync();
-    return { granted: status === LocalPermissionStatus.GRANTED };
+    const answer = await requestForegroundPermissionsAsync();
+    const granted = answer.status === LocalPermissionStatus.GRANTED;
+    AppLogger.event(LOG_EVENT.LOCATION_PERMISSION_ANSWERED, {
+      answer: granted
+        ? PERMISSION_ANSWER.GRANTED
+        : answer.canAskAgain
+          ? PERMISSION_ANSWER.DENIED
+          : PERMISSION_ANSWER.BLOCKED,
+      precision: permissionPrecisionOf(answer),
+      provider: providerName(),
+    });
+    return { granted };
   } catch (error) {
-    log.w("Permission", `request failed: ${errorText(error)}`);
+    AppLogger.event(
+      LOG_EVENT.LOCATION_PERMISSION_ANSWERED,
+      {
+        answer: PERMISSION_ANSWER.FAILED,
+        precision: PERMISSION_PRECISION.UNKNOWN,
+        provider: providerName(),
+      },
+      error
+    );
     return { granted: false, error };
   }
 };
@@ -160,6 +220,15 @@ const readLastKnown = (maxAgeMs: number): Promise<LocationObject | null> =>
     null
   );
 
+const logFix = ({ location, source }: LocationFix): LocationFix => {
+  AppLogger.event(LOG_EVENT.LOCATION_FIX, {
+    provider: providerName(),
+    source,
+    accuracy: accuracyClassOf(location.coords.accuracy),
+  });
+  return { location, source };
+};
+
 /**
  * A device position and its source. A timed-out or unavailable read falls back
  * to a recent cached fix; with none, it rejects with a `LocationFixError`.
@@ -175,7 +244,7 @@ export const readLocation = async (
       timeoutMs,
       TIMED_OUT
     );
-    return { location, source: FIX_SOURCE.FRESH };
+    return logFix({ location, source: FIX_SOURCE.FRESH });
   } catch (error) {
     failure = asFixError(error);
   }
@@ -184,13 +253,17 @@ export const readLocation = async (
     const lastKnown = await readLastKnown(LAST_KNOWN_MAX_AGE_MS);
     if (lastKnown) {
       log.i("Position", `fresh fix failed (${failure.kind}); using the cached fix`);
-      return { location: lastKnown, source: FIX_SOURCE.LAST_KNOWN };
+      return logFix({ location: lastKnown, source: FIX_SOURCE.LAST_KNOWN });
     }
   }
   if (failure.kind !== LOCATION_FAILURE.DENIED) {
     // The cause carries the native message and the HMS diagnostics.
     const cause = failure.cause instanceof Error ? failure.cause : failure;
-    log.e("Position", `location request failed (${failure.kind})`, cause);
+    AppLogger.event(
+      LOG_EVENT.LOCATION_FIX_FAILED,
+      { provider: providerName(), failure: failure.kind },
+      cause
+    );
   }
   throw failure;
 };
