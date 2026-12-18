@@ -1,3 +1,4 @@
+import { BASMALA_TYPED } from "@/constants/HisnVerses";
 import type { QuranRef, QuranVerseEntry } from "@/types/quran";
 
 /** The verse table's shape: one entry per ayah, keyed `surah:ayah`. */
@@ -110,3 +111,18 @@ export const quranSkeleton = (text: string): string =>
     .replace(/\u0629/g, "\u0647")
     .replace(/[^\u0628-\u063A\u0641-\u0648]/g, "")
     .replace(/(.)\1+/g, "$1");
+
+const FATIHA = 1;
+const BASMALA_WORDS = BASMALA_TYPED.split(" ").length;
+
+/** An ayah as the content DB stores it, less the basmala the DB opens each
+ *  surah's first ayah with. Al-Fatiha keeps it: there it is the ayah. The
+ *  letters are compared, because surahs 95 and 97 mark it differently. */
+export const withoutBasmala = ({ surah, ayah }: AyahAt, text: string): string => {
+  if (ayah !== 1 || surah === FATIHA) return text;
+  const tokens = text.split(" ");
+  const opening = tokens.slice(0, BASMALA_WORDS).join(" ");
+  return quranSkeleton(opening) === quranSkeleton(BASMALA_TYPED)
+    ? tokens.slice(BASMALA_WORDS).join(" ")
+    : text;
+};

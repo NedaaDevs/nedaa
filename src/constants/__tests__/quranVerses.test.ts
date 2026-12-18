@@ -22,7 +22,7 @@ import { contentVerseRefs } from "@/utils/contentVerseRefs";
 import { DHIKR_PART } from "@/constants/AthkarSession";
 import { dhikrParts, findVerseSpans } from "@/utils/dhikrParts";
 import type { QuranRef } from "@/types/quran";
-import { ayahKey, quranSkeleton, refAyahs, verseText } from "@/utils/quranVerse";
+import { ayahKey, quranSkeleton, refAyahs, verseText, withoutBasmala } from "@/utils/quranVerse";
 import { buildQuranVerseTable, canonicalTable, QURAN_DB_SQL } from "@/utils/quranVerseTable";
 
 const HISN_DB = path.join(__dirname, "../../../assets/db/hisn-muslim.db");
@@ -122,6 +122,20 @@ const HAS_QURAN_DB = existsSync(QURAN_DB);
       });
       db.close();
       expect(table).toStrictEqual({ ...QURAN_VERSES });
+    });
+
+    it("opens no surah's first ayah but Al-Fatiha's with the basmala once it is dropped", () => {
+      const db = new DatabaseSync(QURAN_DB, { readOnly: true });
+      const firsts = db
+        .prepare("SELECT surah_number AS surah, text FROM ayahs WHERE ayah_number = 1")
+        .all() as { surah: number; text: string }[];
+      const headed = db.prepare(QURAN_DB_SQL.BASMALA_SURAHS).all();
+      db.close();
+      const cut = firsts.filter(({ surah, text }) => {
+        const rest = withoutBasmala({ surah, ayah: 1 }, text);
+        return rest === text.split(" ").slice(4).join(" ") && rest !== "";
+      });
+      expect(cut.map((row) => row.surah)).toEqual(headed.map((row) => Number(row.number)));
     });
 
     it("pins the DB the digest was built from", () => {

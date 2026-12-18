@@ -7,6 +7,7 @@ import {
   refAyahs,
   verseText,
   verseWords,
+  withoutBasmala,
 } from "@/utils/quranVerse";
 import { buildQuranVerseTable, type QuranDbReader } from "@/utils/quranVerseTable";
 
@@ -174,5 +175,29 @@ describe("quranSkeleton", () => {
 
   it("tells different words apart", () => {
     expect(quranSkeleton("رَبَّنَا")).not.toBe(quranSkeleton("رَبِّكُمْ"));
+  });
+});
+
+describe("withoutBasmala", () => {
+  const BODY = "وَٱلتِّينِ وَٱلزَّيْتُونِ";
+  const first = (surah: number, text: string) => withoutBasmala({ surah, ayah: 1 }, text);
+
+  it.each(["بِسْمِ", "بِّسْمِ"])("drops an opening basmala that starts %s", (word) => {
+    expect(first(95, `${word} ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ ${BODY}`)).toBe(BODY);
+  });
+
+  it("keeps Al-Fatiha's basmala, which is its first ayah", () => {
+    const basmala = "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ";
+    expect(first(1, basmala)).toBe(basmala);
+  });
+
+  it("keeps a first ayah that opens with other words", () => {
+    const text = "بَرَآءَةٌ مِّنَ ٱللَّهِ وَرَسُولِهِۦٓ إِلَى ٱلَّذِينَ";
+    expect(first(9, text)).toBe(text);
+  });
+
+  it("keeps a later ayah whole", () => {
+    const text = `بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ ${BODY}`;
+    expect(withoutBasmala({ surah: 27, ayah: 30 }, text)).toBe(text);
   });
 });

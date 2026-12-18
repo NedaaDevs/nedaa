@@ -1,9 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AccessibilityInfo, Pressable, ScrollView, Text, View, StyleSheet } from "react-native";
+import {
+  AccessibilityInfo,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+  StyleSheet,
+} from "react-native";
 import { YStack } from "tamagui";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
+import { PlatformType } from "@/enums/app";
 import {
   BookmarkColor,
   HighlightColor,
@@ -29,6 +38,7 @@ import { useQuranAudioStore } from "@/stores/quranAudio";
 import { QURAN_PLAYER_STATE, QURAN_QUEUE_KIND } from "@/types/quran-audio";
 import { useMutashabihatKeys } from "@/hooks/useMutashabihatKeys";
 import { juzForPage } from "@/utils/juz";
+import { withoutBasmala } from "@/utils/quranVerse";
 import { localizedSurahName } from "@/utils/surahName";
 import AyahText from "@/components/quran/AyahText";
 import PageHeader from "@/components/quran/PageHeader";
@@ -57,6 +67,13 @@ const BASMALA =
   "\u0628\u0650\u0633\u0652\u0645\u0650 \u0627\u0644\u0644\u0651\u064E\u0647\u0650 \u0627\u0644\u0631\u0651\u064E\u062D\u0652\u0645\u064E\u0640\u0670\u0646\u0650 \u0627\u0644\u0631\u0651\u064E\u062D\u0650\u064A\u0645\u0650";
 
 const NO_BASMALA_SURAHS = [1, 9];
+
+// iOS justifies by squeezing a line's last mark into its letter, so it aligns to
+// the paragraph's start: `direction` sets that to the right in every app language.
+const flowAlign = () =>
+  Platform.OS === PlatformType.IOS
+    ? ({ textAlign: "auto", direction: "rtl" } as const)
+    : ({ textAlign: "justify" } as const);
 
 const TextPage = ({
   page,
@@ -190,7 +207,7 @@ const TextPage = ({
     if (!selectedAyah) setHighlightedAyah(null);
   }, [selectedAyah]);
 
-  // Group consecutive ayahs by surah and flow each group as one justified block
+  // Group consecutive ayahs by surah and flow each group as one block
   // so verses run continuously.
   const renderContent = () => {
     const blocks: React.ReactNode[] = [];
@@ -254,13 +271,14 @@ const TextPage = ({
       blocks.push(
         <Text
           key={`surah-flow-${surah}`}
+          testID={`surah-flow-${surah}`}
           allowFontScaling={false}
           style={{
             fontSize,
             lineHeight: fontSize * 2,
             color: quranBodyInk(quranTheme),
             fontFamily: QURAN_TEXT_FONT,
-            textAlign: "justify",
+            ...flowAlign(),
             writingDirection: "rtl",
             marginBottom: 14,
           }}>
@@ -271,7 +289,7 @@ const TextPage = ({
                 key={`${surah}-${ayah.ayahNumber}`}
                 surahNumber={surah}
                 ayahNumber={ayah.ayahNumber}
-                text={ayah.text}
+                text={withoutBasmala({ surah, ayah: ayah.ayahNumber }, ayah.text)}
                 quranTheme={quranTheme}
                 isHighlighted={
                   highlightedAyah?.surah === surah && highlightedAyah?.ayah === ayah.ayahNumber
