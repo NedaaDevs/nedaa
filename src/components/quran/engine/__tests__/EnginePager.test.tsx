@@ -799,6 +799,14 @@ describe("EnginePager's order under a screen reader", () => {
 });
 
 describe("EnginePager word follow", () => {
+  beforeEach(() => {
+    // Progress reports drive playback in these tests.
+    jest.useFakeTimers({ now: 100_000 });
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   const page = 42;
   const pickAyah = () => {
     const ayah = getEnginePageIndex().firstAyahOn(page);
@@ -829,14 +837,15 @@ describe("EnginePager word follow", () => {
     const first = pickAyah();
     const next = { ...first, ayah: first.ayah + 1 };
     // Word 3 of the first ayah is the timings' tail: the page prints two words.
+    // Word 1 ends before word 2 starts: a gap-free ayah keeps the verse mark.
     answerTimingsFetch({
       [ayahKey(first)]: [
-        [1, 0, 1000],
+        [1, 0, 950],
         [2, 1000, 3000],
         [3, 3000, 3200],
       ],
       [ayahKey(next)]: [
-        [1, 0, 1500],
+        [1, 0, 1450],
         [2, 1500, 3000],
       ],
     });

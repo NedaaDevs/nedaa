@@ -56,12 +56,17 @@ describe("listen place recorder", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    // The store reads the clock the reports are stamped on.
+    jest.spyOn(Date, "now").mockImplementation(() => clock);
     useListenVoices.setState({ voices: {} });
     useQuranAudioStore.getState().resetPlayback();
     useListenPlaceStore.setState({ recent: [] });
     stop = startListenPlaceRecorder();
   });
-  afterEach(() => stop());
+  afterEach(() => {
+    stop();
+    jest.mocked(Date.now).mockRestore();
+  });
 
   it("keeps where a surah stopped, in the voice it played in", () => {
     tap(18);

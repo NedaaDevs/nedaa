@@ -32,3 +32,10 @@ export const READ_ALONG_CROSSED = {
   WALK: "walk",
 } as const;
 export type ReadAlongCrossed = (typeof READ_ALONG_CROSSED)[keyof typeof READ_ALONG_CROSSED];
+
+/** Recitations whose word timings were measured against their audio. */
+export const MEASURED_RECITATION = {
+  MINSHAWI_MURATTAL: "minshawi-murattal",
+  MAHER_MURATTAL: "maher-al-mu-aiqly-murattal-hafs-948",
+} as const;
+export type MeasuredRecitation = (typeof MEASURED_RECITATION)[keyof typeof MEASURED_RECITATION];

@@ -876,7 +876,11 @@ class QuranAudioPlayer {
       const { playerState, playbackRate } = this.store;
       // The live clock counts from the last sample; a resume starts it again.
       if (playerState !== QURAN_PLAYER_STATE.PLAYING) {
-        useQuranAudioStore.setState({ positionUpdatedAt: Date.now(), positionRate: playbackRate });
+        useQuranAudioStore.setState({
+          positionUpdatedAt: Date.now(),
+          positionRate: playbackRate,
+          syntheticResume: true,
+        });
       }
       this.store.setPlayerState(QURAN_PLAYER_STATE.PLAYING);
     } else if (state === AUDIO_STATE.BUFFERING) {

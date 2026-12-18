@@ -35,7 +35,8 @@ jest.mock("@/services/quran-manifest", () => ({
 }));
 jest.mock("@/services/quran-audio/quranReciterRegistry", () => ({
   quranReciterRegistry: {
-    getRecitationById: async () => ({ id: "minshawi-murattal", granularity: "ayah" }),
+    // An unmeasured recitation: its timings are read as published.
+    getRecitationById: async () => ({ id: "read-along-fixture", granularity: "ayah" }),
   },
 }));
 jest.mock("@/services/quran-audio/quranAudioTimings", () => ({
@@ -69,14 +70,15 @@ import { act, renderHook } from "@testing-library/react-native";
 
 import { useReadAlongWord } from "@/hooks/useReadAlongWord";
 import { quranAudioTimings } from "@/services/quran-audio/quranAudioTimings";
+import { FIRST_WORD_LEAD_IN_MS, HIGHLIGHT_LEAD_MS } from "@/services/quran-audio/readAlongTrack";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { answerTimingsFetch, timedRecitation } from "@/test-helpers/quranTimings";
 import { QURAN_PLAYER_STATE } from "@/types/quran-audio";
 /* eslint-enable import/first */
 
 const START = 100_000;
-// The highlight leads the audio by this much clock time; see the hook.
-const LEAD_MS = 110;
+// The highlight leads the audio by this much clock time; see the track.
+const LEAD_MS = HIGHLIGHT_LEAD_MS;
 
 const wordAt = jest.mocked(quranAudioTimings.wordAt);
 const nextWordStartAfter = jest.mocked(quranAudioTimings.nextWordStartAfter);
@@ -227,7 +229,7 @@ describe("useReadAlongWord publishing", () => {
     await settle();
     await report(0.2, 1);
     expect(published()).toEqual([null]);
-    await reportLater(0.4);
+    await reportLater(FIRST_WORD_LEAD_IN_MS / 1000);
     expect(published()).toEqual([null, 1]);
   });
 
@@ -325,13 +327,13 @@ describe("useReadAlongWord on loaded timings", () => {
   beforeAll(async () => {
     answerTimingsFetch({
       "18:1": [
-        [1, 0, 1000],
+        [1, 0, 950],
         [2, 1000, 2000],
         [3, 2000, 3000],
         [4, 3000, 6000],
       ],
     });
-    await real.load(timedRecitation("minshawi-murattal"));
+    await real.load(timedRecitation("read-along-fixture"));
   });
   beforeEach(() => {
     wordAt.mockImplementation(real.wordAt);

@@ -1,4 +1,5 @@
 import { AUDIO_NORMAL_RATE } from "@/constants/AudioEngine";
+import { timingsAheadOfAudioMs } from "@/constants/ReadAlong";
 import {
   READ_ALONG_CROSSED,
   READ_ALONG_HOLD,
@@ -18,8 +19,9 @@ const MAX_WAKE_MS = 1000;
 const BOUNDARY_SLACK_MS = 8;
 
 // A highlight that slightly leads the audio reads as simultaneous; one that
-// trails reads as laggy. Covers event, bridge and render latency.
-export const HIGHLIGHT_LEAD_MS = 110;
+// trails reads as laggy. Covers the timer, store and render latency between the
+// computed position and the drawn word.
+export const HIGHLIGHT_LEAD_MS = 40;
 
 // The aligner gives each file's leading silence to word 1 (its start is ~0 ms),
 // so word 1 lights only once playback passes this mark.
@@ -29,9 +31,9 @@ export const FIRST_WORD_LEAD_IN_MS = 450;
 // drop is interpolation jitter.
 export const REPLAY_WINDOW_MS = 2000;
 
-// A walked word stays lit this long, a few frames, so the page draws it before
-// the next one.
-export const CROSSED_WORD_MS = 50;
+// A walked word stays lit this long, about seven frames at 60 Hz, so a catch-up
+// reads as the mark moving word by word rather than as a skipped word.
+export const CROSSED_WORD_MS = 120;
 
 // A progress anchor this far below the best one is a seek or loop, not a late
 // event: no bridge delay is seconds long.
@@ -60,6 +62,7 @@ export type ReadAlongProgress = {
   duration: number;
   positionUpdatedAt: number;
   positionRate: number;
+  syntheticResume?: boolean;
   playerState: QuranPlayerState;
 };
 
@@ -89,10 +92,16 @@ type TrackOf = {
 export const createReadAlongTrack = (of: TrackOf) => {
   const { recitationId, surah, ayah, startedAt } = of;
   const walks = of.crossed === READ_ALONG_CROSSED.WALK;
+  // Timings that run ahead of the audio are read at a position that far back.
+  const timingsAhead = timingsAheadOfAudioMs(recitationId);
+  // Word 1's lead-in mark on the timings' clock.
+  const leadInEnd = FIRST_WORD_LEAD_IN_MS - timingsAhead;
   // The best progress anchor: position − rate × receipt time. A late event pairs
   // a stale position with a fresh stamp, so the highest anchor is the least late.
   let bestAnchor = -Infinity;
   let anchorRate = AUDIO_NORMAL_RATE;
+  // The first native report can correct a synthetic resume anchor.
+  let provisional = false;
   let lastWord = -1;
   // A walk lights every word the audio crossed, from the ayah's start or once
   // a word has lit; until then the word at the position lights directly.
@@ -101,7 +110,8 @@ export const createReadAlongTrack = (of: TrackOf) => {
   let steppedAt: number | null = null;
   let lookedAt = 0;
 
-  // The audio position in ms, led by HIGHLIGHT_LEAD_MS. A report from before
+  // The position on the timings' clock in ms: the audio position less the
+  // recitation's timings lead, plus HIGHLIGHT_LEAD_MS. A report from before
   // this ayah started belongs to the previous track and reads as 0.
   const positionAt = (progress: ReadAlongProgress, now: number): number => {
     let pos = 0;
@@ -114,17 +124,26 @@ export const createReadAlongTrack = (of: TrackOf) => {
         }
         anchorRate = progress.positionRate;
         const anchor = progress.position * MS_PER_SECOND - anchorRate * progress.positionUpdatedAt;
-        if (anchor > bestAnchor || anchor < bestAnchor - ANCHOR_RESET_MS) bestAnchor = anchor;
+        if (
+          progress.syntheticResume ||
+          provisional ||
+          anchor > bestAnchor ||
+          anchor < bestAnchor - ANCHOR_RESET_MS
+        ) {
+          bestAnchor = anchor;
+        }
+        provisional = progress.syntheticResume === true;
         pos = bestAnchor + anchorRate * now;
       } else {
         // A pause breaks the position's tie to the clock.
         bestAnchor = -Infinity;
+        provisional = false;
         pos = progress.position * MS_PER_SECOND;
       }
     }
     pos = Math.max(0, pos);
     if (progress.duration > 0) pos = Math.min(pos, progress.duration * MS_PER_SECOND);
-    return pos + HIGHLIGHT_LEAD_MS * progress.positionRate;
+    return pos - timingsAhead + HIGHLIGHT_LEAD_MS * progress.positionRate;
   };
 
   // The first word after the lit one that the audio crossed before `due` and
@@ -165,7 +184,7 @@ export const createReadAlongTrack = (of: TrackOf) => {
     }
     steppedAt = null;
     if (word == null) return hold(READ_ALONG_HOLD.BEFORE_FIRST);
-    if (word === 1 && lastWord === -1 && pos < FIRST_WORD_LEAD_IN_MS) {
+    if (word === 1 && lastWord === -1 && pos < leadInEnd) {
       return hold(READ_ALONG_HOLD.LEAD_IN);
     }
     let restarted = false;
@@ -198,8 +217,8 @@ export const createReadAlongTrack = (of: TrackOf) => {
     if (steppedAt != null) return Math.max(steppedAt + CROSSED_WORD_MS - lookedAt, MIN_WAKE_MS);
     let next = quranAudioTimings.nextWordStartAfter(recitationId, surah, ayah, pos);
     if (next == null) return FALLBACK_TICK_MS;
-    if (walks && lastWord === -1 && pos < FIRST_WORD_LEAD_IN_MS) {
-      next = Math.min(next, FIRST_WORD_LEAD_IN_MS);
+    if (walks && lastWord === -1 && pos < leadInEnd) {
+      next = Math.min(next, leadInEnd);
     }
     return Math.min(Math.max((next - pos) / rate + BOUNDARY_SLACK_MS, MIN_WAKE_MS), MAX_WAKE_MS);
   };
