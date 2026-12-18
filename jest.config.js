@@ -6,6 +6,8 @@ const base = {
     "^lucide-react-native$":
       "<rootDir>/node_modules/lucide-react-native/dist/cjs/lucide-react-native.js",
   },
+  // Session worktrees hold copies of every package and test.
+  modulePathIgnorePatterns: ["<rootDir>/\\.claude/"],
   transformIgnorePatterns: [
     "/node_modules/(?!(.pnpm|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|standard-navigation|tamagui|@tamagui|react-native-svg|@gorhom|moti|react-native-reanimated|react-native-worklets|yoga-layout))",
     "/node_modules/react-native-reanimated/plugin/",
