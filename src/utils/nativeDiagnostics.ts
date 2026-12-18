@@ -4,10 +4,11 @@ import {
   type NativeDiagnostic,
 } from "../../modules/expo-diagnostics/src";
 
+import { LOG_AREA } from "@/constants/LogEvents";
 import { AppLogger } from "@/utils/appLogger";
 import { writeNativePendingReport } from "@/utils/crashHandler";
 
-const log = AppLogger.create("crash");
+const log = AppLogger.create(LOG_AREA.CRASH);
 
 // Only these two raise the report prompt. `killed` is excluded on purpose: it is a SIGKILL
 // with no termination reason, so the OS reclaimed the process rather than the app faulting.

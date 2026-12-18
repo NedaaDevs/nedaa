@@ -29,9 +29,18 @@ jest.mock("expo-orientation", () => ({
   },
 }));
 
+const mockInfo = jest.fn();
+const mockWarn = jest.fn();
+
+// Delegates, as the hook takes its logger at module load, before these are set.
 jest.mock("@/utils/appLogger", () => ({
   AppLogger: {
-    create: () => ({ d: jest.fn(), i: jest.fn(), w: jest.fn(), e: jest.fn() }),
+    create: () => ({
+      d: jest.fn(),
+      i: (...args: unknown[]) => mockInfo(...args),
+      w: (...args: unknown[]) => mockWarn(...args),
+      e: jest.fn(),
+    }),
   },
 }));
 
@@ -81,6 +90,16 @@ describe("useCompass", () => {
 
     expect(result.current.isValid).toBe(false);
     expect(result.current.error).toBe(error);
+  });
+
+  it("logs a withheld reading as INFO, which waits for the timed flush", async () => {
+    await renderCompass();
+
+    await act(() => mockHeadingListener?.(reliableEvent(now)));
+    await act(() => mockHeadingListener?.({ ...reliableEvent(now), isValid: false }));
+
+    expect(mockInfo).toHaveBeenCalledWith("Reading", expect.stringContaining("withheld"));
+    expect(mockWarn).not.toHaveBeenCalledWith("Reading", expect.anything());
   });
 
   it("expires a fresh sample based on its native timestamp", async () => {
@@ -175,8 +194,8 @@ describe("useCompass", () => {
     };
     const { rerender } = await renderCompass({ location: fix });
 
-    // A drifting fix leaves the session alone, so the far move that follows must start
-    // from the newest position rather than the one the previous session was anchored to.
+    // A drifting fix leaves the session alone, so the far move that follows
+    // starts from the newest position, not the one the session was anchored to.
     await rerender({ location: { ...fix, latitude: 24.72, timestamp: now + 10_000 } });
     await rerender({ location: { ...fix, latitude: 25.5, timestamp: now + 20_000 } });
 

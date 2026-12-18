@@ -1,5 +1,5 @@
 import { CITY_CHECK_TRIGGER } from "@/constants/CityCheck";
-import { LOG_EVENT, SETUP_STEP, type SetupStep } from "@/constants/LogEvents";
+import { LOG_EVENT, SETUP_STEP, type AppSetupStep } from "@/constants/LogEvents";
 import { IS_SCREENSHOT_MODE } from "@/screenshot-mode/flag";
 import { runCityCheck } from "@/services/cityCheck";
 import { AppLogger } from "@/utils/appLogger";
@@ -50,7 +50,7 @@ export const appSetup = async (
   await finishAlertsSwitchRemoval();
 
   // The step running when the block throws, so the log names it.
-  let step: SetupStep = SETUP_STEP.AWAIT_REAPPLY;
+  let step: AppSetupStep = SETUP_STEP.AWAIT_REAPPLY;
   try {
     const { loadPrayerTimes } = prayerStore;
 

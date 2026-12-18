@@ -194,16 +194,21 @@ class DomainLogger {
   // `record` is private: entries come only through d/i/w/e or `AppLogger.event`.
   // Never throws: events are written amid work such as alert booking, which a
   // logging failure must not stop. An error that cannot be read is left off.
-  static writeEvent(spec: LogEventSpec, fields: object, error?: unknown): void {
-    const values = fields as Readonly<Record<string, unknown>>;
+  static writeEvent(
+    spec: LogEventSpec,
+    fields: Readonly<Record<string, unknown>>,
+    error?: unknown
+  ): void {
     try {
       let text: string;
       try {
-        text = formatEvent(spec, values, error);
+        text = formatEvent(spec, fields, error);
       } catch {
-        text = formatEvent(spec, values);
+        text = formatEvent(spec, fields);
       }
-      AppLogger.create(spec.area).record(spec.level, text, spec.name, text);
+      // The console tag already names the event.
+      const msg = text.slice(spec.name.length).trimStart();
+      AppLogger.create(spec.area).record(spec.level, text, spec.name, msg);
     } catch {
       // The line is lost; the caller goes on.
     }
@@ -273,8 +278,10 @@ class DomainLogger {
       ensureLogDir();
       const logFile = new File(logDir(), `${this.domain}.log`);
       const marker = this.sessionMarked ? "" : sessionMarkerNow() + "\n";
-      // A chunk that may follow a cut line starts on a fresh one, so a marker stays at a line start.
-      const lead = this.sessionMarked && !this.lastAppendFailed ? "" : "\n";
+      // A chunk after a possible cut line starts a fresh one; a new file opens
+      // on its marker, so prune finds nothing before it to drop.
+      const mayFollowCut = !this.sessionMarked || this.lastAppendFailed;
+      const lead = mayFollowCut && logFile.exists ? "\n" : "";
       appendFileSync(logFile, lead + marker + entries.join("\n") + "\n");
       // Counted only once it is in the file: a write that fails keeps the marker for the retry.
       this.sessionMarked = true;

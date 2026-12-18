@@ -1,3 +1,6 @@
+import { LOG_AREA } from "@/constants/LogEvents";
+
+const mockCreate = jest.fn();
 const mockDrain = jest.fn();
 const mockAck = jest.fn();
 const mockError = jest.fn();
@@ -23,12 +26,21 @@ jest.mock("../../../modules/expo-diagnostics/src", () => ({
 // Lazy wrappers: `nativeDiagnostics` captures `log`/`writeNativePendingReport` at module-load,
 // which runs (via import hoisting) before the mock fns above are assigned. Delegating keeps the
 // binding to the real jest.fn resolved at call-time.
+// Renamed areas, so a logger opened by a literal name is told apart.
+jest.mock("@/constants/LogEvents", () => ({
+  ...jest.requireActual("@/constants/LogEvents"),
+  LOG_AREA: { APP: "renamed-app", CRASH: "renamed-crash" },
+}));
+
 jest.mock("@/utils/appLogger", () => ({
   AppLogger: {
-    create: () => ({
-      e: (...args: unknown[]) => mockError(...args),
-      w: (...args: unknown[]) => mockWarn(...args),
-    }),
+    create: (area: string) => {
+      mockCreate(area);
+      return {
+        e: (...args: unknown[]) => mockError(...args),
+        w: (...args: unknown[]) => mockWarn(...args),
+      };
+    },
     flushAllSync: (...args: unknown[]) => mockFlush(...args),
   },
 }));
@@ -46,12 +58,19 @@ const freshProcess = (): (() => Promise<void>) => {
 
 describe("processNativeDiagnostics", () => {
   beforeEach(() => {
+    mockCreate.mockReset();
     mockDrain.mockReset();
     mockAck.mockReset();
     mockError.mockReset();
     mockWarn.mockReset();
     mockSentinel.mockReset();
     mockFlush.mockReset();
+  });
+
+  it("opens the crash file by its LOG_AREA name", () => {
+    freshProcess();
+
+    expect(mockCreate).toHaveBeenCalledWith(LOG_AREA.CRASH);
   });
 
   it("logs crash/anr at error and hang/memory at warn", async () => {

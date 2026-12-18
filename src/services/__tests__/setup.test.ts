@@ -1,6 +1,6 @@
 import { appSetup } from "@/services/setup";
 import { CITY_CHECK_TRIGGER } from "@/constants/CityCheck";
-import { LOG_EVENT, SETUP_STEP, type SetupStep } from "@/constants/LogEvents";
+import { LOG_EVENT, SETUP_STEP, type AppSetupStep } from "@/constants/LogEvents";
 import { BackgroundTaskLog } from "@/services/background-task-log";
 import { drainWidgetOps } from "@/services/qadaWidgetOps";
 import { syncWidgetPayloads } from "@/services/widgetPayloads";
@@ -219,14 +219,6 @@ describe("appSetup when a step fails", () => {
   const BOOM = new Error("boom");
   const reject = <T>(fn: (...args: never[]) => Promise<T>) =>
     jest.mocked(fn).mockRejectedValueOnce(BOOM);
-
-  // The steps appSetup runs; the hook names the others.
-  type AppSetupStep = Exclude<
-    SetupStep,
-    | typeof SETUP_STEP.INIT_DATABASES
-    | typeof SETUP_STEP.INIT_CUSTOM_SOUNDS
-    | typeof SETUP_STEP.APP_SETUP
-  >;
 
   // Throws in one step. A new step fails the build until it is added here.
   const FAIL: Record<AppSetupStep, () => void> = {

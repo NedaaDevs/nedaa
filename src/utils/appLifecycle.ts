@@ -2,7 +2,7 @@ import { AppState, AppStateStatus, Platform } from "react-native";
 import { File, Directory, Paths } from "expo-file-system";
 
 import { APP_STATE } from "@/constants/AppState";
-import { LAUNCH_KIND, LOG_EVENT } from "@/constants/LogEvents";
+import { LAUNCH_KIND, LOG_AREA, LOG_EVENT } from "@/constants/LogEvents";
 import { AppLogger } from "@/utils/appLogger";
 import { appVersionLabel } from "@/utils/appVersion";
 import { readPendingReport } from "@/utils/crashHandler";
@@ -18,11 +18,11 @@ import { writeFileSync } from "@/utils/writeFileSync";
 // kill, or force kill. Logged as a WARN in the `crash` domain (no user prompt:
 // force kills and battery deaths make it too false-positive-prone to alarm on).
 
-const appLog = AppLogger.create("app");
-const crashLog = AppLogger.create("crash");
+const appLog = AppLogger.create(LOG_AREA.APP);
+const crashLog = AppLogger.create(LOG_AREA.CRASH);
 
 type SessionState = {
-  state: "active" | "background";
+  state: typeof APP_STATE.ACTIVE | typeof APP_STATE.BACKGROUND;
   version: string;
 };
 
@@ -62,7 +62,7 @@ export const installLifecycleLogging = (): void => {
   // handler never saw it die (native crash / OOM / force kill). Any sentinel counts here,
   // including one from an older build: it still records that the death was captured, so the
   // warning would only repeat it.
-  if (previous?.state === "active" && !readPendingReport()) {
+  if (previous?.state === APP_STATE.ACTIVE && !readPendingReport()) {
     crashLog.w(
       "Session",
       `previous session (${previous.version}) ended while foreground without a JS crash — native crash, OOM, or force kill`
@@ -83,7 +83,7 @@ export const installLifecycleLogging = (): void => {
   AppLogger.event(LOG_EVENT.LAUNCH_STARTED, {
     kind: launchedInBackground ? LAUNCH_KIND.BACKGROUND : LAUNCH_KIND.FOREGROUND,
   });
-  writeSessionState(launchedInBackground ? "background" : "active", version);
+  writeSessionState(launchedInBackground ? APP_STATE.BACKGROUND : APP_STATE.ACTIVE, version);
 
   AppState.addEventListener("change", (next: AppStateStatus) => {
     // `inactive` fires on every iOS control-center/app-switcher peek — noise.

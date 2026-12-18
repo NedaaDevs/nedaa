@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react-native";
 
-import { LOG_EVENT, SETUP_STEP } from "@/constants/LogEvents";
+import { LOG_EVENT, SETUP_STEP, type HookSetupStep } from "@/constants/LogEvents";
 import { useInitialSetup } from "@/hooks/useInitialSetup";
 import { initDatabases } from "@/services/databases";
 import { appSetup } from "@/services/setup";
@@ -70,8 +70,8 @@ it("does not run app setup again on a later render", async () => {
 describe("when a launch step fails", () => {
   const BOOM = new Error("boom");
 
-  // Throws in one of the hook's own steps.
-  const FAIL = {
+  // Throws in one hook step. A new step fails the build until it is added here.
+  const FAIL: Record<HookSetupStep, () => void> = {
     [SETUP_STEP.INIT_DATABASES]: () => jest.mocked(initDatabases).mockRejectedValueOnce(BOOM),
     [SETUP_STEP.INIT_CUSTOM_SOUNDS]: () =>
       useCustomSoundsStore.setState({ initialize: jest.fn(() => Promise.reject(BOOM)) }),

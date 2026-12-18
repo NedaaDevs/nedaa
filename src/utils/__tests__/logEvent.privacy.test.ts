@@ -74,6 +74,21 @@ const HOSTILE: Hostile[] = [
     value: "/var/mobile/Library/Application Support/custom sounds/my mum.caf",
     leaks: ["custom", "sounds", "mum"],
   },
+  {
+    label: "a file path in single quotes",
+    value: "File '/var/mobile/Library/custom sounds/my mum.caf' does not exist",
+    leaks: ["/var/mobile", "custom", "sounds", "mum"],
+  },
+  {
+    label: "a file path in double quotes",
+    value: 'open "/data/user/0/dev.nedaa/files/a.txt"',
+    leaks: ["/data/user", "nedaa", "a.txt"],
+  },
+  {
+    label: "a file path in backticks",
+    value: "read `~/Documents/my mum.txt` failed",
+    leaks: ["documents", "mum"],
+  },
   { label: "Arabic-Indic digits", value: ARABIC_LATITUDE, leaks: [ARABIC_FRACTION] },
   { label: "comma decimals", value: "at 21,4225 39,8262", leaks: ["4225", "8262"] },
   { label: "a four-digit run", value: "code 4821", leaks: ["4821"] },

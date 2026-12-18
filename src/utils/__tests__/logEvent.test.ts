@@ -1,8 +1,11 @@
 import {
+  APP_SETUP_STEP,
+  HOOK_SETUP_STEP,
   LOG_AREA,
   LOG_EVENT,
   LOG_FIELD,
   LOG_LEVEL,
+  SETUP_STEP,
   type LogEventSpec,
 } from "@/constants/LogEvents";
 import { cleanError, formatEvent } from "@/utils/logEvent";
@@ -46,6 +49,16 @@ describe("event names", () => {
     for (const e of events) {
       for (const key of Object.keys(e.fields)) expect(key).toMatch(/^[a-z][a-z_]*$/);
     }
+  });
+});
+
+describe("setup steps", () => {
+  it("are the hook's steps and appSetup's steps, none named twice", () => {
+    const hook = Object.values(HOOK_SETUP_STEP);
+    const app = Object.values(APP_SETUP_STEP);
+
+    expect(new Set([...hook, ...app]).size).toBe(hook.length + app.length);
+    expect(Object.values(SETUP_STEP).sort()).toEqual([...hook, ...app].sort());
   });
 });
 
