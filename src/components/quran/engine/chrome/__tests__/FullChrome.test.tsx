@@ -2,7 +2,7 @@ import { act, fireEvent, screen, userEvent, within } from "@testing-library/reac
 import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import { createRef, useEffect, type ReactElement, type ReactNode } from "react";
-import { Pressable, StyleSheet, type ViewInstance } from "react-native";
+import { Platform, Pressable, StyleSheet, type ViewInstance } from "react-native";
 import { getTokenValue } from "tamagui";
 
 import FullChrome, {
@@ -12,6 +12,7 @@ import FullChrome, {
 import { HIDE_PILL_GUARD_MS, HIDE_PILL_PART } from "@/components/quran/engine/chrome/HidePill";
 import { TRAY_PART } from "@/components/quran/engine/chrome/Tray";
 import { ENGINE_SLIDER } from "@/components/quran/engine/chrome/EnginePageSlider";
+import { PlatformType, type PlatformTypeValue } from "@/enums/app";
 import { AutoScrollSpeed, MushafVersion, QuranTheme } from "@/enums/quran";
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
@@ -887,6 +888,36 @@ describe("FullChrome bars", () => {
           .getAllByTestId(new RegExp(`^${HIDE_PILL_PART.NUMBER}-`))
           .map((n) => n.props.testID);
         expect(order).toEqual(want.map((page) => `${HIDE_PILL_PART.NUMBER}-${page}`));
+      }
+    );
+  });
+
+  // The Duo's open screen: 84 pt of side column while the status bar shows.
+  describe("beside Apple's side column", () => {
+    const COLUMN = 84;
+    const originalOS = Platform.OS;
+    const setOS = (os: PlatformTypeValue | typeof Platform.OS) =>
+      Object.defineProperty(Platform, "OS", { configurable: true, get: () => os });
+    const pageShift = () =>
+      StyleSheet.flatten(screen.getByTestId(FULL_CHROME_PART.PAGE).props.style).transform;
+
+    afterEach(() => {
+      Object.assign(mockInsets, { left: 0, right: 0 });
+      setOS(originalOS);
+    });
+
+    it.each([
+      { side: "right", spread: true, os: PlatformType.IOS, want: COLUMN / 2 },
+      { side: "left", spread: true, os: PlatformType.IOS, want: -COLUMN / 2 },
+      { side: "right", spread: false, os: PlatformType.IOS, want: 0 },
+      { side: "right", spread: true, os: PlatformType.ANDROID, want: 0 },
+    ])(
+      "moves the page by $want: column $side, two pages $spread, on $os",
+      async ({ side, spread, os, want }) => {
+        setOS(os);
+        Object.assign(mockInsets, { [side]: COLUMN });
+        await renderChrome({ spread });
+        expect(pageShift()).toEqual([{ translateX: want }]);
       }
     );
   });
