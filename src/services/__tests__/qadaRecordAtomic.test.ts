@@ -1,3 +1,4 @@
+import { LOG_EVENT } from "@/constants/LogEvents";
 import { SQLITE_BEGIN_IMMEDIATE as mockBeginImmediate } from "@/constants/DB";
 import { sharedDb } from "@/services/db";
 import { QADA_FASTS_TABLE, QADA_HISTORY_TABLE, QadaDB } from "@/services/qada-db";
@@ -105,6 +106,7 @@ const mockLogError = jest.fn();
 
 jest.mock("@/utils/appLogger", () => ({
   AppLogger: {
+    event: (...args: unknown[]) => mockLogError(...args),
     create: () => ({
       i: jest.fn(),
       w: jest.fn(),
@@ -374,7 +376,11 @@ describe("the Qada write lock", () => {
     const failure = new Error("Write lock unavailable");
     mockExecAsync.mockClear().mockRejectedValueOnce(failure);
 
+    mockLogError.mockImplementationOnce(() => {
+      throw new Error("logger unavailable");
+    });
     await expect(QadaDB.deleteEntryWithUndo(1)).rejects.toBe(failure);
+    expect(mockLogError).toHaveBeenCalledWith(LOG_EVENT.QADA_DB_DELETE_FAILED, { id: 1 }, failure);
 
     expect(mockExecAsync.mock.calls).toEqual([[mockBeginImmediate]]);
     await expect(sharedDb.run(async (db) => db.isInTransactionSync())).resolves.toBe(false);
@@ -400,7 +406,11 @@ describe("the Qada write lock", () => {
       rollbackFails ? [["COMMIT;"], ["ROLLBACK;"], ["ROLLBACK"]] : [["COMMIT;"], ["ROLLBACK;"]]
     );
     if (rollbackFails) {
-      expect(mockLogError).toHaveBeenCalledWith("DB", "rollback failed", rollbackError);
+      expect(mockLogError).toHaveBeenCalledWith(
+        LOG_EVENT.QADA_DB_ROLLBACK_FAILED,
+        {},
+        rollbackError
+      );
     }
     await expect(sharedDb.run(async (db) => db.isInTransactionSync())).resolves.toBe(false);
     expect(await state(batchId)).toEqual({

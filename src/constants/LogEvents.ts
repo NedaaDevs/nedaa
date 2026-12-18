@@ -1,3 +1,4 @@
+import { SAVE_LOG_EVENT } from "@/constants/logEvents/saves";
 import { PERSIST_LOG_EVENT } from "@/constants/logEvents/persist";
 import { BACKGROUND_TASK_LOG_EVENT } from "@/constants/logEvents/backgroundTasks";
 import { BOOKING_LOG_AREA, BOOKING_LOG_EVENT } from "@/constants/logEvents/booking";
@@ -133,6 +134,7 @@ export const LOG_EVENT = {
   ...PLACE_TIMES_EVENT,
   ...BOOKING_LOG_EVENT,
   ...PERSIST_LOG_EVENT,
+  ...SAVE_LOG_EVENT,
 } as const satisfies Record<string, LogEventSpec>;
 export type LogEvent = (typeof LOG_EVENT)[keyof typeof LOG_EVENT];
 /** The `LOG_EVENT` member with this name, whatever spec carried the name. */

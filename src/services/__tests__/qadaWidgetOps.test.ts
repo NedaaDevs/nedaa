@@ -1,3 +1,4 @@
+import { LOG_EVENT } from "@/constants/LogEvents";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -72,6 +73,7 @@ jest.mock("expo-sqlite", () => {
 const mockLogError = jest.fn();
 jest.mock("@/utils/appLogger", () => ({
   AppLogger: {
+    event: (...args: unknown[]) => mockLogError(...args),
     create: () => ({
       i: jest.fn(),
       w: jest.fn(),
@@ -358,11 +360,12 @@ describe("each tap written exactly once", () => {
     } finally {
       await exec("DROP TRIGGER fail_records;");
     }
-    const tap = `widget ${QADA_WIDGET_OP.RECORD} tapped at ${new Date(TAP).toISOString()}`;
-    expect(mockLogError.mock.calls.map((call) => call.slice(0, 2))).toEqual([
-      ...Array.from({ length: QADA_WIDGET_OP_TRIES - 1 }, () => ["DB", `${tap} failed`]),
-      ["DB", `${tap} skipped after ${QADA_WIDGET_OP_TRIES} failures`],
-    ]);
+    expect(mockLogError.mock.calls.map((call) => call.slice(0, 2))).toEqual(
+      Array.from({ length: QADA_WIDGET_OP_TRIES }, (_, index) => [
+        LOG_EVENT.QADA_DB_WIDGET_TAP_FAILED,
+        { id: TAP, skipped: index === QADA_WIDGET_OP_TRIES - 1 },
+      ])
+    );
 
     expect(await QadaDB.applyWidgetOps([record(TAP + 5_000, TAP + 5_000)])).toBe(true);
     expect(await totals()).toEqual({ total_missed: 4, total_completed: 1 });

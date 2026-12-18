@@ -1,3 +1,5 @@
+import { safeLogEvent } from "@/utils/safeLogEvent";
+import { LOG_EVENT } from "@/constants/LogEvents";
 import { z } from "zod";
 import type { SQLiteDatabase } from "expo-sqlite";
 
@@ -8,10 +10,6 @@ import type { QadaWidgetOpKind } from "@/constants/Qada";
 
 // Utils
 import { sharedDb } from "@/services/db";
-
-import { AppLogger } from "@/utils/appLogger";
-
-const log = AppLogger.create("qada");
 
 // Table names
 export const QADA_FASTS_TABLE = "qada_fasts" as const;
@@ -99,7 +97,7 @@ const withWriteLock = async <T>(db: SQLiteDatabase, task: () => Promise<T>): Pro
     try {
       if (db.isInTransactionSync()) await db.execAsync("ROLLBACK;");
     } catch (rollbackError) {
-      log.e("DB", "rollback failed", rollbackError instanceof Error ? rollbackError : undefined);
+      safeLogEvent(LOG_EVENT.QADA_DB_ROLLBACK_FAILED, {}, rollbackError);
     }
     throw error;
   }
@@ -235,11 +233,9 @@ const initializeDB = () =>
         }
       });
     })
-    .then(() => {
-      console.log("[Qada DB] Database initialized successfully");
-    })
+    .then(() => {})
     .catch((error: unknown) => {
-      log.e("DB", "initialize failed", error instanceof Error ? error : undefined);
+      safeLogEvent(LOG_EVENT.QADA_DB_INITIALIZE_FAILED, {}, error);
       throw error;
     });
 
@@ -251,7 +247,7 @@ const getQadaFast = (): Promise<QadaFast | null> =>
     try {
       return await getQadaFastWith(db);
     } catch (error) {
-      console.error("[Qada DB] Error getting Qada fast:", error);
+      safeLogEvent(LOG_EVENT.QADA_DB_TOTALS_READ_FAILED, {}, error);
       return null;
     }
   });
@@ -266,7 +262,7 @@ const addMissedFasts = (count: number, notes?: string, ramadanYear?: number): Pr
         const now = new Date().toISOString();
         const currentData = await getQadaFastWith(db);
         if (!currentData) {
-          console.error("[Qada DB] No Qada data found");
+          safeLogEvent(LOG_EVENT.QADA_DB_TOTALS_MISSING, { count });
           return false;
         }
         await updateQadaFastWith(
@@ -290,7 +286,7 @@ const addMissedFasts = (count: number, notes?: string, ramadanYear?: number): Pr
         return true;
       });
     } catch (error) {
-      console.error("[Qada DB] Error adding missed fasts:", error);
+      safeLogEvent(LOG_EVENT.QADA_DB_ADD_FAILED, { count }, error);
       return false;
     }
   });
@@ -313,7 +309,7 @@ const getHistory = (limit?: number): Promise<QadaHistory[]> =>
 
       return results || [];
     } catch (error) {
-      log.e("DB", "getHistory failed", error instanceof Error ? error : undefined);
+      safeLogEvent(LOG_EVENT.QADA_DB_HISTORY_READ_FAILED, {}, error);
       return [];
     }
   });
@@ -326,7 +322,7 @@ const getSettings = (): Promise<QadaSettings | null> =>
     try {
       return await getSettingsWith(db);
     } catch (error) {
-      console.error("[Qada DB] Error getting settings:", error);
+      safeLogEvent(LOG_EVENT.QADA_DB_SETTINGS_READ_FAILED, {}, error);
       return null;
     }
   });
@@ -344,7 +340,9 @@ const updateSettings = (
 
         const currentSettings = await getSettingsWith(db);
         if (!currentSettings) {
-          console.error("[Qada DB] No settings found");
+          safeLogEvent(LOG_EVENT.QADA_DB_SETTINGS_MISSING, {
+            count: Object.keys(settings ?? {}).length,
+          });
           return false;
         }
 
@@ -381,7 +379,11 @@ const updateSettings = (
         return true;
       });
     } catch (error) {
-      console.error("[Qada DB] Error updating settings:", error);
+      safeLogEvent(
+        LOG_EVENT.QADA_DB_SETTINGS_FAILED,
+        { count: Object.keys(settings ?? {}).length },
+        error
+      );
       return false;
     }
   });
@@ -421,7 +423,7 @@ const completeOneDayFromEntry = (id: number): Promise<number | null> =>
       return await withWriteLock(db, () => completeOneDayWith(db, id, new Date().toISOString()));
     } catch (error) {
       if (!(error instanceof NoOpenDay)) {
-        log.e("DB", "completeOneDayFromEntry failed", error instanceof Error ? error : undefined);
+        safeLogEvent(LOG_EVENT.QADA_DB_COMPLETE_ONE_FAILED, { id, count: 1 }, error);
       }
       return null;
     }
@@ -458,7 +460,7 @@ const completeAllDaysFromEntry = (id: number): Promise<number | null> =>
         return recordCompletionWith(db, entry.count, now);
       });
     } catch (error) {
-      log.e("DB", "completeAllDaysFromEntry failed", error instanceof Error ? error : undefined);
+      safeLogEvent(LOG_EVENT.QADA_DB_COMPLETE_BATCH_FAILED, { id }, error);
       return null;
     }
   });
@@ -471,61 +473,81 @@ export type DeletedQadaEntry = {
 
 /** Capture and delete under the shared lock so Undo owns exactly this write. */
 const deleteEntryWithUndo = (id: number): Promise<DeletedQadaEntry | null> =>
-  sharedDb.run((db) =>
-    withWriteLock(db, async () => {
-      const entry = await db.getFirstAsync<QadaHistory>(
-        `SELECT * FROM ${QADA_HISTORY_TABLE} WHERE id = ?;`,
-        [id]
-      );
-      const totals = await getQadaFastWith(db);
-      if (
-        !entry ||
-        !totals ||
-        entry.type !== QADA_ENTRY_TYPE.ADDED ||
-        entry.status !== QADA_ENTRY_STATUS.PENDING
-      )
-        return null;
-      const now = new Date().toISOString();
-      await db.runAsync(
-        `UPDATE ${QADA_HISTORY_TABLE} SET status = ?, updated_at = ? WHERE id = ?;`,
-        [QADA_ENTRY_STATUS.DELETED, now, id]
-      );
-      const removed = await removeMissedWith(db, totals, entry.count, totals.total_completed, now);
-      return { entry, deletedAt: now, removed };
-    })
-  );
+  sharedDb
+    .run((db) =>
+      withWriteLock(db, async () => {
+        const entry = await db.getFirstAsync<QadaHistory>(
+          `SELECT * FROM ${QADA_HISTORY_TABLE} WHERE id = ?;`,
+          [id]
+        );
+        const totals = await getQadaFastWith(db);
+        if (
+          !entry ||
+          !totals ||
+          entry.type !== QADA_ENTRY_TYPE.ADDED ||
+          entry.status !== QADA_ENTRY_STATUS.PENDING
+        )
+          return null;
+        const now = new Date().toISOString();
+        await db.runAsync(
+          `UPDATE ${QADA_HISTORY_TABLE} SET status = ?, updated_at = ? WHERE id = ?;`,
+          [QADA_ENTRY_STATUS.DELETED, now, id]
+        );
+        const removed = await removeMissedWith(
+          db,
+          totals,
+          entry.count,
+          totals.total_completed,
+          now
+        );
+        return { entry, deletedAt: now, removed };
+      })
+    )
+    .catch((error: unknown) => {
+      safeLogEvent(LOG_EVENT.QADA_DB_DELETE_FAILED, { id }, error);
+      throw error;
+    });
 
 /** Restore the original row without replacing other writes or its sort position. */
 const restoreDeletedEntry = (deleted: DeletedQadaEntry): Promise<boolean> =>
-  sharedDb.run((db) =>
-    withWriteLock(db, async () => {
-      const { entry, deletedAt } = deleted;
-      const row = await db.getFirstAsync<QadaHistory>(
-        `SELECT * FROM ${QADA_HISTORY_TABLE} WHERE id = ?;`,
-        [entry.id]
+  sharedDb
+    .run((db) =>
+      withWriteLock(db, async () => {
+        const { entry, deletedAt } = deleted;
+        const row = await db.getFirstAsync<QadaHistory>(
+          `SELECT * FROM ${QADA_HISTORY_TABLE} WHERE id = ?;`,
+          [entry.id]
+        );
+        const totals = await getQadaFastWith(db);
+        if (
+          !row ||
+          !totals ||
+          row.status !== QADA_ENTRY_STATUS.DELETED ||
+          row.updated_at !== deletedAt
+        )
+          return false;
+        const now = new Date().toISOString();
+        await db.runAsync(
+          `UPDATE ${QADA_HISTORY_TABLE} SET status = ?, updated_at = ? WHERE id = ?;`,
+          [entry.status, entry.updated_at, entry.id]
+        );
+        await updateQadaFastWith(
+          db,
+          totals.total_missed + deleted.removed,
+          totals.total_completed,
+          now
+        );
+        return true;
+      })
+    )
+    .catch((error: unknown) => {
+      safeLogEvent(
+        LOG_EVENT.QADA_DB_RESTORE_DELETED_FAILED,
+        { id: deleted.entry.id, count: deleted.removed },
+        error
       );
-      const totals = await getQadaFastWith(db);
-      if (
-        !row ||
-        !totals ||
-        row.status !== QADA_ENTRY_STATUS.DELETED ||
-        row.updated_at !== deletedAt
-      )
-        return false;
-      const now = new Date().toISOString();
-      await db.runAsync(
-        `UPDATE ${QADA_HISTORY_TABLE} SET status = ?, updated_at = ? WHERE id = ?;`,
-        [entry.status, entry.updated_at, entry.id]
-      );
-      await updateQadaFastWith(
-        db,
-        totals.total_missed + deleted.removed,
-        totals.total_completed,
-        now
-      );
-      return true;
-    })
-  );
+      throw error;
+    });
 
 /** What an edit sets on an open batch: its days left and the name it goes by. */
 export type QadaEntryChange = { count: number; notes: string | null; ramadanYear: number | null };
@@ -555,60 +577,74 @@ const updateEntry = (
   opened: QadaHistory,
   change: QadaEntryChange
 ): Promise<EditedQadaEntry | null> =>
-  sharedDb.run((db) =>
-    withWriteLock(db, async () => {
-      const entry = await db.getFirstAsync<QadaHistory>(
-        `SELECT * FROM ${QADA_HISTORY_TABLE} WHERE id = ?;`,
-        [opened.id]
-      );
-      const totals = await getQadaFastWith(db);
-      const seen = {
-        count: opened.count,
-        notes: opened.notes ?? null,
-        ramadanYear: opened.ramadan_year ?? null,
-      };
-      if (!entry || !totals || !stillHolds(entry, seen, opened.updated_at) || change.count < 1)
-        return null;
-      const now = new Date().toISOString();
-      await db.runAsync(
-        `UPDATE ${QADA_HISTORY_TABLE} SET count = ?, notes = ?, ramadan_year = ?, updated_at = ? WHERE id = ?;`,
-        [change.count, change.notes, change.ramadanYear, now, entry.id]
-      );
-      await updateQadaFastWith(
-        db,
-        totals.total_missed + change.count - entry.count,
-        totals.total_completed,
-        now
-      );
-      return { entry, change, editedAt: now };
-    })
-  );
+  sharedDb
+    .run((db) =>
+      withWriteLock(db, async () => {
+        const entry = await db.getFirstAsync<QadaHistory>(
+          `SELECT * FROM ${QADA_HISTORY_TABLE} WHERE id = ?;`,
+          [opened.id]
+        );
+        const totals = await getQadaFastWith(db);
+        const seen = {
+          count: opened.count,
+          notes: opened.notes ?? null,
+          ramadanYear: opened.ramadan_year ?? null,
+        };
+        if (!entry || !totals || !stillHolds(entry, seen, opened.updated_at) || change.count < 1)
+          return null;
+        const now = new Date().toISOString();
+        await db.runAsync(
+          `UPDATE ${QADA_HISTORY_TABLE} SET count = ?, notes = ?, ramadan_year = ?, updated_at = ? WHERE id = ?;`,
+          [change.count, change.notes, change.ramadanYear, now, entry.id]
+        );
+        await updateQadaFastWith(
+          db,
+          totals.total_missed + change.count - entry.count,
+          totals.total_completed,
+          now
+        );
+        return { entry, change, editedAt: now };
+      })
+    )
+    .catch((error: unknown) => {
+      safeLogEvent(LOG_EVENT.QADA_DB_EDIT_FAILED, { id: opened.id, count: change.count }, error);
+      throw error;
+    });
 
 /** Put an edited batch back, unless a later write has changed it since. */
 const restoreEditedEntry = (edited: EditedQadaEntry): Promise<boolean> =>
-  sharedDb.run((db) =>
-    withWriteLock(db, async () => {
-      const { entry, change } = edited;
-      const row = await db.getFirstAsync<QadaHistory>(
-        `SELECT * FROM ${QADA_HISTORY_TABLE} WHERE id = ?;`,
-        [entry.id]
+  sharedDb
+    .run((db) =>
+      withWriteLock(db, async () => {
+        const { entry, change } = edited;
+        const row = await db.getFirstAsync<QadaHistory>(
+          `SELECT * FROM ${QADA_HISTORY_TABLE} WHERE id = ?;`,
+          [entry.id]
+        );
+        const totals = await getQadaFastWith(db);
+        if (!row || !totals || !stillHolds(row, change, edited.editedAt)) return false;
+        const now = new Date().toISOString();
+        await db.runAsync(
+          `UPDATE ${QADA_HISTORY_TABLE} SET count = ?, notes = ?, ramadan_year = ?, updated_at = ? WHERE id = ?;`,
+          [entry.count, entry.notes ?? null, entry.ramadan_year ?? null, entry.updated_at, entry.id]
+        );
+        await updateQadaFastWith(
+          db,
+          totals.total_missed + entry.count - change.count,
+          totals.total_completed,
+          now
+        );
+        return true;
+      })
+    )
+    .catch((error: unknown) => {
+      safeLogEvent(
+        LOG_EVENT.QADA_DB_RESTORE_EDITED_FAILED,
+        { id: edited.entry.id, count: edited.entry.count },
+        error
       );
-      const totals = await getQadaFastWith(db);
-      if (!row || !totals || !stillHolds(row, change, edited.editedAt)) return false;
-      const now = new Date().toISOString();
-      await db.runAsync(
-        `UPDATE ${QADA_HISTORY_TABLE} SET count = ?, notes = ?, ramadan_year = ?, updated_at = ? WHERE id = ?;`,
-        [entry.count, entry.notes ?? null, entry.ramadan_year ?? null, entry.updated_at, entry.id]
-      );
-      await updateQadaFastWith(
-        db,
-        totals.total_missed + entry.count - change.count,
-        totals.total_completed,
-        now
-      );
-      return true;
-    })
-  );
+      throw error;
+    });
 
 /**
  * Get pending entries only
@@ -622,7 +658,7 @@ const getPendingEntries = (): Promise<QadaHistory[]> =>
       );
       return results || [];
     } catch (error) {
-      log.e("DB", "getPendingEntries failed", error instanceof Error ? error : undefined);
+      safeLogEvent(LOG_EVENT.QADA_DB_PENDING_READ_FAILED, {}, error);
       return [];
     }
   });
@@ -638,7 +674,7 @@ const getCompletions = (limit?: number): Promise<QadaHistory[]> =>
       const params = limit ? [QADA_ENTRY_TYPE.COMPLETED, limit] : [QADA_ENTRY_TYPE.COMPLETED];
       return (await db.getAllAsync<QadaHistory>(query, params)) || [];
     } catch (error) {
-      log.e("DB", "getCompletions failed", error instanceof Error ? error : undefined);
+      safeLogEvent(LOG_EVENT.QADA_DB_COMPLETIONS_READ_FAILED, {}, error);
       throw error;
     }
   });
@@ -708,7 +744,7 @@ const getNewestCompletionId = (): Promise<number | null> =>
       );
       return row?.id ?? null;
     } catch (error) {
-      log.e("DB", "getNewestCompletionId failed", error instanceof Error ? error : undefined);
+      safeLogEvent(LOG_EVENT.QADA_DB_COMPLETION_ID_READ_FAILED, {}, error);
       return null;
     }
   });
@@ -729,7 +765,11 @@ const restoreCompletion = (completionId: number, batchId?: number): Promise<bool
       );
     } catch (error) {
       if (!(error instanceof RestoreMissed)) {
-        log.e("DB", "restoreCompletion failed", error instanceof Error ? error : undefined);
+        safeLogEvent(
+          LOG_EVENT.QADA_DB_RESTORE_COMPLETION_FAILED,
+          { completion_id: completionId, batch_id: batchId ?? 0 },
+          error
+        );
       }
       return false;
     }
@@ -784,7 +824,7 @@ const resetAll = (): Promise<boolean> =>
         return true;
       });
     } catch (error) {
-      console.error("[Qada DB] Error resetting data:", error);
+      safeLogEvent(LOG_EVENT.QADA_DB_RESET_FAILED, {}, error);
       return false;
     }
   });
@@ -929,11 +969,6 @@ const applyWidgetOpOnceWith = (db: SQLiteDatabase, op: QadaWidgetOp): Promise<bo
     return (after?.n ?? 0) !== (before?.n ?? 0);
   });
 
-// The on-device log keeps this line, so a skipped tap can be traced to its kind and time.
-const widgetTapFailure = (op: QadaWidgetOp, skipped: boolean): string =>
-  `widget ${op.kind} tapped at ${new Date(op.at).toISOString()} ` +
-  (skipped ? `skipped after ${QADA_WIDGET_OP_TRIES} failures` : "failed");
-
 /**
  * Writes the widget's taps the database lacks, in id order, each with its mark in
  * one transaction, so a tap is written once. A failed tap stops the run, so later
@@ -952,12 +987,12 @@ const applyWidgetOps = (ops: QadaWidgetOp[]): Promise<boolean> =>
           changed = (await applyWidgetOpOnceWith(db, op)) || changed;
         } catch (error) {
           const skipped = await failedWith(db, op.id);
-          log.e("DB", widgetTapFailure(op, skipped), error instanceof Error ? error : undefined);
+          safeLogEvent(LOG_EVENT.QADA_DB_WIDGET_TAP_FAILED, { id: op.id, skipped }, error);
           if (!skipped) break;
         }
       }
     } catch (error) {
-      log.e("DB", "applyWidgetOps failed", error instanceof Error ? error : undefined);
+      safeLogEvent(LOG_EVENT.QADA_DB_WIDGET_BATCH_FAILED, { count: ops.length }, error);
     }
     return changed;
   });
@@ -1001,7 +1036,7 @@ const getWidgetLedger = (): Promise<QadaWidgetLedger | null> =>
         };
       });
     } catch (error) {
-      log.e("DB", "getWidgetLedger failed", error instanceof Error ? error : undefined);
+      safeLogEvent(LOG_EVENT.QADA_DB_WIDGET_LEDGER_READ_FAILED, {}, error);
       return null;
     }
   });

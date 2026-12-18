@@ -1,3 +1,6 @@
+import { withPersistWriteLog } from "@/utils/persistWriteLog";
+import { safeLogEvent } from "@/utils/safeLogEvent";
+import { LOG_EVENT } from "@/constants/LogEvents";
 import { withPersistReadLog } from "@/utils/persistRead";
 import { PERSIST_STORE } from "@/constants/logEvents/persist";
 import { create } from "zustand";
@@ -39,13 +42,10 @@ import type {
   QadaSettings,
 } from "@/services/qada-db";
 
-import { AppLogger } from "@/utils/appLogger";
 // iOS widgets read the Qada tables directly, so each write asks WidgetKit to reload
 // them; a load that wrote nothing leaves the reload budget alone. A no-op on Android.
 import { reloadQadaWidgets } from "expo-widget";
 import { BOOKING_REASON } from "@/constants/logEvents/booking";
-
-const log = AppLogger.create("qada");
 
 // Resolved at call time: the snapshot module reads this store, so a static import
 // would close a cycle. Fire-and-forget — the snapshot must never block a store action.
@@ -71,7 +71,7 @@ const runReminderSync = async () => {
       BOOKING_REASON.QADA_CHANGED
     );
   } catch (error) {
-    log.e("Sync", "qada notification sync failed", error instanceof Error ? error : undefined);
+    safeLogEvent(LOG_EVENT.QADA_STORE_REMINDER_SYNC_FAILED, {}, error);
   }
 };
 
@@ -106,7 +106,7 @@ const syncQadaNotifications = (): Promise<void> => {
  */
 const syncQadaNotificationsLater = (): void => {
   syncQadaNotifications().catch((error: unknown) =>
-    log.e("Sync", "qada notification sync failed", error instanceof Error ? error : undefined)
+    safeLogEvent(LOG_EVENT.QADA_STORE_REMINDER_SYNC_FAILED, {}, error)
   );
 };
 
@@ -225,14 +225,7 @@ export const useQadaStore = create<QadaState>()(
             const fastData = await QadaDB.getQadaFast();
             if (fastData) {
               const totalOriginal = fastData.total_missed + fastData.total_completed;
-              console.log(
-                "[Qada Store] Loaded from DB - totalMissed:",
-                fastData.total_missed,
-                "totalCompleted:",
-                fastData.total_completed,
-                "totalOriginal:",
-                totalOriginal
-              );
+
               set({
                 totalMissed: fastData.total_missed,
                 totalCompleted: fastData.total_completed,
@@ -265,7 +258,7 @@ export const useQadaStore = create<QadaState>()(
             set({ isLoading: false });
             syncWidgetSnapshot();
           } catch (error) {
-            console.error("[Qada Store] Error loading data:", error);
+            safeLogEvent(LOG_EVENT.QADA_STORE_LOAD_FAILED, {}, error);
             set({
               hasError: true,
               errorMessage: error instanceof Error ? error.message : "Failed to load Qada data",
@@ -322,7 +315,7 @@ export const useQadaStore = create<QadaState>()(
             set({ isLoading: false });
             return success;
           } catch (error) {
-            console.error("[Qada Store] Error adding missed fasts:", error);
+            safeLogEvent(LOG_EVENT.QADA_STORE_ADD_FAILED, { count }, error);
             set({
               hasError: true,
               errorMessage: error instanceof Error ? error.message : "Failed to add missed fasts",
@@ -375,7 +368,11 @@ export const useQadaStore = create<QadaState>()(
             set({ isLoading: false });
             return success;
           } catch (error) {
-            console.error("[Qada Store] Error updating settings:", error);
+            safeLogEvent(
+              LOG_EVENT.QADA_STORE_SETTINGS_FAILED,
+              { count: Object.keys(settings ?? {}).length },
+              error
+            );
             if (settlesTurnOff && !written) set({ reminderOffPending: true });
             set({
               hasError: true,
@@ -394,7 +391,7 @@ export const useQadaStore = create<QadaState>()(
             const history = await QadaDB.getHistory(limit);
             set({ history });
           } catch (error) {
-            log.e("DB", "loading history failed", error instanceof Error ? error : undefined);
+            safeLogEvent(LOG_EVENT.QADA_STORE_HISTORY_LOAD_FAILED, {}, error);
           }
         },
 
@@ -406,11 +403,7 @@ export const useQadaStore = create<QadaState>()(
             const pendingEntries = await QadaDB.getPendingEntries();
             set({ pendingEntries });
           } catch (error) {
-            log.e(
-              "DB",
-              "loading pending entries failed",
-              error instanceof Error ? error : undefined
-            );
+            safeLogEvent(LOG_EVENT.QADA_STORE_PENDING_LOAD_FAILED, {}, error);
           }
         },
 
@@ -420,14 +413,12 @@ export const useQadaStore = create<QadaState>()(
         completeEntry: async (id: number) => {
           try {
             const state = get();
-            console.log(
-              "[Qada Store] Before complete - totalMissed:",
-              state.totalMissed,
-              "totalCompleted:",
-              state.totalCompleted,
-              "remaining:",
-              state.getRemaining()
-            );
+            safeLogEvent(LOG_EVENT.QADA_STORE_COMPLETE_BEFORE, {
+              id,
+              missed: state.totalMissed,
+              completed: state.totalCompleted,
+              remaining: state.getRemaining(),
+            });
 
             const completionId = await QadaDB.completeOneDayFromEntry(id);
             if (completionId !== null) {
@@ -437,20 +428,17 @@ export const useQadaStore = create<QadaState>()(
               await get().loadData();
 
               const newState = get();
-              console.log(
-                "[Qada Store] After complete - totalMissed:",
-                newState.totalMissed,
-                "totalCompleted:",
-                newState.totalCompleted,
-                "remaining:",
-                newState.getRemaining(),
-                "pending entries:",
-                newState.pendingEntries.length
-              );
+              safeLogEvent(LOG_EVENT.QADA_STORE_COMPLETE_AFTER, {
+                id,
+                missed: newState.totalMissed,
+                completed: newState.totalCompleted,
+                remaining: newState.getRemaining(),
+                count: newState.pendingEntries.length,
+              });
             }
             return completionId;
           } catch (error) {
-            console.error("[Qada Store] Error completing entry:", error);
+            safeLogEvent(LOG_EVENT.QADA_STORE_COMPLETE_ONE_FAILED, { id, count: 1 }, error);
             return null;
           }
         },
@@ -466,7 +454,7 @@ export const useQadaStore = create<QadaState>()(
             }
             return completionId;
           } catch (error) {
-            console.error("[Qada Store] Error completing specific entry:", error);
+            safeLogEvent(LOG_EVENT.QADA_STORE_COMPLETE_BATCH_FAILED, { id }, error);
             return null;
           }
         },
@@ -475,9 +463,11 @@ export const useQadaStore = create<QadaState>()(
          * Complete all pending entries (full swipe action)
          */
         completeAllEntries: async () => {
+          let batchCount = 0;
           try {
             const state = get();
             const pendingEntries = state.pendingEntries;
+            batchCount = pendingEntries.length;
 
             // Complete all pending entries
             for (const entry of pendingEntries) {
@@ -490,7 +480,7 @@ export const useQadaStore = create<QadaState>()(
             await get().loadData();
             return true;
           } catch (error) {
-            console.error("[Qada Store] Error completing all entries:", error);
+            safeLogEvent(LOG_EVENT.QADA_STORE_COMPLETE_ALL_FAILED, { count: batchCount }, error);
             return false;
           }
         },
@@ -505,11 +495,7 @@ export const useQadaStore = create<QadaState>()(
             }
             return deleted;
           } catch (error) {
-            log.e(
-              "Store",
-              "deleteEntryWithUndo failed",
-              error instanceof Error ? error : undefined
-            );
+            safeLogEvent(LOG_EVENT.QADA_STORE_DELETE_FAILED, { id }, error);
             return null;
           }
         },
@@ -524,10 +510,10 @@ export const useQadaStore = create<QadaState>()(
             }
             return restored;
           } catch (error) {
-            log.e(
-              "Store",
-              "restoreDeletedEntry failed",
-              error instanceof Error ? error : undefined
+            safeLogEvent(
+              LOG_EVENT.QADA_STORE_RESTORE_DELETED_FAILED,
+              { id: deleted.entry.id, count: deleted.removed },
+              error
             );
             return false;
           }
@@ -543,7 +529,11 @@ export const useQadaStore = create<QadaState>()(
             }
             return edited;
           } catch (error) {
-            log.e("Store", "updateEntry failed", error instanceof Error ? error : undefined);
+            safeLogEvent(
+              LOG_EVENT.QADA_STORE_EDIT_FAILED,
+              { id: opened.id, count: change.count },
+              error
+            );
             return null;
           }
         },
@@ -558,7 +548,11 @@ export const useQadaStore = create<QadaState>()(
             }
             return restored;
           } catch (error) {
-            log.e("Store", "restoreEditedEntry failed", error instanceof Error ? error : undefined);
+            safeLogEvent(
+              LOG_EVENT.QADA_STORE_RESTORE_EDITED_FAILED,
+              { id: edited.entry.id, count: edited.entry.count },
+              error
+            );
             return false;
           }
         },
@@ -573,7 +567,11 @@ export const useQadaStore = create<QadaState>()(
             }
             return success;
           } catch (error) {
-            log.e("Store", "restoreDay failed", error instanceof Error ? error : undefined);
+            safeLogEvent(
+              LOG_EVENT.QADA_STORE_RESTORE_COMPLETION_FAILED,
+              { completion_id: completionId, batch_id: batchId ?? 0 },
+              error
+            );
             return false;
           }
         },
@@ -605,7 +603,7 @@ export const useQadaStore = create<QadaState>()(
             set({ isLoading: false });
             return success;
           } catch (error) {
-            console.error("[Qada Store] Error resetting data:", error);
+            safeLogEvent(LOG_EVENT.QADA_STORE_RESET_FAILED, {}, error);
             set({
               hasError: true,
               errorMessage: error instanceof Error ? error.message : "Failed to reset data",
@@ -682,7 +680,9 @@ export const useQadaStore = create<QadaState>()(
       }),
       withPersistReadLog({
         name: PERSIST_STORE.QADA,
-        storage: createJSONStorage(seededStoreStorage),
+        storage: createJSONStorage(() =>
+          withPersistWriteLog(PERSIST_STORE.QADA, seededStoreStorage())
+        ),
         partialize: (state) => ({
           totalMissed: state.totalMissed,
           totalCompleted: state.totalCompleted,

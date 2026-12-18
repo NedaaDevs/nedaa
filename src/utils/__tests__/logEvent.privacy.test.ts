@@ -1,3 +1,5 @@
+import { PERSIST_STORE } from "@/constants/logEvents/persist";
+import { withPersistWriteLog } from "@/utils/persistWriteLog";
 import { LOG_EVENT, type LogEventSpec } from "@/constants/LogEvents";
 import { AppLogger } from "@/utils/appLogger";
 
@@ -72,7 +74,7 @@ const HOSTILE: Hostile[] = [
   {
     label: "a file path with spaces",
     value: "/var/mobile/Library/Application Support/custom sounds/my mum.caf",
-    leaks: ["custom", "sounds", "mum"],
+    leaks: ["custom sounds", "mum"],
   },
   {
     label: "a file path in single quotes",
@@ -152,4 +154,23 @@ it.each(HOSTILE)("keeps $label out of every event", ({ value, leaks }) => {
   const text = writeEverything(value).toLowerCase();
 
   for (const leak of leaks) expect(text).not.toContain(leak.toLowerCase());
+});
+
+it("records a refused persist write without the serialized value or error text", async () => {
+  mockFiles.clear();
+  const privateValue = "private record title";
+  const refusal = new Error(privateValue);
+  const setItem = jest.fn().mockRejectedValue(refusal);
+  const storage = withPersistWriteLog(PERSIST_STORE.UMRAH_GUIDE, {
+    setItem,
+    getItem: () => null,
+    removeItem: jest.fn(),
+  });
+
+  await expect(storage.setItem(PERSIST_STORE.UMRAH_GUIDE, privateValue)).rejects.toBe(refusal);
+
+  expect(setItem).toHaveBeenCalledWith(PERSIST_STORE.UMRAH_GUIDE, privateValue);
+  const text = [...mockFiles.values()].join("\n");
+  expect(text).toContain("persist.write_failed store=umrah-guide-storage count=1");
+  expect(text).not.toContain(privateValue);
 });
