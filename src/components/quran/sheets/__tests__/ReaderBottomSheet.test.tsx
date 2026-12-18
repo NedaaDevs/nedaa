@@ -78,7 +78,7 @@ describe("ReaderBottomSheet", () => {
           <Text ref={page}>page</Text>
           {open && (
             <ReaderBesidePanel
-              background="#fff"
+              quranTheme={QuranTheme.NEDAA_LIGHT}
               ink="#000"
               onClose={() => setOpen(false)}
               finalFocus={opener}

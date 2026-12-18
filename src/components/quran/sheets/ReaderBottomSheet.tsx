@@ -43,6 +43,7 @@ import { PlatformType } from "@/enums/app";
 import { QuranThemeType } from "@/enums/quran";
 import { ReaderSheetSize } from "@/enums/quranReader";
 import { RTLContext, useRTL } from "@/contexts/RTLContext";
+import { useThemeColor } from "@/components/ui/theme-color";
 import { useDismissOnBack } from "@/hooks/useDismissOnBack";
 import { focusOn, restoreFocusOn } from "@/utils/accessibilityFocus";
 import { AppLogger } from "@/utils/appLogger";
@@ -89,7 +90,7 @@ const PANEL_BACKDROP = "rgba(0,0,0,0.4)";
 
 type ReaderBesidePanelProps = PropsWithChildren<
   ReaderPanelFocus & {
-    background: string;
+    quranTheme?: QuranThemeType;
     ink: string;
     onClose: () => void;
     onShow?: () => void;
@@ -97,7 +98,7 @@ type ReaderBesidePanelProps = PropsWithChildren<
 >;
 
 export const ReaderBesidePanel = ({
-  background,
+  quranTheme,
   ink,
   onClose,
   onShow,
@@ -109,6 +110,8 @@ export const ReaderBesidePanel = ({
   const { direction, isRTL } = useRTL();
   const insets = useSafeAreaInsets();
   const closeRef = useRef<ViewInstance>(null);
+  const appBackground = useThemeColor("$bg");
+  const background = quranTheme ? QURAN_THEME_COLORS[quranTheme].background : appBackground;
 
   const restore = useEffectEvent(() => restoreFocusOn(finalFocus?.current ?? pageFocus?.current));
   useEffect(
@@ -385,7 +388,7 @@ const ReaderBottomSheet = (props: ReaderBottomSheetProps) => {
       <ReaderBesidePanel
         {...beside}
         finalFocus={props.finalFocus}
-        background={colors.background}
+        quranTheme={props.quranTheme}
         ink={colors.headerColor}
         onClose={props.onClose}>
         <ScrollView contentContainerStyle={{ flexGrow: 1 }}>

@@ -158,7 +158,6 @@ const QuranSettingsSheet = (props: QuranSettingsSheetProps) => {
   if (!props.beside) return <CompactSettingsSheet {...props} />;
   return (
     <ReaderBesidePanel
-      background={chrome.background}
       ink={chrome.subtleText}
       onClose={props.onClose}
       finalFocus={props.finalFocus}

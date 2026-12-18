@@ -1,4 +1,4 @@
-import { useTheme as useTamaguiTheme, useThemeName } from "tamagui";
+import { getThemes, useTheme as useTamaguiTheme, useThemeName } from "tamagui";
 
 import { BRIGHTNESS, type Brightness } from "@/constants/Palette";
 import { AppMode } from "@/enums/app";
@@ -15,6 +15,8 @@ export const useTheme = () => {
   useThemeName();
   return useTamaguiTheme();
 };
+
+export const getBrightnessTheme = (brightness: Brightness) => getThemes()[brightness];
 
 /** For props that reach a native view or an SVG, which take no theme tokens. */
 export const useThemeColor = (color: string): string => {

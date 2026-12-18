@@ -1,10 +1,7 @@
-import { useTheme } from "@/components/ui/theme-color";
+import type { Brightness } from "@/constants/Palette";
+import { getBrightnessTheme, useTheme } from "@/components/ui/theme-color";
 
-// The Quran "chrome" (version selection, download progress, settings sheet,
-// banner) follows the APP theme — not the reader's paper themes (sepia/dark).
-// This maps the chrome's color slots onto live Tamagui theme tokens so the
-// chrome reacts to app light/dark, replacing the fixed QURAN_UI_COLORS palette.
-//
+// Quran chrome defaults to the app theme.
 // Values are typed as hex strings: these colors flow into BOTH Tamagui props
 // (whose color type accepts `#${string}` but not bare `string`) and RN
 // consumers like lucide icons / ActivityIndicator (which need a real color
@@ -24,8 +21,9 @@ export type QuranChromeColors = {
   progressTrack: ThemeColor;
 };
 
-export const useQuranChromeColors = (): QuranChromeColors => {
-  const theme = useTheme();
+export const useQuranChromeColors = (brightness?: Brightness): QuranChromeColors => {
+  const activeTheme = useTheme();
+  const theme = brightness ? getBrightnessTheme(brightness) : activeTheme;
   return {
     accent: theme.accent.val as ThemeColor,
     onAccent: theme.bg.val as ThemeColor,
