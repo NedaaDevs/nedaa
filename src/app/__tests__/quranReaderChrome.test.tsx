@@ -631,6 +631,22 @@ describe("the reader's bars", () => {
     expect(statusBar()).toHaveTextContent("shown");
   });
 
+  it("puts the classic audio control in the expanded bottom bar", async () => {
+    await setWindow(WINDOWS.pixelFold);
+    try {
+      await openReader(false);
+      await fireEvent.press(todayPage());
+
+      const audio = screen.getByTestId("audio");
+      const index = screen.getByRole("button", { name: i18n.t("quran.library.title") });
+      const bottomBar = index.parent?.parent;
+      expect(bottomBar).toHaveStyle({ position: "absolute", bottom: 0 });
+      expect(bottomBar).toContainElement(audio);
+    } finally {
+      await setWindow(PHONE);
+    }
+  });
+
   it("leaves today's audio control out while the engine's bars own the page", async () => {
     holdClock();
     await openReader(true);

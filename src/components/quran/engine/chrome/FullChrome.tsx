@@ -2,6 +2,7 @@ import { use, useEffect, useEffectEvent, useState, type ReactNode, type RefObjec
 import { StyleSheet, View, type ViewInstance } from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Material, MATERIAL } from "@/components/ui/material";
 import { VStack } from "@/components/ui/vstack";
 import type { AudioPlayerHost, AudioPlayerSlot } from "@/components/audio/AudioPlayer";
 
@@ -24,6 +25,7 @@ import { BARS_FADE_MS, useTapBars } from "@/components/quran/engine/chrome/useTa
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import type { MushafVersion, QuranThemeType } from "@/enums/quran";
 import { TrayItem } from "@/enums/quranReader";
+import { DEVICE_CLASS, useDeviceClass } from "@/hooks/useDeviceClass";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useScreenLive } from "@/hooks/useScreenLive";
 import { useToastFloorStore } from "@/stores/toastFloor";
@@ -206,6 +208,8 @@ const FullChrome = ({
   const fadeOut = reduceMotion ? undefined : FadeOut.duration(BARS_FADE_MS);
   const slide = reduceMotion ? undefined : LinearTransition.duration(BARS_FADE_MS);
 
+  const dockPlayer = useDeviceClass() === DEVICE_CLASS.EXPANDED;
+
   return aroundPlayer(
     actions,
     ({ bar, shows }) => (
@@ -283,13 +287,22 @@ const FullChrome = ({
                   onTurn={onTurn}
                   actions={tray}
                   onSlidingChange={setSliding}
-                  player={bar}
+                  player={dockPlayer ? undefined : bar}
                   playerShows={shows}
                   mode={mode}
                   hiding={hiding}
                   openers={actions.trayOpeners}
                   modeRow={autoScroll && <EngineAutoScrollControl {...autoScroll} />}
                 />
+                {dockPlayer && bar ? (
+                  <VStack paddingTop="$inline">
+                    <Material material={MATERIAL.BAR} radius="$card" ring>
+                      <VStack paddingHorizontal="$group" paddingVertical="$inline">
+                        {bar}
+                      </VStack>
+                    </Material>
+                  </VStack>
+                ) : null}
               </Animated.View>
             )}
           </VStack>
