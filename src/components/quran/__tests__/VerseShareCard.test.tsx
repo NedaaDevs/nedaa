@@ -1,14 +1,14 @@
-import { StyleSheet } from "react-native";
+import { StyleSheet, processColor } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 
 import { VERSE_SHARE_PART, VerseShareCard } from "@/components/quran/VerseShareCard";
 import { FLOW_TYPE, SHARE_CANVAS, SHARE_INK } from "@/constants/ShareCard";
-import { ShareLook, ShareMark, ShareSize, type ShareMarkType } from "@/enums/quran";
+import { ShareLook, ShareSize } from "@/enums/quran";
 
 const base = {
   look: ShareLook.CREAM,
   size: ShareSize.SQUARE,
-  mark: ShareMark.LOGO as ShareMarkType,
+  brand: true,
   text: "فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ ١٣",
   fontSize: 74,
   lines: 1,
@@ -19,7 +19,8 @@ const base = {
   width: 360,
 };
 
-const styleOf = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style);
+const HIDDEN = { includeHiddenElements: true } as const;
+const styleOf = (id: string) => StyleSheet.flatten(screen.getByTestId(id, HIDDEN).props.style);
 const verseSize = () =>
   styleOf(VERSE_SHARE_PART.VERSE).fontSize / (base.width / SHARE_CANVAS[ShareSize.SQUARE].w);
 
@@ -32,24 +33,49 @@ const overflow = () =>
   });
 
 describe("VerseShareCard", () => {
-  it("shows the logo by default, beside the reference", async () => {
+  it("prints the mark and the brand line beside the reference", async () => {
     await render(<VerseShareCard {...base} />);
-    expect(screen.getByTestId(VERSE_SHARE_PART.LOGO)).toBeTruthy();
-    expect(screen.queryByTestId(VERSE_SHARE_PART.NAME)).toBeNull();
+    expect(screen.getByTestId(VERSE_SHARE_PART.MARK, HIDDEN)).toBeTruthy();
+    expect(screen.getByText(base.tagline, HIDDEN)).toBeTruthy();
     expect(screen.getByText(base.reference)).toBeTruthy();
   });
 
-  it("prints the name line in place of the logo", async () => {
-    await render(<VerseShareCard {...base} mark={ShareMark.NAME} />);
-    expect(screen.getByText(base.tagline)).toBeTruthy();
-    expect(screen.queryByTestId(VERSE_SHARE_PART.LOGO)).toBeNull();
+  it("keeps only the reference when the brand line is off", async () => {
+    await render(<VerseShareCard {...base} brand={false} />);
+    expect(screen.queryByTestId(VERSE_SHARE_PART.BRAND, HIDDEN)).toBeNull();
+    expect(screen.queryByText(base.tagline, HIDDEN)).toBeNull();
+    expect(screen.getByText(base.reference)).toBeTruthy();
   });
 
-  it("keeps the reference when the mark is hidden", async () => {
-    await render(<VerseShareCard {...base} mark={ShareMark.HIDDEN} />);
-    expect(screen.queryByTestId(VERSE_SHARE_PART.LOGO)).toBeNull();
-    expect(screen.queryByTestId(VERSE_SHARE_PART.NAME)).toBeNull();
-    expect(screen.getByText(base.reference)).toBeTruthy();
+  it("leaves the brand line out of what the screen reader hears", async () => {
+    await render(<VerseShareCard {...base} />);
+    expect(screen.queryByTestId(VERSE_SHARE_PART.BRAND)).toBeNull();
+    expect(screen.queryByText(base.tagline)).toBeNull();
+  });
+
+  it("draws the brand line in the reference's ink, quieter than it", async () => {
+    await render(<VerseShareCard {...base} look={ShareLook.NIGHT} />);
+    const reference = styleOf(VERSE_SHARE_PART.REFERENCE);
+    const tagline = styleOf(VERSE_SHARE_PART.TAGLINE);
+    expect(tagline.color).toBe(reference.color);
+    expect(tagline.fontSize).toBeLessThan(reference.fontSize);
+    // Full strength: the reference ink is only measured to read at 4.5:1.
+    expect(tagline.opacity ?? 1).toBe(1);
+    expect(tagline.fontFamily).not.toBe(styleOf(VERSE_SHARE_PART.VERSE).fontFamily);
+    expect(screen.getByTestId(VERSE_SHARE_PART.MARK, HIDDEN).props.fill).toMatchObject({
+      payload: processColor(reference.color),
+    });
+  });
+
+  it("gives way to the reference: one line, the reference never shrinks", async () => {
+    await render(<VerseShareCard {...base} reference="Al-Mumtahanah 60:13" />);
+    expect(screen.getByTestId(VERSE_SHARE_PART.TAGLINE, HIDDEN).props.numberOfLines).toBe(1);
+    expect(styleOf(VERSE_SHARE_PART.REFERENCE).flexShrink).toBe(0);
+  });
+
+  it.each(Object.values(ShareSize))("keeps the %s foot below the verse box", (size) => {
+    const { h, box, foot } = SHARE_CANVAS[size];
+    expect(h - foot.bottom - foot.logo).toBeGreaterThanOrEqual(box.y + box.h);
   });
 
   it("counts the card only when the verse fills several", async () => {

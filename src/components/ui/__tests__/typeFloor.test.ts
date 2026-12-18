@@ -20,10 +20,9 @@ const SRC = join(__dirname, "../../..");
 /** The smallest in-app text-size preset; the floor has to hold there. */
 const SMALLEST_SCALE = Math.min(...Object.values(TEXT_SIZE_MULTIPLIERS));
 
-// The Mushaf reader, its page preview and its share image follow the reader's
-// own Quran text size; the debug guides are drawn for developers.
+// The Mushaf reader and its page preview follow the reader's own Quran text
+// size; the debug guides are drawn for developers.
 const READER_OWNED = [
-  "components/quran/AyahShareCard.tsx",
   "components/quran/ReaderDebugGuides.tsx",
   "components/quran/settings/ThemePreviewCard.tsx",
   "components/quran/sheets/BookmarkPanel.tsx",

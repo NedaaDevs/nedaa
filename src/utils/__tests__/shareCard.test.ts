@@ -8,6 +8,7 @@ import {
   SHARE_LOOK_ORDER,
   SHARE_SIZES,
 } from "@/constants/ShareCard";
+import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import { QuranTheme, ShareLook, ShareLookFamily, ShareSize } from "@/enums/quran";
 import { contrast, mix } from "@/utils/colourContrast";
 import {
@@ -15,6 +16,7 @@ import {
   defaultShareLook,
   fitFlowingText,
   paintSamples,
+  quietInk,
   shareCounter,
   shareReferenceParams,
   solveInk,
@@ -217,6 +219,29 @@ describe("cardInk", () => {
       expect(ink.verse).toBe(spec.ink);
       expect(ink.scrim).toBeNull();
     }
+  });
+});
+
+describe("quietInk", () => {
+  const papers = Object.values(QuranTheme);
+
+  it.each(papers)("%s: the brand line reads at 4.5:1 on its paper", (theme) => {
+    const c = QURAN_THEME_COLORS[theme];
+    const ink = c.textTint ?? c.headerColor;
+    const quiet = quietInk(c.pageNumberColor, ink, c.innerBackground);
+    expect(contrast(quiet, c.innerBackground)).toBeGreaterThanOrEqual(SHARE_CONTRAST.reference);
+    // Still quieter than the verse's own ink.
+    expect(contrast(quiet, c.innerBackground)).toBeLessThan(contrast(ink, c.innerBackground));
+  });
+
+  it("keeps a quiet colour that already reads", () => {
+    expect(quietInk("#93A7BA", "#DEDFE1", "#14171C")).toBe("#93A7BA");
+  });
+
+  it("moves no further toward the ink than it must", () => {
+    const quiet = quietInk("#9A9A9A", "#1A1A1A", "#FFFFFF");
+    const lighter = mix(quiet, "#9A9A9A", 0.2);
+    expect(contrast(lighter, "#FFFFFF")).toBeLessThan(SHARE_CONTRAST.reference);
   });
 });
 

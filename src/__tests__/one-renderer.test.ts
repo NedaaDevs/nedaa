@@ -633,6 +633,18 @@ const ONE_RENDERER: readonly Rule[] = [
     drawsWith: /<BrandIcon\b/,
     home: "components/ui/brand-icon/index.tsx",
   },
+  // The splash and the shared verse images draw the icon's mark alike.
+  {
+    concept: "the app's mark",
+    shows: /\bBRAND_MARK\b|<BrandMark\b/,
+    within: /^(app|components)\/.*\.tsx$/,
+    drawsWith: /<BrandMark\b/,
+    home: "components/ui/brand-mark/index.tsx",
+    fails: {
+      path: "components/splash/SplashMark.tsx",
+      text: "const { canvas, offset, scale, path } = BRAND_MARK;",
+    },
+  },
   // Screen headers and the wake-up task lead back with the same link.
   {
     concept: "a back link to the previous place",

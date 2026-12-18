@@ -6,15 +6,14 @@ import { XStack, YStack } from "tamagui";
 import { useTranslation } from "react-i18next";
 import { Image as ImageIcon, Type, Share2, type LucideIcon } from "lucide-react-native";
 
+import { Switch } from "@/components/ui/switch";
 import { Text } from "@/components/ui/text";
 import {
   MushafVersion,
   QuranThemeType,
   ShareCardStyle,
-  ShareMark,
   ShareSize,
   type ShareLookType,
-  type ShareMarkType,
   type ShareSizeType,
 } from "@/enums/quran";
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
@@ -89,7 +88,6 @@ const ShareImageSheet = ({
 
   const [look, setLook] = useState<ShareLookType>(() => defaultShareLook(quranTheme));
   const [size, setSize] = useState<ShareSizeType>(ShareSize.SQUARE);
-  const [mark, setMark] = useState<ShareMarkType>(includeLogo ? ShareMark.LOGO : ShareMark.HIDDEN);
   const [cardIndex, setCardIndex] = useState(0);
 
   const cardRef = useRef<ViewInstance>(null);
@@ -116,10 +114,6 @@ const ShareImageSheet = ({
     setSize(next);
     setCardIndex(0);
   };
-  const changeMark = (next: ShareMarkType) => {
-    setMark(next);
-    setIncludeLogo(next !== ShareMark.HIDDEN);
-  };
 
   const onShare = async () => {
     if (busy) return;
@@ -143,16 +137,6 @@ const ShareImageSheet = ({
     { value: ShareSize.STORY, label: t("quran.share.sizeStory") },
     { value: ShareSize.WIDE, label: t("quran.share.sizeWide") },
   ];
-  const markChoices: Choice<ShareMarkType>[] = [
-    { value: ShareMark.NAME, label: t("quran.share.markName") },
-    { value: ShareMark.LOGO, label: t("quran.share.markLogo") },
-    { value: ShareMark.HIDDEN, label: t("quran.share.markHidden") },
-  ];
-
-  // The Mushaf card has no name line: its mark is the logo or nothing.
-  const mushafMarkChoices = markChoices.filter((m) => m.value !== ShareMark.NAME);
-  const mushafMark = mark === ShareMark.HIDDEN ? ShareMark.HIDDEN : ShareMark.LOGO;
-
   // One look for the paper chips: outline, filled when chosen.
   const choiceRow = <T extends string>(
     choices: Choice<T>[],
@@ -253,7 +237,7 @@ const ShareImageSheet = ({
                   <VerseShareCard
                     look={look}
                     size={size}
-                    mark={mark}
+                    brand={includeLogo}
                     text={card.text}
                     fontSize={fit.fontSize}
                     lines={card.lines}
@@ -276,7 +260,7 @@ const ShareImageSheet = ({
                 surah={surah}
                 ayah={ayah}
                 quranTheme={quranTheme}
-                includeLogo={mark !== ShareMark.HIDDEN}
+                includeLogo={includeLogo}
                 text={text}
                 surahName={surahName}
                 ayahRef={ayahRef}
@@ -335,16 +319,32 @@ const ShareImageSheet = ({
             </YStack>
           ) : null}
 
-          <YStack alignSelf="stretch" gap="$2">
-            {sectionLabel(t("quran.share.mark"))}
-            {asText
-              ? choiceRow(markChoices, mark, changeMark)
-              : choiceRow(mushafMarkChoices, mushafMark, changeMark)}
-            {asText ? (
-              <Text fontSize={13} color={c.pageNumberColor} textAlign="center">
-                {t("quran.share.markHint")}
+          {/* The row is the control; the switch only draws its state. */}
+          <YStack alignSelf="stretch" gap="$1">
+            <XStack
+              onPress={() => setIncludeLogo(!includeLogo)}
+              pressStyle={{ opacity: 0.85 }}
+              accessible
+              accessibilityRole="switch"
+              accessibilityLabel={t("a11y.share.includeLogo")}
+              accessibilityState={{ checked: includeLogo }}
+              alignItems="center"
+              justifyContent="space-between"
+              gap="$3"
+              minHeight={44}>
+              <Text flexShrink={1} fontSize={14} fontWeight="600" color={ink}>
+                {t("quran.share.includeLogo")}
               </Text>
-            ) : null}
+              <View
+                pointerEvents="none"
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants">
+                <Switch value={includeLogo} />
+              </View>
+            </XStack>
+            <Text fontSize={13} color={ink}>
+              {t("quran.share.markHint")}
+            </Text>
           </YStack>
 
           {asText && cardCount > 1 ? (

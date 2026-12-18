@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Image, Text as RNText, View, type TextLayoutEvent } from "react-native";
+import { Text as RNText, View, type TextLayoutEvent } from "react-native";
 
+import { BrandMark } from "@/components/ui/brand-mark";
 import { ARABIC_FACES, LATIN_FACES } from "@/constants/Fonts";
 import { QURAN_TEXT_FONT } from "@/constants/Quran";
 import {
@@ -10,24 +11,18 @@ import {
   SHARE_LOOKS,
   type SharePaint,
 } from "@/constants/ShareCard";
-import {
-  ShareMark,
-  type ShareLookType,
-  type ShareMarkType,
-  type ShareSizeType,
-} from "@/enums/quran";
-import { luminance } from "@/utils/colourContrast";
+import { type ShareLookType, type ShareSizeType } from "@/enums/quran";
 import { blockHeight, cardInk, verseBand, type Scrim } from "@/utils/shareCard";
 
-// Match the mark variant to the ground behind the footer.
-const LOGO = {
-  onDark: require("../../../assets/images/ios-dark.png"),
-  onLight: require("../../../assets/images/ios-light.png"),
-};
-
-/** The name line sits smaller and lighter than the reference. */
-const NAME_LINE = { scale: 0.86, opacity: 0.85 } as const;
-const LOGO_OPACITY = 0.9;
+/**
+ * The brand line sits smaller and lighter in weight than the reference, in its
+ * full ink, which is measured to read; only the mark, a shape, is softened.
+ */
+const BRAND_LINE = { scale: 0.86, markOpacity: 0.85 } as const;
+/** The mark's share of its square, so it stands about as tall as the type. */
+const MARK_INSET = 0.8;
+/** The space between the mark and the brand line, in ems of the foot. */
+const MARK_GAP = 0.25;
 /** Rule width in image pixels; height and gap in ems of the foot. */
 const DIVIDER = { px: 2, em: 0.9, opacity: 0.5, gap: 0.6 } as const;
 /** The smallest size the overflow guard steps down to. */
@@ -36,8 +31,9 @@ const GUARD_FLOOR = 20;
 export const VERSE_SHARE_PART = {
   VERSE: "verse-share-verse",
   SCRIM: "verse-share-scrim",
-  LOGO: "verse-share-logo",
-  NAME: "verse-share-name",
+  BRAND: "verse-share-brand",
+  MARK: "verse-share-mark",
+  TAGLINE: "verse-share-tagline",
   REFERENCE: "verse-share-reference",
   COUNTER: "verse-share-counter",
 } as const;
@@ -45,14 +41,15 @@ export const VERSE_SHARE_PART = {
 type Props = {
   look: ShareLookType;
   size: ShareSizeType;
-  mark: ShareMarkType;
+  /** Whether the foot carries Nedaa's mark and brand line. */
+  brand: boolean;
   /** This card's part of the verse. */
   text: string;
   /** The fitted size, in image pixels, and the lines it was fitted to. */
   fontSize: number;
   lines: number;
   reference: string;
-  /** The name line, printed when the mark is the name. */
+  /** The brand line, printed after the mark. */
   tagline: string;
   /** "1/2" when the verse fills several cards. */
   counter: string | null;
@@ -81,12 +78,12 @@ const alphaHex = (alpha: number) =>
 const scrimImage = ({ color, alpha }: Scrim) =>
   `linear-gradient(180deg, ${color}00 0%, ${color}${alphaHex(alpha)} 14%, ${color}${alphaHex(alpha)} 100%)`;
 
-// The shared verse: a look, the verse in Hafs, then the mark and reference.
+// The shared verse: a look, the verse in Hafs, then the brand line and reference.
 // Drawn in image pixels scaled to `width`, so preview and export match.
 export const VerseShareCard = ({
   look,
   size,
-  mark,
+  brand,
   text,
   fontSize,
   lines,
@@ -102,7 +99,6 @@ export const VerseShareCard = ({
   const ink = cardInk(look, canvas, fontSize, lines);
   const band = verseBand(canvas, fontSize, lines);
   const faces = arabicScript ? ARABIC_FACES : LATIN_FACES;
-  const onDark = luminance(ink.verse) > 0.5;
 
   // The fit is measured from a model of the face; if the drawn text still runs
   // past the box, step it down. Steps hold only for the fit they were measured on.
@@ -200,42 +196,55 @@ export const VerseShareCard = ({
           left: 0,
           right: 0,
           bottom: foot.bottom * u,
+          paddingHorizontal: box.x * u,
           minHeight: foot.logo * u,
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "center",
         }}>
-        {mark === ShareMark.LOGO ? (
-          <>
-            <Image
-              testID={VERSE_SHARE_PART.LOGO}
-              source={onDark ? LOGO.onDark : LOGO.onLight}
-              style={{ width: foot.logo * u, height: foot.logo * u, opacity: LOGO_OPACITY }}
-              resizeMode="contain"
+        {brand ? (
+          // Decoration: the card's own label already names the verse.
+          <View
+            testID={VERSE_SHARE_PART.BRAND}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              flexShrink: 1,
+              gap: footSize * MARK_GAP,
+            }}>
+            <BrandMark
+              size={foot.logo * u}
+              color={ink.reference}
+              inset={MARK_INSET}
+              opacity={BRAND_LINE.markOpacity}
+              testID={VERSE_SHARE_PART.MARK}
             />
-            {divider}
-          </>
-        ) : null}
-        {mark === ShareMark.NAME ? (
-          <>
             <RNText
-              testID={VERSE_SHARE_PART.NAME}
+              testID={VERSE_SHARE_PART.TAGLINE}
               allowFontScaling={false}
+              numberOfLines={1}
               style={{
+                flexShrink: 1,
                 fontFamily: faces.regular,
-                fontSize: footSize * NAME_LINE.scale,
-                opacity: NAME_LINE.opacity,
+                fontSize: footSize * BRAND_LINE.scale,
                 color: ink.reference,
               }}>
               {tagline}
             </RNText>
             {divider}
-          </>
+          </View>
         ) : null}
         <RNText
           testID={VERSE_SHARE_PART.REFERENCE}
           allowFontScaling={false}
-          style={{ fontFamily: faces.semibold, fontSize: footSize, color: ink.reference }}>
+          style={{
+            flexShrink: 0,
+            fontFamily: faces.semibold,
+            fontSize: footSize,
+            color: ink.reference,
+          }}>
           {reference}
         </RNText>
       </View>
