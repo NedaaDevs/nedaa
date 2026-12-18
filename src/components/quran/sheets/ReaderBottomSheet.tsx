@@ -15,7 +15,6 @@ import {
   type HostInstance,
   Modal,
   Platform,
-  Pressable as NativePressable,
   ScrollView,
   StyleSheet,
   View,
@@ -24,7 +23,6 @@ import {
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useTranslation } from "react-i18next";
 import { X } from "lucide-react-native";
-import { YStack } from "tamagui";
 import { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -40,6 +38,7 @@ import { ANDROID_READER_FOCUS_SETTLE_MS, ModalLayer } from "@/components/ui/acti
 import { useCoverApp } from "@/components/ui/actionsheet/cover";
 import { sheetSideMargins, useSheetTopInset } from "@/components/ui/sheet-chrome";
 import { Pressable } from "@/components/ui/pressable";
+import { VStack } from "@/components/ui/vstack";
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import { PlatformType } from "@/enums/app";
 import { QuranThemeType } from "@/enums/quran";
@@ -142,14 +141,17 @@ export const ReaderBesidePanel = ({
         else focusOn(closeRef.current);
       }}>
       <GestureHandlerRootView style={{ flex: 1 }}>
-        <NativePressable
+        <Pressable
           testID={READER_PANEL_PART.BACKDROP}
           accessible={false}
-          importantForAccessibility="no"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          accessibilityRole="button"
+          accessibilityLabel={t("a11y.dismiss")}
           onPress={onClose}
           style={[StyleSheet.absoluteFill, { backgroundColor: PANEL_BACKDROP }]}
         />
-        <YStack
+        <VStack
           testID={READER_PANEL_PART.SURFACE}
           accessibilityViewIsModal
           onAccessibilityEscape={onClose}
@@ -174,7 +176,7 @@ export const ReaderBesidePanel = ({
             <X size={24} color={ink} />
           </Pressable>
           {children}
-        </YStack>
+        </VStack>
       </GestureHandlerRootView>
     </Modal>
   );
@@ -396,7 +398,7 @@ const ReaderBottomSheet = (props: ReaderBottomSheetProps) => {
         ink={colors.headerColor}
         onClose={props.onClose}>
         <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
-          <YStack paddingHorizontal="$inline">{props.children}</YStack>
+          <VStack paddingHorizontal="$inline">{props.children}</VStack>
         </ScrollView>
       </ReaderBesidePanel>
     </ReaderBesideContext>

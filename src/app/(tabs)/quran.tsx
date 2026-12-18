@@ -26,7 +26,6 @@ import { useQuranAudioStore } from "@/stores/quranAudio";
 import { QURAN_PLAYER_STATE } from "@/types/quran-audio";
 import { QuranContentDB } from "@/services/quran-content-db";
 import { openAtAyah } from "@/services/quran-engine/ayahJump";
-import { formatNumberToLocale } from "@/utils/number";
 import { localizedSurahName } from "@/utils/surahName";
 import { useRTL } from "@/contexts/RTLContext";
 import { useResolvedQuranTheme, usePrefersDarkReader } from "@/hooks/useResolvedQuranTheme";
@@ -508,15 +507,7 @@ const QuranBody = () => {
               )
             : undefined
         }>
-        <QuranSearchOverlay
-          ref={searchRef}
-          finalFocus={searchOpener}
-          pageFocus={pageFocus}
-          pageLabel={
-            expanded
-              ? t("a11y.quran.page", { page: formatNumberToLocale(String(currentPage)) })
-              : undefined
-          }>
+        <QuranSearchOverlay ref={searchRef} finalFocus={searchOpener} pageFocus={pageFocus}>
           <ScreenStatusBar
             hidden={!barsShown}
             style={isDarkPaper(pageTheme) ? BRIGHTNESS.LIGHT : BRIGHTNESS.DARK}
