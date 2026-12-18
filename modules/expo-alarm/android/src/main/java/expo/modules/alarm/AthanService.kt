@@ -134,7 +134,7 @@ class AthanService : Service() {
     }
 
     private fun startAthan(athanId: String, soundName: String, title: String, stopLabel: String) {
-        AlarmLogger.getInstance(this@AthanService).d(TAG, "Starting athan: sound=${SoundLabel.of(soundName)}")
+        AlarmLogger.getInstance(this@AthanService).d(TAG, "Starting athan: sound=${soundLogLabel(soundName)}")
         if (isRunning) {
             AlarmLogger.getInstance(this@AthanService).d(TAG, "Already playing, stopping current playback first")
             stopPlayback()
@@ -168,8 +168,7 @@ class AthanService : Service() {
     }
 
     private fun startFromResource(soundName: String, athanId: String? = null) {
-        val cleanName = soundName.replace(Regex("\\.(ogg|mp3|wav|m4a|caf)$"), "")
-        val resId = resources.getIdentifier(cleanName, "raw", packageName)
+        val resId = findSoundResource(soundName)
         if (resId == 0) {
             AlarmLogger.getInstance(this).event(AlarmEventLine.soundMissing(RingKind.ATHAN))
             stopAthan(StopBy.NO_SOUND)

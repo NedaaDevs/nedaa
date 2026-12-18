@@ -1,0 +1,15 @@
+input	expected
+https://api.example.com/v1/times?lat=21.4225	<url>
+Unable to open content://media/external/audio/media/42 for Riyadh	Unable to open <url>
+load file:///var/Inbox/my mum fajr.mp3 failed	load <url>
+/data/user/0/sounds/private.mp3	<path>
+setDataSource failed ->/storage/emulated/0/Download/Fajr Makkah.mp3	setDataSource failed -><path>
+open /var/Library/custom sounds/a.caf failed	open <path>
+File '/var/mobile/Library/custom sounds/my mum.caf' does not exist	File '<path>
+open "/data/user/0/dev.nedaa/files/a.txt"	open '<path>
+read `~/Documents/my mum.txt` failed	read `<path>
+4821	<num>
+at 21.4225,39.8262 or 21,42	at <num> or <num>
+fetch 42 failed: "/storage/private name.mp3"	fetch <num> failed: '<path>
+	
+undefined is not a function	undefined is not a function
