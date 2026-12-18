@@ -110,23 +110,28 @@ it.each([
   expect(durations()).toEqual([ms, ms]);
 });
 
-describe("under Reduce Motion", () => {
+// Motion off: every step is visible on mount and nothing waits on an animation.
+describe("with motion off", () => {
   beforeEach(() => jest.mocked(useReducedMotion).mockReturnValue(true));
 
-  it("only fades going forward, within the reduced time", async () => {
-    await renderWithTheme(<Transition stepKey={FIRST_KEY} />);
+  it.each([
+    [FORWARD, false],
+    [FORWARD, true],
+    [BACK, false],
+    [BACK, true],
+  ] as const)(
+    "mounts a later step opaque and unshifted with no entry, direction %s, rtl %s",
+    async (direction, rtl) => {
+      useAppStore.setState({ locale: rtl ? AppLocale.AR : AppLocale.EN });
+      const view = await renderWithTheme(<Transition stepKey={NEXT_KEY} direction={direction} />);
 
-    expect(useSharedValue).toHaveBeenNthCalledWith(1, 0);
-    expect(withTiming).not.toHaveBeenCalledWith(-PX, expect.anything());
-    expect(withTiming).not.toHaveBeenCalledWith(PX, expect.anything());
-    expect(withTiming).toHaveBeenCalledWith(1, expect.anything());
-    expect(durations()).toEqual([STEP_MOTION.REDUCED_MS]);
-  });
-
-  it("shows the step at once going back", async () => {
-    const view = await renderWithTheme(<Transition stepKey={FIRST_KEY} direction={BACK} />);
-
-    expect(withTiming).not.toHaveBeenCalled();
-    expect(view.getByTestId(ONBOARDING_PART.TRANSITION)).toHaveStyle({ opacity: 1 });
-  });
+      expect(useSharedValue).toHaveBeenNthCalledWith(1, 0);
+      expect(useSharedValue).toHaveBeenNthCalledWith(2, 1);
+      expect(withTiming).not.toHaveBeenCalled();
+      expect(view.getByTestId(ONBOARDING_PART.TRANSITION)).toHaveStyle({
+        opacity: 1,
+        transform: [{ translateX: 0 }],
+      });
+    }
+  );
 });
