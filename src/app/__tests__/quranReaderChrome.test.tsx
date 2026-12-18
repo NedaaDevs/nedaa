@@ -14,6 +14,7 @@ import {
 import {
   DownloadStatus,
   MushafVersion,
+  QuranDbReadyState,
   QuranTheme,
   ReaderViewMode,
   type QuranThemeType,
@@ -57,8 +58,12 @@ jest.mock("react-native-safe-area-context", () =>
 );
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
+const mockContentDb: { state: QuranDbReadyState; showGate: boolean } = {
+  state: QuranDbReadyState.READY,
+  showGate: false,
+};
 jest.mock("@/hooks/useQuranContentDbReady", () => ({
-  useQuranContentDbReady: () => ({ state: "ready", retry: jest.fn() }),
+  useQuranContentDbReady: () => ({ ...mockContentDb, retry: jest.fn() }),
 }));
 jest.mock("@/hooks/useReadAlongWord", () => ({ useReadAlongWord: () => undefined }));
 jest.mock("@/hooks/useStopReaderAudioOnLeave", () => ({
@@ -379,6 +384,8 @@ const openReader = async (
 };
 
 beforeEach(() => {
+  mockContentDb.state = QuranDbReadyState.READY;
+  mockContentDb.showGate = false;
   mockEngineProps = null;
   mockClassicProps = null;
   mockFallsBack = false;
@@ -405,6 +412,24 @@ const tapEnginePage = async () => {
 };
 
 const statusBar = () => screen.getByTestId("status-bar");
+
+it("paints Sepia paper with no loading content during the DB gate delay", async () => {
+  mockContentDb.state = QuranDbReadyState.LOADING;
+  const { quranTheme, quranThemeOverride } = useQuranStore.getState();
+  useQuranStore.setState({ quranTheme: QuranTheme.SEPIA, quranThemeOverride: true });
+  try {
+    await openReader(true);
+
+    const paper = screen.getByTestId(QURAN_SCREEN_ID);
+    expect(paper).toHaveStyle({
+      backgroundColor: QURAN_THEME_COLORS[QuranTheme.SEPIA].background,
+    });
+    expect(paper).toBeEmptyElement();
+  } finally {
+    await screen.unmount();
+    useQuranStore.setState({ quranTheme, quranThemeOverride });
+  }
+});
 
 describe("the engine's place across today's reader", () => {
   const place = { page: 121, stored: 121, version: MushafVersion.V1 };

@@ -303,52 +303,49 @@ const closeQuietly = async (db: SQLite.SQLiteDatabase | null): Promise<boolean> 
 // closes them before it wipes.
 const unclosedContent = createUnclosedConnections("QuranContentDB.close");
 
-const openContentDb = (prepareDirectory: () => Promise<string>): Promise<SQLite.SQLiteDatabase> => {
-  if (!quranDbPromise) {
-    quranDbPromise = (async () => {
-      // Held outside the try so the recovery path can close a connection that opened
-      // successfully and then failed its probe.
-      let opened: SQLite.SQLiteDatabase | null = null;
-      try {
-        const directory = await prepareDirectory();
-        opened = await SQLite.openDatabaseAsync(QURAN_DB_NAME, FTS_DB_OPEN_OPTIONS, directory);
-        // Integrity probe: a stamped file can still be truncated/schema-broken.
-        // Reading the core `ayahs` table fails the open so the gate shows retry.
-        await opened.getFirstAsync("SELECT 1 FROM ayahs LIMIT 1");
-        quranDbReady = true;
-        return opened;
-      } catch (error) {
-        quranDbReady = false;
-        log.e("Open", "Error opening quran.db", error as Error);
-        // A stamped-but-unopenable DB can't self-heal: mustDownloadBeforeOpen sees
-        // the file present + stamped and skips the re-download, so every retry hits
-        // the same broken file. Delete the install so the next open re-downloads.
-        try {
-          const targetDir = await getTargetDir();
-          const stamped = new File(targetDir, `${QURAN_DB_NAME}.version`).exists;
-          if (stamped) {
-            // The connection has to be gone before the files are. Deleting a database
-            // whose WAL index is still mapped raises SIGBUS in the next reader of that
-            // mapping, so a close that fails cancels the wipe rather than risking it.
-            const released = await unclosedContent.closeAll(opened);
-            if (released) {
-              log.w("Open", "recovery wipe begin");
-              removeContentFiles(targetDir, CONTENT_DB_FILES);
-              log.w("Open", "recovery wipe done — retry re-downloads");
-            } else {
-              log.w("Open", "recovery wipe skipped — connection still open");
-            }
-          }
-        } catch (cleanupError) {
-          log.e("Open", "Recovery wipe failed", cleanupError as Error);
-        }
-        // Release the single-flight slot only after cleanup, so a concurrent
-        // caller can't start a fresh install while the wipe is still deleting.
-        quranDbPromise = null;
-        throw error;
-      }
-    })();
+const recoverContentDb = async (opened: SQLite.SQLiteDatabase | null): Promise<void> => {
+  try {
+    const targetDir = await getTargetDir();
+    if (!new File(targetDir, `${QURAN_DB_NAME}.version`).exists) return;
+
+    // A mapped WAL index makes deletion unsafe.
+    if (await unclosedContent.closeAll(opened)) {
+      log.w("Open", "recovery wipe begin");
+      removeContentFiles(targetDir, CONTENT_DB_FILES);
+      log.w("Open", "recovery wipe done — retry re-downloads");
+    } else {
+      log.w("Open", "recovery wipe skipped — connection still open");
+    }
+  } catch (error) {
+    log.e("Open", "Recovery wipe failed", error as Error);
   }
+};
+
+const openContentDb = (
+  prepareDirectory: () => Promise<string>,
+  handleFailure: (opened: SQLite.SQLiteDatabase | null) => Promise<void>
+): Promise<SQLite.SQLiteDatabase> => {
+  quranDbPromise ??= (async () => {
+    let opened: SQLite.SQLiteDatabase | null = null;
+    try {
+      const directory = await prepareDirectory();
+      opened = await SQLite.openDatabaseAsync(QURAN_DB_NAME, FTS_DB_OPEN_OPTIONS, directory);
+      // Probe the core table because the version stamp cannot prove integrity.
+      await opened.getFirstAsync("SELECT 1 FROM ayahs LIMIT 1");
+      quranDbReady = true;
+      return opened;
+    } catch (error) {
+      quranDbReady = false;
+      log.e("Open", "Error opening quran.db", error as Error);
+      try {
+        await handleFailure(opened);
+      } finally {
+        // Keep the open in flight until failure cleanup completes.
+        quranDbPromise = null;
+      }
+      throw error;
+    }
+  })();
   return quranDbPromise;
 };
 
@@ -358,7 +355,7 @@ const openQuranDb = (): Promise<SQLite.SQLiteDatabase> => {
   const opening = openContentDb(async () => {
     await ensureInstalledDbForOpen();
     return getDirectory();
-  });
+  }, recoverContentDb);
   if (updateScheduledFor !== opening) {
     updateScheduledFor = opening;
     void opening.then(checkForContentUpdate, () => undefined);
@@ -369,7 +366,7 @@ const openQuranDb = (): Promise<SQLite.SQLiteDatabase> => {
 const warmInstalledContentDb = async (): Promise<void> => {
   try {
     const directory = await getDirectory();
-    if (quranDbPromise) return;
+    if (!directory || quranDbPromise) return;
 
     const targetDir = contentDirectory(directory);
     const targetFile = new File(targetDir, QURAN_DB_NAME);
@@ -378,7 +375,14 @@ const warmInstalledContentDb = async (): Promise<void> => {
     // The foreground open applies pending updates before opening the live file.
     if (new File(targetDir, `${STAGING_NAME}.version`).exists) return;
 
-    await openContentDb(async () => directory);
+    await openContentDb(
+      async () => directory,
+      async (opened) => {
+        if (opened && !(await closeForReplacement(opened, "QuranContentDB.warmClose"))) {
+          unclosedContent.keep(opened);
+        }
+      }
+    );
   } catch {
     // Startup warming is best effort.
   }

@@ -12,7 +12,9 @@ export const useQuranContentDbReady = () => {
   );
   const [attempt, setAttempt] = useState(0);
 
-  const showLoading = useDelayedFlag(state === QuranDbReadyState.LOADING, QURAN_DB_GATE_DELAY_MS);
+  const loading = state === QuranDbReadyState.LOADING;
+  const initialLoadingElapsed = useDelayedFlag(loading && attempt === 0, QURAN_DB_GATE_DELAY_MS);
+  const showLoading = loading && (attempt > 0 || initialLoadingElapsed);
 
   useEffect(() => {
     let cancelled = false;
