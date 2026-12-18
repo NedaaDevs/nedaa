@@ -1,3 +1,4 @@
+import { LOG_EVENT } from "@/constants/LogEvents";
 import { sharedDb } from "@/services/db";
 import {
   QADA_FASTS_TABLE,
@@ -63,10 +64,11 @@ jest.mock("expo-sqlite", () => {
 const mockLogError = jest.fn();
 jest.mock("@/utils/appLogger", () => ({
   AppLogger: {
+    event: (...args: unknown[]) => mockLogError(...args),
     create: () => ({
       i: jest.fn(),
       w: jest.fn(),
-      e: (...args: unknown[]) => mockLogError(...args),
+      e: jest.fn(),
     }),
   },
 }));
@@ -159,6 +161,6 @@ describe("a migration that fails", () => {
 
     mockLogError.mockClear();
     await expect(QadaDB.initialize()).rejects.toBe(failure);
-    expect(mockLogError.mock.calls).toEqual([[expect.any(String), expect.any(String), failure]]);
+    expect(mockLogError.mock.calls).toEqual([[LOG_EVENT.QADA_DB_INITIALIZE_FAILED, {}, failure]]);
   });
 });

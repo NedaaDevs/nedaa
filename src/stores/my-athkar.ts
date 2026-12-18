@@ -1,3 +1,5 @@
+import { safeLogEvent } from "@/utils/safeLogEvent";
+import { LOG_EVENT } from "@/constants/LogEvents";
 import { create } from "zustand";
 import { devtools } from "zustand/middleware";
 
@@ -10,7 +12,6 @@ import locationStore from "@/stores/location";
 
 // Utils
 import { getTodayInt } from "@/utils/athkar";
-import { AppLogger } from "@/utils/appLogger";
 import { createDebouncedQueue } from "@/utils/debounce";
 import { COUNT_WRITE_DELAY_MS } from "@/constants/AthkarSession";
 
@@ -79,18 +80,23 @@ type MyAthkarActions = {
 
 type MyAthkarStore = MyAthkarState & MyAthkarActions;
 
-const log = AppLogger.create("athkar");
-
 const debouncedDailyUpdate = createDebouncedQueue(
   async (dateInt: number, myAthkarId: number, currentCount: number) => {
-    await AthkarDB.updateMyAthkarDailyCount(dateInt, myAthkarId, currentCount);
+    try {
+      await AthkarDB.updateMyAthkarDailyCount(dateInt, myAthkarId, currentCount);
+    } catch (error) {
+      safeLogEvent(
+        LOG_EVENT.MY_ATHKAR_QUEUED_COUNT_FAILED,
+        { day: dateInt, id: myAthkarId, count: currentCount },
+        error
+      );
+      throw error;
+    }
   },
   COUNT_WRITE_DELAY_MS
 );
 
 const today = () => getTodayInt(locationStore.getState().locationDetails.timezone);
-
-const asError = (error: unknown) => (error instanceof Error ? error : new Error(String(error)));
 
 /** Writes the day's missing rows; throws when they are not written, so the load reports it. */
 const writeDailyRows = async (day: number, items: readonly MyAthkarItem[]) => {
@@ -98,7 +104,10 @@ const writeDailyRows = async (day: number, items: readonly MyAthkarItem[]) => {
     day,
     items.map((i) => ({ id: i.id, userCount: i.userCount }))
   );
-  if (!written) throw new Error("My Athkar daily rows were not written");
+  if (!written) {
+    safeLogEvent(LOG_EVENT.MY_ATHKAR_DAILY_ROWS_FAILED, { day, count: items.length });
+    throw new Error("My Athkar daily rows were not written");
+  }
 };
 
 // Reloads begun so far; a day load that began before the latest is older than it.
@@ -115,7 +124,7 @@ const reloadAfterWrite = async () => {
     await store.loadDailyProgress();
     useMyAthkarStore.setState({ loadFailed: false, isInitialized: true });
   } catch (error) {
-    log.e("Store", "My Athkar did not reload", asError(error));
+    safeLogEvent(LOG_EVENT.MY_ATHKAR_RELOAD_FAILED, {}, error);
     // Memory may hold part of the reload.
     useMyAthkarStore.setState({ loadFailed: true, isInitialized: false });
   }
@@ -220,7 +229,7 @@ export const useMyAthkarStore = create<MyAthkarStore>()(
           // Single state update
           set({ items, displayData, progress, progressDay: todayInt, isInitialized: true });
         } catch (error) {
-          log.e("Store", "My Athkar did not load", asError(error));
+          safeLogEvent(LOG_EVENT.MY_ATHKAR_LOAD_FAILED, {}, error);
           set({ loadFailed: true });
         }
       },
@@ -303,7 +312,7 @@ export const useMyAthkarStore = create<MyAthkarStore>()(
           await get().loadDailyProgress();
         })()
           .catch((error: unknown) => {
-            log.e("Store", "the new day did not load", asError(error));
+            safeLogEvent(LOG_EVENT.MY_ATHKAR_DAY_LOAD_FAILED, {}, error);
             // A reload after a write holds today's rows.
             if (reloads !== began) return;
             // The old day's counts are not today's; a full load brings today's.

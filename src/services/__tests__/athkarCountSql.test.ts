@@ -1,7 +1,12 @@
+import { LOG_EVENT } from "@/constants/LogEvents";
+import { ATHKAR_DAILY_ITEMS_TABLE } from "@/constants/DB";
+import { AppLogger } from "@/utils/appLogger";
 import { ATHKAR_TYPE } from "@/constants/Athkar";
 import { AthkarDB } from "@/services/athkar-db";
 
 // The expo-sqlite calls under test run on Node's SQLite, so the SQL executes.
+const mockExec = jest.fn<void, [string]>();
+
 jest.mock("expo-sqlite", () => {
   type MockStatement = {
     run: (...params: unknown[]) => unknown;
@@ -20,6 +25,7 @@ jest.mock("expo-sqlite", () => {
   return {
     openDatabaseAsync: async () => {
       const db = new DatabaseSync(":memory:");
+      mockExec.mockImplementation((sql) => db.exec(sql));
       const transaction = async (task: (txn: unknown) => Promise<void>) => {
         db.exec("BEGIN");
         try {
@@ -49,11 +55,16 @@ jest.mock("@/stores/location", () => ({
   default: { getState: () => ({ locationDetails: { timezone: "Asia/Riyadh" } }) },
 }));
 jest.mock("@/utils/appLogger", () => ({
-  AppLogger: { create: () => ({ i: jest.fn(), w: jest.fn(), e: jest.fn() }) },
+  AppLogger: { event: jest.fn(), create: () => ({ i: jest.fn(), w: jest.fn(), e: jest.fn() }) },
 }));
 
 // One connection serves the file, so each test writes its own day.
-const DAYS = { NO_ROW: 20261117, SEEDED: 20261118, WRITE_FIRST: 20261119 } as const;
+const DAYS = {
+  NO_ROW: 20261117,
+  SEEDED: 20261118,
+  WRITE_FIRST: 20261119,
+  REFUSED: 20261120,
+} as const;
 type Day = (typeof DAYS)[keyof typeof DAYS];
 const ID = `5-${ATHKAR_TYPE.MORNING}`;
 const TARGET = 3;
@@ -98,4 +109,27 @@ describe("AthkarDB.updateAthkarCount on SQLite", () => {
       { thikr_id: ID, current_count: 2, total_count: TARGET },
     ]);
   });
+});
+
+it("reports an SQLite refusal with the attempted count and preserves false when logging throws", async () => {
+  await seedDay(DAYS.REFUSED);
+  const event = jest.mocked(AppLogger.event);
+  event.mockImplementationOnce(() => {
+    throw new Error("logger unavailable");
+  });
+  mockExec(`CREATE TEMP TRIGGER refuse_athkar_count BEFORE INSERT ON ${ATHKAR_DAILY_ITEMS_TABLE}
+    BEGIN SELECT RAISE(ABORT, 'write refused'); END;`);
+  try {
+    await expect(AthkarDB.updateAthkarCount(DAYS.REFUSED, ID, 1, TARGET)).resolves.toBe(false);
+    expect(event).toHaveBeenCalledWith(
+      LOG_EVENT.ATHKAR_DB_COUNT_UPDATE_FAILED,
+      { day: DAYS.REFUSED, count: 1, target: TARGET },
+      expect.objectContaining({ message: "write refused" })
+    );
+    expect(await stored(DAYS.REFUSED)).toEqual([
+      { thikr_id: ID, current_count: 0, total_count: TARGET },
+    ]);
+  } finally {
+    mockExec("DROP TRIGGER refuse_athkar_count;");
+  }
 });

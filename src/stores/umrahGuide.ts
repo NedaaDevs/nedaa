@@ -1,3 +1,6 @@
+import { withPersistWriteLog } from "@/utils/persistWriteLog";
+import { safeLogEvent } from "@/utils/safeLogEvent";
+import { LOG_EVENT } from "@/constants/LogEvents";
 import { logPersistFailure, withPersistReadLog } from "@/utils/persistRead";
 import { PERSIST_FAILURE, PERSIST_STORE } from "@/constants/logEvents/persist";
 import { create } from "zustand";
@@ -25,15 +28,12 @@ import type {
   UmrahRecord,
 } from "@/types/umrah";
 import type { UmrahSeed } from "@/screenshot-mode/presets/umrah";
-import { AppLogger } from "@/utils/appLogger";
 import { correctionChanges, isCorrectable } from "@/utils/umrahCorrection";
 import { buildUmrahRecord, correctUmrahRecord } from "@/utils/umrahRecord";
 import { countingRiteOf, fromLapPages, noLaps, type ProgressV1 } from "@/utils/umrahLaps";
 import { closeVisit, umrahResumeOf } from "@/utils/umrahResume";
 import { clampToBounds, endTimeBounds, isTimedRite } from "@/utils/umrahTime";
 import { screenshotNow } from "@/screenshot-mode/clock";
-
-const log = AppLogger.create("umrah");
 
 const generateId = (): string => {
   if (typeof crypto !== "undefined" && crypto.randomUUID) {
@@ -236,7 +236,7 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
           try {
             await UmrahDB.saveRecord(record);
           } catch (error) {
-            log.e("DB", "saveRecord failed", error instanceof Error ? error : undefined);
+            safeLogEvent(LOG_EVENT.UMRAH_SAVE_FAILED, { count: 1 }, error);
             return false;
           }
           set({ pendingRecords: get().pendingRecords.filter((r) => r.id !== id) });
@@ -250,7 +250,7 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
           try {
             await UmrahDB.markSeen(id);
           } catch (error) {
-            log.e("DB", "markSeen failed", error instanceof Error ? error : undefined);
+            safeLogEvent(LOG_EVENT.UMRAH_MARK_SEEN_FAILED, { count: 1 }, error);
           }
         };
 
@@ -263,7 +263,7 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
           try {
             stored = await UmrahDB.getHistory();
           } catch (error) {
-            log.e("DB", "getHistory failed", error instanceof Error ? error : undefined);
+            safeLogEvent(LOG_EVENT.UMRAH_HISTORY_READ_FAILED, {}, error);
             set({ historyFailed: true, historyRead: true });
             return;
           }
@@ -318,7 +318,7 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
             try {
               await UmrahDB.initialize();
             } catch (error) {
-              log.e("DB", "initialize failed", error instanceof Error ? error : undefined);
+              safeLogEvent(LOG_EVENT.UMRAH_INITIALIZE_FAILED, {}, error);
               return;
             }
             set({ isDbInitialized: true });
@@ -595,7 +595,7 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
               // A row corrected by an earlier call keeps that correction.
               if (!(await UmrahDB.correctRecord(corrected))) return false;
             } catch (error) {
-              log.e("DB", "correctRecord failed", error instanceof Error ? error : undefined);
+              safeLogEvent(LOG_EVENT.UMRAH_CORRECTION_FAILED, { count: visits.length }, error);
               return false;
             }
             set({ history: get().history.map((r) => (r.id === id ? corrected : r)) });
@@ -706,7 +706,9 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
       },
       withPersistReadLog({
         name: UMRAH_GUIDE_STORAGE.KEY,
-        storage: createJSONStorage(seededStoreStorage),
+        storage: createJSONStorage(() =>
+          withPersistWriteLog(PERSIST_STORE.UMRAH_GUIDE, seededStoreStorage())
+        ),
         version: UMRAH_GUIDE_STORAGE.VERSION,
         migrate: (persisted, version) => {
           const state = persisted as Omit<Partial<UmrahGuideState>, "activeProgress"> & {

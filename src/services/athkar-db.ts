@@ -1,3 +1,5 @@
+import { safeLogEvent } from "@/utils/safeLogEvent";
+import { LOG_EVENT } from "@/constants/LogEvents";
 import * as SQLite from "expo-sqlite";
 import { z } from "zod";
 
@@ -7,8 +9,6 @@ import { getDirectory } from "@/services/db";
 // Utils
 import { dateToInt, timeZonedNow } from "@/utils/date";
 import { daysBetweenDateInts } from "@/utils/streak";
-import { AppLogger } from "@/utils/appLogger";
-import { asError } from "@/utils/asError";
 import { createSerializedDatabase } from "@/utils/serializedDatabase";
 
 // Services
@@ -38,8 +38,6 @@ import locationStore from "@/stores/location";
 
 // Types
 import type { AthkarSessionType, CustomAthkarItemDraft } from "@/types/athkar";
-
-const log = AppLogger.create("athkar-db");
 
 // Schemas
 const AthkarStreakSchema = z.object({
@@ -87,7 +85,6 @@ const migrateCompletedDaysTable = async (db: SQLite.SQLiteDatabase) => {
     }
 
     const columnNames = (columns || []).map((col: any) => col.name);
-    console.log("[Athkar-DB] Existing columns:", columnNames);
 
     // Check if we need to add missing columns
     const missingColumns = [];
@@ -111,10 +108,9 @@ const migrateCompletedDaysTable = async (db: SQLite.SQLiteDatabase) => {
     // Add missing columns
     for (const column of missingColumns) {
       try {
-        console.log("[Athkar-DB] Adding column:", column);
         await db.execAsync(`ALTER TABLE ${ATHKAR_COMPLETED_DAYS_TABLE} ADD COLUMN ${column};`);
       } catch (error) {
-        console.log("[Athkar-DB] Column already exists or error adding:", column, error);
+        safeLogEvent(LOG_EVENT.ATHKAR_DB_COLUMN_MIGRATION_FAILED, {}, error);
       }
     }
 
@@ -130,12 +126,11 @@ const migrateCompletedDaysTable = async (db: SQLite.SQLiteDatabase) => {
         [now, now]
       );
     } catch (error) {
-      console.log("[Athkar-DB] Error updating timestamps (non-fatal):", error);
+      safeLogEvent(LOG_EVENT.ATHKAR_DB_TIMESTAMP_MIGRATION_FAILED, {}, error);
     }
 
     // Migrate existing completion data if there are old columns
     if (columnNames.includes("completed_at") && !columnNames.includes("morning_completed_at")) {
-      console.log("[Athkar-DB] Migrating from completed_at to new schema...");
       try {
         await db.runAsync(
           `UPDATE ${ATHKAR_COMPLETED_DAYS_TABLE}
@@ -144,13 +139,12 @@ const migrateCompletedDaysTable = async (db: SQLite.SQLiteDatabase) => {
            WHERE completed_at IS NOT NULL AND morning_completed_at IS NULL;`
         );
       } catch (error) {
-        console.log("[Athkar-DB] Error migrating completed_at (non-fatal):", error);
+        safeLogEvent(LOG_EVENT.ATHKAR_DB_COMPLETED_AT_MIGRATION_FAILED, {}, error);
       }
     } else if (
       columnNames.includes("is_completed") &&
       !columnNames.includes("morning_completed_at")
     ) {
-      console.log("[Athkar-DB] Migrating from is_completed to new schema...");
       try {
         await db.runAsync(
           `UPDATE ${ATHKAR_COMPLETED_DAYS_TABLE}
@@ -160,13 +154,11 @@ const migrateCompletedDaysTable = async (db: SQLite.SQLiteDatabase) => {
           [now, now]
         );
       } catch (error) {
-        console.log("[Athkar-DB] Error migrating is_completed (non-fatal):", error);
+        safeLogEvent(LOG_EVENT.ATHKAR_DB_IS_COMPLETED_MIGRATION_FAILED, {}, error);
       }
     }
-
-    console.log("[Athkar-DB] Migration completed successfully");
   } catch (error) {
-    console.error("[Athkar-DB] Migration error (non-fatal):", error);
+    safeLogEvent(LOG_EVENT.ATHKAR_DB_MIGRATION_FAILED, {}, error);
     // Don't throw - let the app continue even if migration fails
   }
 };
@@ -367,7 +359,7 @@ const setupSchema = async (db: SQLite.SQLiteDatabase): Promise<void> => {
       );
     }
   } catch (error) {
-    console.error("Error initializing athkar DB:", error);
+    safeLogEvent(LOG_EVENT.ATHKAR_DB_INITIALIZE_FAILED, {}, error);
     throw error;
   }
 };
@@ -400,7 +392,16 @@ const doInitializeDailyItems = async (
 ): Promise<boolean> => {
   const tz = locationStore.getState().locationDetails.timezone;
   const now = timeZonedNow(tz).toISOString();
-  const result = await initializeDailyItemsCore(db, dateInt, morningList, eveningList, now, log);
+  const result = await initializeDailyItemsCore(db, dateInt, morningList, eveningList, now, {
+    i: () => {},
+    e: (_tag, _message, error) => {
+      safeLogEvent(
+        LOG_EVENT.ATHKAR_DB_DAILY_INIT_FAILED,
+        { day: dateInt, count: morningList.length + eveningList.length },
+        error
+      );
+    },
+  });
 
   // Dev-only tripwire: if a "successful" init left the row count short of the
   // expected total, the race-fix has regressed. Never runs in production
@@ -413,11 +414,7 @@ const doInitializeDailyItems = async (
     );
     const actual = row?.count ?? 0;
     if (actual < expected) {
-      log.e(
-        "DB",
-        `[TRIPWIRE] initializeDailyItems regressed: date=${dateInt} expected>=${expected} got=${actual}`,
-        new Error("daily-items post-condition violated")
-      );
+      safeLogEvent(LOG_EVENT.ATHKAR_DB_DAILY_INIT_SHORT, { day: dateInt, expected, actual });
     }
   }
 
@@ -546,8 +543,7 @@ const getSessionItemsWith = async (
     const parsed = results.map((r) => {
       try {
         return AthkarDailyItemSchema.parse(r);
-      } catch (err) {
-        log.w("DB", `getSessionItems: Zod rejected row ${JSON.stringify(r)} — ${err}`);
+      } catch {
         return null;
       }
     });
@@ -555,15 +551,16 @@ const getSessionItemsWith = async (
     const valid = parsed.filter((item): item is AthkarDailyItem => item !== null);
     const dropped = results.length - valid.length;
     if (dropped > 0) {
-      log.w(
-        "DB",
-        `getSessionItems: date=${dateInt} session=${session} — ${dropped}/${results.length} rows dropped by Zod`
-      );
+      safeLogEvent(LOG_EVENT.ATHKAR_DB_SESSION_ROWS_REJECTED, {
+        day: dateInt,
+        dropped,
+        total: results.length,
+      });
     }
 
     return valid;
   } catch (error) {
-    log.e("DB", "getSessionItems failed", asError(error));
+    safeLogEvent(LOG_EVENT.ATHKAR_DB_SESSION_READ_FAILED, { day: dateInt }, error);
     return [];
   }
 };
@@ -627,7 +624,11 @@ const updateAthkarCount = (
 
       return true;
     } catch (error) {
-      log.e("DB", "updateAthkarCount failed", asError(error));
+      safeLogEvent(
+        LOG_EVENT.ATHKAR_DB_COUNT_UPDATE_FAILED,
+        { day: dateInt, count: currentCount, target: totalCount },
+        error
+      );
       return false;
     }
   });
@@ -733,7 +734,7 @@ const resetSessionCounts = (
 
       return true;
     } catch (error) {
-      console.error("Error resetting session counts:", error);
+      safeLogEvent(LOG_EVENT.ATHKAR_DB_SESSION_RESET_FAILED, { day: dateInt }, error);
       return false;
     }
   });
@@ -782,7 +783,7 @@ const runPendingTakebacks = (): Promise<TakenBack[] | null> =>
       });
       return taken;
     } catch (error) {
-      log.e("DB", "runPendingTakebacks failed", asError(error));
+      safeLogEvent(LOG_EVENT.ATHKAR_DB_TAKEBACKS_FAILED, {}, error);
       return null;
     }
   });
@@ -832,7 +833,7 @@ const checkAndMarkSessionComplete = (
 
       return allCompleted;
     } catch (error) {
-      console.error("Error checking session completion:", error);
+      safeLogEvent(LOG_EVENT.ATHKAR_DB_SESSION_COMPLETION_FAILED, { day: dateInt }, error);
       return false;
     }
   });
@@ -849,7 +850,7 @@ const isSessionCompleted = (dateInt: number, session: AthkarSessionType): Promis
       );
       return result !== null && result[columnName] !== null;
     } catch (error) {
-      log.e("DB", "the session's finish could not be read", asError(error));
+      safeLogEvent(LOG_EVENT.ATHKAR_DB_SESSION_FINISH_READ_FAILED, { day: dateInt }, error);
       return null;
     }
   });
@@ -880,10 +881,6 @@ const updateTotalCounts = (
       const tz = locationStore.getState().locationDetails.timezone;
       const now = timeZonedNow(tz).toISOString();
 
-      console.log(
-        `[Athkar-DB] Updating total counts for date ${dateInt} - Morning: ${morningList.length}, Evening: ${eveningList.length}`
-      );
-
       await db.withTransactionAsync(async () => {
         // Update morning items
         for (const athkar of morningList) {
@@ -908,12 +905,13 @@ const updateTotalCounts = (
         }
       });
 
-      console.log(
-        `[Athkar-DB] Successfully updated total counts for ${morningList.length} morning and ${eveningList.length} evening athkar`
-      );
       return true;
     } catch (error) {
-      console.error("Error updating total counts:", error);
+      safeLogEvent(
+        LOG_EVENT.ATHKAR_DB_TARGETS_UPDATE_FAILED,
+        { day: dateInt, count: morningList.length + eveningList.length },
+        error
+      );
       return false;
     }
   });
@@ -946,10 +944,9 @@ const cleanOldData = (daysToKeep: number = 5): Promise<boolean> =>
         }
       });
 
-      console.log(`[Athkar-DB] Cleaned data older than ${cutoffDate.toDateString()}`);
       return true;
     } catch (error) {
-      console.error("Error cleaning old data:", error);
+      safeLogEvent(LOG_EVENT.ATHKAR_DB_CLEANUP_FAILED, { days: daysToKeep }, error);
       return false;
     }
   });
@@ -965,7 +962,7 @@ const getStreakData = (): Promise<AthkarStreak | null> =>
 
       return AthkarStreakSchema.parse(result);
     } catch (error) {
-      console.error("Error getting streak data:", error);
+      safeLogEvent(LOG_EVENT.ATHKAR_DB_STREAK_READ_FAILED, {}, error);
       return null;
     }
   });
@@ -1020,7 +1017,7 @@ export const getWidgetSnapshotDataWith = async (
       streak: { current: streak?.current_streak ?? 0, longest: streak?.longest_streak ?? 0 },
     };
   } catch (error) {
-    console.error("Error reading athkar widget snapshot data:", error);
+    safeLogEvent(LOG_EVENT.ATHKAR_DB_WIDGET_READ_FAILED, { day: dateInt }, error);
     return emptyAthkarWidgetSnapshotData();
   }
 };
@@ -1141,7 +1138,7 @@ const updateStreakForDay = (
 
       return result;
     } catch (error) {
-      console.error("Error updating streak for day:", error);
+      safeLogEvent(LOG_EVENT.ATHKAR_DB_STREAK_UPDATE_FAILED, { day: dateInt }, error);
       return null;
     }
   });
@@ -1161,7 +1158,7 @@ const resetCurrentStreak = (): Promise<boolean> =>
 
       return true;
     } catch (error) {
-      console.error("Error resetting streak:", error);
+      safeLogEvent(LOG_EVENT.ATHKAR_DB_STREAK_RESET_FAILED, {}, error);
       return false;
     }
   });
@@ -1200,7 +1197,14 @@ const updateStreakSettings = (settings: {
 
       return true;
     } catch (error) {
-      console.error("Error updating streak settings:", error);
+      safeLogEvent(
+        LOG_EVENT.ATHKAR_DB_STREAK_SETTINGS_FAILED,
+        {
+          count:
+            Number(settings.isPaused !== undefined) + Number(settings.toleranceDays !== undefined),
+        },
+        error
+      );
       return false;
     }
   });
@@ -1286,7 +1290,7 @@ const validateStreakForToday = (
 
       return result;
     } catch (error) {
-      console.error("Error validating streak for today:", error);
+      safeLogEvent(LOG_EVENT.ATHKAR_DB_STREAK_VALIDATION_FAILED, { day: todayInt }, error);
       return null;
     }
   });
@@ -1310,7 +1314,7 @@ const insertAudioDownload = (
       );
       return true;
     } catch (error) {
-      console.error("[Athkar-DB] Error inserting audio download:", error);
+      safeLogEvent(LOG_EVENT.ATHKAR_DB_AUDIO_INSERT_FAILED, { bytes: fileSize }, error);
       return false;
     }
   });
@@ -1330,7 +1334,7 @@ const getAudioDownload = (
       if (!result) return null;
       return AthkarAudioDownloadSchema.parse(result);
     } catch (error) {
-      console.error("[Athkar-DB] Error getting audio download:", error);
+      safeLogEvent(LOG_EVENT.ATHKAR_DB_AUDIO_READ_FAILED, {}, error);
       return null;
     }
   });
@@ -1357,7 +1361,7 @@ const getReciterDownloads = (reciterId: string): Promise<AthkarAudioDownload[]> 
         })
         .filter((item): item is AthkarAudioDownload => item !== null);
     } catch (error) {
-      log.e("DB", "getReciterDownloads failed", error instanceof Error ? error : undefined);
+      safeLogEvent(LOG_EVENT.ATHKAR_DB_RECITER_DOWNLOAD_READ_FAILED, {}, error);
       return [];
     }
   });
@@ -1370,7 +1374,7 @@ const deleteReciterDownloads = (reciterId: string): Promise<boolean> =>
       ]);
       return true;
     } catch (error) {
-      console.error("[Athkar-DB] Error deleting reciter downloads:", error);
+      safeLogEvent(LOG_EVENT.ATHKAR_DB_RECITER_DOWNLOAD_DELETE_FAILED, {}, error);
       return false;
     }
   });
@@ -1384,7 +1388,7 @@ const deleteAudioDownload = (reciterId: string, thikrId: string): Promise<boolea
       );
       return true;
     } catch (error) {
-      console.error("[Athkar-DB] Error deleting audio download:", error);
+      safeLogEvent(LOG_EVENT.ATHKAR_DB_AUDIO_DELETE_FAILED, {}, error);
       return false;
     }
   });
@@ -1401,7 +1405,7 @@ const getAudioStorageUsed = (reciterId?: string): Promise<number> =>
 
       return result?.total ?? 0;
     } catch (error) {
-      console.error("[Athkar-DB] Error getting audio storage used:", error);
+      safeLogEvent(LOG_EVENT.ATHKAR_DB_AUDIO_STORAGE_READ_FAILED, {}, error);
       return 0;
     }
   });
@@ -1416,7 +1420,7 @@ const isThikrDownloaded = (reciterId: string, thikrId: string): Promise<boolean>
       );
       return result !== null;
     } catch (error) {
-      console.error("[Athkar-DB] Error checking thikr download:", error);
+      safeLogEvent(LOG_EVENT.ATHKAR_DB_DOWNLOAD_CHECK_FAILED, {}, error);
       return false;
     }
   });
@@ -1457,7 +1461,15 @@ const addToMyAthkar = (
 
       return result.changes > 0 ? result.lastInsertRowId : null;
     } catch (error) {
-      console.error("[Athkar-DB] Error adding to my athkar:", error);
+      safeLogEvent(
+        LOG_EVENT.ATHKAR_DB_MY_ADD_FAILED,
+        {
+          source_athkar_id: sourceAthkarId,
+          source_category_id: sourceCategoryId,
+          count: userCount,
+        },
+        error
+      );
       return null;
     }
   });
@@ -1495,7 +1507,7 @@ const batchAddToMyAthkar = (
 
       return insertedIds;
     } catch (error) {
-      log.e("DB", "batch add to my athkar failed", error instanceof Error ? error : undefined);
+      safeLogEvent(LOG_EVENT.ATHKAR_DB_MY_BATCH_ADD_FAILED, { count: items.length }, error);
       return [];
     }
   });
@@ -1510,7 +1522,7 @@ const removeFromMyAthkar = (id: number): Promise<boolean> =>
       });
       return true;
     } catch (error) {
-      console.error("[Athkar-DB] Error removing from my athkar:", error);
+      safeLogEvent(LOG_EVENT.ATHKAR_DB_MY_REMOVE_FAILED, { id }, error);
       return false;
     }
   });
@@ -1524,7 +1536,7 @@ const updateMyAthkarUserCount = (id: number, userCount: number): Promise<boolean
       );
       return result.changes > 0;
     } catch (error) {
-      console.error("[Athkar-DB] Error updating my athkar count:", error);
+      safeLogEvent(LOG_EVENT.ATHKAR_DB_MY_TARGET_FAILED, { id, count: userCount }, error);
       return false;
     }
   });
@@ -1555,7 +1567,11 @@ const initializeMyAthkarDaily = (
 
       return true;
     } catch (error) {
-      console.error("[Athkar-DB] Error initializing my athkar daily:", error);
+      safeLogEvent(
+        LOG_EVENT.ATHKAR_DB_MY_DAILY_INIT_FAILED,
+        { day: dateInt, count: items.length },
+        error
+      );
       return false;
     }
   });
@@ -1591,7 +1607,11 @@ const updateMyAthkarDailyCount = (
       );
       return result.changes > 0;
     } catch (error) {
-      console.error("[Athkar-DB] Error updating my athkar daily count:", error);
+      safeLogEvent(
+        LOG_EVENT.ATHKAR_DB_MY_DAILY_COUNT_FAILED,
+        { day: dateInt, id: myAthkarId, count: currentCount },
+        error
+      );
       return false;
     }
   });
@@ -1610,7 +1630,7 @@ const resetMyAthkarDaily = (dateInt: number): Promise<boolean> =>
       );
       return true;
     } catch (error) {
-      console.error("[Athkar-DB] Error resetting my athkar daily:", error);
+      safeLogEvent(LOG_EVENT.ATHKAR_DB_MY_DAILY_RESET_FAILED, { day: dateInt }, error);
       return false;
     }
   });
@@ -1691,7 +1711,11 @@ export const AthkarDB = {
         });
         return groupId;
       } catch (error) {
-        console.error("[Athkar-DB] createCustomAthkarGroup error:", error);
+        safeLogEvent(
+          LOG_EVENT.ATHKAR_DB_CUSTOM_GROUP_CREATE_FAILED,
+          { count: items.length },
+          error
+        );
         return null;
       }
     }),
@@ -1754,7 +1778,11 @@ export const AthkarDB = {
         });
         return true;
       } catch (error) {
-        console.error("[Athkar-DB] updateCustomAthkarGroup error:", error);
+        safeLogEvent(
+          LOG_EVENT.ATHKAR_DB_CUSTOM_GROUP_UPDATE_FAILED,
+          { group_id: groupId, day: dateInt, count: items.length },
+          error
+        );
         return false;
       }
     }),
@@ -1780,7 +1808,7 @@ export const AthkarDB = {
         });
         return true;
       } catch (error) {
-        console.error("[Athkar-DB] deleteCustomAthkarGroup error:", error);
+        safeLogEvent(LOG_EVENT.ATHKAR_DB_CUSTOM_GROUP_DELETE_FAILED, { group_id: groupId }, error);
         return false;
       }
     }),
@@ -1813,19 +1841,28 @@ export const AthkarDB = {
     dateInt: number,
     items: { id: number; userCount: number }[]
   ): Promise<void> =>
-    sdb.run(async (db) => {
-      const now = new Date().toISOString();
-      await db.withTransactionAsync(async () => {
-        for (const item of items) {
-          await db.runAsync(
-            `INSERT OR IGNORE INTO ${CUSTOM_ATHKAR_DAILY_TABLE}
+    sdb
+      .run(async (db) => {
+        const now = new Date().toISOString();
+        await db.withTransactionAsync(async () => {
+          for (const item of items) {
+            await db.runAsync(
+              `INSERT OR IGNORE INTO ${CUSTOM_ATHKAR_DAILY_TABLE}
              (date, custom_item_id, current_count, total_count, created_at, updated_at)
              VALUES (?, ?, 0, ?, ?, ?)`,
-            [dateInt, item.id, item.userCount, now, now]
-          );
-        }
-      });
-    }),
+              [dateInt, item.id, item.userCount, now, now]
+            );
+          }
+        });
+      })
+      .catch((error: unknown) => {
+        safeLogEvent(
+          LOG_EVENT.ATHKAR_DB_CUSTOM_DAILY_INIT_FAILED,
+          { day: dateInt, count: items.length },
+          error
+        );
+        throw error;
+      }),
 
   getCustomAthkarDailyProgress: (
     dateInt: number
@@ -1844,13 +1881,22 @@ export const AthkarDB = {
     customItemId: number,
     currentCount: number
   ): Promise<void> =>
-    sdb.run(async (db) => {
-      const now = new Date().toISOString();
-      await db.runAsync(
-        `UPDATE ${CUSTOM_ATHKAR_DAILY_TABLE}
+    sdb
+      .run(async (db) => {
+        const now = new Date().toISOString();
+        await db.runAsync(
+          `UPDATE ${CUSTOM_ATHKAR_DAILY_TABLE}
          SET current_count = MIN(?, total_count), updated_at = ?
          WHERE date = ? AND custom_item_id = ?`,
-        [currentCount, now, dateInt, customItemId]
-      );
-    }),
+          [currentCount, now, dateInt, customItemId]
+        );
+      })
+      .catch((error: unknown) => {
+        safeLogEvent(
+          LOG_EVENT.ATHKAR_DB_CUSTOM_DAILY_COUNT_FAILED,
+          { day: dateInt, id: customItemId, count: currentCount },
+          error
+        );
+        throw error;
+      }),
 };
