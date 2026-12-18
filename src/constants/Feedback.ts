@@ -9,6 +9,22 @@ export type FeedbackImage = OutgoingAttachment & {
   body: { uri: string };
 };
 
+export const FEEDBACK_IMAGE_PICK = {
+  PICKED: "picked",
+  CANCELLED: "cancelled",
+  REJECTED_TOO_LARGE: "rejected-too-large",
+  REJECTED_UNSUPPORTED: "rejected-unsupported",
+} as const;
+
+export type FeedbackImagePickResult =
+  | { status: typeof FEEDBACK_IMAGE_PICK.PICKED; image: FeedbackImage }
+  | {
+      status:
+        | typeof FEEDBACK_IMAGE_PICK.CANCELLED
+        | typeof FEEDBACK_IMAGE_PICK.REJECTED_TOO_LARGE
+        | typeof FEEDBACK_IMAGE_PICK.REJECTED_UNSUPPORTED;
+    };
+
 /** Test ids of the feedback screen's spoken statuses. */
 export const FEEDBACK_STATUS_ID = {
   OFFLINE: "feedback-status-offline",

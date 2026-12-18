@@ -2,6 +2,7 @@ const mockCreate = jest.fn();
 const mockUpload = jest.fn();
 const mockSubmit = jest.fn();
 const mockShareText = jest.fn();
+const mockFileInfo = jest.fn();
 
 // Lazy wrappers so the bindings resolve at call-time (feedback.ts imports these at module load,
 // before the mock fns above are assigned via import hoisting).
@@ -16,7 +17,7 @@ jest.mock("expo-application", () => ({
   nativeBuildVersion: "100",
 }));
 jest.mock("expo-device", () => ({ modelName: "iPhone 15" }));
-jest.mock("expo-document-picker", () => ({ getDocumentAsync: jest.fn() }));
+jest.mock("expo-file-system", () => ({ File: jest.fn(() => mockFileInfo()) }));
 jest.mock("react-native", () => ({ Platform: { OS: "ios", Version: "17.0" } }));
 jest.mock("@/localization/i18n", () => ({ language: "en" }));
 jest.mock("@/utils/appLogger", () => ({
@@ -33,10 +34,81 @@ import {
   buildAppMeta,
   buildLogAttachment,
   generateClientKey,
+  pickImageAttachment,
   shareLogAttachment,
 } from "@/services/feedback";
 // eslint-disable-next-line import/first -- imports must follow jest.mock hoisting
 import { Attachment, Report } from "@/types/feedback";
+
+// eslint-disable-next-line import/first -- imports must follow jest.mock hoisting
+import { FEEDBACK_IMAGE_PICK, IMAGE_MAX_BYTES } from "@/constants/Feedback";
+
+const { launchImageLibraryAsync } = jest.requireMock("expo-image-picker");
+
+describe("pickImageAttachment", () => {
+  const asset = { uri: "file:///cache/screenshot.png", mimeType: "image/png" };
+
+  beforeEach(() => {
+    launchImageLibraryAsync.mockReset().mockResolvedValue({ canceled: false, assets: [asset] });
+    mockFileInfo.mockReset().mockReturnValue({ exists: true, size: IMAGE_MAX_BYTES });
+  });
+
+  it("returns the selected image at the size limit", async () => {
+    await expect(pickImageAttachment()).resolves.toEqual({
+      status: FEEDBACK_IMAGE_PICK.PICKED,
+      image: {
+        kind: Attachment.IMAGE,
+        mime: asset.mimeType,
+        bytes: IMAGE_MAX_BYTES,
+        body: { uri: asset.uri },
+      },
+    });
+  });
+
+  it("reports cancellation", async () => {
+    launchImageLibraryAsync.mockResolvedValueOnce({ canceled: true, assets: null });
+    await expect(pickImageAttachment()).resolves.toEqual({ status: FEEDBACK_IMAGE_PICK.CANCELLED });
+  });
+
+  it("rejects an oversized image", async () => {
+    mockFileInfo.mockReturnValue({ exists: true, size: IMAGE_MAX_BYTES + 1 });
+    await expect(pickImageAttachment()).resolves.toEqual({
+      status: FEEDBACK_IMAGE_PICK.REJECTED_TOO_LARGE,
+    });
+  });
+
+  it("rejects an unsupported type", async () => {
+    launchImageLibraryAsync.mockResolvedValueOnce({
+      canceled: false,
+      assets: [{ ...asset, mimeType: "image/gif" }],
+    });
+    await expect(pickImageAttachment()).resolves.toEqual({
+      status: FEEDBACK_IMAGE_PICK.REJECTED_UNSUPPORTED,
+    });
+  });
+
+  it.each([
+    ["empty", () => mockFileInfo.mockReturnValue({ exists: true, size: 0 })],
+    [
+      "unreadable",
+      () =>
+        mockFileInfo.mockImplementation(() => {
+          throw new Error("file unreadable");
+        }),
+    ],
+  ])("rejects an %s file", async (_reason, prepare) => {
+    prepare();
+    await expect(pickImageAttachment()).resolves.toEqual({
+      status: FEEDBACK_IMAGE_PICK.REJECTED_UNSUPPORTED,
+    });
+  });
+
+  it("propagates picker errors", async () => {
+    const error = new Error("picker failed");
+    launchImageLibraryAsync.mockRejectedValueOnce(error);
+    await expect(pickImageAttachment()).rejects.toBe(error);
+  });
+});
 
 const draft = (uploads: unknown[] = []) => ({
   id: "r1",

@@ -239,21 +239,57 @@ describe("feedback screenshots", () => {
     expect(addImage()).toBeEnabled();
   });
 
-  it.each(["oversized", "failed"])("announces when a %s image is dropped", async (reason) => {
+  it.each([
+    [
+      "oversized",
+      "feedback.image.tooLarge",
+      () => mockFileInfo.mockReturnValue({ exists: true, size: IMAGE_MAX_BYTES + 1 }),
+    ],
+    [
+      "unsupported",
+      "feedback.image.unsupported",
+      () =>
+        launchImageLibraryAsync.mockResolvedValueOnce({
+          canceled: false,
+          assets: [{ ...PHOTO, mimeType: "image/gif" }],
+        }),
+    ],
+    [
+      "empty",
+      "feedback.image.unsupported",
+      () => mockFileInfo.mockReturnValue({ exists: true, size: 0 }),
+    ],
+    [
+      "unreadable",
+      "feedback.image.unsupported",
+      () =>
+        mockFileInfo.mockImplementation(() => {
+          throw new Error("file unreadable");
+        }),
+    ],
+    [
+      "failed",
+      "feedback.image.unsupported",
+      () => launchImageLibraryAsync.mockRejectedValueOnce(new Error("picker failed")),
+    ],
+  ])("shows and announces the error for a %s pick", async (_reason, key, prepare) => {
     const announce = jest
       .spyOn(AccessibilityInfo, "announceForAccessibility")
       .mockImplementation(() => {});
     try {
-      if (reason === "oversized")
-        mockFileInfo.mockReturnValue({ exists: true, size: IMAGE_MAX_BYTES + 1 });
-      else launchImageLibraryAsync.mockRejectedValueOnce(new Error("picker failed"));
+      prepare();
       await renderFeedback(`${href}?type=${Report.BUG}`);
+      const { draft, imageDropCount } = useFeedbackDraftStore.getState();
 
       await userEvent.setup().press(addImage());
 
-      expect(screen.getByText(t("feedback.imageDropped"))).toBeOnTheScreen();
-      expect(announce).toHaveBeenCalledWith(t("feedback.imageDropped"));
+      expect(screen.getByText(t(key))).toBeOnTheScreen();
+      expect(announce).toHaveBeenCalledWith(t(key));
+      expect(screen.queryByText(t("feedback.imageDropped"))).toBeNull();
+      expect(announce).not.toHaveBeenCalledWith(t("feedback.imageDropped"));
       expect(screen.queryByTestId(FEEDBACK_SCREENSHOT_ID)).toBeNull();
+      expect(useFeedbackDraftStore.getState().draft).toBe(draft);
+      expect(useFeedbackDraftStore.getState().imageDropCount).toBe(imageDropCount);
     } finally {
       announce.mockRestore();
     }
