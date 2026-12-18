@@ -577,7 +577,6 @@ export const useAthkarStore = create<AthkarStore>()(
             // Reloads the widgets too.
             if (taken?.length) await get().reloadStreakFromDB();
           } catch (error) {
-            console.error("Error loading today's progress:", error);
             log.e("Store", "loadTodayProgress failed", asError(error));
             // Start with empty progress if loading fails
             set({
@@ -636,13 +635,13 @@ export const useAthkarStore = create<AthkarStore>()(
 
               // If streak was broken, also reload today's progress
               if (validationResult.streakBroken) {
-                console.log("[Athkar Store] Streak was broken due to missed days");
+                log.i("Store", "Missed days broke the streak");
                 syncWidgetSnapshot();
                 await get().initializeTodayData();
               }
             }
           } catch (error) {
-            console.error("Error validating daily streak:", error);
+            log.e("Store", "Error validating daily streak", error);
           }
         },
 
@@ -1010,9 +1009,7 @@ export const useAthkarStore = create<AthkarStore>()(
             );
             if (!bothCompleted && finishing === creditingFinish) creditLanded(todayInt);
             if (bothCompleted) {
-              console.log(
-                `[Athkar Store] Both sessions complete for day ${todayInt}, updating streak...`
-              );
+              log.i("Store", `Both sessions complete for day ${todayInt}, updating streak`);
 
               // Debounce streak update
               debouncedStreakUpdate.add(`${todayInt}`, todayInt);

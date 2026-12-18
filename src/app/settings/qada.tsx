@@ -1,3 +1,4 @@
+import { AppLogger } from "@/utils/appLogger";
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -59,6 +60,8 @@ import type { QadaNotificationConfig } from "@/types/notification";
 
 // Icons
 import { CalendarDays } from "lucide-react-native";
+
+const log = AppLogger.create("qada");
 
 // Keyed by type, so a type added to the constant cannot go without a row.
 const REMINDER_TYPE_LABELS: Record<QadaReminderType, string> = {
@@ -191,7 +194,7 @@ const QadaSettings = () => {
       await useNotificationStore.getState().updateDefault("qada", field, value);
       return true;
     } catch (error) {
-      console.error("[Qada Settings] Error writing the notification default:", error);
+      log.e("Settings", "Error writing the notification default", error);
       return false;
     }
   };
@@ -261,7 +264,7 @@ const QadaSettings = () => {
       await loadData();
       await hapticSuccess();
     } catch (error) {
-      console.error("Error resetting qada data:", error);
+      log.e("Settings", "Error resetting qada data", error);
       await hapticWarning();
     } finally {
       setIsResetting(false);

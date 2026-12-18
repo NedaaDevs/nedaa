@@ -1,6 +1,9 @@
+import { AppLogger } from "@/utils/appLogger";
 import { QuranContentDB } from "@/services/quran-content-db";
 import { useQuranStore } from "@/stores/quran";
 import { openAtAyah } from "@/services/quran-engine/ayahJump";
+
+const log = AppLogger.create("notifications");
 
 // Resolves a Quran reminder tap to the surah's first page and drives the reader.
 // The page is resolved from the content DB at runtime (edition-safe); a missing
@@ -16,6 +19,6 @@ export const openQuranReminderTarget = async (data: { surah?: number }): Promise
       page: surah.pageStart,
     });
   } catch (error) {
-    console.error("[QuranReminder] deep-link failed:", error);
+    log.e("QuranReminder", "Deep-link failed", error);
   }
 };

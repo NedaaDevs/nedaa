@@ -1,3 +1,7 @@
+import { AppLogger } from "@/utils/appLogger";
+
+const log = AppLogger.create("debounce");
+
 type QueueOptions = {
   /** A failed update stays queued for the next flush. */
   retainFailed?: boolean;
@@ -21,7 +25,7 @@ export const createDebouncedQueue = <T extends (...args: any[]) => Promise<any>>
       try {
         await fn(...args);
       } catch (error) {
-        console.error(`Error processing update for ${key}:`, error);
+        log.e("Updates", "Error processing update", error);
         // A newer update for the key replaces the failed one.
         if (retainFailed && !pendingUpdates.has(key)) pendingUpdates.set(key, args);
       }

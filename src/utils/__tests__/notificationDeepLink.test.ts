@@ -5,6 +5,11 @@ import { fixtureAtlas } from "@/test-helpers/engineAtlasMock";
 import { pageIndexFromAtlas, resolveStoredPage, type PageIndex } from "@/utils/mushafAddress";
 import { MushafVersion } from "@/enums/quran";
 
+const mockLogError = jest.fn();
+jest.mock("@/utils/appLogger", () => ({
+  AppLogger: { create: () => ({ e: (...args: unknown[]) => mockLogError(...args) }) },
+}));
+
 let mockIndex: PageIndex | null = null;
 jest.mock("@/services/quran-engine/engineAtlas", () => ({
   getEnginePageIndex: () => mockIndex,
@@ -24,6 +29,7 @@ const getState = useQuranStore.getState as jest.Mock;
 
 describe("openQuranReminderTarget", () => {
   beforeEach(() => {
+    mockLogError.mockClear();
     getSurah.mockReset();
     mockSetCurrentPage.mockReset();
     mockAwaitEnginePage.mockReset();
@@ -56,13 +62,20 @@ describe("openQuranReminderTarget", () => {
 
   it("leaves the engine page to the stored page while the engine's data is missing", async () => {
     mockIndex = null;
-    const failed = jest.spyOn(console, "error").mockImplementation(() => {});
     getSurah.mockResolvedValue({ number: 56, pageStart: 534 });
     await openQuranReminderTarget({ surah: 56 });
     expect(mockSetCurrentPage).toHaveBeenCalledWith(534, undefined);
     expect(mockAwaitEnginePage).toHaveBeenCalledWith({ surah: 56, ayah: 1, page: 534 });
     // The target's own catch reports here.
-    expect(failed).not.toHaveBeenCalled();
+    expect(mockLogError).not.toHaveBeenCalled();
+  });
+
+  it("reports a rejected target through the logger and resolves", async () => {
+    const error = new Error("lookup failed");
+    getSurah.mockRejectedValue(error);
+
+    await expect(openQuranReminderTarget({ surah: 18 })).resolves.toBeUndefined();
+    expect(mockLogError).toHaveBeenCalledWith("QuranReminder", "Deep-link failed", error);
   });
 
   it("no-ops when surah is missing", async () => {

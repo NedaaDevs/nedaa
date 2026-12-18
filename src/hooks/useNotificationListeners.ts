@@ -1,3 +1,4 @@
+import { AppLogger } from "@/utils/appLogger";
 import { useEffect, useRef } from "react";
 import { AppState, AppStateStatus } from "react-native";
 
@@ -9,6 +10,8 @@ import { cleanupManager } from "@/services/cleanup";
 
 // Utils
 import { configureNotifications } from "@/utils/notifications";
+
+const log = AppLogger.create("notifications");
 
 /**
  * Hook to properly manage notification listeners with cleanup
@@ -27,13 +30,13 @@ export const useNotificationListeners = () => {
       const wasAway =
         previousState === APP_STATE.INACTIVE || previousState === APP_STATE.BACKGROUND;
       if (wasAway && nextAppState === APP_STATE.ACTIVE) {
-        console.log("[Notifications] App has come to the foreground");
+        log.i("AppState", "App has come to the foreground");
       } else if (nextAppState === APP_STATE.BACKGROUND) {
-        console.log("[Notifications] App is going to background");
+        log.i("AppState", "App is going to background");
         await cleanupManager.executeAll("app-background");
       } else if (nextAppState === APP_STATE.INACTIVE) {
         // App is becoming inactive (user switching apps, receiving call, etc.)
-        console.log("[Notifications] App is becoming inactive");
+        log.i("AppState", "App is becoming inactive");
       }
 
       appState.current = nextAppState;

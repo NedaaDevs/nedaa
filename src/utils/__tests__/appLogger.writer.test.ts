@@ -117,12 +117,34 @@ describe("the log writer", () => {
   describe("entries written on the call", () => {
     test("an ERROR is in the file as soon as it is logged, with no timer run", async () => {
       await withLogger(({ AppLogger }) => {
-        AppLogger.create("error-at-once").e("Test", "it broke", new Error("boom"));
+        AppLogger.create("error-at-once").e(
+          "Test",
+          "it broke",
+          new Error("boom at file:///private/audio.m4a")
+        );
       });
 
       expect(mockFiles.get("error-at-once.log")).toContain(
-        `${STAMP} [ERROR] Test: it broke: boom\n`
+        `${STAMP} [ERROR] Test: it broke: error.type=Error error.message="boom at <url>"\n`
       );
+    });
+
+    test("plain levels tolerate a failing development console", async () => {
+      await withLogger(({ AppLogger }) => {
+        const log = AppLogger.create("console-failure");
+        const fail = () => {
+          throw new Error("console unavailable");
+        };
+        jest.spyOn(console, "debug").mockImplementation(fail);
+        jest.spyOn(console, "info").mockImplementation(fail);
+        jest.spyOn(console, "warn").mockImplementation(fail);
+        jest.spyOn(console, "error").mockImplementation(fail);
+
+        expect(() => log.d("Test", "debug")).not.toThrow();
+        expect(() => log.i("Test", "info")).not.toThrow();
+        expect(() => log.w("Test", "warn")).not.toThrow();
+        expect(() => log.e("Test", "error")).not.toThrow();
+      });
     });
 
     test("a WARN is in the file as soon as it is logged", async () => {

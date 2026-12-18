@@ -1,3 +1,4 @@
+import { AppLogger } from "@/utils/appLogger";
 // Hooks and Utils
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -18,6 +19,8 @@ import { ActionsheetFlatList } from "@/components/ui/actionsheet";
 
 // Icons
 import FontAwesome5 from "@expo/vector-icons/FontAwesome5";
+
+const log = AppLogger.create("feedback");
 
 type MailClient = {
   androidPackageName: string;
@@ -60,7 +63,7 @@ const MailClientsList = ({ onClose }: Props) => {
 
         setMailClients(formattedClients);
       } catch (error) {
-        console.error("Error fetching mail clients:", error);
+        log.e("MailClients", "Error fetching mail clients", error);
         Alert.alert(t("email.clients.error.loadFailed"));
       } finally {
         setLoading(false);
@@ -99,7 +102,7 @@ const MailClientsList = ({ onClose }: Props) => {
 
       onClose();
     } catch (error) {
-      console.error("Error opening mail client:", error);
+      log.e("MailClients", "Error opening mail client", error);
       Alert.alert(t("email.clients.error.openFailed"));
     }
   };

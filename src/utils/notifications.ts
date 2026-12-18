@@ -26,6 +26,8 @@ import {
 } from "@/constants/logEvents/booking";
 import { AppLogger } from "@/utils/appLogger";
 
+const log = AppLogger.create("notifications");
+
 /** A booking's outcome; the caller logs refusals, as it knows the alert. */
 export type BookingAnswer =
   | { success: true; id: string }
@@ -185,21 +187,18 @@ export const configureNotifications = () => {
     });
 
     // Set up notification listeners with proper subscription management
-    notificationReceivedSubscription = Notifications.addNotificationReceivedListener(
-      (notification) => {
-        try {
-          console.log("[Notifications] Notification received:", notification.request.identifier);
-          console.log("[Notifications] Content:", notification.request.content);
-          // Add any custom handling for received notifications here
-        } catch (error) {
-          AppLogger.event(
-            BOOKING_LOG_EVENT.ALERTS_LISTENER_FAILED,
-            { step: LISTENER_STEP.RECEIVE },
-            error
-          );
-        }
+    notificationReceivedSubscription = Notifications.addNotificationReceivedListener(() => {
+      try {
+        log.i("Listeners", "Notification received");
+        // Add any custom handling for received notifications here
+      } catch (error) {
+        AppLogger.event(
+          BOOKING_LOG_EVENT.ALERTS_LISTENER_FAILED,
+          { step: LISTENER_STEP.RECEIVE },
+          error
+        );
       }
-    );
+    });
 
     // Register cleanup with the cleanup manager
     cleanupManager.register(
@@ -208,7 +207,7 @@ export const configureNotifications = () => {
       10 // High priority - cleanup notifications before other resources
     );
 
-    console.log("[Notifications] Notification listeners configured successfully");
+    log.i("Listeners", "Notification listeners configured successfully");
   } catch (error) {
     AppLogger.event(
       BOOKING_LOG_EVENT.ALERTS_LISTENER_FAILED,
@@ -226,7 +225,7 @@ export const cleanupNotificationListeners = () => {
       notificationReceivedSubscription = null;
     }
 
-    console.log("[Notifications] Cleaned up notification listeners successfully");
+    log.i("Listeners", "Cleaned up notification listeners successfully");
   } catch (error) {
     AppLogger.event(
       BOOKING_LOG_EVENT.ALERTS_LISTENER_FAILED,
@@ -262,6 +261,6 @@ export const listScheduledNotifications = async () => {
 };
 
 export const cancelAllScheduledNotifications = async () => {
-  console.log("Canceling all scheduled notification");
+  log.i("Listeners", "Canceling all scheduled notifications");
   await Notifications.cancelAllScheduledNotificationsAsync();
 };

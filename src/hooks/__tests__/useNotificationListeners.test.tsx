@@ -5,6 +5,10 @@ import { APP_STATE } from "@/constants/AppState";
 import { useNotificationListeners } from "@/hooks/useNotificationListeners";
 import { cleanupManager } from "@/services/cleanup";
 
+const mockLogInfo = jest.fn();
+jest.mock("@/utils/appLogger", () => ({
+  AppLogger: { create: () => ({ i: (...args: unknown[]) => mockLogInfo(...args) }) },
+}));
 jest.mock("@/utils/notifications", () => ({ configureNotifications: jest.fn() }));
 jest.mock("@/services/cleanup", () => ({
   cleanupManager: {
@@ -20,10 +24,6 @@ const appStateListener = () => jest.mocked(AppState.addEventListener).mock.lastC
 describe("useNotificationListeners", () => {
   const startState = AppState.currentState;
 
-  beforeEach(() => {
-    jest.spyOn(console, "log").mockImplementation(() => {});
-  });
-
   afterEach(() => {
     Object.assign(AppState, { currentState: startState });
     jest.restoreAllMocks();
@@ -37,6 +37,7 @@ describe("useNotificationListeners", () => {
 
     await act(async () => appStateListener()?.(APP_STATE.BACKGROUND));
 
+    expect(mockLogInfo).toHaveBeenCalledWith("AppState", "App is going to background");
     expect(cleanupManager.executeAll).toHaveBeenCalledTimes(1);
     unmount();
   });

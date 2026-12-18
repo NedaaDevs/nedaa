@@ -1,3 +1,4 @@
+import { AppLogger } from "@/utils/appLogger";
 import * as ExpoAlarm from "expo-alarm";
 
 // Constants
@@ -24,6 +25,8 @@ import { useAthkarStore } from "@/stores/athkar";
 
 // Utils
 import { isCustomSoundKey } from "@/utils/customSoundHelpers";
+
+const log = AppLogger.create("audio");
 
 /** Whether a picked sound can be stored for this alert: bundled for it, or custom. */
 export const isNotificationSound = <T extends PrayerNotificationType>(
@@ -188,7 +191,7 @@ class SoundPreviewManager {
       this.watchPlayer(player);
       await player.playPreview(source, generation);
     } catch (error) {
-      console.error("[SoundPreview] Play failed:", error);
+      log.e("SoundPreview", "Play failed", error);
       if (generation === this.playGeneration) this.forceReset();
       throw error;
     }
@@ -271,7 +274,7 @@ class SoundPreviewManager {
       await this.releaseNative();
       await this.stopPlayer();
     } catch (error) {
-      console.error("Error stopping sound preview:", error);
+      log.e("SoundPreview", "Error stopping sound preview", error);
     }
     if (generation === this.playGeneration) this.forceReset();
   }

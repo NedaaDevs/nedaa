@@ -1,3 +1,4 @@
+import { AppLogger } from "@/utils/appLogger";
 import { withPersistReadLog } from "@/utils/persistRead";
 import { PERSIST_STORE } from "@/constants/logEvents/persist";
 import { create } from "zustand";
@@ -10,6 +11,8 @@ import { PlatformType } from "@/enums/app";
 
 // Types
 import type { CustomSound } from "@/types/customSound";
+
+const log = AppLogger.create("audio");
 
 type CustomSoundsState = {
   /** All custom sounds added by the user */
@@ -62,7 +65,7 @@ export const useCustomSoundsStore = create<CustomSoundsState & CustomSoundsActio
 
         // With persist middleware, data is already loaded
         set({ isInitialized: true });
-        console.log("[CustomSounds] Initialized with", get().customSounds.length, "sounds");
+        log.i("CustomSounds", `Initialized with ${get().customSounds.length} sounds`);
       },
 
       // Add custom sound
@@ -71,7 +74,7 @@ export const useCustomSoundsStore = create<CustomSoundsState & CustomSoundsActio
         const newSounds = [...customSounds, sound];
 
         set({ customSounds: newSounds });
-        console.log("[CustomSounds] Added sound:", sound.name);
+        log.i("CustomSounds", "Added sound");
       },
 
       // Update custom sound
@@ -82,7 +85,7 @@ export const useCustomSoundsStore = create<CustomSoundsState & CustomSoundsActio
         );
 
         set({ customSounds: newSounds });
-        console.log("[CustomSounds] Updated sound:", id);
+        log.i("CustomSounds", "Updated sound");
       },
 
       // Delete custom sound
@@ -91,7 +94,7 @@ export const useCustomSoundsStore = create<CustomSoundsState & CustomSoundsActio
         const newSounds = customSounds.filter((sound) => sound.id !== id);
 
         set({ customSounds: newSounds });
-        console.log("[CustomSounds] Deleted sound:", id);
+        log.i("CustomSounds", "Deleted sound");
       },
 
       // Get custom sound by ID
@@ -109,7 +112,7 @@ export const useCustomSoundsStore = create<CustomSoundsState & CustomSoundsActio
       // Clear all custom sounds
       clearAllCustomSounds: async () => {
         set({ customSounds: [] });
-        console.log("[CustomSounds] Cleared all sounds");
+        log.i("CustomSounds", "Cleared all sounds");
       },
     }),
     withPersistReadLog({

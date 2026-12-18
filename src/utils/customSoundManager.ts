@@ -1,3 +1,4 @@
+import { AppLogger } from "@/utils/appLogger";
 import * as DocumentPicker from "expo-document-picker";
 import type { TFunction } from "i18next";
 import { File, Paths } from "expo-file-system";
@@ -32,6 +33,8 @@ import { useAlarmSettingsStore } from "@/stores/alarmSettings";
 
 import * as ExpoAlarm from "expo-alarm";
 
+const log = AppLogger.create("audio");
+
 /**
  * Bundled sound that replaces a removed custom sound. `beep` is the only bundled sound
  * declared for every notification type, so it is valid wherever a custom sound was.
@@ -60,7 +63,7 @@ export async function pickAudioFile(): Promise<DocumentPicker.DocumentPickerAsse
 
     return result.assets[0];
   } catch (error) {
-    console.error("[CustomSoundManager] Error picking file:", error);
+    log.e("CustomSoundManager", "Error picking file", error);
     throw error;
   }
 }
@@ -186,7 +189,7 @@ export async function addCustomSound(
         const tempFile = new File(filePath);
         if (tempFile.exists) tempFile.delete();
       } catch (error) {
-        console.warn("[CustomSoundManager] Failed to delete temp file:", error);
+        log.w("CustomSoundManager", "Failed to delete temp file", error);
       }
     }
 
@@ -195,7 +198,7 @@ export async function addCustomSound(
       sound: customSound,
     };
   } catch (error) {
-    console.error("[CustomSoundManager] Error adding custom sound:", error);
+    log.e("CustomSoundManager", "Error adding custom sound", error);
     return {
       success: false,
       error: error instanceof Error ? error.message : "Failed to add custom sound",
@@ -214,10 +217,10 @@ export async function deleteCustomSoundFromMediaStore(contentUri: string): Promi
   try {
     const { default: CustomNotificationSound } = await import("expo-custom-notification-sound");
     const deleted = await CustomNotificationSound.deleteCustomSound(contentUri);
-    console.log("[CustomSoundManager] Deleted from MediaStore:", deleted);
+    log.i("CustomSoundManager", `Deleted from MediaStore: ${deleted}`);
     return deleted;
   } catch (error) {
-    console.error("[CustomSoundManager] Error deleting from MediaStore:", error);
+    log.e("CustomSoundManager", "Error deleting from MediaStore", error);
     return false;
   }
 }
@@ -234,7 +237,7 @@ export async function validateCustomSoundUri(contentUri: string): Promise<boolea
     const { default: CustomNotificationSound } = await import("expo-custom-notification-sound");
     return await CustomNotificationSound.isCustomSoundValid(contentUri);
   } catch (error) {
-    console.error("[CustomSoundManager] Error validating URI:", error);
+    log.e("CustomSoundManager", "Error validating URI", error);
     return false;
   }
 }
@@ -319,7 +322,7 @@ export const createChannelWithCustomSound = async (
           nativeImportance,
           vibration
         );
-        console.log(`[CustomSoundManager] Created custom sound channel: ${channelId}`);
+        log.i("CustomSoundManager", "Created custom sound channel");
         return;
       }
     }
@@ -333,9 +336,9 @@ export const createChannelWithCustomSound = async (
       vibrationPattern: vibration ? [0, 250, 250, 250] : undefined,
       showBadge: true,
     });
-    console.log(`[CustomSoundManager] Created bundled sound channel: ${channelId}`);
+    log.i("CustomSoundManager", "Created bundled sound channel");
   } catch (error) {
-    console.error(`[CustomSoundManager] Failed to create channel ${channelId}:`, error);
+    log.e("CustomSoundManager", "Failed to create channel", error);
     throw error;
   }
 };

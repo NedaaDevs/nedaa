@@ -1,3 +1,7 @@
+import { AppLogger } from "@/utils/appLogger";
+
+const log = AppLogger.create("cleanup");
+
 /**
  * General Cleanup Manager for handling app-wide resource cleanup
  *
@@ -30,7 +34,7 @@ class CleanupManager {
     // Sort by priority (higher first)
     this.cleanupTasks.sort((a, b) => (b.priority || 0) - (a.priority || 0));
 
-    console.log(`[CleanupManager] Registered cleanup task: ${name} (priority: ${priority})`);
+    log.i("CleanupManager", `Registered cleanup task (priority: ${priority})`);
   }
 
   /**
@@ -42,42 +46,42 @@ class CleanupManager {
     this.cleanupTasks = this.cleanupTasks.filter((task) => task.name !== name);
 
     if (this.cleanupTasks.length < initialLength) {
-      console.log(`[CleanupManager] Unregistered cleanup task: ${name}`);
+      log.i("CleanupManager", "Unregistered cleanup task");
     }
   }
 
   /**
    * Execute all registered cleanup tasks
-   * @param reason Optional reason for cleanup (for logging)
+   * @param _reason Optional caller-supplied cleanup context
    */
-  async executeAll(reason: string = "unknown"): Promise<void> {
+  async executeAll(_reason: string = "unknown"): Promise<void> {
     if (this.isExecuting) {
-      console.warn("[CleanupManager] Cleanup already in progress, skipping...");
+      log.w("CleanupManager", "Cleanup already in progress");
       return;
     }
 
     this.isExecuting = true;
-    console.log(`[CleanupManager] Starting cleanup (reason: ${reason})...`);
+    log.i("CleanupManager", "Starting cleanup");
 
     const results: { name: string; success: boolean; error?: Error }[] = [];
 
     for (const task of this.cleanupTasks) {
       try {
-        console.log(`[CleanupManager] Executing cleanup: ${task.name}`);
+        log.i("CleanupManager", "Executing cleanup task");
         await task.execute();
         results.push({ name: task.name, success: true });
-        console.log(`[CleanupManager] ✅ Completed cleanup: ${task.name}`);
+        log.i("CleanupManager", "Completed cleanup task");
       } catch (error) {
         const err = error instanceof Error ? error : new Error(String(error));
         results.push({ name: task.name, success: false, error: err });
-        console.error(`[CleanupManager] ❌ Failed cleanup: ${task.name}`, err);
+        log.e("CleanupManager", "Failed cleanup task", err);
       }
     }
 
     const successful = results.filter((r) => r.success).length;
     const failed = results.filter((r) => !r.success).length;
 
-    console.log(`[CleanupManager] Cleanup completed: ${successful} successful, ${failed} failed`);
+    log.i("CleanupManager", `Cleanup completed: ${successful} successful, ${failed} failed`);
 
     this.isExecuting = false;
   }
@@ -101,7 +105,7 @@ class CleanupManager {
    */
   clear(): void {
     this.cleanupTasks = [];
-    console.log("[CleanupManager] Cleared all cleanup tasks");
+    log.i("CleanupManager", "Cleared all cleanup tasks");
   }
 }
 

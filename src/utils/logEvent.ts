@@ -133,6 +133,13 @@ const errorFields = (prefix: string, e: Omit<CleanedError, "cause" | "frames">):
   `${prefix}.message="${e.message}"`,
 ];
 
+export const formatLogError = (error: unknown): string => {
+  const cleaned = cleanError(error);
+  const parts = errorFields("error", cleaned);
+  if (cleaned.cause) parts.push(...errorFields("cause", cleaned.cause));
+  return [parts.join(" "), ...cleaned.frames.map((frame) => `  at ${frame}`)].join("\n");
+};
+
 /** The name, each declared field, then the error and its frames. */
 export const formatEvent = (
   spec: LogEventSpec,
@@ -144,8 +151,5 @@ export const formatEvent = (
     parts.push(`${key}=${formatValue(kind, fields[key])}`);
   }
   if (error === undefined) return parts.join(" ");
-  const cleaned = cleanError(error);
-  parts.push(...errorFields("error", cleaned));
-  if (cleaned.cause) parts.push(...errorFields("cause", cleaned.cause));
-  return [parts.join(" "), ...cleaned.frames.map((f) => `  at ${f}`)].join("\n");
+  return `${parts.join(" ")} ${formatLogError(error)}`;
 };
