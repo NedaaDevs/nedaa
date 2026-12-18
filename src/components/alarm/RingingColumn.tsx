@@ -1,5 +1,5 @@
 import type { ReactElement, ReactNode } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { NARROW, PanePair } from "@/components/ui/pane-pair";
@@ -35,12 +35,16 @@ type PartsProps = {
 /** A ringing column whose body takes what the foot leaves. */
 const RingingParts = ({ body, foot }: PartsProps) => (
   <RingingColumn>
-    {/* Keyed, so a body or a foot keeps its state when the other comes or goes. */}
-    <View key={RINGING_PART.BODY} testID={RINGING_PART.BODY} style={styles.body}>
+    {/* A nonempty body keeps a scroll viewport when the foot fills the column. */}
+    <VStack
+      key={RINGING_PART.BODY}
+      testID={RINGING_PART.BODY}
+      flex={1}
+      minHeight={body ? "$6" : undefined}>
       <ScrollView contentContainerStyle={styles.grow} showsVerticalScrollIndicator={false}>
         {body}
       </ScrollView>
-    </View>
+    </VStack>
     {/* As tall as it holds; in a short window it scrolls, so each control is in reach. */}
     {foot ? (
       <ScrollView
@@ -72,8 +76,6 @@ export const RingingPanes = ({ face, foot, task }: PanesProps) => {
 };
 
 const styles = StyleSheet.create({
-  // The body has no basis, so it gives way before the foot does.
-  body: { flex: 1 },
   grow: { flexGrow: 1 },
   foot: { flexGrow: 0, flexShrink: 1 },
 });
