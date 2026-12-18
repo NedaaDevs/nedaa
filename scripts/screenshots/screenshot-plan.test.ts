@@ -208,10 +208,9 @@ describe("every app locale", () => {
 });
 
 describe("screen registry", () => {
-  test("marks the screens with no V3 build as not ready", () => {
-    for (const key of ["quran", "tools"] as const) {
-      expect(SCREENS[key].state).toBe(SCREEN_STATE.NOT_READY);
-    }
+  test("holds back the tools grid alone", () => {
+    const held = SCREEN_KEYS.filter((key) => SCREENS[key].state === SCREEN_STATE.NOT_READY);
+    expect(held).toEqual(["tools"]);
   });
 
   test("captures the ringing alarm and its task from one seeded alarm", () => {

@@ -63,6 +63,12 @@ export const DEVICES = [
     model: /^(Pixel_Tablet|Tablet_10)/i,
     store: { width: 1440, height: 2560, chrome: CHROME.TABLET, playFolder: "tenInchScreenshots" },
   },
+  // Raw only: fastlane has no Google Play image folder for foldables.
+  {
+    id: "android-foldable",
+    platform: PLATFORM.ANDROID,
+    model: /fold/i,
+  },
 ] as const satisfies readonly Device[];
 
 export type DeviceId = (typeof DEVICES)[number]["id"];

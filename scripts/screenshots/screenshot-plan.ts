@@ -40,11 +40,7 @@ export const SCREENS = {
   athkar: { state: SCREEN_STATE.READY, seed: "morning-3-of-10" },
   "athkar-with-audio": { state: SCREEN_STATE.READY, seed: "track-2-at-1m14s" },
   privacy: { state: SCREEN_STATE.READY, seed: null },
-  quran: {
-    state: SCREEN_STATE.NOT_READY,
-    seed: "al-kahf-page-293",
-    why: "the reader is being rebuilt",
-  },
+  quran: { state: SCREEN_STATE.READY, seed: "al-kahf-page-293" },
   "reliable-alarms": {
     state: SCREEN_STATE.READY,
     seed: "fajr-ringing",

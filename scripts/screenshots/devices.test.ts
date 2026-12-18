@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { DEVICES, PLATFORM, resolveDevice, type Device, type Target } from "./devices.ts";
+import {
+  DEVICES,
+  devicesFor,
+  PLATFORM,
+  resolveDevice,
+  type Device,
+  type Target,
+} from "./devices.ts";
 
 const phone: Device = {
   id: "phone",
@@ -81,9 +88,24 @@ describe("device registry", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
+  test("finds a foldable emulator by its AVD name, and no phone", () => {
+    const foldable = target({
+      platform: PLATFORM.ANDROID,
+      serial: "emulator-5554",
+      name: "Foldable_API36",
+      model: "Foldable_API36",
+    });
+    const { target: found, store } = resolveDevice({
+      query: "android-foldable",
+      targets: [target({ platform: PLATFORM.ANDROID, model: "Pixel_9" }), foldable],
+    });
+    expect(found).toEqual(foldable);
+    expect(store).toBeUndefined();
+  });
+
   // Google Play takes tablet shots at 16:9 or 9:16, each side 1080 to 7680 px.
   test("sizes the Android tablets as Google Play takes them", () => {
-    const tablets = DEVICES.filter((d) => d.platform === PLATFORM.ANDROID && /tablet/.test(d.id));
+    const tablets = devicesFor(PLATFORM.ANDROID).filter((d) => /tablet/.test(d.id));
     expect(tablets.map((d) => d.id).sort()).toEqual(["android-tablet-10", "android-tablet-7"]);
     for (const { store } of tablets) {
       if (!store) throw new Error("a store device needs its size");
