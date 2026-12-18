@@ -1,5 +1,4 @@
 import { ScrollView } from "react-native";
-import { useTranslation } from "react-i18next";
 
 import AthkarTextDisplay from "@/components/athkar/AthkarTextDisplay";
 import { ScreenContent } from "@/components/ui/screen-content";
@@ -20,14 +19,9 @@ type Props = {
  * fit. It draws nothing to press: a reader takes the words from the fields.
  */
 export const CustomAthkarPreview = ({ athkar }: Props) => {
-  const { t } = useTranslation();
   return (
     // The keyboard is up while a dhikr is written; the page scrolls clear of it.
-    <ScrollView
-      testID={CUSTOM_PREVIEW_PART.ROOT}
-      accessible
-      accessibilityLabel={t("a11y.customAthkar.preview")}
-      automaticallyAdjustKeyboardInsets>
+    <ScrollView testID={CUSTOM_PREVIEW_PART.ROOT} automaticallyAdjustKeyboardInsets>
       <ScreenContent paddingTop="$2" paddingBottom="$section" gap="$section">
         {athkar.map((arabicText, place) => {
           // A save writes the dhikr trimmed, so the preview shows it that way.

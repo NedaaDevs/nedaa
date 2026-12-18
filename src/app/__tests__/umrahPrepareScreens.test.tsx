@@ -7,7 +7,7 @@ import MiqatScreen from "@/app/umrah/prepare/miqat";
 import ProhibitionsScreen from "@/app/umrah/prepare/prohibitions";
 import { Linking, Text } from "react-native";
 import { Stack, usePathname } from "expo-router";
-import { userEvent, within } from "@testing-library/react-native";
+import { act, userEvent, within } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 
 import { rootScreenLayout } from "@/components/navigation/screen-edge";
@@ -357,6 +357,16 @@ describe("the Ihram garments", () => {
     expect(screen.queryByText(t("umrah.prepare.ihram.menRida"))).toBeNull();
     // The switch shows the other set; who the guide is for stays as chosen.
     expect(store().selectedGender).toBe(UMRAH_AUDIENCE.MAN);
+  });
+
+  it("shows the saved audience after it changes while garments are open", async () => {
+    useUmrahGuideStore.setState({ selectedGender: UMRAH_AUDIENCE.BOTH });
+    await renderPrepare(BACK_DESTINATION.UMRAH_IHRAM.href);
+
+    await act(async () => useUmrahGuideStore.setState({ selectedGender: UMRAH_AUDIENCE.WOMAN }));
+
+    expect(screen.getByText(t("umrah.prepare.ihram.womenHijab"))).toBeOnTheScreen();
+    expect(screen.queryByText(t("umrah.prepare.ihram.menRida"))).toBeNull();
   });
 
   it("opens on the women's set for a woman's guide", async () => {

@@ -7,19 +7,16 @@ import { router } from "expo-router";
 
 import type { VerticalBarEdgeIOS } from "expo-status-bar";
 import {
-  APPLE_EDGE,
   SIDE_RAIL_PART,
   SideRail,
-  TAB_EDGE,
-  TAB_PLACE,
   TabsBesideContext,
   TabsRoom,
   railFrameWidth,
   tabPlacement,
   usePageTabButtons,
   useTabBarButtons,
-  type TabPlacement,
 } from "@/components/ui/side-rail";
+import { APPLE_EDGE, TAB_EDGE, TAB_PLACE, type TabPlacement } from "@/constants/TabPlacement";
 import { TAB_BAR_ITEM_PART, TabBarItem } from "@/components/ui/tab-bar-item";
 import { tabIcon } from "@/components/ui/tab-bar-item/tabIcon";
 import { PANES } from "@/constants/Panes";
@@ -212,6 +209,12 @@ describe("where the tabs go", () => {
     expect(tabPlacement({ ...room, fold: hingeAt(width, FOLD_AXIS.HORIZONTAL) })).toEqual(
       RAIL_START
     );
+    expect(
+      tabPlacement({
+        ...room,
+        fold: { ...hingeAt(width, FOLD_AXIS.HORIZONTAL), occludesContent: true },
+      })
+    ).toEqual(BAR);
   });
 
   // A column stands in the frame and takes a rail's room, so a hinge keeps

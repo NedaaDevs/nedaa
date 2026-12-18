@@ -25,9 +25,13 @@ const PrepareIhramScreen = () => {
   const insets = useSafeAreaInsets();
   const audience = useUmrahGuideStore((state) => state.selectedGender);
   // A look at the other set; the guide's own choice stays as it is.
-  const [shown, setShown] = useState<OneSet>(
-    audience === UMRAH_AUDIENCE.WOMAN ? UMRAH_AUDIENCE.WOMAN : UMRAH_AUDIENCE.MAN
-  );
+  const defaultSet = audience === UMRAH_AUDIENCE.WOMAN ? UMRAH_AUDIENCE.WOMAN : UMRAH_AUDIENCE.MAN;
+  const [shown, setShown] = useState<OneSet>(defaultSet);
+  const [savedAudience, setSavedAudience] = useState(audience);
+  if (savedAudience !== audience) {
+    setSavedAudience(audience);
+    setShown(defaultSet);
+  }
   const oneSet = audience === UMRAH_AUDIENCE.MAN || audience === UMRAH_AUDIENCE.WOMAN;
 
   const content = (

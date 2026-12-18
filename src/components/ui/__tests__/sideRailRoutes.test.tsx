@@ -8,18 +8,17 @@ import { renderRouter, screen } from "expo-router/testing-library";
 import { act, fireEvent, within } from "@testing-library/react-native";
 import { getTokenValue } from "tamagui";
 import type { VerticalBarEdgeIOS } from "expo-status-bar";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 
 import { PANE_PART } from "@/components/ui/pane-pair";
-import {
-  APPLE_EDGE,
-  RouteTabs,
-  SIDE_RAIL_PART,
-  TAB_PLACE,
-  TabsBesideContext,
-} from "@/components/ui/side-rail";
+import { RouteTabs, SIDE_RAIL_PART, TabsBesideContext } from "@/components/ui/side-rail";
+import { APPLE_EDGE, TAB_PLACE } from "@/constants/TabPlacement";
 import { TAB_BAR_ITEM_PART } from "@/components/ui/tab-bar-item";
 import { ScreenSky } from "@/components/ui/sky-background";
 import { UmrahPrepareTopic } from "@/components/umrah/UmrahPrepareScreen";
+import { REGION_KIND } from "@/constants/Fold";
+import { FoldProvider } from "@/hooks/useFold";
+import { reportRegions, resetRegions } from "@/test-helpers/reservedRegionsMock";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { AppHiddenContext } from "@/contexts/AppHiddenContext";
 import i18n from "@/localization/i18n";
@@ -33,6 +32,10 @@ jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/re
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
 jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
 
+jest.mock("react-native-reserved-regions", () =>
+  jest.requireActual("@/test-helpers/reservedRegionsMock")
+);
+
 let mockEdge: VerticalBarEdgeIOS | null = null;
 jest.mock("expo-status-bar", () => ({
   ...jest.requireActual("expo-status-bar"),
@@ -45,7 +48,10 @@ const IPAD_TURNED = { width: WINDOWS.ipad11.height, height: WINDOWS.ipad11.width
 const DUO_TURNED = { width: WINDOWS.duoInner.height, height: WINDOWS.duoInner.width };
 
 /** The prepare list and one of its pages, as their files draw them. */
-const renderPage = ({ isRTL = false }: { isRTL?: boolean } = {}) =>
+const renderPage = ({
+  isRTL = false,
+  withFold = false,
+}: { isRTL?: boolean; withFold?: boolean } = {}) =>
   renderRouter(
     {
       [LAYOUT]: () => (
@@ -70,7 +76,13 @@ const renderPage = ({ isRTL = false }: { isRTL?: boolean } = {}) =>
       wrapper: ({ children }) => (
         <ThemeProvider isRTL={isRTL}>
           <View testID={ROOT} style={{ flex: 1, direction: isRTL ? "rtl" : "ltr" }}>
-            {children}
+            {withFold ? (
+              <SafeAreaInsetsContext value={{ top: 0, bottom: 0, left: 0, right: 0 }}>
+                <FoldProvider>{children}</FoldProvider>
+              </SafeAreaInsetsContext>
+            ) : (
+              children
+            )}
           </View>
         </ThemeProvider>
       ),
@@ -92,6 +104,7 @@ const spans = (width: number, direction: AppDirection) =>
   layOutHost(screen.getByTestId(ROOT), { width, direction, errata: YOGA_ERRATA.REACT_NATIVE });
 
 afterEach(async () => {
+  resetRegions();
   mockEdge = null;
   useToastFloorStore.setState({ floor: 0 });
   await setWindow(PHONE);
@@ -107,6 +120,28 @@ describe("the tabs while a page is open beside its list", () => {
     expect(rail.getAllByRole("tab").map((tab) => tab.props.accessibilityLabel)).toEqual(BAR_TABS);
     expect(screen.queryByTestId(TAB_BAR_ITEM_PART.TRACK)).toBeNull();
   });
+
+  it.each([true, false])(
+    "uses the bar for a horizontal division only when it occludes (%s)",
+    async (occludesContent) => {
+      await setWindow(IPAD_TURNED);
+      await reportRegions([
+        {
+          kind: REGION_KIND.DIVISION,
+          frame: { x: 0, y: IPAD_TURNED.height / 2, width: IPAD_TURNED.width, height: 24 },
+          occludesContent,
+        },
+      ]);
+      await renderPage({ withFold: true });
+
+      if (occludesContent) {
+        expect(screen.getByTestId(TAB_BAR_ITEM_PART.TRACK)).toBeOnTheScreen();
+        expect(screen.queryByTestId(SIDE_RAIL_PART.RAIL)).toBeNull();
+      } else {
+        expect(screen.getByTestId(SIDE_RAIL_PART.RAIL)).toBeOnTheScreen();
+      }
+    }
+  );
 
   it("keeps them in the bar where two panes fit but the rail does not", async () => {
     await setWindow(WINDOWS.pixelFold);

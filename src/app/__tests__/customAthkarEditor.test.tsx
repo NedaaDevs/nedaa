@@ -225,12 +225,12 @@ describe("on a wide window", () => {
     expect(preview()).toHaveTextContent(/أستغفر الله\s*سبحان الله وحمدك/);
   });
 
-  it("names the preview and leaves nothing in it to press", async () => {
+  it("keeps preview text ungrouped and leaves nothing in it to press", async () => {
     await setWindow(iPad);
     await renderAt(EDIT_HREF);
     const end = within(screen.getByTestId(PANE_PART.END));
 
-    expect(preview()).toHaveProp("accessibilityLabel", t("a11y.customAthkar.preview"));
+    expect(preview()).not.toHaveProp("accessible", true);
     for (const role of CONTROL_ROLES) expect(end.queryByRole(role)).toBeNull();
     expect(controlProblems()).toEqual([]);
   });
