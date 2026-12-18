@@ -114,7 +114,6 @@ export const STEP_MOTION = {
   ENTER_PX: 24,
   FORWARD_MS: 260,
   BACK_MS: 240,
-  REDUCED_MS: 120,
   CURVE: [0.2, 0.72, 0.2, 1],
 } as const;
 

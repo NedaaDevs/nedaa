@@ -24,12 +24,9 @@ const OPAQUE = 1;
 export const enterOffset = (direction: StepDirection, isRTL: boolean) =>
   STEP_MOTION.ENTER_PX * direction * (isRTL ? 1 : -1);
 
-/** How long the entry takes; going back under Reduce Motion is instant. */
-export const enterMs = (direction: StepDirection, reduced: boolean) => {
-  const forward = direction === STEP_DIRECTION.FORWARD;
-  if (reduced) return forward ? STEP_MOTION.REDUCED_MS : 0;
-  return forward ? STEP_MOTION.FORWARD_MS : STEP_MOTION.BACK_MS;
-};
+/** How long the entry takes. */
+export const enterMs = (direction: StepDirection) =>
+  direction === STEP_DIRECTION.FORWARD ? STEP_MOTION.FORWARD_MS : STEP_MOTION.BACK_MS;
 
 type Props = {
   direction: StepDirection;
@@ -42,17 +39,18 @@ type Props = {
 export const StepTransition = ({ direction, inPlace = false, children }: Props) => {
   const { isRTL } = useRTL();
   const reduced = useReducedMotion();
+  // Shown in place: with motion off no step waits on an animation to be visible.
   const still = inPlace || reduced;
-  const instant = inPlace || enterMs(direction, reduced) === 0;
   // Mounted at the entry state: the first frame never shows a moving step in place.
   const shift = useSharedValue(still ? 0 : enterOffset(direction, isRTL));
-  const opacity = useSharedValue(instant ? OPAQUE : TRANSPARENT);
+  const opacity = useSharedValue(still ? OPAQUE : TRANSPARENT);
 
   // Once per mount: a language change does not replay the step shown.
   const enter = useEffectEvent(() => {
-    const timing = { duration: enterMs(direction, reduced), easing: CURVE };
-    if (!still) shift.set(withTiming(0, timing));
-    if (!instant) opacity.set(withTiming(OPAQUE, timing));
+    if (still) return;
+    const timing = { duration: enterMs(direction), easing: CURVE };
+    shift.set(withTiming(0, timing));
+    opacity.set(withTiming(OPAQUE, timing));
   });
   useEffect(() => {
     enter();
