@@ -21,6 +21,16 @@ class PrayerEdgeAlarmTest {
     private fun edge(now: Long) = PrayerEdgeAlarm.edge(now, ticks, armed = true)
 
     @Test
+    fun `an alarm refusal still cancels when the logger throws`() {
+        var cancelled = false
+        assertFalse(PrayerEdgeAlarm.arm(10L, { throw SecurityException() }, { _, _ ->
+            error("sink failed")
+        }) { cancelled = true })
+        assertTrue(cancelled)
+        PrayerEdgeAlarm.guarded({ _, _ -> error("sink failed") }) { error("schedule failed") }
+    }
+
+    @Test
     fun `woken exactly at a tick, it arms the next one, never the same`() {
         val sorted = ticks.sorted()
         sorted.forEachIndexed { i, tick ->

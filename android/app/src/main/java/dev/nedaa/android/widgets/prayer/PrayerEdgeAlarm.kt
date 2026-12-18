@@ -11,6 +11,8 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.util.SizeF
+import dev.nedaa.android.widgets.common.WidgetDiagnosticEvent
+import dev.nedaa.android.widgets.common.WidgetDiagnosticLog
 import dev.nedaa.android.widgets.common.WidgetPlacement
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,27 +55,43 @@ object PrayerEdgeAlarm {
 
     // Arms the next edge after [now], waking for one in [wakeAt], or cancels.
     // It never throws, so the worker's chain is always scheduled after it.
-    fun sync(context: Context, now: Long, ticks: List<Long>, wakeAt: List<Long>) = guarded {
-        val manager = context.getSystemService(AlarmManager::class.java) ?: return@guarded
+    fun sync(context: Context, now: Long, ticks: List<Long>, wakeAt: List<Long>) = guarded({ _, error ->
+        WidgetDiagnosticLog.record(context, WidgetDiagnosticEvent.EDGE_UPDATE_FAILED, error = error)
+    }) {
+        val manager = context.getSystemService(AlarmManager::class.java)
+        if (manager == null) {
+            WidgetDiagnosticLog.record(context, WidgetDiagnosticEvent.EDGE_NO_MANAGER)
+            return@guarded
+        }
         val at = edge(now, ticks, armedNow(context, manager))
         if (at == null) {
             cancel(context)
+            WidgetDiagnosticLog.record(context, WidgetDiagnosticEvent.EDGE_NO_EDGE)
         } else {
             val pending = pending(context, PendingIntent.FLAG_UPDATE_CURRENT)!!
             // Same PendingIntent either way, so either call replaces the armed edge.
-            val set: (Long) -> Unit = if (wakes(at, wakeAt)) {
+            val wake = wakes(at, wakeAt)
+            val set: (Long) -> Unit = if (wake) {
                 { manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, it, pending) }
             } else {
                 { manager.setExact(AlarmManager.RTC, it, pending) }
             }
-            arm(at, set) { cancel(context) }
+            val scheduled = arm(at, set, { _, error ->
+                WidgetDiagnosticLog.record(context, WidgetDiagnosticEvent.EDGE_REFUSED, error = error)
+            }) { cancel(context) }
+            if (scheduled) {
+                WidgetDiagnosticLog.record(context, WidgetDiagnosticEvent.EDGE_SCHEDULED, durationMs = at - now, wake = wake)
+            }
         }
     }
 
-    fun cancel(context: Context) = guarded {
+    fun cancel(context: Context) = guarded({ _, error ->
+        WidgetDiagnosticLog.record(context, WidgetDiagnosticEvent.EDGE_UPDATE_FAILED, error = error)
+    }) {
         val pending = pending(context, PendingIntent.FLAG_NO_CREATE) ?: return@guarded
         context.getSystemService(AlarmManager::class.java)?.cancel(pending)
         pending.cancel()
+        WidgetDiagnosticLog.record(context, WidgetDiagnosticEvent.EDGE_CANCELLED)
     }
 
     /**
@@ -86,11 +104,11 @@ object PrayerEdgeAlarm {
             set(at)
             true
         } catch (e: SecurityException) {
-            log("Exact alarm refused", e)
+            runCatching { log("Exact alarm refused", e) }
             cancel()
             false
         } catch (e: IllegalStateException) {
-            log("Alarm limit reached", e)
+            runCatching { log("Alarm limit reached", e) }
             cancel()
             false
         }
@@ -100,12 +118,12 @@ object PrayerEdgeAlarm {
         try {
             block()
         } catch (e: RuntimeException) {
-            log("Edge alarm not updated", e)
+            runCatching { log("Edge alarm not updated", e) }
         }
     }
 
     private fun warn(message: String, e: Throwable) {
-        Log.w(TAG, message, e)
+        Log.w(TAG, message + ": " + WidgetDiagnosticLog.cleanMessage(e.message.orEmpty()))
     }
 
     /**
@@ -189,13 +207,20 @@ class PrayerEdgeReceiver : BroadcastReceiver() {
             redraw(
                 refresh = { PrayerTimesWorker.refresh(app) },
                 fallback = { PrayerTimesWorker.scheduleUpdate(app, 0) },
-                failed = { message, e -> Log.e("PrayerEdgeReceiver", message, e) },
+                failed = { message, e ->
+                    val event = if (message == REDRAW_FAILED) WidgetDiagnosticEvent.EDGE_REDRAW_FAILED
+                        else WidgetDiagnosticEvent.EDGE_FALLBACK_FAILED
+                    WidgetDiagnosticLog.record(app, event, error = e)
+                },
                 finish = result::finish,
             )
         }
     }
 
     internal companion object {
+        private const val REDRAW_FAILED = "Edge redraw failed"
+        private const val FALLBACK_FAILED = "Edge fallback failed"
+
         // No step may throw out of the receiver's root scope: that would end the
         // process, and this one-shot alarm would leave nothing to re-arm the chain.
         suspend fun redraw(
@@ -207,11 +232,11 @@ class PrayerEdgeReceiver : BroadcastReceiver() {
             try {
                 refresh()
             } catch (e: Exception) {
-                failed("Edge redraw failed", e)
+                runCatching { failed(REDRAW_FAILED, e) }
                 try {
                     fallback()
                 } catch (f: Exception) {
-                    failed("Edge fallback failed", f)
+                    runCatching { failed(FALLBACK_FAILED, f) }
                 }
             } finally {
                 finish()

@@ -4,6 +4,8 @@ import android.content.Context
 import android.util.Log
 import dev.nedaa.android.widgets.common.Snapshot
 import dev.nedaa.android.widgets.common.SnapshotPrayerTimes
+import dev.nedaa.android.widgets.common.WidgetDiagnosticEvent
+import dev.nedaa.android.widgets.common.WidgetDiagnosticLog
 import dev.nedaa.android.widgets.common.WidgetSnapshot
 import dev.nedaa.android.widgets.prayer.PrayerHero
 import dev.nedaa.android.widgets.prayer.PrayerRows
@@ -14,12 +16,21 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.TimeUnit
 
 /** Prayer times for the widgets, read from the snapshot JS writes. */
 class PrayerDataService(private val context: Context) {
 
     companion object {
         private const val TAG = "PrayerDataService"
+        private val maxSnapshotAgeMs = TimeUnit.DAYS.toMillis(1)
+
+        internal fun reportOldSnapshot(snapshot: Snapshot?, now: Long, emit: (Long) -> Unit): Boolean {
+            val writtenAt = snapshot?.writtenAt ?: return false
+            if (writtenAt <= 0 || now <= writtenAt || now - writtenAt < maxSnapshotAgeMs) return false
+            runCatching { emit(now - writtenAt) }
+            return true
+        }
 
         private val ISO_FORMATS = listOf(
             "yyyy-MM-dd'T'HH:mm:ssXXX",
@@ -71,7 +82,7 @@ class PrayerDataService(private val context: Context) {
         /** The offset travels inside the ISO string, so no zone is applied here. */
         private fun parseIsoDate(isoString: String): Date =
             parseIsoDateOrNull(isoString) ?: Date().also {
-                Log.e(TAG, "Error parsing date: $isoString - no matching format found")
+                runCatching { Log.e(TAG, "Snapshot prayer time has no matching date format") }
             }
 
         private fun parseIsoDateOrNull(isoString: String): Date? {
@@ -118,6 +129,18 @@ class PrayerDataService(private val context: Context) {
     // One read per service instance; every public call on the same instance sees one document.
     private val snapshot: Snapshot? by lazy { WidgetSnapshot.load(context) }
 
+    private var reportedOldSnapshot = false
+
+    private fun prayerTimes(now: Long): SnapshotPrayerTimes? {
+        val current = snapshot
+        if (!reportedOldSnapshot) {
+            reportedOldSnapshot = reportOldSnapshot(current, now) { age ->
+                WidgetDiagnosticLog.record(context, WidgetDiagnosticEvent.SNAPSHOT_OLD, durationMs = age)
+            }
+        }
+        return current?.prayerTimes
+    }
+
     private val timezone: String
         get() = snapshot?.prayerTimes?.timezone?.takeIf { it.isNotEmpty() } ?: TimeZone.getDefault().id
 
@@ -126,12 +149,12 @@ class PrayerDataService(private val context: Context) {
 
     fun getTodaysPrayerTimes(now: Long, showSunrise: Boolean = true): DayPrayers? {
         val tz = timezone
-        return dayFrom(snapshot?.prayerTimes, datesAt(now, TimeZone.getTimeZone(tz)).first, showSunrise, tz)
+        return dayFrom(prayerTimes(now), datesAt(now, TimeZone.getTimeZone(tz)).first, showSunrise, tz)
     }
 
     fun getTomorrowsPrayerTimes(now: Long, showSunrise: Boolean = true): DayPrayers? {
         val tz = timezone
-        return dayFrom(snapshot?.prayerTimes, datesAt(now, TimeZone.getTimeZone(tz)).second, showSunrise, tz)
+        return dayFrom(prayerTimes(now), datesAt(now, TimeZone.getTimeZone(tz)).second, showSunrise, tz)
     }
 
     /** The next prayer today, or tomorrow's first when today's have all passed. */
@@ -150,7 +173,7 @@ class PrayerDataService(private val context: Context) {
         val window = snapshot?.ramadan ?: return null
         val tz = TimeZone.getTimeZone(timezone)
         val days = datesAt(now, tz).toList()
-        val candidates = days.mapNotNull { imsakFrom(snapshot?.prayerTimes, it) }
+        val candidates = days.mapNotNull { imsakFrom(prayerTimes(now), it) }
         return PrayerHero.nextImsak(now, candidates) { RamadanDays.day(window, tz, it) != null }
     }
 
@@ -160,7 +183,7 @@ class PrayerDataService(private val context: Context) {
     /** The prayer widget's rows, without sunrise; the widget and its worker both read these. */
     fun rows(now: Long): PrayerRows? = rowsAt(now)
 
-    private fun buildRows(now: Long): PrayerRows? = rowsFrom(snapshot?.prayerTimes, now, timezone)
+    private fun buildRows(now: Long): PrayerRows? = rowsFrom(prayerTimes(now), now, timezone)
 }
 
 /** [compute] at the last instant asked for, computed once per instant. */

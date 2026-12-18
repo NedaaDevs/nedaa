@@ -1,7 +1,6 @@
 package dev.nedaa.android.widgets.common
 
 import android.content.Context
-import android.util.Log
 import dev.nedaa.android.widgets.qada.QadaJournalJson
 import dev.nedaa.android.widgets.qada.QadaLedger
 import org.json.JSONArray
@@ -85,17 +84,25 @@ data class Snapshot(
  */
 object WidgetSnapshot {
     const val VERSION = 1
-    private const val TAG = "WidgetSnapshot"
     private const val DIR = "widgets"
     private const val FILE = "snapshot.json"
 
-    fun load(context: Context): Snapshot? {
-        val file = File(File(context.filesDir, DIR), FILE)
-        if (!file.exists()) return null
+    fun load(context: Context): Snapshot? =
+        read(File(File(context.filesDir, DIR), FILE)) { event, error ->
+            WidgetDiagnosticLog.record(context, event, error = error)
+        }
+
+    internal fun read(file: File, emit: (WidgetDiagnosticEvent, Throwable?) -> Unit): Snapshot? {
+        if (!file.exists()) {
+            runCatching { emit(WidgetDiagnosticEvent.SNAPSHOT_MISSING, null) }
+            return null
+        }
         return try {
-            parse(file.readText())
+            parse(file.readText()).also {
+                if (it == null) runCatching { emit(WidgetDiagnosticEvent.SNAPSHOT_BROKEN, null) }
+            }
         } catch (e: Exception) {
-            Log.w(TAG, "snapshot unreadable", e)
+            runCatching { emit(WidgetDiagnosticEvent.SNAPSHOT_BROKEN, e) }
             null
         }
     }
