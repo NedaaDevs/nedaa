@@ -2,6 +2,8 @@ import * as Notifications from "expo-notifications";
 import { File, Paths } from "expo-file-system";
 
 import { getForegroundPermissionsAsync } from "@/adapters/location";
+import { PRAYER_ID } from "@/constants/Prayer";
+import { PRAYER_TIME_PROVIDERS } from "@/constants/providers";
 import { LocationMode } from "@/enums/location";
 import { ReaderViewMode } from "@/enums/quran";
 import { AppLocale } from "@/enums/app";
@@ -190,6 +192,20 @@ describe("describePhoneState", () => {
       "times: provider=ALADHAN method=4 madhab=0 latitudeAdjustment=? midnightMode=? " +
         "tuned=false place=verified split=false",
     ]);
+  });
+
+  it.each([
+    [0, false],
+    [-1, true],
+    [1, true],
+  ])("reports tuned for a Fajr offset of %i as %s", async (offset, tuned) => {
+    const tune = { ...PRAYER_TIME_PROVIDERS.ALADHAN.tuning, [PRAYER_ID.FAJR]: offset };
+    jest.mocked(useProviderSettingsStore.getState).mockReturnValue({
+      ...providerState,
+      getCurrentSettings: () => ({ ...providerState.getCurrentSettings(), tune }),
+    } as never);
+
+    await expect(describePhoneState()).resolves.toContain(` tuned=${tuned} `);
   });
 
   it.each(READS)("keeps the other lines when $name fails", async ({ name, fail }) => {

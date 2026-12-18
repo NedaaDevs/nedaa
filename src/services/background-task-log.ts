@@ -150,7 +150,8 @@ export const BackgroundTaskLog = {
     action: BackgroundEvent,
     result: TaskResult,
     details?: string,
-    durationMs?: number
+    durationMs?: number,
+    runId = currentRunId
   ) =>
     sdb
       .run((db) =>
@@ -160,7 +161,7 @@ export const BackgroundTaskLog = {
           result,
           details: details ?? null,
           duration_ms: durationMs ?? null,
-          run_id: currentRunId,
+          run_id: runId,
         })
       )
       .catch(reportFailure(TASK_LOG_OP.WRITE)),

@@ -3,6 +3,7 @@ import { File, Paths } from "expo-file-system";
 import { defaultDatabaseDirectory } from "expo-sqlite";
 
 import { getForegroundPermissionsAsync } from "@/adapters/location";
+import { isTuned } from "@/components/calculation/tuning";
 import { ATHKAR_DB_NAME, DB_NAME } from "@/constants/DB";
 import { getDirectory } from "@/services/db";
 import { readReportLine } from "@/services/reportSections";
@@ -107,7 +108,7 @@ const describeTimesSource = (): string => {
     `madhab=${count(settings?.madhab)}`,
     `latitudeAdjustment=${count(settings?.latitudeAdjustment)}`,
     `midnightMode=${count(settings?.midnightMode)}`,
-    `tuned=${settings?.tune !== undefined}`,
+    `tuned=${isTuned(settings?.tune)}`,
     `place=${place}`,
     `split=${timesSplit}`,
   ].join(" ");

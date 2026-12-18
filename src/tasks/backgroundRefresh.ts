@@ -96,11 +96,11 @@ const waitForBackgroundStores = async (): Promise<string[]> => {
 
 // The task body, exported so the debug screen can run it on demand. The OS
 // trigger and the manual run share one code path and one log trail.
-const runBackgroundRefresh = async (): Promise<BackgroundTask.BackgroundTaskResult> => {
+const runBackgroundRefresh = async (
+  startedRun: Promise<string>
+): Promise<BackgroundTask.BackgroundTaskResult> => {
   const startTime = Date.now();
-  // Opens the run with its started row before any work; a run that never
-  // reaches the finally below is reported at the next start.
-  const runId = await BackgroundTaskLog.startRun(BACKGROUND_REFRESH_TASK);
+  const runId = await startedRun;
 
   try {
     const notHydrated = await waitForBackgroundStores();
@@ -305,7 +305,10 @@ const moveAlarms = async (revision: number): Promise<void> => {
   }
 };
 
-let inFlightRun: Promise<BackgroundTask.BackgroundTaskResult> | null = null;
+let inFlightRun: {
+  id: Promise<string>;
+  result: Promise<BackgroundTask.BackgroundTaskResult>;
+} | null = null;
 
 /**
  * Runs the refresh, or joins the run already in progress.
@@ -322,17 +325,19 @@ export const executeBackgroundRefresh = async (): Promise<BackgroundTask.Backgro
       BACKGROUND_REFRESH_TASK,
       BACKGROUND_EVENT.RUN_COALESCED,
       TASK_RESULT.SKIPPED,
-      "joined the run already in progress"
+      "joined the run already in progress",
+      undefined,
+      await current.id
     );
-    return current;
+    return current.result;
   }
 
-  // Assigned before the first await so a caller arriving in the same tick sees it.
-  const run = runBackgroundRefresh().finally(() => {
-    if (inFlightRun === run) inFlightRun = null;
+  const id = BackgroundTaskLog.startRun(BACKGROUND_REFRESH_TASK);
+  const result = runBackgroundRefresh(id).finally(() => {
+    if (inFlightRun?.result === result) inFlightRun = null;
   });
-  inFlightRun = run;
-  return run;
+  inFlightRun = { id, result };
+  return result;
 };
 
 // Define the task in global scope (required by expo-task-manager)

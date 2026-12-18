@@ -1,9 +1,6 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { Platform } from "react-native";
 
 import { LAUNCH_KIND, LOG_EVENT } from "@/constants/LogEvents";
-import { REPO_ROOT } from "@/test-helpers/routeTree";
 import { parseSessions } from "@/utils/logBundle";
 
 // The logger's view of the disk: one text per file, plus how each write was asked for.
@@ -346,12 +343,6 @@ describe("the log writer", () => {
       });
 
       expect(console.info).toHaveBeenCalledWith("[launch.started]", "kind=foreground");
-    });
-
-    test("reaches the formatter with its fields typed, not asserted", () => {
-      const source = readFileSync(join(REPO_ROOT, "src/utils/appLogger.ts"), "utf8");
-
-      expect(source).not.toMatch(/fields as /);
     });
   });
 

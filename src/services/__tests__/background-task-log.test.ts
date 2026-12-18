@@ -126,6 +126,26 @@ describe("runs", () => {
       [BACKGROUND_EVENT.REGISTERED, null],
     ]);
   });
+  it("stores the explicit run id on a join queued during cleanup", async () => {
+    const { BackgroundTaskLog } = load();
+    const id = await BackgroundTaskLog.startRun(TASK);
+
+    const cleanup = BackgroundTaskLog.finishRun(id);
+    const join = BackgroundTaskLog.log(
+      TASK,
+      BACKGROUND_EVENT.RUN_COALESCED,
+      TASK_RESULT.SKIPPED,
+      undefined,
+      undefined,
+      id
+    );
+    await Promise.all([cleanup, join]);
+
+    expect(allRows().map((r) => [r.action, r.run_id])).toEqual([
+      [BACKGROUND_EVENT.TASK_STARTED, id],
+      [BACKGROUND_EVENT.RUN_COALESCED, id],
+    ]);
+  });
 });
 
 describe("rows", () => {

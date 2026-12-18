@@ -4,8 +4,8 @@ import { getAlarmDiagnosticReport, type IssueCategory } from "@/utils/alarmRepor
 import { cleanError } from "@/utils/logEvent";
 
 /**
- * One report line, or the reason it could not be read. The error is cleaned, so a
- * path or a place in its text stays out, and the section's other lines still come.
+ * One report line, or a read failure with URLs, paths and digits masked.
+ * Other section lines can still render.
  */
 export const readReportLine = async (
   name: string,
