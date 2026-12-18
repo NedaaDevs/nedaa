@@ -30,7 +30,10 @@ run_flow() {
   shift
   step "Maestro: $flow"
   ensure_device
-  "$maestro" test --test-output-dir "$out/maestro/$flow" "$@" "$flows/$flow.yaml"
+  if ! "$maestro" test --test-output-dir "$out/maestro/$flow" "$@" "$flows/$flow.yaml"; then
+    capture_app_state "$out/app-state/$flow"
+    fail "The $flow flow failed; the app's threads are in app-state/$flow"
+  fi
   echo "::endgroup::"
 }
 

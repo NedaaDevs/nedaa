@@ -48,3 +48,23 @@ ensure_device() {
   adb reconnect offline >/dev/null 2>&1 || true
   timeout 90 adb wait-for-device || fail "The emulator went offline (runner fault, not the app)"
 }
+
+# Writes the running app's threads to <dir>: CPU per thread twice, 2 s apart, each
+# thread's native stack, frame stats and the app's own log files. Never fails.
+capture_app_state() {
+  local dir="$1" pid
+  mkdir -p "$dir"
+  pid="$(adb shell pidof "$APP_ID" | tr -d '\r')" || true
+  if [ -z "$pid" ]; then
+    echo "$APP_ID is not running" >"$dir/threads.txt"
+    return 0
+  fi
+  adb shell top -H -b -n 1 -p "$pid" >"$dir/top-1.txt" 2>&1 || true
+  sleep 2
+  adb shell top -H -b -n 1 -p "$pid" >"$dir/top-2.txt" 2>&1 || true
+  # Another app's stacks and files need root; google_apis images ship su.
+  adb shell su 0 debuggerd -b "$pid" >"$dir/backtrace.txt" 2>&1 || true
+  adb shell su 0 sh -c "'cat /proc/$pid/task/*/stat'" >"$dir/task-stat.txt" 2>&1 || true
+  adb shell dumpsys gfxinfo "$APP_ID" >"$dir/gfxinfo.txt" 2>&1 || true
+  adb shell su 0 sh -c "'cd /data/data/$APP_ID/files/logs && tail -n 200 *'" >"$dir/app-logs.txt" 2>&1 || true
+}
