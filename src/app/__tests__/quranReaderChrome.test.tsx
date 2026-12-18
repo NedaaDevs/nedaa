@@ -24,7 +24,7 @@ import { ENGINE_READER_PART } from "@/components/quran/engine/EngineReaderBody";
 import { TRAY_PART } from "@/components/quran/engine/chrome/Tray";
 import { READER_PANEL_PART } from "@/components/quran/sheets/ReaderBottomSheet";
 import { BOTTOM_SHEET_PART } from "@/test-helpers/bottomSheetMock";
-import { FOLD, PHONE, setWindow } from "@/test-helpers/window";
+import { FOLD, PHONE, WINDOWS, setWindow } from "@/test-helpers/window";
 import * as readerSpread from "@/utils/readerSpread";
 import * as enginePageBox from "@/utils/enginePageBox";
 import { TrayItem, EnginePageSize, ReaderView } from "@/enums/quranReader";
@@ -1186,16 +1186,23 @@ describe("reader bar tools beside the page", () => {
     await setWindow(PHONE);
   });
 
-  it.each([false, true])(
-    "keeps resolver inputs, measured frame and page size through both tools (engine=%s)",
-    async (engine) => {
-      await setWindow(FOLD);
+  const expandedWindows = [
+    FOLD,
+    { width: 924, height: 1198 },
+    { width: 1198, height: 924 },
+    WINDOWS.ipad11,
+  ];
+
+  it.each(expandedWindows.flatMap((window) => [false, true].map((engine) => ({ window, engine }))))(
+    "keeps resolver inputs, measured frame and page size through both tools ($window.width x $window.height, engine=$engine)",
+    async ({ window, engine }) => {
+      await setWindow(window);
       const resolveLayout = jest.spyOn(readerSpread, "resolveReaderLayout");
       const canvasFrame = jest.spyOn(readerSpread, "canvasFrame");
       const enginePlace = jest.spyOn(enginePageBox, "enginePagePlace");
       const engineFrame = jest.spyOn(enginePageBox, "enginePageFrame");
       const frameID = engine ? ENGINE_READER_PART.FRAME : CLASSIC_PROOF_FRAME;
-      const measured = { width: FOLD.width - 20, height: FOLD.height - 30 };
+      const measured = { width: window.width - 20, height: window.height - 30 };
       await openReader(engine);
       await frameAt(frameID, measured.width, measured.height);
       await openBars(engine);
@@ -1203,7 +1210,7 @@ describe("reader bar tools beside the page", () => {
       const snapshot = () => {
         const layoutCall = resolveLayout.mock.lastCall?.[0];
         const layout = resolveLayout.mock.results.at(-1)?.value;
-        expect(layoutCall).toMatchObject(FOLD);
+        expect(layoutCall).toMatchObject(window);
         if (engine) {
           const placement = enginePlace.mock.calls.findLast(
             ([input]) =>
@@ -1219,7 +1226,7 @@ describe("reader bar tools beside the page", () => {
         }
         const canvas = canvasFrame.mock.lastCall?.[0];
         const page = mockClassicBox.mock.calls.findLast(([input]) => input.page === 1)?.[0];
-        expect(canvas).toMatchObject({ width: FOLD.width, screenHeight: FOLD.height });
+        expect(canvas).toMatchObject({ width: window.width, screenHeight: window.height });
         expect(mockClassicFrame).toEqual(measured);
         expect(page?.width).toBeGreaterThan(0);
         return { layoutCall, layout, canvas, page, frame: mockClassicFrame };
