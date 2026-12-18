@@ -21,13 +21,20 @@ import { QuranManifestService } from "@/services/quran-manifest";
 import { planEditionDownload, type InstalledVersions } from "@/services/quran-download-plan";
 import { trackDownload } from "@/services/quran-download-stats";
 import { useQuranStore } from "@/stores/quran";
-import { AppLogger } from "@/utils/appLogger";
+import { LOG_EVENT } from "@/constants/LogEvents";
+import { QuranDownloadAsset, QuranDownloadStep } from "@/enums/quranLogging";
+import { logQuranDownload } from "@/utils/quranLogging";
 import { getUserAgent } from "@/utils/userAgent";
 import { readDownloadProgress, type NativeDownloadProgress } from "@/utils/downloadProgress";
 import { writeFileSync } from "@/utils/writeFileSync";
 import type { DownloadProgress, QuranManifestVersion } from "@/types/quran";
 
-const log = AppLogger.create("quran-download");
+const reportEditionFailure = (
+  version: MushafVersion,
+  step: QuranDownloadStep,
+  asset: QuranDownloadAsset,
+  error?: unknown
+) => logQuranDownload(LOG_EVENT.QURAN_DOWNLOAD_FAILED, version, asset, step, { error });
 
 type ActiveDownload = {
   controller: AbortController;
@@ -52,8 +59,8 @@ const persistResume = (version: MushafVersion, state: DownloadPauseState): void 
     if (file.exists) file.delete();
     file.create();
     writeFileSync(file, JSON.stringify(state));
-  } catch {
-    log.e("Download", `Failed to persist resume state for ${version}`);
+  } catch (error) {
+    reportEditionFailure(version, QuranDownloadStep.WRITE_RESUME, QuranDownloadAsset.IMAGES, error);
   }
 };
 
@@ -63,8 +70,8 @@ const readResume = (version: MushafVersion): DownloadPauseState | undefined => {
   try {
     const file = resumeFile(version);
     if (file.exists) return JSON.parse(file.textSync()) as DownloadPauseState;
-  } catch {
-    log.e("Download", `Failed to read resume state for ${version}`);
+  } catch (error) {
+    reportEditionFailure(version, QuranDownloadStep.READ_RESUME, QuranDownloadAsset.IMAGES, error);
   }
   return undefined;
 };
@@ -86,8 +93,13 @@ const readInstalled = (version: MushafVersion): InstalledVersions => {
   try {
     const file = installedFile(version);
     if (file.exists) return JSON.parse(file.textSync()) as InstalledVersions;
-  } catch {
-    log.e("Download", `Failed to read installed versions for ${version}`);
+  } catch (error) {
+    reportEditionFailure(
+      version,
+      QuranDownloadStep.READ_INSTALLED,
+      QuranDownloadAsset.SOURCE,
+      error
+    );
   }
   return {};
 };
@@ -99,8 +111,13 @@ const writeInstalled = (version: MushafVersion, patch: InstalledVersions): void 
     if (file.exists) file.delete();
     file.create();
     writeFileSync(file, JSON.stringify(next));
-  } catch {
-    log.e("Download", `Failed to write installed versions for ${version}`);
+  } catch (error) {
+    reportEditionFailure(
+      version,
+      QuranDownloadStep.WRITE_INSTALLED,
+      QuranDownloadAsset.SOURCE,
+      error
+    );
   }
 };
 
@@ -219,7 +236,6 @@ const beginDownload = (
 ): Promise<void> => {
   const existing = map.get(version);
   if (existing) {
-    log.d("Download", `Already downloading ${version}`);
     return existing.promise;
   }
 
@@ -235,6 +251,9 @@ const beginDownload = (
 };
 
 type BundleDownloadOptions = {
+  edition: MushafVersion;
+  asset: QuranDownloadAsset;
+  release: string | undefined;
   url: string;
   sizeBytes: number;
   dir: Directory;
@@ -262,11 +281,21 @@ const downloadAndExtractBundle = async (
 ): Promise<BundleOutcome> => {
   if (opts.alreadyOnDisk) return BundleOutcome.EXTRACTED;
 
+  let step: QuranDownloadStep = QuranDownloadStep.DOWNLOAD;
+  let bytes = 0;
+  let expectedBytes = opts.sizeBytes;
+  const report = (event: Parameters<typeof logQuranDownload>[0], error?: unknown) =>
+    logQuranDownload(event, opts.edition, opts.asset, step, {
+      version: opts.release,
+      bytes,
+      expectedBytes,
+      error,
+    });
   const zipFile = new File(Paths.cache, opts.zipName);
   let paused = false;
   try {
     opts.emit(DownloadPhase.DOWNLOADING, 0, opts.sizeBytes);
-    log.d("Download", `Downloading bundle from ${opts.url}`);
+    report(LOG_EVENT.QURAN_DOWNLOAD_PROGRESS);
 
     const taskOptions: DownloadTaskOptions = {
       signal: active.controller.signal,
@@ -275,6 +304,8 @@ const downloadAndExtractBundle = async (
         // An unknown total (no Content-Length) falls back to the size in the
         // manifest, so the bar still advances.
         const { written, total } = readDownloadProgress(event);
+        bytes = written;
+        expectedBytes = total ?? opts.sizeBytes;
         opts.emit(DownloadPhase.DOWNLOADING, written, total ?? opts.sizeBytes);
       },
     };
@@ -284,17 +315,16 @@ const downloadAndExtractBundle = async (
     // resuming throws, fall back to a fresh download rather than failing.
     let file: File | null;
     if (opts.resumeState) {
+      report(LOG_EVENT.QURAN_DOWNLOAD_RESUMED);
       try {
         const task = DownloadTask.fromSavable(opts.resumeState, taskOptions);
         active.task = task;
         file = await task.resumeAsync();
       } catch (resumeError) {
         if (active.cancelled) return BundleOutcome.CANCELLED;
-        log.e(
-          "Download",
-          "Resume failed; restarting from scratch",
-          resumeError instanceof Error ? resumeError : undefined
-        );
+        report(LOG_EVENT.QURAN_DOWNLOAD_FAILED, resumeError);
+        bytes = 0;
+        expectedBytes = opts.sizeBytes;
         opts.onResumeInvalid?.();
         const task = new DownloadTask(opts.url, zipFile, taskOptions);
         active.task = task;
@@ -312,26 +342,40 @@ const downloadAndExtractBundle = async (
       // released, keep the partial zip, and report paused.
       paused = true;
       if (active.task) opts.onPaused?.(active.task.savable());
-      log.i("Download", "Download paused");
+      report(LOG_EVENT.QURAN_DOWNLOAD_PAUSED);
       return BundleOutcome.PAUSED;
     }
 
+    step = QuranDownloadStep.UNZIP;
+    report(LOG_EVENT.QURAN_DOWNLOAD_PROGRESS);
     opts.emit(DownloadPhase.EXTRACTING, 0, 0);
     if (!opts.dir.exists) opts.dir.create({ intermediates: true });
     await unzip(zipFile.uri, opts.dir.uri);
-    log.d("Download", "Extraction complete");
     if (active.cancelled) return BundleOutcome.CANCELLED;
 
     if (opts.onExtracted) {
+      step = QuranDownloadStep.MOVE;
+      report(LOG_EVENT.QURAN_DOWNLOAD_PROGRESS);
       opts.emit(DownloadPhase.FINALIZING, 0, 0);
       await opts.onExtracted();
     }
+    step = QuranDownloadStep.COMPLETE;
+    report(LOG_EVENT.QURAN_DOWNLOAD_PROGRESS);
     return BundleOutcome.EXTRACTED;
+  } catch (error) {
+    if (!active.cancelled) report(LOG_EVENT.QURAN_DOWNLOAD_FAILED, error);
+    throw error;
   } finally {
     active.task = undefined;
     // Keep the partial zip when paused (resume continues into it); otherwise
     // remove the transient zip on success, cancel, or error.
-    if (!paused && zipFile.exists) zipFile.delete();
+    try {
+      if (!paused && zipFile.exists) zipFile.delete();
+    } catch (error) {
+      step = QuranDownloadStep.CLEANUP;
+      report(LOG_EVENT.QURAN_DOWNLOAD_FAILED, error);
+      throw error;
+    }
   }
 };
 
@@ -348,12 +392,14 @@ const installOrnamentPack = async (
   category: OrnamentCategory
 ): Promise<void> => {
   const store = useQuranStore.getState();
+  let jobStep: QuranDownloadStep = QuranDownloadStep.SOURCE;
   try {
     const userChoice = store.ornamentStyle[category];
     const pack = await QuranManifestService.getOrnamentPack(category, manifestVersion, userChoice);
     if (!pack || active.cancelled) return; // no CDN pack → bundled nedaa fallback
     // The page holder's style waits for its files, so it draws the bundled
     // art until then; the other categories record theirs at once.
+    jobStep = QuranDownloadStep.INSTALL;
     const waitsForFiles = category === OrnamentCategory.PAGE_HOLDER;
     if (!waitsForFiles) store.setOrnamentResolved(category, version, pack.styleId);
     const dir = getOrnamentDir(version, category);
@@ -369,6 +415,9 @@ const installOrnamentPack = async (
     if (waitsForFiles && !probeFile.exists) store.forgetOrnamentResolved(category, version);
 
     const outcome = await downloadAndExtractBundle(active, {
+      edition: version,
+      asset: QuranDownloadAsset.ORNAMENTS,
+      release: pack.version,
       url: pack.url,
       sizeBytes: 0,
       dir,
@@ -385,13 +434,8 @@ const installOrnamentPack = async (
       const meta = parseOrnamentPackJson(packJson.textSync());
       if (meta) store.setOrnamentMeta(category, meta);
     }
-    log.d("Download", `Installed ${category} pack ${pack.version} for ${version}`);
   } catch (error) {
-    log.e(
-      "Download",
-      `Ornament pack ${category} failed for ${version}`,
-      error instanceof Error ? error : undefined
-    );
+    reportEditionFailure(version, jobStep, QuranDownloadAsset.ORNAMENTS, error);
   }
 };
 
@@ -423,11 +467,12 @@ const doStart = async (version: MushafVersion, active: ActiveDownload): Promise<
   const store = useQuranStore.getState();
   store.updateDownloadState(version, { status: DownloadStatus.DOWNLOADING });
 
+  let jobStep: QuranDownloadStep = QuranDownloadStep.SOURCE;
   try {
     const manifestVersion = await QuranManifestService.getVersionInfo(version);
     if (active.cancelled) return;
     if (!manifestVersion) {
-      log.e("Download", `No manifest data for ${version}`);
+      reportEditionFailure(version, QuranDownloadStep.SOURCE, QuranDownloadAsset.SOURCE);
       store.updateDownloadState(version, { status: DownloadStatus.ERROR });
       return;
     }
@@ -436,12 +481,12 @@ const doStart = async (version: MushafVersion, active: ActiveDownload): Promise<
     const metaUrl = await QuranManifestService.getMetaUrl(manifestVersion);
     if (active.cancelled) return;
     if (!imagesUrl || !metaUrl) {
-      log.e("Download", `No images/meta URL for ${version}`);
+      reportEditionFailure(version, QuranDownloadStep.SOURCE, QuranDownloadAsset.SOURCE);
       store.updateDownloadState(version, { status: DownloadStatus.ERROR });
       return;
     }
 
-    log.i("Download", `Starting download for ${version}`);
+    jobStep = QuranDownloadStep.INSTALL;
     const versionDir = getVersionDir(version);
     const imageType = detectImageType(version);
 
@@ -476,6 +521,9 @@ const doStart = async (version: MushafVersion, active: ActiveDownload): Promise<
 
     // 1) Images (resumable, ~100MB). The images zip carries no bounds.db.
     const imagesOutcome = await downloadAndExtractBundle(active, {
+      edition: version,
+      asset: QuranDownloadAsset.IMAGES,
+      release: manifestVersion.images?.version,
       url: imagesUrl,
       sizeBytes: QuranManifestService.getImagesSizeBytes(manifestVersion),
       dir: versionDir,
@@ -498,6 +546,9 @@ const doStart = async (version: MushafVersion, active: ActiveDownload): Promise<
 
     // 2) Meta/bounds (fresh, ~5MB). bounds.db lives inside, matched to the images.
     const metaOutcome = await downloadAndExtractBundle(active, {
+      edition: version,
+      asset: QuranDownloadAsset.META,
+      release: manifestVersion.meta.version,
       url: metaUrl,
       sizeBytes: QuranManifestService.getMetaSizeBytes(manifestVersion),
       dir: versionDir,
@@ -519,11 +570,10 @@ const doStart = async (version: MushafVersion, active: ActiveDownload): Promise<
           const targetBoundsDb = getBoundsDbFile(version);
           if (targetBoundsDb.exists) targetBoundsDb.delete();
           await extractedBoundsDb.move(targetBoundsDb);
-          log.d("Download", "Moved bounds.db into place");
         } else if (!boundsReleased) {
           // Replacing a file whose WAL index is still mapped raises SIGBUS in the next
           // reader. The extracted copy stays put and the swap retries on the next launch.
-          log.w("Download", `bounds-${version}.db still open — swap deferred`);
+          reportEditionFailure(version, QuranDownloadStep.MOVE, QuranDownloadAsset.META);
         }
       },
     });
@@ -557,20 +607,13 @@ const doStart = async (version: MushafVersion, active: ActiveDownload): Promise<
     // Complete only once BOTH legs have landed.
     clearResume(version);
     store.updateDownloadState(version, { status: DownloadStatus.COMPLETE });
-    log.i("Download", `${version} complete`);
     trackDownload(version);
   } catch (error) {
-    if (active.cancelled) {
-      log.i("Download", `${version} download cancelled`);
-    } else {
+    if (!active.cancelled) {
       // A failed transfer/extract leaves no trustworthy partial — drop the
       // resume state so a retry starts fresh rather than resuming a bad zip.
       clearResume(version);
-      log.e(
-        "Download",
-        `Download failed for ${version}`,
-        error instanceof Error ? error : undefined
-      );
+      reportEditionFailure(version, jobStep, QuranDownloadAsset.SOURCE, error);
       useQuranStore.getState().updateDownloadState(version, { status: DownloadStatus.ERROR });
     }
   } finally {
@@ -582,6 +625,7 @@ const doStartDark = async (version: MushafVersion, active: ActiveDownload): Prom
   const store = useQuranStore.getState();
   store.updateDarkDownloadState(version, { status: DownloadStatus.DOWNLOADING });
 
+  let jobStep: QuranDownloadStep = QuranDownloadStep.SOURCE;
   try {
     const manifestVersion = await QuranManifestService.getVersionInfo(version);
     if (active.cancelled) return;
@@ -590,16 +634,20 @@ const doStartDark = async (version: MushafVersion, active: ActiveDownload): Prom
       : null;
     if (active.cancelled) return;
     if (!manifestVersion || !darkUrl) {
-      log.e("Download", `No dark images for ${version}`);
+      reportEditionFailure(version, QuranDownloadStep.SOURCE, QuranDownloadAsset.DARK);
       store.updateDarkDownloadState(version, { status: DownloadStatus.ERROR });
       return;
     }
 
+    jobStep = QuranDownloadStep.INSTALL;
     const imageType = detectImageType(version);
     // The dark add-on is images-only (bounds are shared with the light edition)
     // and downloads in the background without a pause/resume UI, so it has no
     // resumeState/onPaused — only EXTRACTED counts as done.
     const outcome = await downloadAndExtractBundle(active, {
+      edition: version,
+      asset: QuranDownloadAsset.DARK,
+      release: manifestVersion.images?.version,
       url: darkUrl,
       sizeBytes: QuranManifestService.getImagesSizeBytes(manifestVersion, true),
       dir: getDarkVersionDir(version),
@@ -615,16 +663,9 @@ const doStartDark = async (version: MushafVersion, active: ActiveDownload): Prom
     if (active.cancelled || outcome !== BundleOutcome.EXTRACTED) return;
 
     store.updateDarkDownloadState(version, { status: DownloadStatus.COMPLETE, progress: null });
-    log.i("Download", `${version} dark complete`);
   } catch (error) {
-    if (active.cancelled) {
-      log.i("Download", `${version} dark download cancelled`);
-    } else {
-      log.e(
-        "Download",
-        `Dark download failed for ${version}`,
-        error instanceof Error ? error : undefined
-      );
+    if (!active.cancelled) {
+      reportEditionFailure(version, jobStep, QuranDownloadAsset.DARK, error);
       useQuranStore.getState().updateDarkDownloadState(version, { status: DownloadStatus.ERROR });
     }
   } finally {
@@ -643,19 +684,17 @@ const deleteDark = (version: MushafVersion): void => {
   if (darkDir.exists) {
     try {
       darkDir.delete();
-    } catch {
-      log.e("Download", `Error deleting ${version} dark directory`);
+    } catch (error) {
+      reportEditionFailure(version, QuranDownloadStep.CLEANUP, QuranDownloadAsset.DARK, error);
     }
   }
 
   useQuranStore.getState().removeDark(version);
-  log.i("Download", `Deleted dark bundle for ${version}`);
 };
 
 const pause = (version: MushafVersion): void => {
   const active = activeDownloads.get(version);
   if (!active?.task) {
-    log.d("Download", `No active download to pause for ${version}`);
     return;
   }
   // The active downloadAsync resolves null → doStart records PAUSED and persists
@@ -682,7 +721,6 @@ const cancel = async (version?: MushafVersion): Promise<void> => {
       if (zip.exists) zip.delete();
     }
     useQuranStore.getState().updateDownloadState(v, { status: DownloadStatus.IDLE });
-    log.i("Download", `Cancelled download for ${v}`);
   }
 };
 
@@ -737,8 +775,8 @@ const deleteVersion = async (
   if (versionDir.exists) {
     try {
       versionDir.delete();
-    } catch {
-      log.e("Download", `Error deleting ${version} directory`);
+    } catch (error) {
+      reportEditionFailure(version, QuranDownloadStep.CLEANUP, QuranDownloadAsset.IMAGES, error);
     }
   }
 
@@ -747,8 +785,8 @@ const deleteVersion = async (
   if (darkDir.exists) {
     try {
       darkDir.delete();
-    } catch {
-      log.e("Download", `Error deleting ${version} dark directory`);
+    } catch (error) {
+      reportEditionFailure(version, QuranDownloadStep.CLEANUP, QuranDownloadAsset.DARK, error);
     }
   }
 
@@ -756,17 +794,16 @@ const deleteVersion = async (
 
   const boundsFile = getBoundsDbFile(version);
   if (boundsFile.exists && !boundsReleased) {
-    log.w("Download", `bounds-${version}.db still open — left in place`);
+    reportEditionFailure(version, QuranDownloadStep.CLEANUP, QuranDownloadAsset.META);
   } else if (boundsFile.exists) {
     try {
       boundsFile.delete();
-    } catch {
-      log.e("Download", `Error deleting bounds-${version}.db`);
+    } catch (error) {
+      reportEditionFailure(version, QuranDownloadStep.CLEANUP, QuranDownloadAsset.META, error);
     }
   }
 
   useQuranStore.getState().removeVersion(version, options);
-  log.i("Download", `Deleted version ${version}`);
 };
 
 const checkDiskSpace = (requiredMB: number): { available: boolean; availableMB: number } => {

@@ -1,0 +1,98 @@
+import { fireEvent, render, screen } from "@testing-library/react-native";
+import { Image } from "react-native";
+
+import AyahImage from "@/components/quran/AyahImage";
+import LineImage from "@/components/quran/LineImage";
+import PageImage from "@/components/quran/PageImage";
+import { LOG_EVENT } from "@/constants/LogEvents";
+import { MushafVersion, QuranTheme } from "@/enums/quran";
+import { QuranDrawError } from "@/enums/quranLogging";
+import { QuranContentDB } from "@/services/quran-content-db";
+import type { HostElement } from "@/test-helpers/text";
+import { AppLogger } from "@/utils/appLogger";
+
+jest.mock("@/components/ui/vstack", () => ({ VStack: jest.requireActual("react-native").View }));
+jest.mock("@/stores/quran", () => ({
+  useQuranStore: (select: (state: object) => unknown) => select({ versionDownloads: {} }),
+}));
+jest.mock("@/services/quran-content-db", () => ({ QuranContentDB: { getGlyphBounds: jest.fn() } }));
+jest.mock("@/services/quran-download", () => ({
+  QuranDownload: { getImageType: () => jest.requireActual("@/enums/quran").MushafImageType.LINE },
+}));
+
+const props = { page: 42, version: MushafVersion.V1, quranTheme: QuranTheme.NEDAA_LIGHT };
+const line = 3;
+const surah = 2;
+const ayah = 255;
+
+beforeEach(() => {
+  jest.spyOn(AppLogger, "event").mockImplementation(() => {
+    throw new Error("log unavailable");
+  });
+});
+
+afterEach(() => jest.restoreAllMocks());
+
+const findImage = (element: HostElement): HostElement | undefined => {
+  if (element.type === "Image") return element;
+  for (const child of element.children) {
+    if (typeof child === "string") continue;
+    const image = findImage(child);
+    if (image) return image;
+  }
+};
+
+const expectError = async (
+  kind: QuranDrawError,
+  numbers: { line?: number; surah?: number; ayah?: number }
+) => {
+  const root = screen.root;
+  const image = root && findImage(root);
+  if (!image) throw new Error("Image did not render");
+  await expect(
+    fireEvent(image, "error", { nativeEvent: { error: "file:///private/image.png" } })
+  ).resolves.toBeUndefined();
+  expect(AppLogger.event).toHaveBeenCalledWith(LOG_EVENT.QURAN_DRAW_FAILED, {
+    page: props.page,
+    line: 0,
+    surah: 0,
+    ayah: 0,
+    ...numbers,
+    kind,
+  });
+};
+
+it("logs the page image error callback", async () => {
+  jest.spyOn(Image, "getSize").mockImplementation((_uri, success) => {
+    success?.(100, 200);
+    return Promise.resolve({ width: 100, height: 200 });
+  });
+  await render(<PageImage {...props} screenWidth={100} availableHeight={200} />);
+  await expectError(QuranDrawError.PAGE_IMAGE, {});
+});
+
+it("logs the line image error callback", async () => {
+  await render(<LineImage {...props} line={line} screenWidth={100} lineHeight={30} />);
+  await expectError(QuranDrawError.LINE_IMAGE, { line });
+});
+
+it("logs the ayah image error callback", async () => {
+  jest.mocked(QuranContentDB.getGlyphBounds).mockResolvedValue([
+    {
+      page: props.page,
+      line,
+      position: 1,
+      surahNumber: surah,
+      ayahNumber: ayah,
+      wordIndex: 1,
+      x: 100,
+      y: 0,
+      width: 200,
+      height: 100,
+      isMarker: false,
+    },
+  ]);
+  await render(<AyahImage {...props} surah={surah} ayah={ayah} maxWidth={320} fallback={null} />);
+  await screen.findByTestId("ayah-image-row");
+  await expectError(QuranDrawError.AYAH_IMAGE, { surah, ayah });
+});

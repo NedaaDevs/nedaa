@@ -1,3 +1,6 @@
+import { LOG_EVENT } from "@/constants/LogEvents";
+import { QuranDownloadKind, QuranDownloadStep } from "@/enums/quranLogging";
+import { AppLogger } from "@/utils/appLogger";
 import { DownloadStatus } from "@/enums/quran";
 import { createEngineData, type EngineIo } from "@/services/quran-engine/engineData";
 import { EngineUpdate } from "@/services/quran-engine/engineDataPlan";
@@ -21,7 +24,10 @@ import {
 
 jest.mock("@/services/quran-engine/engineIo", () => ({ expoEngineIo: {} }));
 jest.mock("@/utils/appLogger", () => ({
-  AppLogger: { create: () => ({ d: jest.fn(), i: jest.fn(), w: jest.fn(), e: jest.fn() }) },
+  AppLogger: {
+    event: jest.fn(),
+    create: () => ({ d: jest.fn(), i: jest.fn(), w: jest.fn(), e: jest.fn() }),
+  },
 }));
 
 // One phone whose source publishes a version the test can move.
@@ -1276,5 +1282,109 @@ describe("EngineData releases of one version", () => {
     const next = launch(phone.files);
     await next.engine.status();
     expect(markerOf(next.files).files).toHaveLength(3);
+  });
+});
+
+describe("EngineData logging", () => {
+  beforeEach(() => {
+    jest
+      .mocked(AppLogger.event)
+      .mockReset()
+      .mockImplementation(() => {
+        throw new Error("log unavailable");
+      });
+  });
+
+  afterEach(() => jest.mocked(AppLogger.event).mockReset());
+
+  it.each([
+    QuranDownloadStep.SOURCE,
+    QuranDownloadStep.DOWNLOAD,
+    QuranDownloadStep.UNZIP,
+    QuranDownloadStep.VERIFY,
+    QuranDownloadStep.MARK,
+  ])("logs failure at %s and keeps the engine in its normal error state", async (step) => {
+    const version = "v0.7.2";
+    const data = engineDataFor(version);
+    const { io, behaviour } = makeEngineIo();
+    const failure = new Error("server returned HTTP 503");
+    const source =
+      step === QuranDownloadStep.SOURCE
+        ? async () => {
+            throw failure;
+          }
+        : sourceFor(data);
+    if (step === QuranDownloadStep.DOWNLOAD) {
+      jest
+        .spyOn(io, "download")
+        .mockReturnValue({ done: Promise.reject(failure), pause: jest.fn() });
+    }
+    if (step === QuranDownloadStep.UNZIP) behaviour.failNextUnzip = true;
+    if (step === QuranDownloadStep.VERIFY) behaviour.zipBytes = Buffer.from("corrupt");
+    if (step === QuranDownloadStep.MARK) {
+      jest.spyOn(io, "writeText").mockImplementation(() => {
+        throw failure;
+      });
+    }
+
+    const engine = createEngineData(io, source);
+    await engine.start();
+    expect(engine.snapshot().status).toBe(DownloadStatus.ERROR);
+    expect(AppLogger.event).toHaveBeenCalledWith(
+      LOG_EVENT.QURAN_DOWNLOAD_FAILED,
+      expect.objectContaining({
+        kind: QuranDownloadKind.ENGINE,
+        step,
+        minor: step === QuranDownloadStep.SOURCE ? 0 : 7,
+        patch: step === QuranDownloadStep.SOURCE ? 0 : 2,
+        expected_bytes: step === QuranDownloadStep.SOURCE ? 0 : data.pages.bytes,
+        status: [QuranDownloadStep.SOURCE, QuranDownloadStep.DOWNLOAD, QuranDownloadStep.MARK].some(
+          (value) => value === step
+        )
+          ? 503
+          : 0,
+      })
+    );
+  });
+
+  it("reports a failed pause-state write without hiding the install error", async () => {
+    const { io, behaviour } = makeEngineIo();
+    behaviour.pauseNextDownload = true;
+    jest.spyOn(io, "writeText").mockImplementationOnce(() => {
+      throw new Error("disk full");
+    });
+    const engine = createEngineData(io, sourceFor(engineDataFor("v0.7.2")));
+    await engine.start();
+    expect(engine.snapshot().status).toBe(DownloadStatus.ERROR);
+    expect(AppLogger.event).toHaveBeenCalledWith(
+      LOG_EVENT.QURAN_DOWNLOAD_FAILED,
+      expect.objectContaining({ step: QuranDownloadStep.WRITE_RESUME, minor: 7, patch: 2 })
+    );
+  });
+
+  it("records a paused transfer and its resumed install even if logging throws", async () => {
+    const data = engineDataFor("v0.7.2");
+    const { io, behaviour, calls } = makeEngineIo();
+    const engine = createEngineData(io, sourceFor(data));
+    behaviour.pauseNextDownload = true;
+    await engine.start();
+    expect(engine.snapshot().status).toBe(DownloadStatus.PAUSED);
+    expect(AppLogger.event).toHaveBeenCalledWith(
+      LOG_EVENT.QURAN_DOWNLOAD_PAUSED,
+      expect.objectContaining({
+        step: QuranDownloadStep.DOWNLOAD,
+        expected_bytes: data.pages.bytes,
+      })
+    );
+    await engine.start();
+    expect(calls.resumedFrom).toEqual([null, "resume-token"]);
+    expect(engine.snapshot().status).toBe(DownloadStatus.COMPLETE);
+    expect(AppLogger.event).toHaveBeenCalledWith(
+      LOG_EVENT.QURAN_DOWNLOAD_RESUMED,
+      expect.objectContaining({
+        step: QuranDownloadStep.DOWNLOAD,
+        expected_bytes: data.pages.bytes,
+      })
+    );
   });
 });
