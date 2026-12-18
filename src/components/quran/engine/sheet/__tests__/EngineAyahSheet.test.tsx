@@ -700,9 +700,9 @@ describe("EngineAyahSheet", () => {
   it("counts the rules of a coloured ayah and lists them in the page's colours", async () => {
     mockData.tajweed = true;
     await renderSheet({ surah: 38, ayah: 43, word: null });
-    // Seven families; the two natural madd inks share one rule card.
+    // Seven families, each with its own rule card.
     const row = await screen.findByRole("button", {
-      name: new RegExp(`^${t("quran.tajweed.row")}.*6`),
+      name: new RegExp(`^${t("quran.tajweed.row")}.*7`),
     });
     expect(positions([new RegExp(`^${t("quran.tajweed.row")}`)])[0]).toBeGreaterThan(
       positions([t("quran.listen.playFromHere")])[0]
