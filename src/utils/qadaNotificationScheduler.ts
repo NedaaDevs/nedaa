@@ -1,12 +1,16 @@
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
-import { format } from "date-fns";
 import { toZonedTime } from "date-fns-tz";
 
 // Utils
-import { scheduleNotification, scheduleRecurringNotification } from "@/utils/notifications";
+import {
+  scheduleNotification,
+  scheduleRecurringNotification,
+  type BookingAnswer,
+} from "@/utils/notifications";
 import { channelSoundOption } from "@/utils/channelSound";
 import { AppLogger } from "@/utils/appLogger";
+import { createRefusalTally, logReminderRun } from "@/utils/bookingLog";
 import { createChannelWithCustomSound } from "@/utils/customSoundManager";
 import { currentTime, timeZonedNow } from "@/utils/date";
 import { nextHijriOccurrence } from "@/utils/importantDays";
@@ -24,8 +28,14 @@ import { PlatformType } from "@/enums/app";
 // Constants
 import { QADA_REMINDER_TYPE, type QadaReminderType } from "@/constants/Qada";
 import { QADA_CHANNEL_PREFIX, SYSTEM_SOUND } from "@/constants/Notification";
-
-const log = AppLogger.create("qada");
+import {
+  BOOKED_ALERT,
+  BOOKING_KIND,
+  BOOKING_LOG_EVENT,
+  BOOKING_REASON,
+  CHANNEL_STEP,
+  type BookingReason,
+} from "@/constants/logEvents/booking";
 
 /** The reminder types that fire on a date. */
 type DatedReminderType = Exclude<QadaReminderType, typeof QADA_REMINDER_TYPE.NONE>;
@@ -73,7 +83,11 @@ const deleteOtherQadaChannels = async (keepId: string): Promise<void> => {
       }
     }
   } catch (error) {
-    console.error("[Qada Notification] Failed to delete old channels:", error);
+    AppLogger.event(
+      BOOKING_LOG_EVENT.ALERTS_CHANNEL_FAILED,
+      { kind: BOOKING_KIND.QADA, step: CHANNEL_STEP.DELETE },
+      error
+    );
   }
 };
 
@@ -110,12 +124,13 @@ const createQadaChannel = async (
       vibrationEnabled
     );
 
-    console.log(
-      `[Qada Notification] Created channel: ${channelId} with sound: ${soundKey}, vibration: ${vibrationEnabled}`
-    );
     return channelId;
   } catch (error) {
-    console.error(`[Qada Notification] Failed to create channel ${channelId}:`, error);
+    AppLogger.event(
+      BOOKING_LOG_EVENT.ALERTS_CHANNEL_FAILED,
+      { kind: BOOKING_KIND.QADA, step: CHANNEL_STEP.CREATE },
+      error
+    );
     return createDefaultSoundChannel(vibrationEnabled);
   }
 };
@@ -275,10 +290,12 @@ export const cancelAllQadaNotifications = async (): Promise<void> => {
     for (const notification of qadaNotifications) {
       await Notifications.cancelScheduledNotificationAsync(notification.identifier);
     }
-
-    console.log(`[Qada Notification] Cancelled ${qadaNotifications.length} notifications`);
   } catch (error) {
-    console.error("[Qada Notification] Error cancelling notifications:", error);
+    AppLogger.event(
+      BOOKING_LOG_EVENT.ALERTS_CANCEL_FAILED,
+      { kind: BOOKING_KIND.QADA, alert: BOOKED_ALERT.QADA },
+      error
+    );
   }
 };
 
@@ -316,9 +333,12 @@ let lastRun: Promise<void> = Promise.resolve();
 export const scheduleQadaNotifications = (
   t: (key: string, options?: any) => string,
   notificationSettings: NotificationSettings,
-  customSounds: CustomSound[] = []
+  customSounds: CustomSound[] = [],
+  reason: BookingReason = BOOKING_REASON.OTHER
 ): Promise<void> => {
-  const run = lastRun.then(() => runStoredQadaSchedule(t, notificationSettings, customSounds));
+  const run = lastRun.then(() =>
+    runStoredQadaSchedule(t, notificationSettings, customSounds, reason)
+  );
   // Keeps the chain going should a run ever reject.
   lastRun = run.catch(() => undefined);
   return run;
@@ -327,18 +347,28 @@ export const scheduleQadaNotifications = (
 const runStoredQadaSchedule = async (
   t: (key: string, options?: any) => string,
   notificationSettings: NotificationSettings,
-  customSounds: CustomSound[]
+  customSounds: CustomSound[],
+  reason: BookingReason
 ): Promise<void> => {
   try {
     const settings = await QadaDB.getSettings();
     if (!settings) {
-      console.warn("[Qada Notification] No Qada settings stored; nothing to schedule");
+      // No settings stored: nothing is wanted.
+      logReminderRun(BOOKING_KIND.QADA, reason, {
+        wanted: 0,
+        booked: 0,
+        refusals: createRefusalTally(BOOKING_KIND.QADA),
+      });
       return;
     }
     const remainingCount = await QadaDB.getRemainingCount();
-    await runQadaSchedule(settings, remainingCount, t, notificationSettings, customSounds);
+    await runQadaSchedule(settings, remainingCount, t, notificationSettings, customSounds, reason);
   } catch (error) {
-    log.e("Notification", "reading Qada data failed", error instanceof Error ? error : undefined);
+    AppLogger.event(
+      BOOKING_LOG_EVENT.ALERTS_RUN_FAILED,
+      { kind: BOOKING_KIND.QADA, reason },
+      error
+    );
   }
 };
 
@@ -347,8 +377,10 @@ const runQadaSchedule = async (
   remainingCount: number,
   t: (key: string, options?: any) => string,
   notificationSettings: NotificationSettings,
-  customSounds: CustomSound[] = []
+  customSounds: CustomSound[],
+  reason: BookingReason
 ): Promise<void> => {
+  const refusals = createRefusalTally(BOOKING_KIND.QADA);
   try {
     // Each run replaces the reminder, or leaves none.
     await cancelAllQadaNotifications();
@@ -370,7 +402,7 @@ const runQadaSchedule = async (
       t
     );
     if (!reminder) {
-      console.log("[Qada Notification] Nothing to remind about");
+      logReminderRun(BOOKING_KIND.QADA, reason, { wanted: 0, booked: 0, refusals });
       return;
     }
     const { type: notificationType, startsAt, daily, content } = reminder;
@@ -386,7 +418,7 @@ const runQadaSchedule = async (
     const finalSoundKey = Platform.OS === PlatformType.IOS ? SYSTEM_SOUND : soundKey;
 
     // Schedule notification (either one-time or recurring daily)
-    let result: { success: boolean; id?: string; message?: string };
+    let result: BookingAnswer;
 
     if (daily) {
       // Schedule daily recurring notification at 10 AM
@@ -409,14 +441,6 @@ const runQadaSchedule = async (
           timezone,
         }
       );
-
-      if (result.success) {
-        console.log(
-          `[Qada Notification] Scheduled daily recurring ${notificationType} reminders at 10:00 AM`
-        );
-      } else {
-        console.error(`[Qada Notification] Failed to schedule recurring: ${result.message}`);
-      }
     } else {
       // Schedule one-time notification for the start date
       result = await scheduleNotification(
@@ -436,16 +460,19 @@ const runQadaSchedule = async (
           channelId,
         }
       );
-
-      if (result.success) {
-        console.log(
-          `[Qada Notification] Scheduled one-time ${notificationType} reminder for ${format(startsAt, "PPP")}`
-        );
-      } else {
-        console.error(`[Qada Notification] Failed to schedule: ${result.message}`);
-      }
     }
+    if (!result.success) refusals.add(BOOKED_ALERT.QADA, result.refusal, result.error);
+    logReminderRun(BOOKING_KIND.QADA, reason, {
+      wanted: 1,
+      booked: result.success ? 1 : 0,
+      refusals,
+    });
   } catch (error) {
-    console.error("[Qada Notification] Error scheduling notifications:", error);
+    AppLogger.event(
+      BOOKING_LOG_EVENT.ALERTS_RUN_FAILED,
+      { kind: BOOKING_KIND.QADA, reason },
+      error
+    );
+    refusals.flush();
   }
 };

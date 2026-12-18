@@ -3,6 +3,7 @@ import { cancelAllAthans } from "expo-alarm";
 
 import { ATHKAR_TYPE } from "@/constants/Athkar";
 import { PRAYER_ID } from "@/constants/Prayer";
+import { BOOKED_ALERT, BOOKING_KIND, BOOKING_LOG_EVENT } from "@/constants/logEvents/booking";
 import { PlatformType } from "@/enums/app";
 import { SchedulingSkipReason } from "@/enums/notifications";
 import type { NotificationSettings } from "@/types/notification";
@@ -24,7 +25,7 @@ jest.mock("@/utils/notifications", () => ({
 }));
 jest.mock("expo-alarm", () => ({
   ...jest.requireActual("expo-alarm"),
-  scheduleAthan: jest.fn(),
+  scheduleAthan: jest.fn(() => Promise.resolve({ booked: true })),
   cancelAllAthans: jest.fn(() => Promise.resolve(true)),
 }));
 jest.mock("@/utils/qadaNotificationScheduler", () => ({ scheduleQadaNotifications: jest.fn() }));
@@ -41,15 +42,16 @@ jest.mock("@/utils/customSoundManager", () => ({
   createChannelWithCustomSound: jest.fn(),
 }));
 
-const mockLogError = jest.fn();
+const mockLogEvent = jest.fn();
 jest.mock("@/utils/appLogger", () => ({
   AppLogger: {
     create: () => ({
       d: jest.fn(),
       i: jest.fn(),
       w: jest.fn(),
-      e: (...args: unknown[]) => mockLogError(...args),
+      e: jest.fn(),
     }),
+    event: (...args: unknown[]) => mockLogEvent(...args),
   },
 }));
 
@@ -100,7 +102,7 @@ describe("cancelling every alert", () => {
 
     expect(cancelAllAthans).toHaveBeenCalledTimes(1);
     expect(cancelAllScheduledNotifications).toHaveBeenCalledTimes(1);
-    expect(mockLogError).not.toHaveBeenCalled();
+    expect(mockLogEvent).not.toHaveBeenCalled();
   });
 
   it("still cancels the notifications, and logs, when the native cancel fails", async () => {
@@ -110,7 +112,11 @@ describe("cancelling every alert", () => {
     await cancelAllAlerts();
 
     expect(cancelAllScheduledNotifications).toHaveBeenCalledTimes(1);
-    expect(mockLogError).toHaveBeenCalledTimes(1);
+    expect(mockLogEvent).toHaveBeenCalledTimes(1);
+    expect(mockLogEvent).toHaveBeenCalledWith(BOOKING_LOG_EVENT.ALERTS_CANCEL_FAILED, {
+      kind: BOOKING_KIND.PRAYER_TIMES,
+      alert: BOOKED_ALERT.ATHAN_PLAYER,
+    });
   });
 
   it("cancels only the notifications on iOS", async () => {

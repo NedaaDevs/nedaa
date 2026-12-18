@@ -41,6 +41,7 @@ import { AppLogger } from "@/utils/appLogger";
 // iOS widgets read the Qada tables directly, so each write asks WidgetKit to reload
 // them; a load that wrote nothing leaves the reload budget alone. A no-op on Android.
 import { reloadQadaWidgets } from "expo-widget";
+import { BOOKING_REASON } from "@/constants/logEvents/booking";
 
 const log = AppLogger.create("qada");
 
@@ -64,7 +65,8 @@ const runReminderSync = async () => {
     await scheduleQadaNotifications(
       i18next.t,
       useNotificationStore.getState().settings,
-      useCustomSoundsStore.getState().customSounds
+      useCustomSoundsStore.getState().customSounds,
+      BOOKING_REASON.QADA_CHANGED
     );
   } catch (error) {
     log.e("Sync", "qada notification sync failed", error instanceof Error ? error : undefined);

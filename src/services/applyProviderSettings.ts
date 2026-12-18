@@ -3,6 +3,7 @@
  * `location.update.step.*` copy, which describes the same work.
  */
 import { STEP_OUTCOME, type StepOutcome } from "@/constants/Location";
+import { BOOKING_REASON, type BookingReason } from "@/constants/logEvents/booking";
 
 export type ApplyStep = "prayerTimes" | "notifications" | "alarms";
 
@@ -11,7 +12,7 @@ export type ApplyProviderSettingsDeps<Saved> = {
   /** Resolves false while a year it fetched is still owed. */
   loadPrayerTimes: (forceGetAndStore: boolean) => Promise<boolean>;
   // The notifications' result is unused here; the apply needs only completion.
-  scheduleAllNotifications: () => Promise<unknown>;
+  scheduleAllNotifications: (reason: BookingReason) => Promise<unknown>;
   rescheduleAllAlarms: () => Promise<StepOutcome>;
   reloadPrayerWidgets: () => void;
   markSettingsApplied: (saved: Saved) => void;
@@ -31,7 +32,7 @@ export const applyProviderSettings = async <Saved>(
   const landed = await deps.loadPrayerTimes(true);
 
   onStep("notifications");
-  await deps.scheduleAllNotifications();
+  await deps.scheduleAllNotifications(BOOKING_REASON.CALCULATION_CHANGED);
 
   onStep("alarms");
   const alarms = await deps.rescheduleAllAlarms();

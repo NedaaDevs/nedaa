@@ -78,11 +78,9 @@ export const getBackgroundRefreshStatus = (): BackgroundRefreshStatus => {
   return NativeModule.getBackgroundRefreshStatus();
 };
 
+// No module answers "denied"; the app logger is outside this package.
 export const requestAuthorization = async (): Promise<AuthorizationStatus> => {
-  if (!isAvailable) {
-    console.warn("[expo-alarm] Native module not available");
-    return "denied";
-  }
+  if (!isAvailable) return "denied";
   return NativeModule.requestAuthorization();
 };
 
@@ -105,10 +103,7 @@ export const areLiveActivitiesEnabled = async (): Promise<boolean> => {
 };
 
 export const scheduleAlarm = async (params: ScheduleAlarmParams): Promise<boolean> => {
-  if (!isAvailable) {
-    console.warn("[expo-alarm] Native module not available");
-    return false;
-  }
+  if (!isAvailable) return false;
 
   return NativeModule.scheduleAlarm({
     id: params.id,
@@ -764,10 +759,22 @@ export interface ScheduleAthanParams {
   stopLabel: string;
 }
 
-export const scheduleAthan = async (params: ScheduleAthanParams): Promise<boolean> => {
-  if (!isAvailable) return false;
+/** Why the native athan player did not take a booking. */
+export const ATHAN_REFUSAL = {
+  NO_MODULE: "no_module",
+  /** Android 12+ without exact-alarm permission: the native `false`. */
+  NO_EXACT_ALARM: "no_exact_alarm",
+  NATIVE_ERROR: "native_error",
+} as const;
+export type AthanRefusal = (typeof ATHAN_REFUSAL)[keyof typeof ATHAN_REFUSAL];
+
+export type AthanBooking =
+  { booked: true } | { booked: false; refusal: AthanRefusal; error?: unknown };
+
+export const scheduleAthan = async (params: ScheduleAthanParams): Promise<AthanBooking> => {
+  if (!isAvailable) return { booked: false, refusal: ATHAN_REFUSAL.NO_MODULE };
   try {
-    return await NativeModule.scheduleAthan(
+    const booked: boolean = await NativeModule.scheduleAthan(
       params.id,
       params.triggerDate.getTime(),
       params.prayerId,
@@ -775,8 +782,9 @@ export const scheduleAthan = async (params: ScheduleAthanParams): Promise<boolea
       params.title,
       params.stopLabel
     );
-  } catch {
-    return false;
+    return booked ? { booked } : { booked, refusal: ATHAN_REFUSAL.NO_EXACT_ALARM };
+  } catch (error) {
+    return { booked: false, refusal: ATHAN_REFUSAL.NATIVE_ERROR, error };
   }
 };
 

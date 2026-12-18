@@ -8,6 +8,7 @@ import { PlatformType } from "@/enums/app";
 // Constants
 import { BACKGROUND_EVENT, TASK_RESULT } from "@/constants/BackgroundTask";
 import { STEP_OUTCOME } from "@/constants/Location";
+import { BOOKING_REASON } from "@/constants/logEvents/booking";
 import { TIMES_FETCH } from "@/constants/PrayerTimes";
 
 // Services
@@ -219,7 +220,9 @@ const runBackgroundRefresh = async (): Promise<BackgroundTask.BackgroundTaskResu
     // Reschedule notifications
     try {
       const notificationStore = useNotificationStore.getState();
-      const scheduleResult = await notificationStore.scheduleAllNotifications();
+      const scheduleResult = await notificationStore.scheduleAllNotifications(
+        BOOKING_REASON.BACKGROUND_REFRESH
+      );
       const summary = summarizeSchedulingResult(scheduleResult);
 
       const durationMs = Date.now() - startTime;

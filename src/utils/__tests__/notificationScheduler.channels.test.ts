@@ -31,7 +31,7 @@ jest.mock("@/utils/notifications", () => ({
 }));
 jest.mock("expo-alarm", () => ({
   ...jest.requireActual("expo-alarm"),
-  scheduleAthan: jest.fn(),
+  scheduleAthan: jest.fn(() => Promise.resolve({ booked: true })),
   cancelAllAthans: jest.fn(),
 }));
 jest.mock("@/utils/qadaNotificationScheduler", () => ({ scheduleQadaNotifications: jest.fn() }));

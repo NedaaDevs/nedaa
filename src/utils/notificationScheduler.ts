@@ -18,6 +18,7 @@ import {
   scheduleRecurringNotification,
 } from "@/utils/notifications";
 import { AppLogger } from "@/utils/appLogger";
+import { createRefusalTally, logReminderRun } from "@/utils/bookingLog";
 import { scheduleQadaNotifications } from "@/utils/qadaNotificationScheduler";
 
 // Types
@@ -54,7 +55,19 @@ import { PlatformType } from "@/enums/app";
 import { useCustomSoundsStore } from "@/stores/customSounds";
 
 // Native modules
-import { scheduleAthan, cancelAllAthans } from "expo-alarm";
+import { scheduleAthan, cancelAllAthans, ATHAN_REFUSAL, type AthanRefusal } from "expo-alarm";
+
+// Logging
+import {
+  BOOKED_ALERT,
+  BOOKING_KIND,
+  BOOKING_LOG_EVENT,
+  BOOKING_REASON,
+  BOOKING_REFUSAL,
+  type BookedAlert,
+  type BookingReason,
+  type BookingRefusal,
+} from "@/constants/logEvents/booking";
 
 // Utils
 import { createNotificationChannels, getNotificationChannelId } from "@/utils/notificationChannels";
@@ -80,6 +93,7 @@ type SchedulingOptions = {
   daysToSchedule?: number;
   force?: boolean;
   timezone: string;
+  reason: BookingReason;
 };
 
 type NotificationScheduleItem = {
@@ -100,6 +114,24 @@ type NotificationScheduleItem = {
 
 const MAX_IOS_NOTIFICATIONS = 63;
 const MIN_INTERVAL_SECONDS = 60; // Minimum 1 minute
+const MS_PER_HOUR = 3_600_000;
+
+const ATHAN_REFUSAL_CODE: Record<AthanRefusal, BookingRefusal> = {
+  [ATHAN_REFUSAL.NO_MODULE]: BOOKING_REFUSAL.NO_MODULE,
+  [ATHAN_REFUSAL.NO_EXACT_ALARM]: BOOKING_REFUSAL.NO_EXACT_ALARM,
+  [ATHAN_REFUSAL.NATIVE_ERROR]: BOOKING_REFUSAL.NATIVE_ERROR,
+};
+
+const ALERT_OF_TYPE: Partial<Record<NotificationType, BookedAlert>> = {
+  [NOTIFICATION_TYPE.PRAYER]: BOOKED_ALERT.ATHAN,
+  [NOTIFICATION_TYPE.IQAMA]: BOOKED_ALERT.IQAMA,
+  [NOTIFICATION_TYPE.PRE_ATHAN]: BOOKED_ALERT.PRE_ATHAN,
+  [NOTIFICATION_TYPE.OTHER_TIMING]: BOOKED_ALERT.OTHER_TIMING,
+};
+
+/** Whole hours from `now` to the last booking. */
+const hoursAhead = (last: Date | null, now: Date): number =>
+  last ? Math.floor((last.getTime() - now.getTime()) / MS_PER_HOUR) : 0;
 
 const scheduleAthkarNotifications = async (
   athkarSettings: {
@@ -107,13 +139,17 @@ const scheduleAthkarNotifications = async (
     eveningNotification: AthkarNotificationSettings;
   },
   timezone: string,
-  t: typeof i18next.t
+  t: typeof i18next.t,
+  reason: BookingReason
 ): Promise<{ success: boolean; scheduledCount: number }> => {
   let scheduledCount = 0;
+  let wanted = 0;
+  const refusals = createRefusalTally(BOOKING_KIND.ATHKAR);
 
   try {
     // Schedule Morning Athkar if enabled
     if (athkarSettings.morningNotification.enabled) {
+      wanted++;
       const morningResult = await scheduleRecurringNotification(
         athkarSettings.morningNotification.hour,
         athkarSettings.morningNotification.minute || 0,
@@ -137,18 +173,14 @@ const scheduleAthkarNotifications = async (
 
       if (morningResult.success) {
         scheduledCount++;
-        console.log(
-          `[AthkarScheduler] Scheduled morning Athkar at ${athkarSettings.morningNotification.hour}:${athkarSettings.morningNotification.minute || 0}`
-        );
       } else {
-        console.error(
-          `[AthkarScheduler] Failed to schedule morning Athkar: ${morningResult.message}`
-        );
+        refusals.add(BOOKED_ALERT.ATHKAR, morningResult.refusal, morningResult.error);
       }
     }
 
     // Schedule Evening Athkar if enabled
     if (athkarSettings.eveningNotification.enabled) {
+      wanted++;
       const eveningResult = await scheduleRecurringNotification(
         athkarSettings.eveningNotification.hour,
         athkarSettings.eveningNotification.minute || 0,
@@ -172,19 +204,20 @@ const scheduleAthkarNotifications = async (
 
       if (eveningResult.success) {
         scheduledCount++;
-        console.log(
-          `[AthkarScheduler] Scheduled evening Athkar at ${athkarSettings.eveningNotification.hour}:${athkarSettings.eveningNotification.minute || 0}`
-        );
       } else {
-        console.error(
-          `[AthkarScheduler] Failed to schedule evening Athkar: ${eveningResult.message}`
-        );
+        refusals.add(BOOKED_ALERT.ATHKAR, eveningResult.refusal, eveningResult.error);
       }
     }
 
+    logReminderRun(BOOKING_KIND.ATHKAR, reason, { wanted, booked: scheduledCount, refusals });
     return { success: true, scheduledCount };
   } catch (error) {
-    console.error("[AthkarScheduler] Failed to schedule Athkar notifications:", error);
+    AppLogger.event(
+      BOOKING_LOG_EVENT.ALERTS_RUN_FAILED,
+      { kind: BOOKING_KIND.ATHKAR, reason },
+      error
+    );
+    refusals.flush();
     return { success: false, scheduledCount: 0 };
   }
 };
@@ -218,12 +251,16 @@ const generateOtherTimingNotification = (
 // the target surah via the response listener.
 const scheduleQuranReminderNotifications = async (
   reminders: QuranReminder[],
-  t: typeof i18next.t
+  t: typeof i18next.t,
+  reason: BookingReason
 ): Promise<{ success: boolean; scheduledCount: number }> => {
   let scheduledCount = 0;
+  let wanted = 0;
+  const refusals = createRefusalTally(BOOKING_KIND.QURAN);
   try {
     for (const reminder of reminders) {
       if (!reminder.enabled) continue;
+      wanted++;
       const surah = reminder.target.kind === "surah" ? reminder.target.surah : undefined;
       const weekday =
         reminder.schedule.freq === "weekly" ? weekdayToExpo(reminder.schedule.weekday) : undefined;
@@ -250,10 +287,17 @@ const scheduleQuranReminderNotifications = async (
         }
       );
       if (result.success) scheduledCount++;
+      else refusals.add(BOOKED_ALERT.QURAN, result.refusal, result.error);
     }
+    logReminderRun(BOOKING_KIND.QURAN, reason, { wanted, booked: scheduledCount, refusals });
     return { success: true, scheduledCount };
   } catch (error) {
-    console.error("[QuranReminderScheduler] Failed:", error);
+    AppLogger.event(
+      BOOKING_LOG_EVENT.ALERTS_RUN_FAILED,
+      { kind: BOOKING_KIND.QURAN, reason },
+      error
+    );
+    refusals.flush();
     return { success: false, scheduledCount: 0 };
   }
 };
@@ -271,7 +315,12 @@ export const cancelAllAlerts = async (): Promise<void> => {
     const athansCancelled = Platform.OS !== PlatformType.ANDROID || (await cancelAllAthans([]));
     await cancelAllScheduledNotifications();
     // A failed native cancel leaves athans armed without their notifications.
-    if (!athansCancelled) log.e("Scheduler", "native athan cancel failed; athans may still fire");
+    if (!athansCancelled) {
+      AppLogger.event(BOOKING_LOG_EVENT.ALERTS_CANCEL_FAILED, {
+        kind: BOOKING_KIND.PRAYER_TIMES,
+        alert: BOOKED_ALERT.ATHAN_PLAYER,
+      });
+    }
   } finally {
     // Forgotten whatever the cancel did: a stale athan plays at its old time,
     // and the moved one must still play at its own.
@@ -298,8 +347,12 @@ export const scheduleAllNotifications = async (
   otherTimingNotifications: OtherTimingNotifications | null = null,
   duhaTime: { hour: number; minute: number } | null = null
 ): Promise<SchedulingResult> => {
+  const reason = options.reason ?? BOOKING_REASON.OTHER;
   if ((await checkPermissions()).status !== PermissionStatus.GRANTED) {
-    log.w("Scheduler", "permission not granted — nothing scheduled");
+    AppLogger.event(BOOKING_LOG_EVENT.ALERTS_SKIPPED, {
+      reason,
+      skip: SchedulingSkipReason.PERMISSION_NOT_GRANTED,
+    });
     return {
       success: false,
       scheduledCount: 0,
@@ -308,7 +361,10 @@ export const scheduleAllNotifications = async (
   }
 
   if (!data || data.length === 0) {
-    log.w("Scheduler", "no prayer times data — nothing scheduled");
+    AppLogger.event(BOOKING_LOG_EVENT.ALERTS_SKIPPED, {
+      reason,
+      skip: SchedulingSkipReason.NO_PRAYER_TIMES,
+    });
     return {
       success: false,
       scheduledCount: 0,
@@ -320,6 +376,7 @@ export const scheduleAllNotifications = async (
 
   const booked: LedgerEntry[] = [];
   let generation: number | null = null;
+  const refusals = createRefusalTally(BOOKING_KIND.PRAYER_TIMES);
   try {
     // Get custom sounds (Android only, empty array for iOS)
     const storeState = useCustomSoundsStore.getState();
@@ -415,16 +472,12 @@ export const scheduleAllNotifications = async (
         }
       }
     }
-    if (firedCount > 0) {
-      log.i("Scheduler", `${firedCount} alerts already fired — not booked again`);
-    }
-
-    await scheduleAthkarNotifications(athkarSettings, timezone, t);
+    await scheduleAthkarNotifications(athkarSettings, timezone, t, reason);
 
     const quranReminders = useQuranRemindersStore.getState().reminders;
-    await scheduleQuranReminderNotifications(quranReminders, t);
+    await scheduleQuranReminderNotifications(quranReminders, t, reason);
 
-    if (withQada) await scheduleQadaNotifications(t, settings, customSounds);
+    if (withQada) await scheduleQadaNotifications(t, settings, customSounds, reason);
 
     // Sort notifications by time
     notificationsToSchedule.sort((a, b) => a.time.getTime() - b.time.getTime());
@@ -453,6 +506,9 @@ export const scheduleAllNotifications = async (
         notificationsToProcess = notificationsToSchedule.slice(0, maxAllowed);
       }
     }
+    // Read before the reopen reminder joins the list.
+    const wanted = notificationsToSchedule.length;
+    const cut = wanted - notificationsToProcess.length;
     // Add reminder notification only if we have notifications to schedule
     if (notificationsToProcess.length > 0) {
       const lastNotification = notificationsToProcess[notificationsToProcess.length - 1];
@@ -475,6 +531,8 @@ export const scheduleAllNotifications = async (
     let scheduledCount = 0;
     let failedCount = 0;
     let firstFailure: string | null = null;
+    let reopen = false;
+    let alertsRefused = 0;
     // Items are sorted ascendent by time, so the last success is the horizon end.
     let lastScheduledTime: Date | null = null;
     for (const notification of notificationsToProcess) {
@@ -496,9 +554,11 @@ export const scheduleAllNotifications = async (
         timeSensitive: notification.timeSensitive,
       });
 
+      const isReopen = notification.id === OPEN_APP_REMINDER_ID;
       if (result.success) {
         scheduledCount++;
         lastScheduledTime = notification.time;
+        if (isReopen) reopen = true;
         const occurrence = occurrences.get(notification);
         if (occurrence) booked.push(occurrence);
 
@@ -532,7 +592,7 @@ export const scheduleAllNotifications = async (
             : (getNotificationSound(NOTIFICATION_TYPE.PRAYER, notification.soundKey) ??
               notification.soundKey);
 
-          await scheduleAthan({
+          const athan = await scheduleAthan({
             id: athanId,
             triggerDate: notification.time,
             prayerId: notification.prayerId,
@@ -540,6 +600,9 @@ export const scheduleAllNotifications = async (
             title: notification.title,
             stopLabel: t("common.stop"),
           });
+          if (!athan.booked) {
+            refusals.add(BOOKED_ALERT.ATHAN_PLAYER, ATHAN_REFUSAL_CODE[athan.refusal], athan.error);
+          }
         }
 
         // Schedule native athan service for iqama notifications with full iqama sounds (Android)
@@ -554,7 +617,7 @@ export const scheduleAllNotifications = async (
             getNotificationSound(NOTIFICATION_TYPE.IQAMA, notification.soundKey) ??
             notification.soundKey;
 
-          await scheduleAthan({
+          const iqama = await scheduleAthan({
             id: iqamaServiceId,
             triggerDate: notification.time,
             prayerId: notification.prayerId,
@@ -562,16 +625,34 @@ export const scheduleAllNotifications = async (
             title: notification.title,
             stopLabel: t("common.stop"),
           });
+          if (!iqama.booked) {
+            refusals.add(BOOKED_ALERT.ATHAN_PLAYER, ATHAN_REFUSAL_CODE[iqama.refusal], iqama.error);
+          }
         }
       } else {
         failedCount++;
-        firstFailure ??= `${notification.type}/${notification.prayerId} at ${notification.time.toISOString()}: ${result.message ?? "unknown"}`;
+        // The refusal code, not the library's text: the run's error is logged uncleaned.
+        firstFailure ??= `${notification.type}/${notification.prayerId} at ${notification.time.toISOString()}: ${result.refusal}`;
+        if (!isReopen) alertsRefused++;
+        const alert = isReopen
+          ? BOOKED_ALERT.REOPEN
+          : (ALERT_OF_TYPE[notification.type] ?? BOOKED_ALERT.OTHER_TIMING);
+        refusals.add(alert, result.refusal, result.error);
       }
     }
+    AppLogger.event(BOOKING_LOG_EVENT.ALERTS_BOOKED, {
+      kind: BOOKING_KIND.PRAYER_TIMES,
+      reason,
+      wanted,
+      booked: scheduledCount - (reopen ? 1 : 0),
+      cut,
+      refused: alertsRefused,
+      fired: firedCount,
+      reopen,
+      hours: hoursAhead(lastScheduledTime, now),
+    });
+    refusals.flush();
     scheduledCount = scheduledCount + athkarNotificationCount + qadaNotificationCount;
-    if (failedCount > 0) {
-      log.w("Scheduler", `${failedCount} of the run failed — first: ${firstFailure}`);
-    }
     // Nothing landed and at least one item failed: the run failed, a partial
     // run reports success with the failure count attached.
     if (scheduledCount === 0 && failedCount > 0) {
@@ -583,14 +664,14 @@ export const scheduleAllNotifications = async (
       };
     }
     const lastScheduledAt = lastScheduledTime?.toISOString();
-    log.i(
-      "Scheduler",
-      `scheduled ${scheduledCount} notifications` +
-        (lastScheduledAt ? ` through ${lastScheduledAt}` : "")
-    );
     return { success: true, scheduledCount, failedCount, lastScheduledAt };
   } catch (error) {
-    log.e("Scheduler", "scheduling run failed", error instanceof Error ? error : undefined);
+    AppLogger.event(
+      BOOKING_LOG_EVENT.ALERTS_RUN_FAILED,
+      { kind: BOOKING_KIND.PRAYER_TIMES, reason },
+      error
+    );
+    refusals.flush();
     return {
       success: false,
       scheduledCount: 0,

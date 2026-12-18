@@ -192,9 +192,21 @@ class DomainLogger {
   }
 
   // `record` is private: entries come only through d/i/w/e or `AppLogger.event`.
+  // Never throws: events are written amid work such as alert booking, which a
+  // logging failure must not stop. An error that cannot be read is left off.
   static writeEvent(spec: LogEventSpec, fields: object, error?: unknown): void {
-    const text = formatEvent(spec, fields as Readonly<Record<string, unknown>>, error);
-    AppLogger.create(spec.area).record(spec.level, text, spec.name, text);
+    const values = fields as Readonly<Record<string, unknown>>;
+    try {
+      let text: string;
+      try {
+        text = formatEvent(spec, values, error);
+      } catch {
+        text = formatEvent(spec, values);
+      }
+      AppLogger.create(spec.area).record(spec.level, text, spec.name, text);
+    } catch {
+      // The line is lost; the caller goes on.
+    }
   }
 
   private record(level: LogLevel, text: string, tag: string, msg: string) {

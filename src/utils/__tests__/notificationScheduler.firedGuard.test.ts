@@ -3,6 +3,7 @@ import { cancelAllAthans } from "expo-alarm";
 
 import { ATHKAR_TYPE } from "@/constants/Athkar";
 import { FIRED_LEDGER } from "@/constants/FiredPrayerGuard";
+import { BOOKING_REFUSAL } from "@/constants/logEvents/booking";
 import { NOTIFICATION_TYPE } from "@/constants/Notification";
 import { OTHER_TIMING, PRAYER_ID } from "@/constants/Prayer";
 import { PlatformType } from "@/enums/app";
@@ -33,7 +34,7 @@ jest.mock("@/utils/notifications", () => ({
 }));
 jest.mock("expo-alarm", () => ({
   ...jest.requireActual("expo-alarm"),
-  scheduleAthan: jest.fn(),
+  scheduleAthan: jest.fn(() => Promise.resolve({ booked: true })),
   cancelAllAthans: jest.fn(() => Promise.resolve(true)),
 }));
 jest.mock("@/utils/qadaNotificationScheduler", () => ({ scheduleQadaNotifications: jest.fn() }));
@@ -58,6 +59,7 @@ jest.mock("@/utils/customSoundManager", () => ({
 jest.mock("@/utils/appLogger", () => ({
   AppLogger: {
     create: () => ({ d: jest.fn(), i: jest.fn(), w: jest.fn(), e: jest.fn() }),
+    event: jest.fn(),
   },
 }));
 jest.mock(
@@ -250,7 +252,7 @@ describe("a reschedule after a prayer's alerts fired", () => {
       .mocked(scheduleNotification)
       .mockImplementation(async (_date, input) =>
         input.data?.type === NOTIFICATION_TYPE.PRAYER && input.data?.prayerId === PRAYER_ID.MAGHRIB
-          ? { success: false, message: "refused" }
+          ? { success: false, message: "refused", refusal: BOOKING_REFUSAL.SYSTEM_ERROR }
           : landed
       );
     await run(RIYADH);

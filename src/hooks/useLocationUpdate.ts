@@ -19,6 +19,7 @@ import type { CityCandidate } from "@/types/cityCheck";
 import type { ManualLocation } from "@/types/location";
 import { rescheduleAllAlarms } from "@/utils/alarmScheduler";
 import { notificationsOutcome } from "@/utils/updateOutcome";
+import { BOOKING_REASON } from "@/constants/logEvents/booking";
 
 const DEVICE_START: UpdateStart = { kind: UPDATE_START.DEVICE };
 
@@ -71,7 +72,9 @@ const runUpdate = (start: UpdateStart): Promise<UpdateResult> =>
     // Not awaited: alerts never wait on a widget write, which logs its own failure.
     void syncWidgetPayloads();
     await runStep(UPDATE_STEP.NOTIFICATIONS, async () =>
-      notificationsOutcome(await useNotificationStore.getState().scheduleAllNotifications())
+      notificationsOutcome(
+        await useNotificationStore.getState().scheduleAllNotifications(BOOKING_REASON.PLACE_CHANGED)
+      )
     );
     // Runs after a failed notifications step, so no alarm keeps the old time.
     await runStep(UPDATE_STEP.ALARMS, rescheduleAllAlarms);

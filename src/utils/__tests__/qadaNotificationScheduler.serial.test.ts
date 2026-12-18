@@ -1,6 +1,7 @@
 import * as Notifications from "expo-notifications";
 
 import { QADA_REMINDER_TYPE } from "@/constants/Qada";
+import { BOOKING_KIND, BOOKING_LOG_EVENT, BOOKING_REASON } from "@/constants/logEvents/booking";
 import type { QadaSettings } from "@/services/qada-db";
 import type { NotificationSettings } from "@/types/notification";
 import { scheduleRecurringNotification } from "@/utils/notifications";
@@ -26,14 +27,15 @@ jest.mock("@/stores/location", () => ({
 jest.mock("@/stores/app", () => ({
   useAppStore: { getState: () => ({ hijriDaysOffset: 0 }) },
 }));
-const mockLogError = jest.fn();
+const mockLogEvent = jest.fn();
 jest.mock("@/utils/appLogger", () => ({
   AppLogger: {
     create: () => ({
       i: jest.fn(),
       w: jest.fn(),
-      e: (...args: unknown[]) => mockLogError(...args),
+      e: jest.fn(),
     }),
+    event: (...args: unknown[]) => mockLogEvent(...args),
   },
 }));
 // What the Qada tables hold; a run reads it when its turn comes.
@@ -90,9 +92,9 @@ describe("qada reminder runs", () => {
     await run();
 
     expect(events).toEqual([]);
-    expect(mockLogError).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.any(String),
+    expect(mockLogEvent).toHaveBeenCalledWith(
+      BOOKING_LOG_EVENT.ALERTS_RUN_FAILED,
+      { kind: BOOKING_KIND.QADA, reason: BOOKING_REASON.OTHER },
       expect.objectContaining({ message: "read failed" })
     );
   });
@@ -114,14 +116,16 @@ describe("qada reminder runs", () => {
   });
 
   it("logs a failed run and resolves, and the next run still books", async () => {
-    const error = jest.spyOn(console, "error").mockImplementation(() => {});
     recurring.mockRejectedValueOnce(new Error("notification center unavailable"));
 
     await expect(Promise.all([run(), run()])).resolves.toBeDefined();
 
     expect(events).toEqual(["cancel", "cancel", "book"]);
-    expect(error).toHaveBeenCalled();
-    error.mockRestore();
+    expect(mockLogEvent).toHaveBeenCalledWith(
+      BOOKING_LOG_EVENT.ALERTS_RUN_FAILED,
+      { kind: BOOKING_KIND.QADA, reason: BOOKING_REASON.OTHER },
+      expect.objectContaining({ message: "notification center unavailable" })
+    );
   });
 
   it("books nothing while no Qada settings are stored", async () => {
