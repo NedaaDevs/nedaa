@@ -391,19 +391,23 @@ describe("ScreenHeader", () => {
     );
 
     const clearance = 96;
-    const windowWidth = 408;
+    const windowWidths = [408, PHONE.width, EXPANDED_WIDTH.COLUMN];
     const EDGES = [
       { left: clearance, right: 0 },
       { left: 0, right: clearance },
       { left: 0, right: 0 },
     ];
     const AVOIDANCE_CASES = VARIANTS.flatMap((variant) =>
-      DIRECTIONS.flatMap((direction) => EDGES.map((edges) => ({ variant, direction, ...edges })))
+      DIRECTIONS.flatMap((direction) =>
+        windowWidths.flatMap((windowWidth) =>
+          EDGES.map((edges) => ({ variant, direction, windowWidth, ...edges }))
+        )
+      )
     );
 
     it.each(AVOIDANCE_CASES)(
-      "$variant clears physical edges ($direction, left $left, right $right)",
-      async ({ variant, direction, left, right }) => {
+      "$variant clears physical edges ($windowWidth pt, $direction, left $left, right $right)",
+      async ({ variant, direction, windowWidth, left, right }) => {
         const onPress = jest.fn();
         await renderApp(
           <ScreenHeader
