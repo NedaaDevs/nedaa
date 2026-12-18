@@ -40,6 +40,13 @@ describe("SearchField", () => {
     expect(screen.queryByRole("button", { name: i18n.t("a11y.common.clearSearch") })).toBeNull();
   });
 
+  it("centres the clear mark in its touch box", async () => {
+    await renderWithTheme(<Harness initial="Umm" />);
+
+    const clear = screen.getByRole("button", { name: i18n.t("a11y.common.clearSearch") });
+    expect(styleOf(clear)).toMatchObject({ alignItems: "center", justifyContent: "center" });
+  });
+
   it("clears the text from its clear button", async () => {
     await renderWithTheme(<Harness initial="Umm" />);
 

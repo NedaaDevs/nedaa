@@ -74,10 +74,10 @@ export const readSavedStep = (value: unknown): OnboardingStepId | null => {
 export const ONBOARDING_PATH = { FIRST_RUN: "firstRun", UPGRADE: "upgrade" } as const;
 export type OnboardingPath = (typeof ONBOARDING_PATH)[keyof typeof ONBOARDING_PATH];
 
-/** testIDs of the flow's parts, for the Maestro flows and the tests. */
 /** The mark's square in points; `inset` trims the canvas to a thin margin. */
 export const ONBOARDING_MARK = { size: 112, inset: 1.4 } as const;
 
+/** testIDs of the flow's parts, for the Maestro flows and the tests. */
 export const ONBOARDING_PART = {
   MARK: "onboarding-mark",
   FRAME: "onboarding-frame",

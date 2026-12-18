@@ -92,7 +92,9 @@ export const SearchField = ({
         <Pressable
           onPress={() => onChangeText("")}
           accessibilityRole="button"
-          accessibilityLabel={t("a11y.common.clearSearch")}>
+          accessibilityLabel={t("a11y.common.clearSearch")}
+          alignItems="center"
+          justifyContent="center">
           <VStack
             width={CHIP}
             height={CHIP}

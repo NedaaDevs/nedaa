@@ -86,7 +86,9 @@ const TextPage = ({
     useQuranStore((s) => s.ornamentMeta[OrnamentCategory.SURAH_FRAME]) ??
     BUNDLED_ORNAMENT_META[OrnamentCategory.SURAH_FRAME];
   const surahFrameAssetMeta = surahFrameMeta.assets[OrnamentAsset.FRAME];
-  const surahFrameW = width * 0.92;
+  // The screen pads its side insets, so the page has the room between them.
+  const room = width - insets.left - insets.right;
+  const surahFrameW = room * 0.92;
   const surahFrameH = surahFrameW / (surahFrameAssetMeta?.aspect ?? 5.968);
   const [ayahs, setAyahs] = useState<AyahTextData[]>([]);
   const [surahName, setSurahName] = useState("");
@@ -300,7 +302,7 @@ const TextPage = ({
   // scrolls, and each page keeps its header + page number as a visual divider.
   if (flow) {
     return (
-      <YStack width={width} style={{ backgroundColor: themeColors.background }}>
+      <YStack width={room} style={{ backgroundColor: themeColors.background }}>
         <PageHeader
           surahName={surahName}
           surahNumber={ayahs[0]?.surahNumber ?? null}
@@ -315,7 +317,7 @@ const TextPage = ({
   }
 
   return (
-    <YStack flex={1} width={width} style={{ backgroundColor: themeColors.background }}>
+    <YStack flex={1} width={room} style={{ backgroundColor: themeColors.background }}>
       <PageHeader
         surahName={surahName}
         surahNumber={ayahs[0]?.surahNumber ?? null}

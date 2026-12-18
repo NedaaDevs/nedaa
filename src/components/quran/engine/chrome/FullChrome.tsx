@@ -1,5 +1,5 @@
 import { use, useEffect, useEffectEvent, useState, type ReactNode, type RefObject } from "react";
-import { Platform, StyleSheet, View, type ViewInstance } from "react-native";
+import { StyleSheet, View, type ViewInstance } from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Material, MATERIAL } from "@/components/ui/material";
@@ -23,10 +23,10 @@ import Tray, {
 import { useGoToSheet } from "@/components/quran/engine/chrome/useGoToSheet";
 import { BARS_FADE_MS, useTapBars } from "@/components/quran/engine/chrome/useTapBars";
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
-import { PlatformType } from "@/enums/app";
 import type { MushafVersion, QuranThemeType } from "@/enums/quran";
 import { TrayItem } from "@/enums/quranReader";
 import { DEVICE_CLASS, useDeviceClass } from "@/hooks/useDeviceClass";
+import { useHingeShift } from "@/hooks/useHingeShift";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useScreenLive } from "@/hooks/useScreenLive";
 import { useToastFloorStore } from "@/stores/toastFloor";
@@ -209,10 +209,9 @@ const FullChrome = ({
   const fadeOut = reduceMotion ? undefined : FadeOut.duration(BARS_FADE_MS);
   const slide = reduceMotion ? undefined : LinearTransition.duration(BARS_FADE_MS);
 
-  // Apple's side column takes width only while the status bar shows. Two pages
-  // stay centred on the window, so the bars never move them off the hinge.
-  const recentre =
-    spread && Platform.OS === PlatformType.IOS ? (insets.right - insets.left) / 2 : 0;
+  // Apple's side column takes width only while the status bar shows; the
+  // bars must not move two pages off the hinge.
+  const hingeShift = useHingeShift(spread);
 
   const dockPlayer = useDeviceClass() === DEVICE_CLASS.EXPANDED;
 
@@ -264,7 +263,7 @@ const FullChrome = ({
           style={[
             styles.fill,
             autoScroll && { paddingTop: underStatusBar },
-            { transform: [{ translateX: recentre }] },
+            { transform: [{ translateX: hingeShift }] },
           ]}>
           <BarsArrivingContext value={arrival.meantForBars}>{children(onTap)}</BarsArrivingContext>
         </View>
