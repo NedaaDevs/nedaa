@@ -1,3 +1,5 @@
+import { safeLogEvent } from "@/utils/safeLogEvent";
+import { LOG_EVENT } from "@/constants/LogEvents";
 import * as SQLite from "expo-sqlite";
 import { File, Paths } from "expo-file-system";
 import { Platform } from "react-native";
@@ -61,10 +63,6 @@ const ensureDbCopied = async (): Promise<void> => {
   if (versionFile.exists) versionFile.delete();
   versionFile.create();
   writeFileSync(versionFile, String(HISN_MUSLIM_DB_VERSION));
-
-  console.log(
-    `[HisnMuslim-DB] Copied hisn-muslim.db v${HISN_MUSLIM_DB_VERSION} to ${targetDir.uri}`
-  );
 };
 
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
@@ -81,7 +79,7 @@ const openDatabase = (): Promise<SQLite.SQLiteDatabase> => {
         );
       } catch (error) {
         dbPromise = null;
-        console.error("[HisnMuslim-DB] Error opening database:", error);
+        safeLogEvent(LOG_EVENT.HISN_DB_OPEN_FAILED, { version: HISN_MUSLIM_DB_VERSION }, error);
         throw error;
       }
     })();

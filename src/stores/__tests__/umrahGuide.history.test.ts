@@ -1,3 +1,5 @@
+import { LOG_EVENT } from "@/constants/LogEvents";
+import { AppLogger } from "@/utils/appLogger";
 import { UMRAH_FINISH } from "@/enums/umrah";
 import { UmrahDB } from "@/services/umrah-db";
 import { useUmrahGuideStore } from "@/stores/umrahGuide";
@@ -14,7 +16,7 @@ jest.mock("@/services/umrah-db", () => ({
   },
 }));
 jest.mock("@/utils/appLogger", () => ({
-  AppLogger: { create: () => ({ i: jest.fn(), w: jest.fn(), e: jest.fn() }) },
+  AppLogger: { event: jest.fn(), create: () => ({ i: jest.fn(), w: jest.fn(), e: jest.fn() }) },
 }));
 
 const db = jest.mocked(UmrahDB);
@@ -155,8 +157,14 @@ describe("opening a record", () => {
 
   it("keeps it seen for now when the write fails", async () => {
     useUmrahGuideStore.setState({ history: [record("new")] });
-    db.markSeen.mockRejectedValueOnce(new Error("locked"));
+    const failure = new Error("locked");
+    const event = jest.mocked(AppLogger.event);
+    event.mockImplementationOnce(() => {
+      throw new Error("logger unavailable");
+    });
+    db.markSeen.mockRejectedValueOnce(failure);
     await store().markRecordSeen("new");
     expect(store().history[0]?.seen).toBe(true);
+    expect(event).toHaveBeenCalledWith(LOG_EVENT.UMRAH_MARK_SEEN_FAILED, { count: 1 }, failure);
   });
 });

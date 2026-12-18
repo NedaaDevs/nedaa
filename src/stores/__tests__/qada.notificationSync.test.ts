@@ -1,3 +1,4 @@
+import { LOG_EVENT } from "@/constants/LogEvents";
 import { QADA_REMINDER_TYPE } from "@/constants/Qada";
 import { sharedDb } from "@/services/db";
 import { QadaDB } from "@/services/qada-db";
@@ -71,10 +72,12 @@ jest.mock("expo-sqlite", () => {
     },
   };
 });
+const mockEvent = jest.fn();
 const mockLog = { i: jest.fn(), w: jest.fn(), e: jest.fn() };
 jest.mock("@/utils/appLogger", () => ({
   // The store makes its logger at import, before this file's constants exist.
   AppLogger: {
+    event: (...args: unknown[]) => mockEvent(...args),
     create: () => ({
       i: (...args: unknown[]) => mockLog.i(...args),
       w: (...args: unknown[]) => mockLog.w(...args),
@@ -105,7 +108,7 @@ describe("Qada writes and the reminder sync", () => {
     await state().loadData();
     await settle();
     schedule.mockClear();
-    mockLog.e.mockClear();
+    mockEvent.mockClear();
   });
 
   it("returns a recorded day while the reminder sync has not finished", async () => {
@@ -133,7 +136,11 @@ describe("Qada writes and the reminder sync", () => {
     await expect(state().completeEntry(batch.id)).resolves.not.toBeNull();
     await settle();
 
-    expect(mockLog.e).toHaveBeenCalled();
+    expect(mockEvent).toHaveBeenCalledWith(
+      LOG_EVENT.QADA_STORE_REMINDER_SYNC_FAILED,
+      {},
+      expect.any(Error)
+    );
     expect(state().getRemaining()).toBe(1);
   });
 
