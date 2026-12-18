@@ -1,4 +1,5 @@
-import { Pressable, ScrollView, StyleSheet } from "react-native";
+import type { RefObject } from "react";
+import { type HostInstance, Pressable, ScrollView, StyleSheet } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   FadeIn,
@@ -17,6 +18,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { X } from "lucide-react-native";
 
+import { ReaderBesidePanel } from "@/components/quran/sheets/ReaderBottomSheet";
 import { Text } from "@/components/ui/text";
 import { useQuranChromeColors } from "@/hooks/useQuranChromeColors";
 import QuickSettingsRow from "@/components/quran/settings/QuickSettingsRow";
@@ -28,11 +30,32 @@ import EngineDevSection from "@/components/quran/engine/settings/EngineDevSectio
 
 interface QuranSettingsSheetProps {
   onClose: () => void;
+  beside?: boolean;
+  finalFocus?: RefObject<HostInstance | null>;
+  pageFocus?: RefObject<HostInstance | null>;
   /** Absent while the new reader is on: it brings its own pages. */
   onDownloadMore?: () => void;
 }
 
-const QuranSettingsSheet = ({ onClose, onDownloadMore }: QuranSettingsSheetProps) => {
+const QuranSettingsBody = ({ onClose, onDownloadMore }: QuranSettingsSheetProps) => {
+  const chrome = useQuranChromeColors();
+  return (
+    <>
+      <QuickSettingsRow chrome={chrome} />
+      <ScrollView showsVerticalScrollIndicator={false}>
+        <YStack gap="$5">
+          <MushafSection chrome={chrome} onDownloadMore={onDownloadMore} onClose={onClose} />
+          <ReaderOptionsSection chrome={chrome} />
+          <ReaderControlsSection chrome={chrome} />
+          <ClassicReaderSection chrome={chrome} onClose={onClose} />
+          {__DEV__ ? <EngineDevSection chrome={chrome} /> : null}
+        </YStack>
+      </ScrollView>
+    </>
+  );
+};
+
+const CompactSettingsSheet = ({ onClose, onDownloadMore }: QuranSettingsSheetProps) => {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const chrome = useQuranChromeColors();
@@ -121,19 +144,30 @@ const QuranSettingsSheet = ({ onClose, onDownloadMore }: QuranSettingsSheetProps
           </YStack>
         </GestureDetector>
 
-        <QuickSettingsRow chrome={chrome} />
-
-        <ScrollView showsVerticalScrollIndicator={false}>
-          <YStack gap="$5">
-            <MushafSection chrome={chrome} onDownloadMore={onDownloadMore} onClose={onClose} />
-            <ReaderOptionsSection chrome={chrome} />
-            <ReaderControlsSection chrome={chrome} />
-            <ClassicReaderSection chrome={chrome} onClose={onClose} />
-            {__DEV__ ? <EngineDevSection chrome={chrome} /> : null}
-          </YStack>
-        </ScrollView>
+        <QuranSettingsBody onClose={onClose} onDownloadMore={onDownloadMore} />
       </Animated.View>
     </>
+  );
+};
+
+const QuranSettingsSheet = (props: QuranSettingsSheetProps) => {
+  const { t } = useTranslation();
+  const chrome = useQuranChromeColors();
+  if (!props.beside) return <CompactSettingsSheet {...props} />;
+  return (
+    <ReaderBesidePanel
+      background={chrome.background}
+      ink={chrome.subtleText}
+      onClose={props.onClose}
+      finalFocus={props.finalFocus}
+      pageFocus={props.pageFocus}>
+      <YStack flex={1} gap="$stack" paddingHorizontal="$inline">
+        <Text fontSize={18} fontWeight="700" accessibilityRole="header">
+          {t("quran.settings.title")}
+        </Text>
+        <QuranSettingsBody {...props} />
+      </YStack>
+    </ReaderBesidePanel>
   );
 };
 

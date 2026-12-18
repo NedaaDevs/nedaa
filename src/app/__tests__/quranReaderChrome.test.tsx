@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, userEvent } from "@testing-library/react-native";
-import type { ComponentProps, ReactNode } from "react";
+import { StyleSheet } from "react-native";
+import type { ComponentProps, ForwardedRef, ReactNode } from "react";
 
 import QuranScreen from "@/app/(tabs)/quran";
 import { FULL_CHROME_PART, type ChromeActions } from "@/components/quran/engine/chrome/FullChrome";
@@ -19,7 +20,14 @@ import {
   ReaderViewMode,
   type QuranThemeType,
 } from "@/enums/quran";
-import { TrayItem } from "@/enums/quranReader";
+import { ENGINE_READER_PART } from "@/components/quran/engine/EngineReaderBody";
+import { TRAY_PART } from "@/components/quran/engine/chrome/Tray";
+import { READER_PANEL_PART } from "@/components/quran/sheets/ReaderBottomSheet";
+import { BOTTOM_SHEET_PART } from "@/test-helpers/bottomSheetMock";
+import { FOLD, PHONE, setWindow } from "@/test-helpers/window";
+import * as readerSpread from "@/utils/readerSpread";
+import * as enginePageBox from "@/utils/enginePageBox";
+import { TrayItem, EnginePageSize, ReaderView } from "@/enums/quranReader";
 import { AppMode } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { usePreferencesStore } from "@/stores/preferences";
@@ -32,7 +40,7 @@ import { holdHydration } from "@/test-helpers/hydration";
 import { fixtureAtlas } from "@/test-helpers/engineAtlasMock";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { engineOpensAt, pageIndexFromAtlas } from "@/utils/mushafAddress";
-import { TAP_SETTLE_MS } from "@/utils/readerGestures";
+import { PAGE_TAP_PART, TAP_SETTLE_MS } from "@/utils/readerGestures";
 
 // Whether this phone runs the engine; a 32-bit x86 Android one does not.
 const mockRuns = { engine: true };
@@ -53,11 +61,59 @@ const mockRouter = {
   push: jest.fn(),
 };
 jest.mock("expo-router", () => ({ useIsFocused: () => true, useRouter: () => mockRouter }));
-jest.mock("react-native-safe-area-context", () =>
-  jest.requireActual("@/test-helpers/safeAreaMock")
-);
-jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+const PROOF_INSETS = { top: 12, right: 8, bottom: 16, left: 4 };
+jest.mock("react-native-safe-area-context", () => {
+  const mock = jest.requireActual("@/test-helpers/safeAreaMock");
+  return {
+    ...mock,
+    useSafeAreaInsets: () => (mockRealPanels ? PROOF_INSETS : mock.useSafeAreaInsets()),
+  };
+});
+jest.mock("react-native-reanimated", () => {
+  const mock = jest.requireActual("@/test-helpers/reanimatedMock");
+  const { FlatList } = jest.requireActual("react-native");
+  return {
+    ...mock,
+    __esModule: true,
+    default: { ...mock.default, FlatList },
+    Extrapolation: { CLAMP: "clamp" },
+    SlideInDown: mock.FadeIn,
+    SlideOutDown: mock.FadeOut,
+  };
+});
 jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
+let mockRealPanels = false;
+jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
+jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers/qvpMock"));
+
+jest.mock("expo-network", () => ({
+  ...jest.requireActual("expo-network"),
+  useNetworkState: () => ({ isConnected: true, isInternetReachable: true }),
+}));
+const mockEngineData = { status: DownloadStatus.COMPLETE };
+jest.mock("@/services/quran-engine/engineData", () => ({
+  EngineData: {
+    pageUri: (page: number) => `file:///page-${page}.qvp`,
+    wordsUri: () => "",
+    ornamentsUri: () => "",
+    hasTajweed: () => false,
+    snapshot: () => mockEngineData,
+    subscribe: () => () => {},
+    status: async () => mockEngineData,
+    suspend: jest.fn(),
+  },
+}));
+
+const CLASSIC_PROOF_FRAME = "classic-proof-frame";
+let mockClassicFrame: { width: number; height: number } | null;
+const mockClassicBox = jest.fn();
+jest.mock("@/components/quran/QuranPage", () => ({
+  __esModule: true,
+  default: ({ page, width }: { page: number; width: number }) => {
+    mockClassicBox({ page, width });
+    return null;
+  },
+}));
 const mockContentDb: { state: QuranDbReadyState; showGate: boolean } = {
   state: QuranDbReadyState.READY,
   showGate: false,
@@ -71,17 +127,15 @@ jest.mock("@/hooks/useStopReaderAudioOnLeave", () => ({
 }));
 jest.mock("@/screenshot-mode/useScreenshotSeed", () => ({ useScreenshotSeed: () => null }));
 jest.mock("@/services/quran-content-db", () => ({
-  QuranContentDB: { openQuranDb: async () => ({ getAllAsync: async () => [] }) },
+  QuranContentDB: {
+    openQuranDb: async () => ({ getAllAsync: async () => [] }),
+    getAllSurahs: async () => [],
+  },
 }));
 jest.mock("@/services/quran-engine/engineAtlas", () =>
   jest.requireActual("@/test-helpers/engineAtlasMock")
 );
 jest.mock("@/hooks/useScreenReader", () => ({ useScreenReader: () => false }));
-jest.mock("@/components/quran/sheets/ReaderBottomSheet", () => ({
-  __esModule: true,
-  default: ({ open, children }: { open?: boolean; children: ReactNode }) =>
-    open === false ? null : children,
-}));
 jest.mock("@/app/quran-browse", () => ({ BrowseIndex: () => null }));
 // Every status bar as a line of text, so a test can count them and read one.
 jest.mock("expo-status-bar", () => {
@@ -112,12 +166,20 @@ const mockOpenSearch = jest.fn();
 const mockOpenLibrary = jest.fn();
 jest.mock("@/components/quran/QuranSearchOverlay", () => {
   const { forwardRef, useImperativeHandle } = jest.requireActual("react");
-  return {
-    __esModule: true,
-    default: forwardRef(({ children }: { children: ReactNode }, ref: unknown) => {
+  const { default: Actual } = jest.requireActual("@/components/quran/QuranSearchOverlay");
+  const Stub = forwardRef(
+    (
+      { children }: { children: ReactNode },
+      ref: ForwardedRef<import("@/components/quran/QuranSearchOverlay").QuranSearchHandle>
+    ) => {
       useImperativeHandle(ref, () => ({ open: mockOpenSearch }));
       return children;
-    }),
+    }
+  );
+  return {
+    __esModule: true,
+    default: (props: ComponentProps<typeof Actual>) =>
+      mockRealPanels ? <Actual {...props} /> : <Stub {...props} />,
   };
 });
 jest.mock("@/components/quran/ReaderLibraryDrawer", () => {
@@ -141,22 +203,36 @@ type MockClassicProps = {
 };
 let mockClassicProps: MockClassicProps | null = null;
 jest.mock("@/components/quran/QuranReader", () => {
-  const { Pressable } = jest.requireActual("react-native");
+  const { Pressable, View } = jest.requireActual("react-native");
   const { useEffect: mockUseEffect } = jest.requireActual("react");
+  const { default: Actual } = jest.requireActual("@/components/quran/QuranReader");
+  const { useMeasuredFrame } = jest.requireActual("@/hooks/useMeasuredFrame");
+  const MeasuredClassic = (props: MockClassicProps) => {
+    const { frame, onLayout } = useMeasuredFrame();
+    mockClassicFrame = frame;
+    return (
+      <View testID={CLASSIC_PROOF_FRAME} onLayout={onLayout} style={{ flex: 1 }}>
+        <Actual {...props} />
+      </View>
+    );
+  };
+  const Stub = (props: MockClassicProps) => {
+    mockUseEffect(() => {
+      props.onPageChange(props.currentPage);
+    }, []);
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="today's page"
+        onPress={props.onTap}
+      />
+    );
+  };
   return {
     __esModule: true,
     default: (props: MockClassicProps) => {
       mockClassicProps = props;
-      mockUseEffect(() => {
-        props.onPageChange(props.currentPage);
-      }, []);
-      return (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="today's page"
-          onPress={props.onTap}
-        />
-      );
+      return mockRealPanels ? <MeasuredClassic {...props} /> : <Stub {...props} />;
     },
   };
 });
@@ -200,6 +276,10 @@ jest.mock("@/components/quran/engine/EngineReader", () => {
     __esModule: true,
     default: (props: MockEngineProps) => {
       if (!props.enabled || mockFallsBack) return props.children;
+      if (mockRealPanels) {
+        const { default: Actual } = jest.requireActual("@/components/quran/engine/EngineReader");
+        return <Actual {...props} />;
+      }
       mockEngineProps = props;
       return (
         <>
@@ -300,19 +380,39 @@ jest.mock("@/components/quran/QuranSettingsSheet", () => {
   const { Text } = jest.requireActual("react-native");
   return {
     __esModule: true,
-    default: ({ onDownloadMore }: { onDownloadMore?: () => void }) => (
-      <>
-        <Text>{"reader settings"}</Text>
-        {onDownloadMore ? <Text>{"download more"}</Text> : null}
-      </>
-    ),
+    default: (
+      props: ComponentProps<typeof import("@/components/quran/QuranSettingsSheet").default>
+    ) => {
+      if (mockRealPanels) {
+        const { default: Actual } = jest.requireActual("@/components/quran/QuranSettingsSheet");
+        return <Actual {...props} />;
+      }
+      return (
+        <>
+          <Text>{"reader settings"}</Text>
+          {props.onDownloadMore ? <Text>{"download more"}</Text> : null}
+        </>
+      );
+    },
   };
 });
 jest.mock("@/components/quran/engine/settings/EngineSettingsSheet", () => {
   const { Text } = jest.requireActual("react-native");
   return {
     __esModule: true,
-    default: ({ open }: { open: boolean }) => (open ? <Text>{"engine settings"}</Text> : null),
+    default: (
+      props: ComponentProps<
+        typeof import("@/components/quran/engine/settings/EngineSettingsSheet").default
+      >
+    ) => {
+      if (mockRealPanels) {
+        const { default: Actual } = jest.requireActual(
+          "@/components/quran/engine/settings/EngineSettingsSheet"
+        );
+        return <Actual {...props} />;
+      }
+      return props.open ? <Text>{"engine settings"}</Text> : null;
+    },
   };
 });
 jest.mock("@/components/quran/DownloadBanner", () => {
@@ -1050,5 +1150,126 @@ describe("the line about counting", () => {
 
     expect(screen.queryByText(i18n.t("onboarding.complete.usage"))).toBeNull();
     expect(useQuranReaderStore.getState().usageNoteSeen).toBe(false);
+  });
+});
+
+describe("reader bar tools beside the page", () => {
+  const frameAt = (testID: string, width: number, height: number) =>
+    fireEvent(screen.getByTestId(testID), "layout", { nativeEvent: { layout: { width, height } } });
+
+  const openBars = async (engine: boolean) => {
+    if (engine) {
+      const { tapPagePart } = jest.requireActual("@/test-helpers/pageTap");
+      await act(() => tapPagePart(1, PAGE_TAP_PART.BODY));
+    } else {
+      await act(() => mockClassicProps?.onTap());
+    }
+  };
+
+  const settingsButton = (engine: boolean) =>
+    engine
+      ? screen.getByTestId(`${TRAY_PART.ACTIONS}-${TrayItem.SETTINGS}`)
+      : screen.getByRole("button", { name: i18n.t("quran.settings.title") });
+
+  beforeEach(() => {
+    mockRealPanels = true;
+    useQuranStore.setState({ currentPage: 1 });
+    useQuranReaderStore.setState({
+      usageNoteSeen: true,
+      view: ReaderView.FULL,
+      pageSize: EnginePageSize.WHOLE,
+    });
+  });
+
+  afterEach(async () => {
+    mockRealPanels = false;
+    await setWindow(PHONE);
+  });
+
+  it.each([false, true])(
+    "keeps resolver inputs, measured frame and page size through both tools (engine=%s)",
+    async (engine) => {
+      await setWindow(FOLD);
+      const resolveLayout = jest.spyOn(readerSpread, "resolveReaderLayout");
+      const canvasFrame = jest.spyOn(readerSpread, "canvasFrame");
+      const enginePlace = jest.spyOn(enginePageBox, "enginePagePlace");
+      const engineFrame = jest.spyOn(enginePageBox, "enginePageFrame");
+      const frameID = engine ? ENGINE_READER_PART.FRAME : CLASSIC_PROOF_FRAME;
+      const measured = { width: FOLD.width - 20, height: FOLD.height - 30 };
+      await openReader(engine);
+      await frameAt(frameID, measured.width, measured.height);
+      await openBars(engine);
+
+      const snapshot = () => {
+        const layoutCall = resolveLayout.mock.lastCall?.[0];
+        const layout = resolveLayout.mock.results.at(-1)?.value;
+        expect(layoutCall).toMatchObject(FOLD);
+        if (engine) {
+          const placement = enginePlace.mock.calls.findLast(
+            ([input]) =>
+              input.frame.width === measured.width && input.frame.height === measured.height
+          );
+          const page = engineFrame.mock.results.at(-1)?.value;
+          expect(placement?.[0]).toMatchObject({
+            frame: measured,
+            bottomInset: PROOF_INSETS.bottom,
+          });
+          expect(page?.view.w).toBeGreaterThan(0);
+          return { layoutCall, layout, placement, page };
+        }
+        const canvas = canvasFrame.mock.lastCall?.[0];
+        const page = mockClassicBox.mock.calls.findLast(([input]) => input.page === 1)?.[0];
+        expect(canvas).toMatchObject({ width: FOLD.width, screenHeight: FOLD.height });
+        expect(mockClassicFrame).toEqual(measured);
+        expect(page?.width).toBeGreaterThan(0);
+        return { layoutCall, layout, canvas, page, frame: mockClassicFrame };
+      };
+
+      const before = snapshot();
+      for (const tool of ["settings", "search"] as const) {
+        expect(screen.queryByTestId(READER_PANEL_PART.SURFACE)).toBeNull();
+        const opener =
+          tool === "settings"
+            ? settingsButton(engine)
+            : screen.getByRole("button", {
+                name: i18n.t(engine ? "a11y.quran.chromeSearch" : "quran.search.placeholder"),
+              });
+        await fireEvent.press(opener);
+        expect(screen.getByTestId(READER_PANEL_PART.SURFACE)).toBeVisible();
+        const close = screen.getByRole("button", { name: i18n.t("common.close") });
+        expect(close).toBeVisible();
+        expect(StyleSheet.flatten(close.props.style)).toMatchObject({
+          minHeight: 44,
+          minWidth: 44,
+        });
+        expect(snapshot()).toEqual(before);
+        expect(screen.getByTestId(frameID)).toBeOnTheScreen();
+        if (tool === "settings") await fireEvent.press(close);
+        else
+          await fireEvent.press(
+            screen.getByTestId(READER_PANEL_PART.BACKDROP, { includeHiddenElements: true })
+          );
+        expect(screen.queryByTestId(READER_PANEL_PART.SURFACE)).toBeNull();
+        expect(snapshot()).toEqual(before);
+      }
+    }
+  );
+
+  it.each([false, true])("keeps compact settings sheets (engine=%s)", async (engine) => {
+    await openReader(engine);
+    if (engine) await frameAt(ENGINE_READER_PART.FRAME, PHONE.width, PHONE.height);
+    await openBars(engine);
+    await fireEvent.press(settingsButton(engine));
+    expect(screen.queryByTestId(READER_PANEL_PART.SURFACE)).toBeNull();
+    if (engine) {
+      expect(screen.getByTestId(BOTTOM_SHEET_PART.HANDLE)).toBeVisible();
+      await fireEvent.press(screen.getByTestId(BOTTOM_SHEET_PART.BACKDROP));
+      expect(screen.queryByTestId(BOTTOM_SHEET_PART.HANDLE)).toBeNull();
+    } else {
+      expect(screen.getByRole("header", { name: i18n.t("quran.settings.title") })).toBeVisible();
+      const close = screen.getAllByRole("button", { name: i18n.t("common.close") }).at(-1)!;
+      await fireEvent.press(close);
+      expect(screen.queryByRole("header", { name: i18n.t("quran.settings.title") })).toBeNull();
+    }
   });
 });
