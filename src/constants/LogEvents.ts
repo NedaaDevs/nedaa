@@ -57,11 +57,16 @@ export const LAUNCH_READ = {
 } as const;
 export type LaunchRead = (typeof LAUNCH_READ)[keyof typeof LAUNCH_READ];
 
-/** The launch set-up steps, in the order they run. */
-export const SETUP_STEP = {
+/** The launch steps `useInitialSetup` runs, in order. */
+export const HOOK_SETUP_STEP = {
   INIT_DATABASES: "init_databases",
   INIT_CUSTOM_SOUNDS: "init_custom_sounds",
   APP_SETUP: "app_setup",
+} as const;
+export type HookSetupStep = (typeof HOOK_SETUP_STEP)[keyof typeof HOOK_SETUP_STEP];
+
+/** The launch steps `appSetup` runs, in order. */
+export const APP_SETUP_STEP = {
   AWAIT_REAPPLY: "await_reapply",
   LOAD_PRAYER_TIMES: "load_prayer_times",
   WAIT_ALARM_STORES: "wait_alarm_stores",
@@ -76,6 +81,10 @@ export const SETUP_STEP = {
   RELOAD_WIDGETS: "reload_widgets",
   SYNC_WIDGETS: "sync_widgets",
 } as const;
+export type AppSetupStep = (typeof APP_SETUP_STEP)[keyof typeof APP_SETUP_STEP];
+
+/** Every launch step, the value of `launch.setup_failed`'s `step` field. */
+export const SETUP_STEP = { ...HOOK_SETUP_STEP, ...APP_SETUP_STEP } as const;
 export type SetupStep = (typeof SETUP_STEP)[keyof typeof SETUP_STEP];
 
 export const LOG_EVENT = {

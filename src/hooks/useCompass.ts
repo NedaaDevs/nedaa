@@ -298,7 +298,8 @@ export const useCompass = ({
                 `accepted; source=${source}; northReference=${northReference}; accuracy=${accuracyDegrees ?? "unknown"}`
               );
             } else {
-              log.w(
+              // INFO is buffered; a WARN writes the file on the call, in this callback.
+              log.i(
                 "Reading",
                 `withheld; source=${source}; northReference=${northReference}; error=${error ?? "invalid"}`
               );

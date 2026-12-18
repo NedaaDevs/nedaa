@@ -1,5 +1,9 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { Platform } from "react-native";
 
+import { LAUNCH_KIND, LOG_EVENT } from "@/constants/LogEvents";
+import { REPO_ROOT } from "@/test-helpers/routeTree";
 import { parseSessions } from "@/utils/logBundle";
 
 // The logger's view of the disk: one text per file, plus how each write was asked for.
@@ -158,7 +162,7 @@ describe("the log writer", () => {
         AppLogger.flushAll();
       });
 
-      expect(mockFiles.get("error-retry.log")).toBe(`\n${MARKER}\n${STAMP} [ERROR] Test: kept\n`);
+      expect(mockFiles.get("error-retry.log")).toBe(`${MARKER}\n${STAMP} [ERROR] Test: kept\n`);
     });
   });
 
@@ -204,7 +208,7 @@ describe("the log writer", () => {
         AppLogger.flushAll();
       });
 
-      expect(mockFiles.get("marker.log")).toBe(`\n${MARKER}\n${STAMP} [INFO] Test: first\n`);
+      expect(mockFiles.get("marker.log")).toBe(`${MARKER}\n${STAMP} [INFO] Test: first\n`);
     });
 
     test("every entry starts with its date", async () => {
@@ -217,7 +221,7 @@ describe("the log writer", () => {
       });
 
       expect(mockFiles.get("dated.log")).toBe(
-        `\n${MARKER}\n` +
+        `${MARKER}\n` +
           `${STAMP} [INFO] Test: first\n` +
           `${STAMP} [WARN] Test: second\n` +
           `${STAMP} [ERROR] Test: third\n`
@@ -235,7 +239,7 @@ describe("the log writer", () => {
         AppLogger.flushAll();
       });
 
-      expect(mockFiles.get("marker-retry.log")).toBe(`\n${MARKER}\n${STAMP} [INFO] Test: kept\n`);
+      expect(mockFiles.get("marker-retry.log")).toBe(`${MARKER}\n${STAMP} [INFO] Test: kept\n`);
     });
   });
 
@@ -291,7 +295,7 @@ describe("the log writer", () => {
 
       const lines = `${STAMP} [INFO] Test: first\n${STAMP} [ERROR] Test: second\n`;
       expect(mockFiles.get("clean-end.log")).toBe(`${EARLIER}\n${MARKER}\n${lines}`);
-      expect(mockFiles.get("fresh.log")).toBe(`\n${MARKER}\n${lines}`);
+      expect(mockFiles.get("fresh.log")).toBe(`${MARKER}\n${lines}`);
       expect(sessionTexts(mockFiles.get("clean-end.log") ?? "")).toHaveLength(2);
       expect(sessionTexts(mockFiles.get("fresh.log") ?? "")).toEqual([`${MARKER}\n${lines}`]);
     });
@@ -309,6 +313,18 @@ describe("the log writer", () => {
       expect(writesTo("prune-kept.log")).toEqual([]);
     });
 
+    test("leaves a file the writer started untouched", async () => {
+      await withLogger(({ AppLogger }) => {
+        AppLogger.create("prune-own").e("Test", "kept");
+        mockWrites.length = 0;
+
+        AppLogger.prune();
+      });
+
+      expect(mockFiles.get("prune-own.log")).toBe(`${MARKER}\n${STAMP} [ERROR] Test: kept\n`);
+      expect(writesTo("prune-own.log")).toEqual([]);
+    });
+
     test("writes a file with only what it keeps, once something is stale", async () => {
       mockFiles.set("prune-drop.log", STALE + RECENT);
 
@@ -320,6 +336,22 @@ describe("the log writer", () => {
       expect(writesTo("prune-drop.log")).toEqual([
         { file: "prune-drop.log", text: RECENT, appended: false },
       ]);
+    });
+  });
+
+  describe("a named event", () => {
+    test("names itself once on the dev console", async () => {
+      await withLogger(({ AppLogger }) => {
+        AppLogger.event(LOG_EVENT.LAUNCH_STARTED, { kind: LAUNCH_KIND.FOREGROUND });
+      });
+
+      expect(console.info).toHaveBeenCalledWith("[launch.started]", "kind=foreground");
+    });
+
+    test("reaches the formatter with its fields typed, not asserted", () => {
+      const source = readFileSync(join(REPO_ROOT, "src/utils/appLogger.ts"), "utf8");
+
+      expect(source).not.toMatch(/fields as /);
     });
   });
 

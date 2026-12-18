@@ -1,5 +1,6 @@
-import { LAUNCH_KIND, LOG_EVENT } from "@/constants/LogEvents";
+import { LAUNCH_KIND, LOG_AREA, LOG_EVENT } from "@/constants/LogEvents";
 
+const mockCreate = jest.fn();
 const mockInfo = jest.fn();
 const mockEvent = jest.fn();
 const mockWarn = jest.fn();
@@ -61,12 +62,21 @@ jest.mock("expo-application", () => ({
   nativeBuildVersion: "515",
 }));
 
+// Renamed areas, so a logger opened by a literal name is told apart.
+jest.mock("@/constants/LogEvents", () => ({
+  ...jest.requireActual("@/constants/LogEvents"),
+  LOG_AREA: { APP: "renamed-app", CRASH: "renamed-crash" },
+}));
+
 jest.mock("@/utils/appLogger", () => ({
   AppLogger: {
-    create: () => ({
-      i: (...args: unknown[]) => mockInfo(...args),
-      w: (...args: unknown[]) => mockWarn(...args),
-    }),
+    create: (area: string) => {
+      mockCreate(area);
+      return {
+        i: (...args: unknown[]) => mockInfo(...args),
+        w: (...args: unknown[]) => mockWarn(...args),
+      };
+    },
     event: (...args: unknown[]) => mockEvent(...args),
     flushAllSync: (...args: unknown[]) => mockFlush(...args),
   },
@@ -87,6 +97,7 @@ const sessionState = () => (mockWritten === null ? null : JSON.parse(mockWritten
 
 describe("installLifecycleLogging", () => {
   beforeEach(() => {
+    mockCreate.mockReset();
     mockInfo.mockReset();
     mockEvent.mockReset();
     mockWarn.mockReset();
@@ -155,6 +166,13 @@ describe("installLifecycleLogging", () => {
     freshInstall()();
 
     expect(mockEvent).toHaveBeenCalledWith(LOG_EVENT.LAUNCH_STARTED, { kind });
+  });
+
+  it("opens the app and crash files by their LOG_AREA names", () => {
+    freshInstall();
+
+    expect(mockCreate).toHaveBeenCalledWith(LOG_AREA.APP);
+    expect(mockCreate).toHaveBeenCalledWith(LOG_AREA.CRASH);
   });
 
   it("keeps recording state changes after launch", () => {

@@ -42,11 +42,12 @@ const formatValue = (spec: LogFieldSpec, value: unknown): string => {
   }
 };
 
-// An address or path runs to the end, as a file name may hold spaces. Digits
-// in any script go, so no coordinate or number the user typed is kept.
+// An address or path runs to the end, as a file name may hold spaces, and a
+// path may open after a quote. Digits in any script go, so no coordinate or
+// number the user typed is kept.
 const MESSAGE_MASKS: [RegExp, string][] = [
   [/[a-z][a-z0-9+.-]*:\/\/.*$/i, "<url>"],
-  [/(^|[\s(=:,[])[~.]?\/.*$/, "$1<path>"],
+  [/(^|[\s(=:,['"`])[~.]?\/.*$/, "$1<path>"],
   [/\p{Nd}+([.,\u066B]\p{Nd}+)*/gu, "<num>"],
 ];
 

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 
-import { LOG_EVENT, SETUP_STEP, type SetupStep } from "@/constants/LogEvents";
+import { LOG_EVENT, SETUP_STEP, type HookSetupStep } from "@/constants/LogEvents";
 import { IS_SCREENSHOT_MODE } from "@/screenshot-mode/flag";
 
 // Stores
@@ -36,7 +36,7 @@ export const useInitialSetup = () => {
     if (!IS_SCREENSHOT_MODE && isFirstRun) return;
 
     // The step running when initialization throws, so the log names it.
-    let step: SetupStep = SETUP_STEP.INIT_DATABASES;
+    let step: HookSetupStep = SETUP_STEP.INIT_DATABASES;
     const initializeApp = async () => {
       if (IS_SCREENSHOT_MODE) {
         seedScreenshotState();
