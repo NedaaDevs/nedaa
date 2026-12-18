@@ -25,6 +25,10 @@ appId: dev.nedaa.android
           optional: true
 - assertVisible:
     id: "onboarding-get-started"
+# The step's transition view is hidden from the hierarchy while it is
+# transparent, so seeing it proves each step shows with animations off.
+- assertVisible:
+    id: "onboarding-transition"
 - tapOn:
     id: "onboarding-get-started"
 # The loop ends when the flow lands on Today; Finish on the alarms step ends it.
@@ -34,6 +38,10 @@ appId: dev.nedaa.android
         id: "onboarding-frame"
     times: 30
     commands:
+      - extendedWaitUntil:
+          visible:
+            id: "onboarding-transition"
+          timeout: 5000
       # Play services asks to turn on location accuracy; the wording varies.
       - runFlow:
           when:
