@@ -94,6 +94,8 @@ type ReaderBesidePanelProps = PropsWithChildren<
     ink: string;
     onClose: () => void;
     onShow?: () => void;
+    /** Takes focus when the panel opens; the close button does otherwise. */
+    initialFocus?: RefObject<HostInstance | null>;
   }
 >;
 
@@ -104,6 +106,7 @@ export const ReaderBesidePanel = ({
   onShow,
   finalFocus,
   pageFocus,
+  initialFocus,
   children,
 }: ReaderBesidePanelProps) => {
   const { t } = useTranslation();
@@ -141,7 +144,7 @@ export const ReaderBesidePanel = ({
       onRequestClose={onClose}
       onShow={() => {
         if (onShow) onShow();
-        else focusOn(closeRef.current);
+        else focusOn(initialFocus?.current ?? closeRef.current);
       }}>
       <GestureHandlerRootView style={{ flex: 1 }}>
         <Pressable
@@ -388,6 +391,7 @@ const ReaderBottomSheet = (props: ReaderBottomSheetProps) => {
       <ReaderBesidePanel
         {...beside}
         finalFocus={props.finalFocus}
+        initialFocus={props.initialFocus}
         quranTheme={props.quranTheme}
         ink={colors.headerColor}
         onClose={props.onClose}>
