@@ -15,6 +15,7 @@ import { DEBUG_SCREEN } from "@/constants/DebugScreens";
 import { BACK_DESTINATION, TAB_GROUP } from "@/constants/BackDestinations";
 import { PRESENTATION } from "@/constants/Navigation";
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
+import { SideTabsRoomContext } from "@/contexts/SideTabsRoomContext";
 import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
 import { PlatformType, type PlatformTypeValue } from "@/enums/app";
 import { QuranTheme } from "@/enums/quran";
@@ -25,7 +26,7 @@ import config from "../../../../tamagui.config";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 
-const mockInsets = { top: 59, right: 0, bottom: 0, left: 0 };
+const mockInsets = { top: 59, right: 84, bottom: 0, left: 0 };
 jest.mock("react-native-safe-area-context", () => ({
   ...jest.requireActual("react-native-safe-area-context"),
   useSafeAreaInsets: () => mockInsets,
@@ -51,9 +52,13 @@ const RingStandIn = () => {
 };
 
 const UNDER_STATUS_BAR = "under-status-bar";
+const SIDE_ROOM = "side-room";
 /** Shows the status bar its edge leaves it to draw under, if any. */
 const ScreenStandIn = () => (
-  <Text testID={UNDER_STATUS_BAR}>{String(use(UnderStatusBarContext))}</Text>
+  <>
+    <Text testID={UNDER_STATUS_BAR}>{String(use(UnderStatusBarContext))}</Text>
+    <Text testID={SIDE_ROOM}>{JSON.stringify(use(SideTabsRoomContext))}</Text>
+  </>
 );
 
 // The tabs render only the tabs they declare.
@@ -91,16 +96,23 @@ const renderApp = (initialUrl: string) =>
     { initialUrl, wrapper: ThemeProvider }
   );
 
-/** The top a screen's edge pads, and the band it paints there. */
+/** The top and side a screen's edge pads, and the band it paints there. */
 const edgeOf = (route: string) => {
-  const { paddingTop = 0, backgroundColor } = StyleSheet.flatten(
-    screen.getByTestId(screenTopEdgeId(route)).props.style
-  );
-  return { paddingTop, backgroundColor };
+  const {
+    paddingTop = 0,
+    paddingEnd = 0,
+    backgroundColor,
+  } = StyleSheet.flatten(screen.getByTestId(screenTopEdgeId(route)).props.style);
+  return { paddingTop, paddingEnd, backgroundColor };
 };
 
-const OPEN = { paddingTop: 0 };
-const padded = (band: string) => ({ paddingTop: mockInsets.top, backgroundColor: band });
+/** The screen's own ground fills the window. */
+const OPEN = { paddingTop: 0, paddingEnd: 0 };
+const padded = (band: string) => ({
+  paddingTop: mockInsets.top,
+  paddingEnd: mockInsets.right,
+  backgroundColor: band,
+});
 
 describe("screen top edge", () => {
   beforeEach(() => {
@@ -154,6 +166,24 @@ describe("screen top edge", () => {
     }
   );
 
+  // A pane family's page is padded by the tabs around it.
+  it("tells a sky screen the side inset its ground runs under", async () => {
+    await renderApp(BACK_DESTINATION.HOME.href);
+
+    expect(screen.getByTestId(SIDE_ROOM)).toHaveTextContent(
+      JSON.stringify({ paddingStart: 0, paddingEnd: mockInsets.right })
+    );
+  });
+
+  it.each([DEBUG_SCREEN.BACKGROUND, BACK_DESTINATION.QURAN, BACK_DESTINATION.SETTINGS_ABOUT])(
+    "leaves no side room to pad twice on $route",
+    async ({ href }) => {
+      await renderApp(href);
+
+      expect(screen.getByTestId(SIDE_ROOM)).toHaveTextContent(String(null));
+    }
+  );
+
   // The tabs pad each tab, whatever Today draws.
   it("wraps no edge around the tabs", async () => {
     await renderApp(BACK_DESTINATION.ATHKAR.href);
@@ -182,7 +212,10 @@ describe("screen top edge", () => {
       useQuranStore.setState({ readerActive: true });
       await renderApp(BACK_DESTINATION.QURAN.href);
 
-      expect(edgeOf(BACK_DESTINATION.QURAN.route)).toEqual(OPEN);
+      expect(edgeOf(BACK_DESTINATION.QURAN.route)).toEqual({
+        ...padded(SEPIA_PAPER),
+        paddingTop: 0,
+      });
     });
 
     it("pads the iOS reader in the page's paper", async () => {

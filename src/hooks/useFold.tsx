@@ -92,7 +92,7 @@ const FoldReader = ({ size, children }: { size: Size; children: ReactNode }) => 
   );
 };
 
-// Only at the app's root, around the padded frame, so it fills the window. It
+// Only at the app's root, where it fills the window. It
 // measures itself: regions come in its own coordinates.
 export const FoldProvider = ({ children }: { children: ReactNode }) => {
   const [size, setSize] = useState<Size>({ width: 0, height: 0 });

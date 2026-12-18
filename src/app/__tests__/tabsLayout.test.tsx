@@ -27,14 +27,14 @@ import { useTabBarFrameStore } from "@/stores/tabBarFrame";
 import { TAB_BAR_ITEM_PART } from "@/components/ui/tab-bar-item";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { clearHaptics, firedHaptics } from "@/test-helpers/hapticMock";
-import { sidePadding, tabBarEdgeGap } from "@/utils/safeArea";
+import { tabBarEdgeGap } from "@/utils/safeArea";
 import { FOLD_AXIS, FOLD_STATE } from "@/constants/Fold";
 import type { Fold } from "@/hooks/useFold";
 import type { VerticalBarEdgeIOS } from "expo-status-bar";
 import type { TabBarScroll } from "@/contexts/TabBarScrollContext";
 import { RAIL_PLAYER_ID, SIDE_RAIL_PART } from "@/components/ui/side-rail";
 import { ScreenSky, SKY_PART } from "@/components/ui/sky-background";
-import { APPLE_EDGE } from "@/constants/TabPlacement";
+import { APPLE_EDGE, COLUMN_TABS_TOP } from "@/constants/TabPlacement";
 import { NARROW, PANE_PART, PanePair } from "@/components/ui/pane-pair";
 import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
 import { paneLayout } from "@/utils/paneLayout";
@@ -141,8 +141,7 @@ const ModeTheme = ({ children }: { children: React.ReactNode }) => {
     <TamaguiProvider config={config} defaultTheme={dark ? AppMode.DARK : AppMode.LIGHT}>
       <RTLContext value={{ isRTL: rtl, direction: rtl ? "rtl" : "ltr" }}>
         <View testID={WIDE_ROOT} style={{ flex: 1, direction: rtl ? "rtl" : "ltr" }}>
-          {/* The frame pads the side insets, as the app's root does. */}
-          <View style={[{ flex: 1 }, sidePadding(mockInsets, rtl)]}>{children}</View>
+          {children}
         </View>
       </RTLContext>
     </TamaguiProvider>
@@ -536,7 +535,8 @@ describe("tab bar folding", () => {
 // An iPad mini: the bar upright, the rail turned.
 const DUO_TURNED = { width: 951, height: 669 };
 // Apple's side column's width, as a side inset.
-const DUO_COLUMN = 20;
+// Apple's side column on the Duo, as its side inset.
+const DUO_COLUMN = 84;
 
 const MINI_UPRIGHT = { width: 744, height: 1133 };
 const MINI_TURNED = { width: 1133, height: 744 };
@@ -858,15 +858,16 @@ describe("tabs on a wide window", () => {
     }
   );
 
-  // Apple's column is a side inset outside the tab view's bounds, where no
-  // touch reaches; the tabs stand in the frame beside it, at a rail's width.
+  // The tabs fill Apple's column, its side inset, and take no more of the screen.
   it.each([
     { edge: APPLE_EDGE.LEADING, appDirection: AppDirection.LTR, atLeft: true },
     { edge: APPLE_EDGE.TRAILING, appDirection: AppDirection.LTR, atLeft: false },
     { edge: APPLE_EDGE.LEADING, appDirection: AppDirection.RTL, atLeft: false },
     { edge: APPLE_EDGE.TRAILING, appDirection: AppDirection.RTL, atLeft: true },
+    // An app in Arabic on a phone in English: the column keeps the phone's side.
+    { edge: APPLE_EDGE.TRAILING, appDirection: AppDirection.RTL, atLeft: false },
   ] as const)(
-    "keeps the Duo's tabs in the frame beside Apple's $edge inset ($appDirection)",
+    "puts the Duo's tabs in Apple's $edge inset, below its clock ($appDirection, left: $atLeft)",
     async ({ edge, appDirection, atLeft }) => {
       const { width } = DUO_TURNED;
       mockEdge = edge;
@@ -881,9 +882,10 @@ describe("tabs on a wide window", () => {
         errata: YOGA_ERRATA.REACT_NATIVE,
       });
       const column = at.span(screen.getByTestId(SIDE_RAIL_PART.COLUMN));
-      const frameStart = atLeft ? DUO_COLUMN : 0;
-      const frameEnd = atLeft ? width : width - DUO_COLUMN;
-      expect(column).toEqual({ left: atLeft ? frameStart : frameEnd - RAIL, width: RAIL });
+      expect(column).toEqual({ left: atLeft ? 0 : width - DUO_COLUMN, width: DUO_COLUMN });
+      expect(screen.getByTestId(SIDE_RAIL_PART.COLUMN)).toHaveStyle({
+        paddingTop: COLUMN_TABS_TOP,
+      });
       // Every tab stays inside the column, so none spills over the screen.
       for (const tab of screen.getAllByTestId(SIDE_RAIL_PART.TAB)) {
         const span = at.span(tab);
@@ -891,8 +893,8 @@ describe("tabs on a wide window", () => {
         expect(span.left + span.width).toBeLessThanOrEqual(column.left + column.width);
       }
       expect(at.span(screen.getByTestId(TODAY))).toEqual({
-        left: atLeft ? frameStart + RAIL : frameStart,
-        width: frameEnd - frameStart - RAIL,
+        left: atLeft ? DUO_COLUMN : 0,
+        width: width - DUO_COLUMN,
       });
       expect(at.span(screen.getByTestId(RAIL_PLAYER_ID))).toEqual(
         at.span(screen.getByTestId(PANE_PART.END))
@@ -900,21 +902,45 @@ describe("tabs on a wide window", () => {
     }
   );
 
-  it.each([
-    { name: "no inset", insets: NO_SAFE_AREA },
-    { name: "an inset", insets: { ...NO_SAFE_AREA, left: DUO_COLUMN } },
-  ])("keeps the bar on the Duo's hinge, with $name reported for the column", async ({ insets }) => {
+  it("keeps the bar on the Duo's hinge with no inset reported for the column", async () => {
     mockEdge = APPLE_EDGE.LEADING;
-    mockInsets = insets;
     mockHinge = {
       state: FOLD_STATE.FLAT,
-      band: { axis: FOLD_AXIS.VERTICAL, start: 455.5 - insets.left, size: 40 },
+      band: { axis: FOLD_AXIS.VERTICAL, start: 455.5, size: 40 },
     };
     await setWindow(DUO_TURNED);
     await renderWide();
 
     expect(screen.getByTestId(TAB_BAR_TRACK)).toBeOnTheScreen();
     expect(screen.queryByTestId(SIDE_RAIL_PART.COLUMN)).toBeNull();
+  });
+
+  it("keeps the tabs in Apple's column on the Duo's hinge, and the player in the end pane", async () => {
+    const { width } = DUO_TURNED;
+    mockEdge = APPLE_EDGE.LEADING;
+    mockInsets = { ...NO_SAFE_AREA, left: DUO_COLUMN };
+    mockHinge = {
+      state: FOLD_STATE.FLAT,
+      band: { axis: FOLD_AXIS.VERTICAL, start: 455.5 - DUO_COLUMN, size: 40 },
+    };
+    await setWindow(DUO_TURNED);
+    await renderWide();
+
+    expect(screen.queryByTestId(TAB_BAR_TRACK)).toBeNull();
+    const at = await layOutHost(screen.getByTestId(WIDE_ROOT), {
+      width,
+      direction: AppDirection.LTR,
+      errata: YOGA_ERRATA.REACT_NATIVE,
+    });
+    expect(at.span(screen.getByTestId(SIDE_RAIL_PART.COLUMN))).toEqual({
+      left: 0,
+      width: DUO_COLUMN,
+    });
+    // Yoga rounds the hinge's far edge, 495.5, to a whole point.
+    expect(at.span(screen.getByTestId(PANE_PART.END)).left).toBe(496);
+    expect(at.span(screen.getByTestId(RAIL_PLAYER_ID))).toEqual(
+      at.span(screen.getByTestId(PANE_PART.END))
+    );
   });
 
   it("draws no rail and keeps the reader's width when a page opens over Quran", async () => {

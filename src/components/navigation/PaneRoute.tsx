@@ -13,6 +13,7 @@ import {
 import { ScreenSky } from "@/components/ui/sky-background";
 import { BACK_DESTINATION, TAB_GROUP } from "@/constants/BackDestinations";
 import { PANES } from "@/constants/Panes";
+import { SideTabsRoomContext } from "@/contexts/SideTabsRoomContext";
 import { OpenBesideContext, type OpenPage } from "@/hooks/useOpenDetail";
 import { usePaneLayout } from "@/hooks/usePaneLayout";
 
@@ -25,13 +26,20 @@ type Props = {
 
 type StackFamilyProps = Props & { family: Extract<PaneFamily, { listInTabs?: false }> };
 
+/** One sky behind the tabs and the pair; RouteTabs keeps them clear of the insets. */
+const PaneSky = ({ children }: { children: ReactElement }) => (
+  <SideTabsRoomContext value={null}>
+    <ScreenSky>
+      <RouteTabs>{children}</RouteTabs>
+    </ScreenSky>
+  </SideTabsRoomContext>
+);
+
 /** The list with the route; its first prompt beside it where two panes fit. */
 const ListRoute = ({ family: { ListPair }, children }: StackFamilyProps) => (
-  <ScreenSky>
-    <RouteTabs>
-      <ListPair list={children} />
-    </RouteTabs>
-  </ScreenSky>
+  <PaneSky>
+    <ListPair list={children} />
+  </PaneSky>
 );
 
 /** A page with the route; its list beside it where two panes fit. */
@@ -64,25 +72,23 @@ const PageRoute = ({
 
   const open: OpenPage = { route: route.name, params: { ...route.params } };
   return (
-    <ScreenSky>
-      <RouteTabs>
-        <PanePair
-          start={
-            <PaneRouteKeyContext value={listKey ?? null}>
-              <OpenBesideContext value={{ open, listKey, pageKey: route.key }}>
-                {besideList ?? (List ? <List /> : null)}
-              </OpenBesideContext>
-            </PaneRouteKeyContext>
-          }
-          end={
-            <ListBesideContext value={two && listKey ? list.route : null}>
-              {children}
-            </ListBesideContext>
-          }
-          narrow={NARROW.END}
-        />
-      </RouteTabs>
-    </ScreenSky>
+    <PaneSky>
+      <PanePair
+        start={
+          <PaneRouteKeyContext value={listKey ?? null}>
+            <OpenBesideContext value={{ open, listKey, pageKey: route.key }}>
+              {besideList ?? (List ? <List /> : null)}
+            </OpenBesideContext>
+          </PaneRouteKeyContext>
+        }
+        end={
+          <ListBesideContext value={two && listKey ? list.route : null}>
+            {children}
+          </ListBesideContext>
+        }
+        narrow={NARROW.END}
+      />
+    </PaneSky>
   );
 };
 
@@ -119,22 +125,20 @@ const TabPageRoute = ({
   });
   const open: OpenPage = { route: route.name, params: { ...route.params } };
   return (
-    <ScreenSky>
-      <RouteTabs>
-        <PanePair
-          start={
-            two ? (
-              <OpenBesideContext value={{ open, listKey, pageKey: route.key }}>
-                <TabPaneList List={List} />
-              </OpenBesideContext>
-            ) : null
-          }
-          expandEnd={PREVIEW_ROUTES.has(route.name)}
-          end={<ListBesideContext value={two ? list.route : null}>{children}</ListBesideContext>}
-          narrow={NARROW.END}
-        />
-      </RouteTabs>
-    </ScreenSky>
+    <PaneSky>
+      <PanePair
+        start={
+          two ? (
+            <OpenBesideContext value={{ open, listKey, pageKey: route.key }}>
+              <TabPaneList List={List} />
+            </OpenBesideContext>
+          ) : null
+        }
+        expandEnd={PREVIEW_ROUTES.has(route.name)}
+        end={<ListBesideContext value={two ? list.route : null}>{children}</ListBesideContext>}
+        narrow={NARROW.END}
+      />
+    </PaneSky>
   );
 };
 

@@ -12,6 +12,7 @@ import {
   TabsBesideContext,
   TabsRoom,
   railFrameWidth,
+  sideTabsWidth,
   tabPlacement,
   usePageTabButtons,
   useTabBarButtons,
@@ -140,6 +141,7 @@ describe("where the tabs go", () => {
       const placement = tabPlacement({
         ...room,
         verticalBarEdge: null,
+        isRTL: false,
         quran: false,
       });
 
@@ -157,6 +159,7 @@ describe("where the tabs go", () => {
         insets: NO_INSETS,
         textScale: 1,
         verticalBarEdge: null,
+        isRTL: false,
         quran: false,
       }).place;
 
@@ -177,6 +180,7 @@ describe("where the tabs go", () => {
         insets: NO_INSETS,
         textScale: 1,
         verticalBarEdge: edge,
+        isRTL: false,
         quran: false,
       })
     ).toEqual({ place: TAB_PLACE.COLUMN, edge: side });
@@ -190,6 +194,7 @@ describe("where the tabs go", () => {
           insets: NO_INSETS,
           textScale: 1,
           verticalBarEdge,
+          isRTL: false,
           quran: true,
         })
       ).toEqual({ place: TAB_PLACE.NONE });
@@ -204,6 +209,7 @@ describe("where the tabs go", () => {
       insets: NO_INSETS,
       textScale: 1,
       verticalBarEdge: null,
+      isRTL: false,
       quran: false,
     };
     expect(tabPlacement({ ...room, fold })).toEqual(BAR);
@@ -218,21 +224,63 @@ describe("where the tabs go", () => {
     ).toEqual(BAR);
   });
 
-  // A column stands in the frame and takes a rail's room, so a hinge keeps
-  // the bar; with no hinge the column holds the tabs.
+  // A hinge keeps the bar only where the tabs need more than the column's inset.
   it.each([
-    { edge: APPLE_EDGE.LEADING, left: 20, right: 0, tabs: COLUMN_START },
-    { edge: APPLE_EDGE.TRAILING, left: 0, right: 20, tabs: COLUMN_END },
-    { edge: APPLE_EDGE.LEADING, left: 0, right: 0, tabs: COLUMN_START },
+    { edge: APPLE_EDGE.LEADING, left: 20, right: 0, tabs: COLUMN_START, hinged: BAR },
+    { edge: APPLE_EDGE.TRAILING, left: 0, right: 20, tabs: COLUMN_END, hinged: BAR },
+    { edge: APPLE_EDGE.LEADING, left: 0, right: 0, tabs: COLUMN_START, hinged: BAR },
+    { edge: APPLE_EDGE.LEADING, left: 84, right: 0, tabs: COLUMN_START, hinged: COLUMN_START },
+    { edge: APPLE_EDGE.TRAILING, left: 0, right: 84, tabs: COLUMN_END, hinged: COLUMN_END },
   ] as const)(
-    "Duo turned, $edge column, insets $left/$right: the column, or the bar on a hinge",
-    ({ edge, left, right, tabs }) => {
-      const room = { width: 951, insets: { left, right }, textScale: 1, quran: false };
+    "Duo turned, $edge column, insets $left/$right: the column, and on a hinge $hinged.place",
+    ({ edge, left, right, tabs, hinged }) => {
+      const room = {
+        width: 951,
+        insets: { left, right },
+        textScale: 1,
+        isRTL: false,
+        quran: false,
+      };
       const fold = hingeAt(951 - left - right, FOLD_AXIS.VERTICAL);
       expect(tabPlacement({ ...room, verticalBarEdge: edge })).toEqual(tabs);
-      expect(tabPlacement({ ...room, fold, verticalBarEdge: edge })).toEqual(BAR);
+      expect(tabPlacement({ ...room, fold, verticalBarEdge: edge })).toEqual(hinged);
+      const occluding = { ...hingeAt(951, FOLD_AXIS.HORIZONTAL), occludesContent: true } as const;
+      expect(tabPlacement({ ...room, fold: occluding, verticalBarEdge: edge })).toEqual(BAR);
     }
   );
+
+  // Apple's column keeps the phone's side when the app reads the other way.
+  it.each([
+    { edge: APPLE_EDGE.TRAILING, left: 0, right: 84, isRTL: true, tabs: COLUMN_START },
+    { edge: APPLE_EDGE.LEADING, left: 84, right: 0, isRTL: true, tabs: COLUMN_END },
+    { edge: APPLE_EDGE.TRAILING, left: 84, right: 0, isRTL: true, tabs: COLUMN_END },
+    { edge: APPLE_EDGE.LEADING, left: 0, right: 84, isRTL: false, tabs: COLUMN_END },
+  ] as const)(
+    "a $edge column, insets $left/$right, RTL $isRTL: the tabs go where the inset is",
+    ({ edge, left, right, isRTL, tabs }) => {
+      expect(
+        tabPlacement({
+          width: 951,
+          insets: { left, right },
+          textScale: 1,
+          verticalBarEdge: edge,
+          isRTL,
+          quran: false,
+        })
+      ).toEqual(tabs);
+    }
+  );
+
+  // Apple's column is wider than a rail, so it takes nothing more.
+  it.each([
+    { inset: 84, taken: 0 },
+    { inset: 20, taken: RAIL - 20 },
+    { inset: 0, taken: RAIL },
+  ])("takes $taken beside a column inset of $inset", ({ inset, taken }) => {
+    const insets = { left: 0, right: inset };
+    expect(sideTabsWidth(insets, COLUMN_END)).toBe(taken);
+    expect(railFrameWidth({ width: 951, insets }, COLUMN_END)).toBe(951 - inset - taken);
+  });
 
   it("keeps the bar where larger text leaves no room for two panes beside the rail", () => {
     expect(
@@ -241,6 +289,7 @@ describe("where the tabs go", () => {
         insets: NO_INSETS,
         textScale: 1.3,
         verticalBarEdge: null,
+        isRTL: false,
         quran: false,
       })
     ).toEqual(BAR);
@@ -266,6 +315,7 @@ describe("the panes beside the tabs", () => {
       insets: NO_INSETS,
       textScale: 1,
       verticalBarEdge: null,
+      isRTL: false,
       quran: false,
     });
     expect(place).toEqual(placement);
@@ -299,9 +349,9 @@ describe("the panes beside the tabs", () => {
     }
   );
 
-  // With Apple's column on a hinge, the bar: the panes split on the hinge.
-  it.each(DUO_SIDES.flatMap((side) => [0, DUO_COLUMN].map((inset) => ({ ...side, inset }))))(
-    "Duo on a hinge, $edge column, inset $inset ($direction): the bar and the hinge",
+  // On a hinge the panes split on it, with the tabs in the column where it holds them.
+  it.each(DUO_SIDES.flatMap((side) => [0, DUO_COLUMN, 84].map((inset) => ({ ...side, inset }))))(
+    "Duo on a hinge, $edge column, inset $inset ($direction): the panes keep the hinge",
     async ({ edge, direction, atLeft, inset }) => {
       const width = DUO_TURNED.width;
       const insets = atLeft ? { left: inset, right: 0 } : { left: 0, right: inset };
@@ -319,7 +369,9 @@ describe("the panes beside the tabs", () => {
         { isRTL: direction === AppDirection.RTL }
       );
 
-      expect(probe().place).toEqual(BAR);
+      expect(probe().place).toMatchObject({
+        place: inset === 84 ? TAB_PLACE.COLUMN : TAB_PLACE.BAR,
+      });
       expect(probe().layout).toEqual(paneLayout({ width, insets, textScale: 1, fold: band }));
     }
   );
@@ -332,20 +384,22 @@ describe("SideRail", () => {
 
   const renderRail = (selectedIndex: number, isRTL = false) =>
     renderWithTheme(
-      <View testID="row" style={{ flexDirection: "row", height: 600 }}>
-        <SideRail selectedIndex={selectedIndex}>
-          {NAMES.map((name, index) => (
-            <TabBarItem
-              key={name}
-              label={LABELS[index]}
-              icon={tabIcon(name)}
-              selected={index === selectedIndex}
-              onPress={onPress}
-            />
-          ))}
-        </SideRail>
-        <View testID="content" style={{ flex: 1 }} />
-      </View>,
+      <SafeAreaProvider initialMetrics={NO_SAFE_AREA}>
+        <View testID="row" style={{ flexDirection: "row", height: 600 }}>
+          <SideRail selectedIndex={selectedIndex}>
+            {NAMES.map((name, index) => (
+              <TabBarItem
+                key={name}
+                label={LABELS[index]}
+                icon={tabIcon(name)}
+                selected={index === selectedIndex}
+                onPress={onPress}
+              />
+            ))}
+          </SideRail>
+          <View testID="content" style={{ flex: 1 }} />
+        </View>
+      </SafeAreaProvider>,
       { isRTL }
     );
 

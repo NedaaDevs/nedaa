@@ -14,7 +14,10 @@ export type TabPlacement =
   | { place: typeof TAB_PLACE.RAIL; edge: typeof TAB_EDGE.START }
   | { place: typeof TAB_PLACE.COLUMN; edge: TabEdge };
 
-/** Apple's names for its vertical bar's side, in the app's direction. */
+/** Where the tabs start in Apple's side column: its camera, clock and battery end near 152. */
+export const COLUMN_TABS_TOP = 160;
+
+/** Apple's names for its vertical bar's side. */
 export const APPLE_EDGE = {
   LEADING: "leading",
   TRAILING: "trailing",

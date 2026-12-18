@@ -23,7 +23,14 @@ import { BACK_DESTINATION, TAB_GROUP } from "@/constants/BackDestinations";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { FOLD_AXIS, FOLD_STATE } from "@/constants/Fold";
 import { PANES } from "@/constants/Panes";
-import { APPLE_EDGE, TAB_EDGE, TAB_PLACE, type TabPlacement } from "@/constants/TabPlacement";
+import {
+  APPLE_EDGE,
+  COLUMN_TABS_TOP,
+  TAB_EDGE,
+  TAB_PLACE,
+  type TabEdge,
+  type TabPlacement,
+} from "@/constants/TabPlacement";
 import { PaneWidthContext } from "@/contexts/PaneWidthContext";
 import { useRTL } from "@/contexts/RTLContext";
 import { OpeningTab, PlatformType, type OpeningTabValue } from "@/enums/app";
@@ -36,7 +43,7 @@ import { usePaneLayout } from "@/hooks/usePaneLayout";
 import { useTextScale } from "@/hooks/useTextScale";
 import { useToastFloorStore } from "@/stores/toastFloor";
 import { paneLayout, type PaneRoom } from "@/utils/paneLayout";
-import { tabBarEdgeGap } from "@/utils/safeArea";
+import { sidePadding, tabBarEdgeGap } from "@/utils/safeArea";
 
 export const SIDE_RAIL_PART = {
   /** The rail beside the content on a wide window. */
@@ -70,18 +77,36 @@ const RAIL: TabPlacement = { place: TAB_PLACE.RAIL, edge: TAB_EDGE.START };
 type TabRoom = PaneRoom & {
   /** The side Apple reports for its vertical bar; null where it reports none. */
   verticalBarEdge: VerticalBarEdgeIOS | null;
+  /** The app's reading direction, which a phone in another language does not share. */
+  isRTL: boolean;
   /** The Quran tab is full screen. */
   quran: boolean;
 };
 
-// Side tabs take room from vertical panes and can cross an occluding horizontal fold.
-export const tabPlacement = ({ quran, verticalBarEdge, ...room }: TabRoom): TabPlacement => {
+// The column's inset says which side it is on; its reported edge follows the
+// app's direction even where the column keeps the phone's side.
+const columnEdge = (
+  reported: VerticalBarEdgeIOS,
+  insets: PaneRoom["insets"],
+  isRTL: boolean
+): TabEdge => {
+  const { paddingStart, paddingEnd } = sidePadding(insets, isRTL);
+  if (paddingStart !== paddingEnd) return paddingStart > paddingEnd ? TAB_EDGE.START : TAB_EDGE.END;
+  return reported === APPLE_EDGE.LEADING ? TAB_EDGE.START : TAB_EDGE.END;
+};
+
+// Side tabs that take room move the panes off a vertical fold, and any can
+// cross an occluding one. A column as wide as its inset takes none.
+export const tabPlacement = ({ quran, verticalBarEdge, isRTL, ...room }: TabRoom): TabPlacement => {
   if (quran) return NONE;
-  if (room.fold?.axis === FOLD_AXIS.VERTICAL || room.fold?.occludesContent) return BAR;
-  if (verticalBarEdge !== null) {
-    const edge = verticalBarEdge === APPLE_EDGE.LEADING ? TAB_EDGE.START : TAB_EDGE.END;
-    return { place: TAB_PLACE.COLUMN, edge };
-  }
+  const column: TabPlacement | null =
+    verticalBarEdge === null
+      ? null
+      : { place: TAB_PLACE.COLUMN, edge: columnEdge(verticalBarEdge, room.insets, isRTL) };
+  const onFold = room.fold?.axis === FOLD_AXIS.VERTICAL;
+  if (room.fold?.occludesContent) return BAR;
+  if (column && (!onFold || sideTabsWidth(room.insets, column) === 0)) return column;
+  if (onFold) return BAR;
   const beside = paneLayout({ ...room, width: room.width - railWidth() });
   return beside.panes === PANES.TWO ? RAIL : BAR;
 };
@@ -103,11 +128,21 @@ export const useTabBarEdgeGap = (): number => {
   });
 };
 
+/** Apple's column fills its side inset; it is the only side inset there. */
+const columnInset = ({ left, right }: PaneRoom["insets"]): number => Math.max(left, right);
+
+/** The width side tabs take from the frame; in Apple's column, only what its inset lacks. */
+export const sideTabsWidth = (insets: PaneRoom["insets"], placement: TabPlacement): number => {
+  if (!besideTabs(placement)) return 0;
+  const held = placement.place === TAB_PLACE.COLUMN ? columnInset(insets) : 0;
+  return Math.max(0, railWidth() - held);
+};
+
 /** The frame's width left for the content, less the side tabs'. */
 export const railFrameWidth = (
   { width, insets }: Pick<PaneRoom, "width" | "insets">,
   placement: TabPlacement
-): number => width - insets.left - insets.right - (besideTabs(placement) ? railWidth() : 0);
+): number => width - insets.left - insets.right - sideTabsWidth(insets, placement);
 
 /** Where the tabs go in this window. */
 export const useTabPlacement = (quran: boolean): TabPlacement => {
@@ -115,6 +150,7 @@ export const useTabPlacement = (quran: boolean): TabPlacement => {
   const { left, right } = useSafeAreaInsets();
   const textScale = useTextScale();
   const verticalBarEdge = useVerticalBarEdgeIOS();
+  const { isRTL } = useRTL();
   const fold = useFold();
   return tabPlacement({
     width,
@@ -122,6 +158,7 @@ export const useTabPlacement = (quran: boolean): TabPlacement => {
     textScale,
     fold: fold.state === FOLD_STATE.NONE ? undefined : fold.band,
     verticalBarEdge,
+    isRTL,
     quran,
   });
 };
@@ -149,9 +186,11 @@ export const TabsRoom = ({ quran, pushed = false, children }: TabsRoomProps) => 
   const beside = <TabsBesideContext value={{ placement }}>{children}</TabsBesideContext>;
   const outer = use(PaneWidthContext);
   const room = { width, insets: { left: insets.left, right: insets.right } };
-  // One tree in every placement, so a turn keeps the screens mounted.
+  // One tree in every placement, so a turn keeps the screens mounted. Tabs that
+  // take no room leave the window's width, and the fold measured in it.
   return (
-    <PaneWidthContext value={besideTabs(placement) ? railFrameWidth(room, placement) : outer}>
+    <PaneWidthContext
+      value={sideTabsWidth(room.insets, placement) > 0 ? railFrameWidth(room, placement) : outer}>
       {beside}
     </PaneWidthContext>
   );
@@ -207,9 +246,10 @@ type SideRailProps = {
   children: ReactNode;
 };
 
-/** The tabs down one side, a rail wide: the bar's tab items, the chosen one tinted. */
+/** The tabs down one side, as wide as a rail or Apple's column: the bar's tab items, the chosen one tinted. */
 export const SideRail = ({ column = false, selectedIndex, children }: SideRailProps) => {
   const { direction } = useRTL();
+  const insets = useSafeAreaInsets();
   const tint = useThemeColor("$accentTint");
   const side = getTokenValue("$16", "size");
   const radius = getTokenValue("$control", "radius");
@@ -219,11 +259,11 @@ export const SideRail = ({ column = false, selectedIndex, children }: SideRailPr
       accessibilityRole="tablist"
       style={{
         direction,
-        width: railWidth(),
+        width: column ? Math.max(railWidth(), columnInset(insets)) : railWidth(),
         alignItems: "center",
         // The rail centres its tabs; the column starts them below the clock.
         justifyContent: column ? "flex-start" : "center",
-        paddingTop: column ? getTokenValue("$16", "space") : 0,
+        paddingTop: column ? COLUMN_TABS_TOP : 0,
         gap: getTokenValue("$stack", "space"),
       }}>
       {Children.toArray(children).map((child, index) => (
@@ -294,15 +334,23 @@ const PageTabs = ({ placement, children }: PageTabsProps) => {
   const { items, selectedIndex } = usePageTabButtons(focused);
   const two = usePaneLayout().panes === PANES.TWO;
   const [height, setHeight] = useState(0);
+  const atEnd = tabsAtEnd(placement);
+  const { isRTL } = useRTL();
+  const { paddingStart, paddingEnd } = sidePadding(useSafeAreaInsets(), isRTL);
+  // The column stands in its side's inset, so only the other side is padded.
+  const column = placement.place === TAB_PLACE.COLUMN;
+  const sides = {
+    paddingStart: column && !atEnd ? 0 : paddingStart,
+    paddingEnd: column && atEnd ? 0 : paddingEnd,
+  };
   const side = besideTabs(placement) ? (
-    <SideRail column={placement.place === TAB_PLACE.COLUMN} selectedIndex={selectedIndex}>
+    <SideRail column={column} selectedIndex={selectedIndex}>
       {items}
     </SideRail>
   ) : null;
-  const atEnd = tabsAtEnd(placement);
   const bar = placement.place === TAB_PLACE.BAR && two;
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, sides]}>
       {atEnd ? null : side}
       <View style={styles.fill}>
         <BottomTabBarHeightContext value={bar ? height : 0}>{children}</BottomTabBarHeightContext>
@@ -314,7 +362,8 @@ const PageTabs = ({ placement, children }: PageTabsProps) => {
 };
 
 // The tabs beside a root-stack page and its list, placed by the nearest
-// TabsRoom: rail, Apple's column, or the bar where two panes show.
+// TabsRoom: rail, Apple's column, or the bar where two panes show. It pads
+// the side insets, so the sky around it runs to the window's edges.
 export const RouteTabs = ({ children }: { children: ReactElement }) => {
   const beside = use(TabsBesideContext);
   if (!beside) return children;

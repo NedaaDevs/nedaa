@@ -3,8 +3,7 @@ import "@/localization/i18n";
 import { useEffect } from "react";
 import { Stack, useSegments } from "expo-router";
 import { View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { isQuranSegments, sidePadding } from "@/utils/safeArea";
+import { isQuranSegments } from "@/utils/safeArea";
 import * as SplashScreen from "expo-splash-screen";
 
 import { TamaguiProvider } from "tamagui";
@@ -14,7 +13,7 @@ import tamaguiConfig from "../../tamagui.config";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { FontProvider } from "@/contexts/FontContext";
-import { RTLProvider, useRTL } from "@/contexts/RTLContext";
+import { RTLProvider } from "@/contexts/RTLContext";
 
 import { BACK_DESTINATION, TAB_GROUP } from "@/constants/BackDestinations";
 import { fontLanguageOf } from "@/constants/Fonts";
@@ -97,9 +96,6 @@ function AppShell({ launchedByAlert }: { launchedByAlert: boolean }) {
   const gatePath = showOnboarding ? path : null;
   const appCovered = useAppCovered();
   const sheetLayerUp = useSheetLayerUp();
-  // Sides only: each screen pads its own top, so the frame holds in a transition.
-  const insets = useSafeAreaInsets();
-  const { isRTL } = useRTL();
 
   useScreenTrail();
   useNotificationListeners();
@@ -120,7 +116,7 @@ function AppShell({ launchedByAlert }: { launchedByAlert: boolean }) {
             <View
               testID={ROOT_FRAME_ID}
               collapsable={false}
-              style={[{ flex: 1, backgroundColor: safeAreaBg }, sidePadding(insets, isRTL)]}
+              style={{ flex: 1, backgroundColor: safeAreaBg }}
               importantForAccessibility={appCovered ? "no-hide-descendants" : "auto"}>
               <ScreenStatusBar />
 
@@ -220,7 +216,7 @@ export default function RootLayout() {
       <ThemeTransitionProvider>
         <AppTheme livePhase={phase} launchedByAlert={launch.launchedByAlert} />
       </ThemeTransitionProvider>
-      {/* Last, so it covers the app; outside its side insets, as the splash is. */}
+      {/* Last, so it covers the app. */}
       <SplashHandover fromIcon={launch.fromIcon} phase={phase} />
     </ScreenshotModeWrapper>
   );

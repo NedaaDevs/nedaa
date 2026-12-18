@@ -14,9 +14,8 @@ import { PHASE, type Phase } from "@/constants/Phase";
 import { SPLASH_EXIT, SPLASH_PART } from "@/constants/Splash";
 import { UPGRADE_PATH_STATE } from "@/constants/UpgradePath";
 import { ONBOARDING_PATH, type OnboardingPath } from "@/constants/Onboarding";
-import { AppDirection, AppLocale } from "@/enums/app";
+import { AppLocale } from "@/enums/app";
 import { useAppStore } from "@/stores/app";
-import { PHONE_APP_PAIRS, drawnSides, onPhone } from "@/test-helpers/nativeSurface";
 import { FOLD_AXIS, FOLD_STATE } from "@/constants/Fold";
 import type { Fold } from "@/hooks/useFold";
 import {
@@ -146,15 +145,6 @@ jest.mock("@/components/onboarding/flow/OnboardingGate", () => ({
 const NONE: EdgeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 // A system column of 84 pt on one side, with a status bar and a home bar.
 const AT_RIGHT: EdgeInsets = { top: 59, right: 84, bottom: 34, left: 0 };
-const AT_LEFT: EdgeInsets = { top: 59, right: 0, bottom: 34, left: 84 };
-const LOCALE_OF = { [AppDirection.LTR]: AppLocale.EN, [AppDirection.RTL]: AppLocale.AR };
-
-/** The root frame's style as a phone in `phone` draws it, in an `app` layout. */
-const drawnFrame = (phone: AppDirection, app: AppDirection) =>
-  drawnSides(
-    onPhone(StyleSheet.flatten(screen.getByTestId(ROOT_FRAME_ID).props.style), phone),
-    app
-  );
 
 const renderRoot = async () => {
   const view = await render(<RootLayout />);
@@ -371,48 +361,18 @@ describe("RootLayout frame", () => {
     expect(mockSeen.screenLayout).toBe(rootScreenLayout);
   });
 
-  it.each([
-    ["a sky screen", BACK_DESTINATION.SETTINGS_ABOUT.route],
-    ["a padded screen", BACK_DESTINATION.SETTINGS_ACKNOWLEDGEMENTS.route],
-  ])("pads the sides and leaves the top and bottom to %s", async (_name, route) => {
-    mockSegments = route.split("/");
+  // A padded frame would stop every sky short of the window's side.
+  it("leaves every inset to the screens", async () => {
     mockInsets = AT_RIGHT;
     await renderRoot();
 
-    expect(drawnFrame(AppDirection.LTR, AppDirection.LTR)).toMatchObject({
-      paddingLeft: 0,
-      paddingRight: AT_RIGHT.right,
-    });
-    expect(drawnFrame(AppDirection.LTR, AppDirection.LTR)).not.toHaveProperty("paddingTop");
-    expect(drawnFrame(AppDirection.LTR, AppDirection.LTR)).not.toHaveProperty("paddingBottom");
+    const style = StyleSheet.flatten(screen.getByTestId(ROOT_FRAME_ID).props.style);
+    expect(Object.keys(style).sort()).toEqual(["backgroundColor", "flex"]);
   });
 
   it("stays one native view, so a sheet never moves the app to another parent", async () => {
     await renderRoot();
 
     expect(screen.getByTestId(ROOT_FRAME_ID).props.collapsable).toBe(false);
-  });
-
-  describe.each(PHONE_APP_PAIRS)("on a $phone phone with the app in $app", ({ phone, app }) => {
-    it.each([
-      ["right", AT_RIGHT],
-      ["left", AT_LEFT],
-    ])("keeps the inset on the %s", async (_side, insets) => {
-      mockInsets = insets;
-      useAppStore.setState({ locale: LOCALE_OF[app] });
-      await renderRoot();
-
-      expect(drawnFrame(phone, app)).toMatchObject({
-        paddingLeft: insets.left,
-        paddingRight: insets.right,
-      });
-    });
-
-    it("pads nothing with no side insets", async () => {
-      useAppStore.setState({ locale: LOCALE_OF[app] });
-      await renderRoot();
-
-      expect(drawnFrame(phone, app)).toMatchObject({ paddingLeft: 0, paddingRight: 0 });
-    });
   });
 });

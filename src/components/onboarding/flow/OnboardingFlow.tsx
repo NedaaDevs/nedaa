@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { BackHandler, PixelRatio } from "react-native";
+import { BackHandler, PixelRatio, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -25,6 +26,7 @@ import {
 import { useOnboardingColumn } from "@/components/onboarding/flow/useOnboardingColumn";
 import { DaySimulator } from "@/components/today/DaySimulator";
 import { SkyBackground } from "@/components/ui/sky-background";
+import { useRTL } from "@/contexts/RTLContext";
 import { DAY_RUN_KIND } from "@/constants/DayRun";
 import {
   FRAME_MODE,
@@ -46,6 +48,7 @@ import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
 import { useQuranReaderStore } from "@/stores/quranReader";
+import { sidePadding } from "@/utils/safeArea";
 import { waitForHydration } from "@/utils/storeHydration";
 import { isLargeOsTextActive } from "@/utils/textSizeOffer";
 
@@ -77,6 +80,8 @@ type Props = {
 /** One sky, one column of steps for the walk, one step id into it. */
 export const OnboardingFlow = ({ path, leaving = false }: Props) => {
   const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
+  const { isRTL } = useRTL();
   const upgrading = path === ONBOARDING_PATH.UPGRADE;
   const walk = walkFor(path);
   const { order } = walk;
@@ -289,23 +294,26 @@ export const OnboardingFlow = ({ path, leaving = false }: Props) => {
   return (
     <DaySimulator kind={DAY_RUN_KIND.PREVIEW}>
       <SkyBackground>
-        <OnboardingFrame
-          mode={walk.bare.has(current) ? FRAME_MODE.BARE : barsMode}
-          progress={progress}
-          fraction={place ? place.current / place.total : 0}
-          canGoBack={index > 0}
-          busy={busy}
-          showPrimary={primaryHiddenFor !== current}
-          primaryBusy={ownPrimary?.busy}
-          primaryLabel={ownPrimary?.label ?? t("onboarding.continue")}
-          onPrimary={primary}
-          onBack={back}
-          onSkip={skip}
-          footnote={usageLineShown ? t("onboarding.complete.usage") : undefined}>
-          <StepTransition key={current} direction={direction} inPlace={!moved}>
-            <Step {...stepProps} />
-          </StepTransition>
-        </OnboardingFrame>
+        {/* The sky runs to the window's sides; the steps keep clear of its insets. */}
+        <View style={[{ flex: 1 }, sidePadding(insets, isRTL)]}>
+          <OnboardingFrame
+            mode={walk.bare.has(current) ? FRAME_MODE.BARE : barsMode}
+            progress={progress}
+            fraction={place ? place.current / place.total : 0}
+            canGoBack={index > 0}
+            busy={busy}
+            showPrimary={primaryHiddenFor !== current}
+            primaryBusy={ownPrimary?.busy}
+            primaryLabel={ownPrimary?.label ?? t("onboarding.continue")}
+            onPrimary={primary}
+            onBack={back}
+            onSkip={skip}
+            footnote={usageLineShown ? t("onboarding.complete.usage") : undefined}>
+            <StepTransition key={current} direction={direction} inPlace={!moved}>
+              <Step {...stepProps} />
+            </StepTransition>
+          </OnboardingFrame>
+        </View>
       </SkyBackground>
     </DaySimulator>
   );

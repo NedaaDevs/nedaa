@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { ScreenStatusBar } from "@/components/ui/screen-status-bar";
+import { SideRoom } from "@/components/ui/side-room";
 import { useBrightness } from "@/components/ui/theme-color";
 import { RINGING_PART } from "@/constants/AlarmRinging";
 import { RINGING_GROUND } from "@/constants/Palette";
@@ -23,7 +24,7 @@ const RingingGround = ({ children }: { children: ReactNode }) => {
       ]}>
       {/* The app's background is under the bar, so it follows the theme. */}
       <ScreenStatusBar />
-      {children}
+      <SideRoom>{children}</SideRoom>
     </View>
   );
 };

@@ -18,16 +18,19 @@ import { useTabBarFrameStore } from "@/stores/tabBarFrame";
 // Enums
 import { HiddenTab, OpeningTab } from "@/enums/app";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
+import { FOLD_STATE } from "@/constants/Fold";
 import { PANES } from "@/constants/Panes";
 import { TAB_BAR_POSITION, TAB_PLACE, type TabPlacement } from "@/constants/TabPlacement";
 import { TAB_BAR_MORPH, TAB_BAR_MORPH_MODE, TAB_ITEMS, type TabItem } from "@/constants/TabBar";
 
 // Contexts
+import { useRTL } from "@/contexts/RTLContext";
 import { SideTabsRoomContext } from "@/contexts/SideTabsRoomContext";
 import { TabBarScrollContext, useTabBarScroll } from "@/contexts/TabBarScrollContext";
 
 // Hooks
 import { useBarTabs } from "@/hooks/useBarTabs";
+import { useFold } from "@/hooks/useFold";
 import { useHaptic } from "@/hooks/useHaptic";
 import { useKeyboardShown } from "@/hooks/useKeyboardShown";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
@@ -38,6 +41,7 @@ import { QuranContentDB } from "@/services/quran-content-db";
 
 // Utils
 import { paneLayout } from "@/utils/paneLayout";
+import { sidePadding } from "@/utils/safeArea";
 import { tabBarMayCollapse } from "@/utils/tabBarScroll";
 
 // Components
@@ -50,7 +54,7 @@ import {
   TabsRoom,
   besideTabs,
   railFrameWidth,
-  railWidth,
+  sideTabsWidth,
   tabsAtEnd,
   useTabBarButtons,
   useTabBarEdgeGap,
@@ -146,6 +150,11 @@ const AppTabBar = ({ state, tabs, readerActive }: AppTabBarProps) => {
   const side = besideTabs(placement);
   const atEnd = tabsAtEnd(placement);
   const pane = useFootPane(placement);
+  const { isRTL } = useRTL();
+  const insets = useSafeAreaInsets();
+  const column = placement.place === TAB_PLACE.COLUMN;
+  // Apple's column is the side inset itself, so the tabs stand in it.
+  const sides = column ? undefined : sidePadding(insets, isRTL);
   const report = (height: number) => {
     reportHeight?.(height);
     setFrameHeight(height);
@@ -153,7 +162,7 @@ const AppTabBar = ({ state, tabs, readerActive }: AppTabBarProps) => {
 
   const rail = (
     <View style={styles.side}>
-      <SideRail column={placement.place === TAB_PLACE.COLUMN} selectedIndex={selectedIndex}>
+      <SideRail column={column} selectedIndex={selectedIndex}>
         {items}
       </SideRail>
     </View>
@@ -168,6 +177,7 @@ const AppTabBar = ({ state, tabs, readerActive }: AppTabBarProps) => {
       // The frame spans the screen; the gaps beside the pill stay the screen's.
       pointerEvents="box-none"
       onLayout={side ? undefined : ({ nativeEvent }) => report(nativeEvent.layout.height)}
+      {...sides}
       {...(tabBarHidden
         ? { backgroundColor: "$backgroundSecondary" }
         : side
@@ -213,17 +223,23 @@ const AppTabBar = ({ state, tabs, readerActive }: AppTabBarProps) => {
 };
 
 // The page pane's foot beside side tabs: the end pane, or the whole frame.
-// Side tabs never stand on a vertical hinge, so the screen has no fold.
+// On a hinge it is the screen's own end pane.
 const useFootPane = (placement: TabPlacement) => {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const textScale = useTextScale();
-  const frame = railFrameWidth(
-    { width, insets: { left: insets.left, right: insets.right } },
-    placement
-  );
-  const layout = paneLayout({ width: frame, insets: { left: 0, right: 0 }, textScale });
-  const lead = besideTabs(placement) && !tabsAtEnd(placement) ? railWidth() : 0;
+  const { isRTL } = useRTL();
+  const frame = railFrameWidth({ width, insets }, placement);
+  const fold = useFold();
+  const layout = paneLayout({
+    width: frame,
+    insets: { left: 0, right: 0 },
+    textScale,
+    fold: fold.state === FOLD_STATE.NONE ? undefined : fold.band,
+  });
+  const lead =
+    sidePadding(insets, isRTL).paddingStart +
+    (tabsAtEnd(placement) ? 0 : sideTabsWidth(insets, placement));
   return layout.panes === PANES.TWO
     ? { start: lead + layout.lead + layout.start + layout.gap, width: layout.end }
     : { start: lead, width: frame };
@@ -261,13 +277,19 @@ const TabsLayout = () => {
   const { t } = useTranslation();
   const tabs = useBarTabs();
   const tabBarScroll = useTabBarScrollValues();
-  // The room side tabs take from every screen but Quran's, which has none.
+  // The insets and side tabs' room on every screen but Quran's, which has no tabs.
   const placement = useTabPlacement(false);
-  const sideRoom = besideTabs(placement) ? railWidth() : 0;
+  const insets = useSafeAreaInsets();
+  const { isRTL } = useRTL();
+  const { paddingStart, paddingEnd } = sidePadding(insets, isRTL);
+  const tabsWidth = sideTabsWidth(insets, placement);
   const atEnd = tabsAtEnd(placement);
-  const sideTabsRoom = atEnd ? { paddingEnd: sideRoom } : { paddingStart: sideRoom };
+  const sideTabsRoom = {
+    paddingStart: paddingStart + (atEnd ? 0 : tabsWidth),
+    paddingEnd: paddingEnd + (atEnd ? tabsWidth : 0),
+  };
   // Start-edge side tabs go before the scene, so a screen reader reaches them first.
-  const tabsFirst = sideRoom > 0 && !atEnd;
+  const tabsFirst = besideTabs(placement) && !atEnd;
 
   useEffect(() => {
     if (contentDbWarmupStarted) return;
