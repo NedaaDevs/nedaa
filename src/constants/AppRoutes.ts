@@ -22,7 +22,6 @@ export const APP_ROUTE_NAMES: ReadonlySet<string> = new Set([
   "custom-athkar",
   "customSounds",
   "dev-engine-page",
-  "dev-lock-hold",
   "diagnostics-debug",
   "downloads",
   "feedback",

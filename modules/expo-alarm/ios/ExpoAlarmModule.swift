@@ -426,18 +426,6 @@ public class ExpoAlarmModule: Module {
             AlarmDatabase.shared.getCompletedAlarmIds()
         }
 
-        // Resolves once the lock is released; `cutShort` is true when it rolled
-        // back early because background time ran out.
-        AsyncFunction("debugHoldAlarmDbWriteLock") { (seconds: Double, promise: Promise) in
-            AlarmDatabase.shared.debugHoldWriteLock(seconds: seconds) { error, cutShort in
-                if let error {
-                    promise.reject("ERR_LOCK_HOLD", error)
-                } else {
-                    promise.resolve(["cutShort": cutShort])
-                }
-            }
-        }
-
         // Background time around JS work on App Group databases.
         Function("beginBackgroundWork") { (name: String) -> Int in
             BackgroundWorkRegistry.begin(name: name)

@@ -1,6 +1,5 @@
 // First: expo-router's testing library re-mocks Reanimated as it loads, and the
 // screens must bind to the mock below, not to its empty one.
-import DevLockHoldScreen from "@/app/dev-lock-hold";
 import AcknowledgementsScreen from "@/app/settings/acknowledgements";
 import BackgroundDebugScreen from "@/app/settings/background-debug";
 import DiagnosticsDebugScreen from "@/app/settings/diagnostics-debug";
@@ -18,7 +17,6 @@ import { DEBUG_SCREEN, type DebugScreen } from "@/constants/DebugScreens";
 import { AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
-import { useDebugModeStore } from "@/stores/debugMode";
 import { ThemeProvider } from "@/test-helpers/theme";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
@@ -43,7 +41,6 @@ const DEBUG_SCREENS: Record<DebugScreen["route"], ComponentType> = {
   [DEBUG_SCREEN.QURAN_AUDIO.route]: QuranAudioDebugScreen,
   [DEBUG_SCREEN.DIAGNOSTICS.route]: DiagnosticsDebugScreen,
   [DEBUG_SCREEN.WIDGETS.route]: WidgetsDebugScreen,
-  [DEBUG_SCREEN.LOCK_HOLD.route]: DevLockHoldScreen,
 };
 
 const CHILDREN: readonly [Destination, ComponentType][] = [
@@ -72,11 +69,7 @@ const backToAbout = () =>
 
 beforeEach(() => {
   useAppStore.setState({ locale: AppLocale.EN });
-  // The lock-hold route sends everyone home while debug mode is off.
-  useDebugModeStore.setState({ isEnabled: true });
 });
-
-afterEach(() => useDebugModeStore.setState({ isEnabled: false }));
 
 // Opened cold, as from a link, a screen About lists goes back to About.
 describe.each(CHILDREN)("$route opened with nothing behind", (destination, Screen) => {

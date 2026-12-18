@@ -244,23 +244,6 @@ export const getCompletedAlarmIds = async (): Promise<string[]> => {
   return NativeModule.getCompletedAlarmIds();
 };
 
-/** Longest debug lock hold; the native side keeps the same bound. */
-const DEBUG_HOLD_MAX_SECONDS = 600;
-
-// iOS only: holds the alarm database's write lock for `seconds`, then rolls
-// back; `cutShort` when it rolled back early as background time ran out.
-// Rejects where the native function is missing.
-export const holdAlarmDbWriteLock = async (seconds: number): Promise<{ cutShort: boolean }> => {
-  if (Platform.OS !== "ios" || typeof NativeModule?.debugHoldAlarmDbWriteLock !== "function") {
-    throw new Error("debugHoldAlarmDbWriteLock is not in this build");
-  }
-  if (!Number.isFinite(seconds) || seconds <= 0 || seconds > DEBUG_HOLD_MAX_SECONDS) {
-    throw new Error(`seconds must be above 0 and at most ${DEBUG_HOLD_MAX_SECONDS}`);
-  }
-  const end: { cutShort?: boolean } | null = await NativeModule.debugHoldAlarmDbWriteLock(seconds);
-  return { cutShort: end?.cutShort === true };
-};
-
 // iOS: asks for background time so the app is not suspended while it holds a
 // lock on an App Group file. Returns null off iOS or where the native function
 // is missing, and BACKGROUND_WORK_REFUSED while the running task is expiring:
