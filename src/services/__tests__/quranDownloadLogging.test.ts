@@ -5,11 +5,12 @@ import { unzip } from "react-native-zip-archive";
 import { LOG_EVENT } from "@/constants/LogEvents";
 import { PlatformType } from "@/enums/app";
 import { DownloadStatus, MushafVersion } from "@/enums/quran";
-import { QuranDownloadAsset, QuranDownloadStep } from "@/enums/quranLogging";
+import { QuranDownloadAsset, QuranDownloadKind, QuranDownloadStep } from "@/enums/quranLogging";
 import { QuranContentDB } from "@/services/quran-content-db";
 import { QuranDownload } from "@/services/quran-download";
 import { QuranManifestService } from "@/services/quran-manifest";
 import { AppLogger } from "@/utils/appLogger";
+import { logQuranDownload } from "@/utils/quranLogging";
 import { writeFileSync } from "@/utils/writeFileSync";
 
 const mockFiles = new Map<string, string>();
@@ -177,7 +178,8 @@ afterEach(() => {
 const expectFailure = (step: QuranDownloadStep, fields: object) =>
   expect(AppLogger.event).toHaveBeenCalledWith(
     LOG_EVENT.QURAN_DOWNLOAD_FAILED,
-    expect.objectContaining({ step, ...fields })
+    expect.objectContaining({ step, ...fields }),
+    expect.anything()
   );
 
 describe("edition download diagnostics", () => {
@@ -351,5 +353,27 @@ describe("content DB download diagnostics", () => {
         })
       );
     }
+  });
+});
+
+describe("the error on a download event", () => {
+  const args = [
+    LOG_EVENT.QURAN_DOWNLOAD_FAILED,
+    QuranDownloadKind.ENGINE,
+    QuranDownloadAsset.IMAGES,
+    QuranDownloadStep.UNZIP,
+  ] as const;
+
+  it("goes to the logger, which masks it", () => {
+    const error = new Error("unzip failed");
+    logQuranDownload(...args, { error });
+
+    expect(AppLogger.event).toHaveBeenCalledWith(args[0], expect.anything(), error);
+  });
+
+  it("is left out when the step has none", () => {
+    logQuranDownload(...args);
+
+    expect(jest.mocked(AppLogger.event).mock.calls.at(-1)).toHaveLength(2);
   });
 });

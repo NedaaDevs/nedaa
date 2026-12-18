@@ -1343,7 +1343,8 @@ describe("EngineData logging", () => {
         )
           ? 503
           : 0,
-      })
+      }),
+      expect.anything()
     );
   });
 
@@ -1362,7 +1363,8 @@ describe("EngineData logging", () => {
     expect(engine.snapshot().status).toBe(DownloadStatus.ERROR);
     expect(AppLogger.event).toHaveBeenCalledWith(
       LOG_EVENT.QURAN_DOWNLOAD_FAILED,
-      expect.objectContaining({ step: QuranDownloadStep.DOWNLOAD, bytes: transferred })
+      expect.objectContaining({ step: QuranDownloadStep.DOWNLOAD, bytes: transferred }),
+      expect.anything()
     );
   });
 
@@ -1377,7 +1379,8 @@ describe("EngineData logging", () => {
     expect(engine.snapshot().status).toBe(DownloadStatus.ERROR);
     expect(AppLogger.event).toHaveBeenCalledWith(
       LOG_EVENT.QURAN_DOWNLOAD_FAILED,
-      expect.objectContaining({ step: QuranDownloadStep.WRITE_RESUME, minor: 7, patch: 2 })
+      expect.objectContaining({ step: QuranDownloadStep.WRITE_RESUME, minor: 7, patch: 2 }),
+      expect.anything()
     );
   });
 

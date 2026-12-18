@@ -61,7 +61,7 @@ export const logQuranDownload = (
 ): void => {
   try {
     const parts = /^[vV]?(\d+)(?:\.(\d+))?(?:\.(\d+))?$/.exec(version);
-    AppLogger.event(event, {
+    const fields = {
       kind,
       asset,
       step,
@@ -71,7 +71,10 @@ export const logQuranDownload = (
       bytes: count(bytes),
       expected_bytes: count(expectedBytes),
       status: httpStatus(error),
-    });
+    };
+    // The logger masks an error's message and frames before writing them.
+    if (error === undefined) AppLogger.event(event, fields);
+    else AppLogger.event(event, fields, error);
   } catch {
     // Diagnostics cannot interrupt a download.
   }
