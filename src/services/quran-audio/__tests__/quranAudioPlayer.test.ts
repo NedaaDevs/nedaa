@@ -9,8 +9,12 @@ jest.mock("expo-sqlite/kv-store", () => ({
     removeItem: jest.fn(async () => {}),
   },
 }));
+const mockEvent = jest.fn();
 jest.mock("@/utils/appLogger", () => ({
-  AppLogger: { create: () => ({ i: jest.fn(), w: jest.fn(), e: jest.fn(), d: jest.fn() }) },
+  AppLogger: {
+    event: (...args: unknown[]) => mockEvent(...args),
+    create: () => ({ i: jest.fn(), w: jest.fn(), e: jest.fn(), d: jest.fn() }),
+  },
 }));
 // Saved surahs, as "<recitation id>/<surah>".
 const mockSaved = new Set<string>();
@@ -25,7 +29,9 @@ jest.mock("@/stores/quranDownload", () => ({
   useQuranDownloadStore: { getState: () => ({ revision: 0 }) },
 }));
 jest.mock("@/stores/quran", () => ({ useQuranStore: { getState: () => ({}) } }));
-jest.mock("@/services/quran-content-db", () => ({ QuranContentDB: {} }));
+jest.mock("@/services/quran-content-db", () => ({
+  QuranContentDB: { getSurah: async () => ({ ayahCount: 2 }) },
+}));
 // Whether the manifest request comes back empty, as a failed one does.
 const mockManifest = { missing: false };
 jest.mock("@/services/quran-manifest", () => ({
@@ -64,6 +70,7 @@ import {
   AUDIO_REPEAT,
   AUDIO_STATE,
 } from "@/constants/AudioEngine";
+import { LOG_EVENT } from "@/constants/LogEvents";
 import { audioEngine } from "@/services/audio/audioEngine";
 import { audioEngineFake, expectSentInOrder } from "@/test-helpers/audioEngineFake";
 import { trackPlay } from "@/services/quran-audio/playStats";
@@ -1131,4 +1138,37 @@ describe("the timer", () => {
 
     expectSentInOrder(audioEngineFake.commands, "volume:0.5", "volume:1", "clear");
   });
+});
+
+it("logs the first accepted progress sample for each ayah", async () => {
+  await expect(quranAudioPlayer.playFromHere(KAHF, 1)).resolves.toBe(true);
+  audioEngineFake.state(AUDIO_STATE.PLAYING);
+  for (const index of [0, 1, 0]) {
+    audioEngineFake.track(index, AUDIO_CAUSE.USER);
+    audioEngineFake.progress(2, 10);
+    audioEngineFake.progress(3, 10);
+  }
+  expect(mockEvent.mock.calls.filter(([event]) => event === LOG_EVENT.AUDIO_AYAH_PROGRESS)).toEqual(
+    [
+      [
+        LOG_EVENT.AUDIO_AYAH_PROGRESS,
+        { surah: KAHF, ayah: 1, position_ms: 2000, duration_ms: 10000 },
+      ],
+      [
+        LOG_EVENT.AUDIO_AYAH_PROGRESS,
+        { surah: KAHF, ayah: 2, position_ms: 2000, duration_ms: 10000 },
+      ],
+    ]
+  );
+});
+
+it("logs a reader start failure with surah and ayah numbers", async () => {
+  const error = new Error("track failed");
+  audioEngineFake.fail("jump", error);
+  await expect(quranAudioPlayer.playAyah(KAHF, 2)).resolves.toBe(false);
+  expect(mockEvent).toHaveBeenCalledWith(
+    LOG_EVENT.AUDIO_QURAN_TRACK_FAILED,
+    { surah: KAHF, ayah: 2 },
+    error
+  );
 });

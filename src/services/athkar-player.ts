@@ -1,3 +1,10 @@
+import { AUDIO_LOG_OPERATION } from "@/constants/logEvents/audio";
+import { LOG_EVENT } from "@/constants/LogEvents";
+import {
+  createAudioLog,
+  logAudioOperationFailure,
+  tryAudioLog,
+} from "@/services/audio/audioLogging";
 import { SMART_PAUSE, getThikrId } from "@/constants/AthkarAudio";
 import { ATHKAR_TYPE } from "@/constants/Athkar";
 import {
@@ -23,7 +30,7 @@ import type { Athkar, AthkarSessionType } from "@/types/athkar";
 import i18n from "@/localization/i18n";
 import { textIndexAt, textTurnAt, toSessionItems } from "@/utils/athkarSession";
 
-const log = AppLogger.create("athkar-audio");
+const log = createAudioLog("athkar-audio");
 
 // One file's recitation: a plain athkar loops it `repeatTarget` times;
 // a group has one step per count, playing the text that count shows.
@@ -306,7 +313,7 @@ class AthkarPlayer {
     try {
       await this.channel.setRate(this.store.playbackRate);
     } catch (error) {
-      log.w("Player", `syncRate failed: ${(error as Error)?.message}`);
+      logAudioOperationFailure(AUDIO_LOG_OPERATION.SYNC_RATE, error);
     }
   }
 
@@ -379,7 +386,7 @@ class AthkarPlayer {
       if (this.plan !== built) return;
       log.w("Player", "startAndJumpTo: no track started");
     } catch (error) {
-      log.w("Player", `startAndJumpTo failed: ${error instanceof Error ? error.message : error}`);
+      logAudioOperationFailure(AUDIO_LOG_OPERATION.START_AND_JUMP, error);
     }
     // A failed start leaves no queue and no loading dhikr, so the next can run.
     await this.teardown();
@@ -409,7 +416,13 @@ class AthkarPlayer {
       await this.channel.jumpTo(index);
       await this.channel.play();
     } catch (error) {
-      log.w("Player", `playStep(${index}) failed: ${(error as Error)?.message}`);
+      tryAudioLog(() =>
+        AppLogger.event(
+          LOG_EVENT.AUDIO_TRACK_FAILED,
+          { owner: AUDIO_OWNER.ATHKAR, track: index + 1 },
+          error
+        )
+      );
       started = false;
     } finally {
       this.advancing = false;

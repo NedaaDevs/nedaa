@@ -1,4 +1,4 @@
-import { PermissionsAndroid, Platform } from "react-native";
+import { AppState, PermissionsAndroid, Platform } from "react-native";
 import {
   AudioDevices,
   AudioRoutePicker,
@@ -7,6 +7,7 @@ import {
 } from "react-native-nitro-player";
 import type {
   Reason,
+  TAudioOutputChangeReason,
   RepeatMode,
   TAudioOutput,
   TAudioOutputType,
@@ -29,6 +30,18 @@ import {
   type AudioRepeat,
   type AudioState,
 } from "@/constants/AudioEngine";
+import { APP_STATE } from "@/constants/AppState";
+import {
+  AUDIO_LOG_OPERATION,
+  AUDIO_PAUSE_REASON,
+  type AudioPauseReason,
+} from "@/constants/logEvents/audio";
+import { LOG_EVENT } from "@/constants/LogEvents";
+import {
+  createAudioLog,
+  logAudioOperationFailure,
+  tryAudioLog,
+} from "@/services/audio/audioLogging";
 import { PlatformType } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { AppLogger } from "@/utils/appLogger";
@@ -37,7 +50,7 @@ import { atTrackEnd } from "@/services/audio/progressTick";
 // The only module that talks to the audio library. Services take turns on its
 // one player through channels; a library change stays inside this file.
 
-const log = AppLogger.create("audio-engine");
+const log = createAudioLog("audio-engine");
 
 export type AudioTrack = {
   url: string;
@@ -161,6 +174,12 @@ let pending = 0;
 // outside a failed track leaves it paused, so a bad track cannot loop.
 let replayedAlone = false;
 
+const OUTPUT_DISCONNECTED = "device_disconnected" satisfies TAudioOutputChangeReason;
+const PAUSE_ROUTE_WINDOW_MS = 500;
+let observedState: AudioState | null = null;
+let disconnectedAt: number | null = null;
+let pauseRequests = 0;
+
 const ownerEvents = (): AudioEvents | undefined => (owner ? events[owner] : undefined);
 
 const idOf = (index: number) => `${queue}:${index}`;
@@ -189,6 +208,56 @@ const waitFor = async <T>(call: () => Promise<T>): Promise<T> => {
   } finally {
     pending -= 1;
   }
+};
+
+const requestPause = (): Promise<void> => {
+  const by = owner;
+  const track = current + 1;
+  const failedPause = (error: unknown): void => {
+    pauseRequests -= 1;
+    if (by)
+      tryAudioLog(() => AppLogger.event(LOG_EVENT.AUDIO_PAUSE_FAILED, { owner: by, track }, error));
+  };
+  pauseRequests += 1;
+  try {
+    const paused = TrackPlayer.pause();
+    void paused.then(() => {
+      pauseRequests -= 1;
+    }, failedPause);
+    return paused;
+  } catch (error) {
+    failedPause(error);
+    throw error;
+  }
+};
+
+const logPlaybackState = (state: AudioState, cause?: AudioCause): void => {
+  const previous = observedState;
+  observedState = state;
+  if (!owner) return;
+  const by = owner;
+  if (state !== AUDIO_STATE.PAUSED && cause !== AUDIO_CAUSE.ERROR) return;
+  if ((previous === AUDIO_STATE.PAUSED || failed !== null) && cause !== AUDIO_CAUSE.ERROR) return;
+  const route = disconnectedAt !== null && Date.now() - disconnectedAt <= PAUSE_ROUTE_WINDOW_MS;
+  disconnectedAt = null;
+  let reason: AudioPauseReason = AUDIO_PAUSE_REASON.UNKNOWN;
+  if (cause === AUDIO_CAUSE.ERROR) reason = AUDIO_PAUSE_REASON.ERROR;
+  else if (cause === AUDIO_CAUSE.END) reason = AUDIO_PAUSE_REASON.END;
+  else if (route && pauseRequests === 0) reason = AUDIO_PAUSE_REASON.ROUTE_CHANGE;
+  else if (cause === AUDIO_CAUSE.USER || pauseRequests > 0) reason = AUDIO_PAUSE_REASON.USER;
+  else if (!cause && (previous === AUDIO_STATE.PLAYING || previous === AUDIO_STATE.BUFFERING))
+    reason = AUDIO_PAUSE_REASON.INTERRUPTION;
+  tryAudioLog(() =>
+    AppLogger.event(LOG_EVENT.AUDIO_PAUSED, {
+      owner: by,
+      track: current + 1,
+      reason,
+      inferred:
+        reason === AUDIO_PAUSE_REASON.ROUTE_CHANGE ||
+        reason === AUDIO_PAUSE_REASON.INTERRUPTION ||
+        (reason === AUDIO_PAUSE_REASON.USER && cause !== AUDIO_CAUSE.USER),
+    })
+  );
 };
 
 // ── Outside moves and the system's media card ──
@@ -221,7 +290,7 @@ const onCardButton = (buttonId: string, track: TrackItem): void => {
   const handler = indexOf(track.id) !== null ? ownerEvents()?.onCommand : undefined;
   log.i("Player", `card ${command} for ${owner ?? "no one"}${handler ? "" : "; paused"}`);
   if (handler) handler(command);
-  else void waitFor(() => TrackPlayer.pause()).catch(() => {});
+  else void waitFor(requestPause).catch(() => {});
 };
 
 // iOS keeps the last track on the lock screen after a queue is deleted; the
@@ -239,7 +308,7 @@ const applyCard = (): Promise<void> => {
       await TrackPlayer.configure({ showInNotification: shown });
       cardShown = shown;
     } catch (error) {
-      log.w("Player", `card ${shown ? "show" : "hide"} failed: ${String(error)}`);
+      logAudioOperationFailure(AUDIO_LOG_OPERATION.CARD, error);
     }
   });
   return cardChain;
@@ -306,11 +375,15 @@ const replay = async (by: AudioOwner): Promise<boolean> => {
 
 // The library may move to the next track after an error; the engine pauses
 // it there, and the next play goes back to the track that failed.
-const halt = (state: TrackPlayerState, reason: Reason): void => {
+const halt = (): void => {
   failed = current;
   expected = null;
-  log.w("Player", `${owner} track ${current} failed (state=${state} reason=${reason}); paused`);
-  void waitFor(() => TrackPlayer.pause()).catch(() => {});
+  const by = owner;
+  if (by)
+    tryAudioLog(() =>
+      AppLogger.event(LOG_EVENT.AUDIO_TRACK_FAILED, { owner: by, track: current + 1 })
+    );
+  void waitFor(requestPause).catch(() => {});
 };
 
 // A play from outside the app after an error resumes the track that failed.
@@ -320,7 +393,7 @@ const resume = (): void => {
   log.i("Player", `${by} resumed from outside; replaying track ${failed}`);
   void (async () => {
     if (await replay(by)) await waitFor(() => TrackPlayer.play());
-  })().catch((error) => log.w("Player", `${by} resume failed: ${String(error)}`));
+  })().catch((error) => logAudioOperationFailure(AUDIO_LOG_OPERATION.RESUME, error));
 };
 
 const onPlaybackStateChange = (nitroState: TrackPlayerState, reason?: Reason): void => {
@@ -330,7 +403,7 @@ const onPlaybackStateChange = (nitroState: TrackPlayerState, reason?: Reason): v
   if (failed !== null) {
     if (state === AUDIO_STATE.PLAYING && pending === 0) {
       if (replayedAlone) {
-        void waitFor(() => TrackPlayer.pause()).catch(() => {});
+        void waitFor(requestPause).catch(() => {});
         return;
       }
       replayedAlone = true;
@@ -338,7 +411,8 @@ const onPlaybackStateChange = (nitroState: TrackPlayerState, reason?: Reason): v
     } else if (cause === AUDIO_CAUSE.ERROR) return;
     else if (state !== AUDIO_STATE.PAUSED && state !== AUDIO_STATE.STOPPED) return;
   } else if (cause === AUDIO_CAUSE.ERROR && reason && playlistId) {
-    halt(nitroState, reason);
+    logPlaybackState(state, cause);
+    halt();
   }
   if (state === AUDIO_STATE.STOPPED && cause === AUDIO_CAUSE.END) {
     if (ended) return;
@@ -351,6 +425,7 @@ const onPlaybackStateChange = (nitroState: TrackPlayerState, reason?: Reason): v
     ended = false;
     rereadOutputs();
   }
+  if (cause !== AUDIO_CAUSE.ERROR) logPlaybackState(state, cause);
   ownerEvents()?.onState?.(state, cause);
 };
 
@@ -382,6 +457,22 @@ const start = (): Promise<void> => {
       i18n.on("languageChanged", () => {
         void TrackPlayer.configure({ notificationButtons: cardButtons() }).catch(() => {});
       });
+      tryAudioLog(() => {
+        AppState.addEventListener("change", (next) => {
+          const by = owner;
+          const track = (sounding ?? current) + 1;
+          const state = observedState;
+          if (next === APP_STATE.BACKGROUND && armed && by && state) {
+            tryAudioLog(() =>
+              AppLogger.event(LOG_EVENT.AUDIO_BACKGROUNDED, {
+                owner: by,
+                track,
+                state,
+              })
+            );
+          }
+        });
+      });
       listening = true;
     }
     log.i("Session", "configuring audio session (first activation)");
@@ -411,6 +502,8 @@ const dropQueue = (): Promise<void> => {
   playlistId = null;
   queue += 1;
   armed = false;
+  observedState = null;
+  disconnectedAt = null;
   ended = false;
   failed = null;
   expected = null;
@@ -437,11 +530,11 @@ const acquire = async (by: AudioOwner): Promise<void> => {
   if (outgoing) {
     log.i("Session", `evicting ${outgoing} for ${by}`);
     // Paused first, so its audio stops even if its teardown is slow or fails.
-    await TrackPlayer.pause().catch(() => {});
+    await requestPause().catch(() => {});
     try {
       await events[outgoing]?.onEvict?.();
     } catch (error) {
-      log.w("Session", `${outgoing} teardown failed: ${String(error)}`);
+      logAudioOperationFailure(AUDIO_LOG_OPERATION.EVICT, error);
     }
   }
   owner = by;
@@ -554,7 +647,7 @@ const setRate = async (by: AudioOwner, rate: number): Promise<void> => {
 const clear = async (by: AudioOwner): Promise<void> => {
   if (!allowed(by, "clear")) return;
   loads += 1;
-  const paused = waitFor(() => TrackPlayer.pause()).catch(() => {});
+  const paused = waitFor(requestPause).catch(() => {});
   await Promise.all([paused, dropQueue(), hideCard()]);
 };
 
@@ -569,7 +662,7 @@ const channel = (by: AudioOwner, handlers: AudioEvents): AudioChannel => {
     load: (tracks, options) => load(by, tracks, options),
     play: () => play(by),
     pause: async () => {
-      if (allowed(by, "pause")) await waitFor(() => TrackPlayer.pause());
+      if (allowed(by, "pause")) await waitFor(requestPause);
     },
     seek: (position) => seek(by, position),
     jumpTo: (index) => jumpTo(by, index),
@@ -627,7 +720,7 @@ const learnOutputs = (next: AudioOutput[]): void => {
     try {
       listener(next);
     } catch (error) {
-      log.w("Output", `an outputs listener failed: ${String(error)}`);
+      logAudioOperationFailure(AUDIO_LOG_OPERATION.OUTPUT_LISTENER, error);
     }
   });
 };
@@ -636,7 +729,7 @@ const readOutputs = (): AudioOutput[] | null => {
   try {
     return toOutputs(AudioDevices.getCurrentOutputs());
   } catch (error) {
-    log.w("Output", `reading the outputs failed: ${String(error)}`);
+    logAudioOperationFailure(AUDIO_LOG_OPERATION.OUTPUT_READ, error);
     return null;
   }
 };
@@ -646,10 +739,13 @@ const readOutputs = (): AudioOutput[] | null => {
 const hearOutputs = (): void => {
   if (outputsHeard) return;
   try {
-    AudioDevices.onOutputsChange((reported) => learnOutputs(toOutputs(reported)));
+    AudioDevices.onOutputsChange((reported, reason) => {
+      if (owner && reason === OUTPUT_DISCONNECTED) disconnectedAt = Date.now();
+      learnOutputs(toOutputs(reported));
+    });
     outputsHeard = true;
   } catch (error) {
-    log.w("Output", `listening for output changes failed: ${String(error)}`);
+    logAudioOperationFailure(AUDIO_LOG_OPERATION.OUTPUT_SUBSCRIBE, error);
   }
 };
 

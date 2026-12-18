@@ -1,4 +1,7 @@
-import { Platform } from "react-native";
+import { LOG_EVENT } from "@/constants/LogEvents";
+import { AUDIO_LOG_OPERATION, AUDIO_PAUSE_REASON } from "@/constants/logEvents/audio";
+import { APP_STATE } from "@/constants/AppState";
+import { AppState, Platform } from "react-native";
 import type { TAudioOutputType } from "react-native-nitro-player";
 import type * as NitroMock from "react-native-nitro-player/mock";
 
@@ -26,8 +29,9 @@ import type {
 import type * as Fake from "@/test-helpers/audioEngineFake";
 
 jest.mock("react-native-nitro-player", () => jest.requireActual("react-native-nitro-player/mock"));
+const mockEvent = jest.fn();
 const mockLog = { d: jest.fn(), i: jest.fn(), w: jest.fn(), e: jest.fn() };
-jest.mock("@/utils/appLogger", () => ({ AppLogger: { create: () => mockLog } }));
+jest.mock("@/utils/appLogger", () => ({ AppLogger: { create: () => mockLog, event: mockEvent } }));
 
 // One driver per engine: the real one on the library's mock, and the fake.
 // The contract runs over both; "the engine on the library" is real-only.
@@ -1101,6 +1105,88 @@ describe("the engine on the library", () => {
     Platform.OS = PlatformType.IOS;
   });
 
+  it.each([
+    [AUDIO_CAUSE.USER, AUDIO_PAUSE_REASON.USER],
+    [undefined, AUDIO_PAUSE_REASON.INTERRUPTION],
+    [AUDIO_CAUSE.ERROR, AUDIO_PAUSE_REASON.ERROR],
+  ])("logs a pause from outside (%s)", async (cause, reason) => {
+    const onState = jest.fn();
+    const quran = engine.channel(AUDIO_OWNER.QURAN, { onState });
+    await quran.acquire();
+    await quran.load(TRACKS, { repeat: AUDIO_REPEAT.OFF });
+    driver.track(1);
+    driver.state(AUDIO_STATE.PLAYING);
+    driver.state(AUDIO_STATE.PAUSED, cause);
+    expect(onState).toHaveBeenLastCalledWith(AUDIO_STATE.PAUSED, cause);
+    expect(mockEvent).toHaveBeenCalledWith(LOG_EVENT.AUDIO_PAUSED, {
+      owner: AUDIO_OWNER.QURAN,
+      track: 2,
+      reason,
+      inferred: !cause,
+    });
+    if (cause === AUDIO_CAUSE.ERROR) {
+      expect(mockEvent).toHaveBeenCalledWith(LOG_EVENT.AUDIO_TRACK_FAILED, {
+        owner: AUDIO_OWNER.QURAN,
+        track: 2,
+      });
+    }
+  });
+
+  it("logs a pause after an output disconnect", async () => {
+    const quran = engine.channel(AUDIO_OWNER.QURAN, {});
+    await quran.acquire();
+    await quran.load(TRACKS, { repeat: AUDIO_REPEAT.OFF });
+    driver.track(0);
+    driver.state(AUDIO_STATE.PLAYING);
+    listenerOf(nitro.AudioDevices.onOutputsChange)([], "device_disconnected");
+    driver.state(AUDIO_STATE.PAUSED);
+    expect(mockEvent).toHaveBeenCalledWith(LOG_EVENT.AUDIO_PAUSED, {
+      owner: AUDIO_OWNER.QURAN,
+      track: 1,
+      reason: AUDIO_PAUSE_REASON.ROUTE_CHANGE,
+      inferred: true,
+    });
+  });
+
+  it("logs the sounding track on background and preserves a failed pause when logging throws", async () => {
+    const subscribe = jest.spyOn(AppState, "addEventListener");
+    try {
+      const onState = jest.fn();
+      const quran = engine.channel(AUDIO_OWNER.QURAN, { onState });
+      await quran.acquire();
+      await quran.load(TRACKS, { repeat: AUDIO_REPEAT.OFF });
+      driver.track(1);
+      driver.state(AUDIO_STATE.PLAYING);
+      subscribe.mock.calls.at(-1)?.[1](APP_STATE.BACKGROUND);
+      expect(mockEvent).toHaveBeenCalledWith(LOG_EVENT.AUDIO_BACKGROUNDED, {
+        owner: AUDIO_OWNER.QURAN,
+        track: 2,
+        state: AUDIO_STATE.PLAYING,
+      });
+      const error = new Error("pause failed");
+      nitro.TrackPlayer.pause.mockRejectedValueOnce(error);
+      mockEvent.mockImplementationOnce(() => {
+        throw new Error("logger failed");
+      });
+      await expect(quran.pause()).rejects.toBe(error);
+      expect(mockEvent).toHaveBeenCalledWith(
+        LOG_EVENT.AUDIO_PAUSE_FAILED,
+        {
+          owner: AUDIO_OWNER.QURAN,
+          track: 2,
+        },
+        error
+      );
+      mockEvent.mockImplementationOnce(() => {
+        throw new Error("logger failed");
+      });
+      driver.state(AUDIO_STATE.PAUSED, AUDIO_CAUSE.USER);
+      expect(onState).toHaveBeenLastCalledWith(AUDIO_STATE.PAUSED, AUDIO_CAUSE.USER);
+    } finally {
+      subscribe.mockRestore();
+    }
+  });
+
   describe("its start", () => {
     it("deletes the playlists saved by an earlier launch before any load", async () => {
       nitro.PlayerQueue.getAllPlaylists.mockReturnValue([
@@ -1433,9 +1519,12 @@ describe("the engine on the library", () => {
       .acquire();
     await engine.channel(AUDIO_OWNER.QURAN, {}).acquire();
 
-    expect(mockLog.w).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.stringMatching(/^athkar teardown failed/)
+    expect(mockEvent).toHaveBeenCalledWith(
+      LOG_EVENT.AUDIO_OPERATION_FAILED,
+      {
+        operation: AUDIO_LOG_OPERATION.EVICT,
+      },
+      new Error("teardown failed")
     );
   });
 
@@ -1480,7 +1569,11 @@ describe("the engine on the library", () => {
       });
 
       expect(engine.outputs()).toEqual([]);
-      expect(mockLog.w).toHaveBeenCalledWith(expect.any(String), expect.stringMatching(/listen/));
+      expect(mockEvent).toHaveBeenCalledWith(
+        LOG_EVENT.AUDIO_OPERATION_FAILED,
+        { operation: AUDIO_LOG_OPERATION.OUTPUT_SUBSCRIBE },
+        expect.any(Error)
+      );
 
       engine.onOutputs(jest.fn());
       expect(nitro.AudioDevices.onOutputsChange).toHaveBeenCalledTimes(2);
@@ -1492,7 +1585,11 @@ describe("the engine on the library", () => {
       });
 
       expect(engine.outputs()).toEqual([]);
-      expect(mockLog.w).toHaveBeenCalledWith(expect.any(String), expect.stringMatching(/outputs/));
+      expect(mockEvent).toHaveBeenCalledWith(
+        LOG_EVENT.AUDIO_OPERATION_FAILED,
+        { operation: AUDIO_LOG_OPERATION.OUTPUT_READ },
+        expect.any(Error)
+      );
     });
   });
 
@@ -1504,9 +1601,9 @@ describe("the engine on the library", () => {
 
     driver.state(AUDIO_STATE.STOPPED, AUDIO_CAUSE.ERROR);
 
-    expect(mockLog.w).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.stringMatching(/^quran track 1 failed /)
-    );
+    expect(mockEvent).toHaveBeenCalledWith(LOG_EVENT.AUDIO_TRACK_FAILED, {
+      owner: AUDIO_OWNER.QURAN,
+      track: 2,
+    });
   });
 });
