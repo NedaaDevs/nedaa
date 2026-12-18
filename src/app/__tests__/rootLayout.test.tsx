@@ -8,7 +8,7 @@ import * as SplashScreen from "expo-splash-screen";
 
 import RootLayout from "@/app/_layout";
 import { rootScreenLayout } from "@/components/navigation/screen-edge";
-import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { BACK_DESTINATION, TAB_GROUP } from "@/constants/BackDestinations";
 import { ROOT_FRAME_ID } from "@/constants/Navigation";
 import { PHASE, type Phase } from "@/constants/Phase";
 import { SPLASH_EXIT, SPLASH_PART } from "@/constants/Splash";
@@ -333,6 +333,13 @@ describe("RootLayout screens", () => {
       ({ name }) => name === BACK_DESTINATION.ATHKAR_FOCUS.route
     );
     expect(focus?.options?.gestureEnabled).toBe(false);
+  });
+
+  it("turns the edge swipe off on the tabs, where a swipe turns the Mushaf's page", async () => {
+    await renderRoot();
+
+    const tabs = mockSeen.screens?.find(({ name }) => name === TAB_GROUP);
+    expect(tabs?.options?.gestureEnabled).toBe(false);
   });
 
   it("slides every page in on a wide window, a list's page too", async () => {

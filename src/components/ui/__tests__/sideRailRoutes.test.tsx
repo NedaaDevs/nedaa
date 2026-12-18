@@ -4,6 +4,7 @@ import { rootScreenLayout } from "@/components/navigation/screen-edge";
 import { useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { router, Stack } from "expo-router";
+import { Tabs } from "expo-router/js-tabs";
 import { renderRouter, screen } from "expo-router/testing-library";
 import { act, fireEvent, within } from "@testing-library/react-native";
 import { getTokenValue } from "tamagui";
@@ -21,12 +22,12 @@ import { DEVICE_CLASS, useDeviceClass } from "@/hooks/useDeviceClass";
 import { usePaneWidth } from "@/hooks/usePaneLayout";
 import { FoldProvider } from "@/hooks/useFold";
 import { reportRegions, resetRegions } from "@/test-helpers/reservedRegionsMock";
-import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { BACK_DESTINATION, TAB_GROUP } from "@/constants/BackDestinations";
 import { AppHiddenContext } from "@/contexts/AppHiddenContext";
 import i18n from "@/localization/i18n";
 import { ThemeProvider } from "@/test-helpers/theme";
 import { PHONE, WINDOWS, setWindow } from "@/test-helpers/window";
-import { AppDirection } from "@/enums/app";
+import { AppDirection, OpeningTab } from "@/enums/app";
 import { useToastFloorStore } from "@/stores/toastFloor";
 import { YOGA_ERRATA, layOutHost } from "@/test-helpers/yogaPlacement";
 
@@ -175,6 +176,40 @@ describe("the tabs while a page is open beside its list", () => {
     expect(screen.getByTestId(SIDE_RAIL_PART.COLUMN)).toBeOnTheScreen();
     expect(screen.getByDisplayValue(MESSAGE)).toBeOnTheScreen();
     expect(screen.getByTestId(SCROLL)).toBe(scroll);
+  });
+
+  // A second tabs screen over the page would leave the page under it.
+  it.each([
+    ["another tab", "a11y.tab.athkar", BACK_DESTINATION.ATHKAR],
+    ["the open tab", "a11y.tab.home", BACK_DESTINATION.HOME],
+  ] as const)("closes the page when %s is pressed", async (_name, label, tab) => {
+    const { HOME, ATHKAR, SETTINGS_FEEDBACK } = BACK_DESTINATION;
+    await setWindow(IPAD_TURNED);
+    const app = await renderRouter(
+      {
+        [LAYOUT]: () => (
+          <Stack screenOptions={{ headerShown: false }} screenLayout={rootScreenLayout} />
+        ),
+        [`${TAB_GROUP}/${LAYOUT}`]: () => (
+          <Tabs tabBar={() => null}>
+            <Tabs.Screen name="index" />
+            <Tabs.Screen name={OpeningTab.ATHKAR} />
+          </Tabs>
+        ),
+        [HOME.route]: () => <Text>{HOME.route}</Text>,
+        [ATHKAR.route]: () => <Text>{ATHKAR.route}</Text>,
+        [SETTINGS_FEEDBACK.route]: () => <Text>{SETTINGS_FEEDBACK.route}</Text>,
+      },
+      { initialUrl: HOME.href as string, wrapper: ThemeProvider }
+    );
+    await act(() => router.push(SETTINGS_FEEDBACK.href));
+    const rail = within(screen.getByTestId(SIDE_RAIL_PART.RAIL));
+
+    await act(() => fireEvent.press(rail.getByRole("tab", { name: i18n.t(label) })));
+
+    const root = app.getRouterState()?.routes[0].state;
+    expect(root?.routes.map(({ name }) => name)).toEqual([TAB_GROUP]);
+    expect(screen.getByText(tab.route)).toBeOnTheScreen();
   });
 
   it("keeps them in a rail on a wide window", async () => {

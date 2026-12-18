@@ -130,7 +130,8 @@ function AppShell({ launchedByAlert }: { launchedByAlert: boolean }) {
                     screenOptions={{ headerShown: false }}
                     layout={historyStackLayout}
                     screenLayout={rootScreenLayout}>
-                    <Stack.Screen name={TAB_GROUP} />
+                    {/* The Mushaf turns pages by swipe; iOS's back swipe would leave it. */}
+                    <Stack.Screen name={TAB_GROUP} options={{ gestureEnabled: false }} />
                     {/* Focus counts by swipes; iOS's edge swipe would close it. */}
                     <Stack.Screen
                       name={BACK_DESTINATION.ATHKAR_FOCUS.route}

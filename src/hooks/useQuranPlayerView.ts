@@ -179,7 +179,7 @@ export const useQuranPlayerView = (): AudioPlayerView | null => {
       : undefined,
     onOpenInReader: listening
       ? () => {
-          router.navigate(BACK_DESTINATION.QURAN.href);
+          router.dismissTo(BACK_DESTINATION.QURAN.href);
           void openQuranReminderTarget({ surah });
         }
       : undefined,

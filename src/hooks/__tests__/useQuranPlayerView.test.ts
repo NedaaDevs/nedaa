@@ -45,8 +45,8 @@ jest.mock("@/services/quran-audio/quranReciterRegistry", () => ({
     localizedName: () => "Abdullah Al-Zahrani",
   },
 }));
-const mockNavigate = jest.fn();
-jest.mock("expo-router", () => ({ router: { navigate: (href: string) => mockNavigate(href) } }));
+const mockDismissTo = jest.fn();
+jest.mock("expo-router", () => ({ router: { dismissTo: (href: string) => mockDismissTo(href) } }));
 const mockOpenAt = jest.fn();
 jest.mock("@/utils/notificationDeepLink", () => ({
   openQuranReminderTarget: (data: { surah?: number }) => mockOpenAt(data),
@@ -326,7 +326,7 @@ describe("useQuranPlayerView", () => {
     listening();
     (await view()).current!.onOpenInReader!();
 
-    expect(mockNavigate).toHaveBeenCalledWith("/quran");
+    expect(mockDismissTo).toHaveBeenCalledWith("/quran");
     expect(mockOpenAt).toHaveBeenCalledWith({ surah: KAHF });
     expect(player.stop).not.toHaveBeenCalled();
     expect(player.pause).not.toHaveBeenCalled();

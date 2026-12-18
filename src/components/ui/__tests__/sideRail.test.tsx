@@ -19,6 +19,7 @@ import {
 import { APPLE_EDGE, TAB_EDGE, TAB_PLACE, type TabPlacement } from "@/constants/TabPlacement";
 import { TAB_BAR_ITEM_PART, TabBarItem } from "@/components/ui/tab-bar-item";
 import { tabIcon } from "@/components/ui/tab-bar-item/tabIcon";
+import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { PANES } from "@/constants/Panes";
 import { AppDirection, OpeningTab } from "@/enums/app";
 import { usePaneLayout } from "@/hooks/usePaneLayout";
@@ -426,11 +427,12 @@ describe("the tab buttons", () => {
   });
 
   it("leaves a page through the tab open under it", async () => {
-    const navigate = jest.spyOn(router, "navigate").mockImplementation(() => {});
+    const dismissTo = jest.spyOn(router, "dismissTo").mockImplementation(() => {});
     await renderWithTheme(<PageButtons />);
 
     await pressChosen();
 
-    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(dismissTo).toHaveBeenCalledTimes(1);
+    expect(dismissTo).toHaveBeenCalledWith(BACK_DESTINATION.HOME.href);
   });
 });

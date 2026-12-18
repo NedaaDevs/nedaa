@@ -159,11 +159,13 @@ export const TabsRoom = ({ quran, pushed = false, children }: TabsRoomProps) => 
 
 type TabButtons = { items: ReactElement[]; selectedIndex: number };
 
-// The bar's tabs as tab items; `opens` says whether a press on one navigates.
-const useTabItems = (
-  focused: string | undefined,
-  opens: (selected: boolean) => boolean
-): TabButtons => {
+type TabPress = {
+  /** Whether a press on the open tab opens it. */
+  reopens: boolean;
+  open: (href: Href) => void;
+};
+
+const useTabItems = (focused: string | undefined, { reopens, open }: TabPress): TabButtons => {
   const { t } = useTranslation();
   const tabs = useBarTabs();
   const selectionHaptic = useHaptic(HAPTIC_FEEDBACK.SELECTION);
@@ -176,9 +178,9 @@ const useTabItems = (
         icon={tabIcon(tab.name)}
         selected={selected}
         onPress={() => {
-          if (!opens(selected)) return;
+          if (selected && !reopens) return;
           void selectionHaptic();
-          router.navigate(TAB_HREF[tab.name]);
+          open(TAB_HREF[tab.name]);
         }}
       />
     );
@@ -186,13 +188,17 @@ const useTabItems = (
   return { items, selectedIndex: tabs.findIndex((tab) => tab.name === focused) };
 };
 
+const SWITCH_TAB: TabPress = { reopens: false, open: (href) => router.navigate(href) };
+// From a page, navigate would push a second tabs screen over it.
+const LEAVE_PAGE: TabPress = { reopens: true, open: (href) => router.dismissTo(href) };
+
 /** The tab bar's buttons: the open tab's press does nothing, it is already in front. */
 export const useTabBarButtons = (focused: string | undefined): TabButtons =>
-  useTabItems(focused, (selected) => !selected);
+  useTabItems(focused, SWITCH_TAB);
 
-/** The buttons beside a page: every press navigates, the open tab's leaves the page over it. */
+/** The buttons beside a page: every press closes the page, the open tab's too. */
 export const usePageTabButtons = (focused: string | undefined): TabButtons =>
-  useTabItems(focused, () => true);
+  useTabItems(focused, LEAVE_PAGE);
 
 type SideRailProps = {
   /** Inside Apple's side column, below its clock. */
