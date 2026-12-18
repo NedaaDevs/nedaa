@@ -59,7 +59,7 @@ export const withPersistReadLog = <S, P, R>(
           return value;
         };
         const value = storage.getItem(key);
-        return value instanceof Promise ? value.then(observe) : observe(value);
+        return value !== null && "then" in value ? value.then(observe) : observe(value);
       },
     },
     onRehydrateStorage(state) {

@@ -209,7 +209,7 @@ PODS:
     - RNWorklets
   - ExpoNetwork (58.0.6):
     - ExpoModulesCore
-  - ExpoNotifications (58.1.7):
+  - ExpoNotifications (58.1.12):
     - ExpoModulesCore
   - ExpoOrientation (1.0.0):
     - ExpoModulesCore
@@ -3096,7 +3096,7 @@ SPEC CHECKSUMS:
   ExpoModulesWorklets: cbf1f681d196eeda8b23f1f3285645433cebfb2f
   ExpoModulesWorkletsAdapter: c360d4e5d20d1b611b1da241d84d5d827db4627c
   ExpoNetwork: cfb7231304e44a4962719a17cc1fbc1f6bf31b56
-  ExpoNotifications: 490c89589ecd1df1c014f569d833b650b44deac2
+  ExpoNotifications: 893ced405549d508c8682ce6175c5d9eaee18e66
   ExpoOrientation: 005e689b5624c013ec05db18f82d78695ba5ded6
   ExpoRouter: 6aaeaab058f537cb916c80b646c88abec9484bb0
   ExpoSharing: 6a075312411fc3beaeb9a829b29f2656fd764411
