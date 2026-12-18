@@ -465,8 +465,14 @@ const QuranBody = () => {
   }
 
   if (dbState !== QuranDbReadyState.READY) {
-    if (!showDbGate) return null;
-    return <QuranDbGate state={dbState} quranTheme={quranTheme} onRetry={retryDb} />;
+    return (
+      <QuranDbGate
+        state={dbState}
+        showLoading={showDbGate}
+        quranTheme={quranTheme}
+        onRetry={retryDb}
+      />
+    );
   }
 
   // Offer the dark page bundle only while reading a colored edition in dark

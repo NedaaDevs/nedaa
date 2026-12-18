@@ -1,6 +1,7 @@
 import { useLayoutEffect } from "react";
 import { act, renderHook } from "@testing-library/react-native";
 
+import { QuranDbReadyState } from "@/enums/quran";
 import { useQuranContentDbReady } from "@/hooks/useQuranContentDbReady";
 import { QuranContentDB } from "@/services/quran-content-db";
 
@@ -52,6 +53,18 @@ describe("Quran content DB gate", () => {
 
     const { result } = await renderHook(useQuranContentDbReady);
 
+    expect(result.current.showGate).toBe(true);
+  });
+  it("shows loading immediately when retrying an open error", async () => {
+    mockOpen
+      .mockRejectedValueOnce(new Error("SQLite open failed"))
+      .mockImplementation(() => new Promise(() => {}));
+    const { result } = await renderHook(useQuranContentDbReady);
+
+    expect(result.current.state).toBe(QuranDbReadyState.ERROR);
+    await act(() => result.current.retry());
+
+    expect(result.current.state).toBe(QuranDbReadyState.LOADING);
     expect(result.current.showGate).toBe(true);
   });
 });
