@@ -6,7 +6,6 @@ type Subject = Pick<
   typeof import("../index"),
   | "beginBackgroundWork"
   | "endBackgroundWork"
-  | "holdAlarmDbWriteLock"
   | "BACKGROUND_WORK_REFUSED"
   | "BACKGROUND_TIME_EXPIRING_EVENT"
 >;
@@ -64,13 +63,5 @@ describe("background work", () => {
     );
     expect(beginBackgroundWork("nedaa.db")).toBeNull();
     expect(() => endBackgroundWork(12)).not.toThrow();
-  });
-});
-
-describe("holdAlarmDbWriteLock", () => {
-  it.each([true, false])("reports cutShort %p from the native hold", async (cutShort) => {
-    const native = { debugHoldAlarmDbWriteLock: jest.fn(async () => ({ cutShort })) };
-    const { holdAlarmDbWriteLock } = loadWith(native, "ios");
-    await expect(holdAlarmDbWriteLock(60)).resolves.toEqual({ cutShort });
   });
 });

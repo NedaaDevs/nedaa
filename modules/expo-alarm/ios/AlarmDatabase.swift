@@ -513,106 +513,12 @@ class AlarmDatabase {
         }
         return cleared
     }
-
-    // MARK: - Debug lock hold
-
-    private let debugHoldQueue = DispatchQueue(label: "dev.nedaa.app.alarmdb.debughold", qos: .utility)
-    /// Same bound as the JS side; a huge finite value traps in DispatchTime.
-    private static let debugHoldMaxSeconds: Double = 600
-
-    private struct DebugHold {
-        let db: OpaquePointer
-        let time: AppGroupBackgroundTime
-        let generation: Int
-        let completion: (_ error: String?, _ cutShort: Bool) -> Void
-    }
-
-    /// Read and written on `debugHoldQueue` only.
-    private var debugHold: DebugHold?
-    private var debugHoldGeneration = 0
-
-    /// Holds a write lock on its own connection for `seconds`, then rolls back.
-    /// Runs off `queue`; other alarm DB writes fail once the busy timeout ends.
-    /// When background time runs out first, or iOS grants none, it rolls back
-    /// early (`cutShort`), so the app is never suspended with the lock held.
-    func debugHoldWriteLock(
-        seconds: Double,
-        completion: @escaping (_ error: String?, _ cutShort: Bool) -> Void
-    ) {
-        let maxSeconds = Self.debugHoldMaxSeconds
-        guard seconds.isFinite, seconds > 0, seconds <= maxSeconds else {
-            completion("seconds must be above 0 and at most \(Int(maxSeconds))", false)
-            return
-        }
-        debugHoldQueue.async { [self] in
-            // A second BEGIN would wait out the busy timeout on this queue,
-            // which delays the first hold's ROLLBACK.
-            guard debugHold == nil else {
-                completion("a lock hold is already running", false)
-                return
-            }
-            let generation = debugHoldGeneration + 1
-            debugHoldGeneration = generation
-            let time = AppGroupBackgroundTime(name: "AlarmDatabase.debugHold") { [self] in
-                // Expiry waits on main; the release runs on this queue.
-                debugHoldQueue.async { [self] in
-                    releaseDebugHold(generation: generation, cutShort: true)
-                }
-            }
-            // A new instance is never expiring, so this acquire is not refused.
-            time.acquire(waited: true)
-            guard let db = openDB(attachingTo: time, lockWait: .cutOnExpiry) else {
-                time.release(waited: true)
-                completion("could not open \(dbPath)", false)
-                return
-            }
-            // Without background time the lock is never taken.
-            guard time.hasTime else {
-                time.close(db)
-                time.release(waited: true)
-                completion(nil, true)
-                return
-            }
-            let begin = sqlite3_exec(db, "BEGIN IMMEDIATE", nil, nil, nil)
-            guard begin == SQLITE_OK else {
-                let message = String(cString: sqlite3_errmsg(db))
-                time.close(db)
-                time.release(waited: true)
-                completion("BEGIN IMMEDIATE failed (\(begin)): \(message)", false)
-                return
-            }
-            debugHold = DebugHold(db: db, time: time, generation: generation, completion: completion)
-            // Time may have run out while BEGIN waited.
-            guard time.hasTime else {
-                releaseDebugHold(generation: generation, cutShort: true)
-                return
-            }
-            // asyncAfter parks no thread while the lock is held.
-            debugHoldQueue.asyncAfter(deadline: .now() + seconds) { [self] in
-                releaseDebugHold(generation: generation, cutShort: false)
-            }
-        }
-    }
-
-    /// Rolls hold `generation` back, if it still runs, and reports it.
-    /// Runs on `debugHoldQueue`.
-    private func releaseDebugHold(generation: Int, cutShort: Bool) {
-        guard let hold = debugHold, hold.generation == generation else { return }
-        debugHold = nil
-        let rollback = sqlite3_exec(hold.db, "ROLLBACK", nil, nil, nil)
-        if rollback != SQLITE_OK {
-            PersistentLog.shared.alarm("DB: debug hold ROLLBACK failed (\(rollback))")
-        }
-        hold.time.close(hold.db)
-        hold.time.release(waited: true)
-        hold.completion(nil, cutShort)
-    }
 }
 
 /// Background time while an App Group database is in use. iOS kills an app
 /// suspended while it holds a lock on a file in the App Group (0xdead10cc).
 /// One task covers every user: it begins with the first and ends with the
-/// last. As time runs out, `onExpire` asks waited users (JS, the debug hold)
+/// last. As time runs out, `onExpire` asks waited users (JS)
 /// to stop, and expiry waits up to a second for every user, then ends the
 /// task. Native statements are not interrupted: an interrupted read returns
 /// what an empty table does, and the alarm path would act on that as "no
