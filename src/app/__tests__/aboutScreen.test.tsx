@@ -63,11 +63,6 @@ const ROWS: readonly { titleKey: string; summaryKey: string; to: BackDestination
     summaryKey: "settings.about.helpSummary",
     to: BACK_DESTINATION.SETTINGS_HELP,
   },
-  {
-    titleKey: "feedback.title",
-    summaryKey: "settings.about.feedbackSummary",
-    to: BACK_DESTINATION.SETTINGS_FEEDBACK,
-  },
 ];
 
 const rowName = ({ titleKey, summaryKey }: (typeof ROWS)[number]) =>
@@ -136,11 +131,20 @@ describe("About", () => {
     expect(order).toEqual([...order].sort((a, b) => a - b));
   });
 
-  it("lists privacy, acknowledgements, help and feedback in order", async () => {
+  it("lists privacy, acknowledgements and help in order", async () => {
     await renderAbout();
 
     const labels = screen.getAllByRole("button").map((node) => node.props.accessibilityLabel);
     expect(labels.filter((label) => ROWS.map(rowName).includes(label))).toEqual(ROWS.map(rowName));
+  });
+
+  // Feedback has one home: the Settings root.
+  it("leaves feedback to the Settings root", async () => {
+    await renderAbout();
+
+    expect(
+      screen.queryByRole("button", { name: new RegExp(`^${i18n.t("feedback.title")}`) })
+    ).toBeNull();
   });
 
   it("sets each row's icon on the tinted tile", async () => {

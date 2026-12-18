@@ -54,6 +54,7 @@ const DESTINATIONS: readonly BackDestination[] = [
   BACK_DESTINATION.SETTINGS_ALARM,
   BACK_DESTINATION.SETTINGS_ATHKAR,
   BACK_DESTINATION.SETTINGS_WIDGETS,
+  BACK_DESTINATION.SETTINGS_FEEDBACK,
   BACK_DESTINATION.SETTINGS_ABOUT,
 ];
 
@@ -122,7 +123,10 @@ const LAYOUT: readonly { labelKey: string; rows: readonly Row[] }[] = [
   },
   {
     labelKey: "brand.name",
-    rows: [["settings.about.title", BACK_DESTINATION.SETTINGS_ABOUT]],
+    rows: [
+      ["feedback.title", BACK_DESTINATION.SETTINGS_FEEDBACK],
+      ["settings.about.title", BACK_DESTINATION.SETTINGS_ABOUT],
+    ],
   },
 ];
 
@@ -519,6 +523,12 @@ describe("Settings root summaries", () => {
     await renderSettings();
 
     expect(labelOf("settings.widgets.title")).toBe(i18n.t("settings.widgets.title"));
+  });
+
+  it("says what Send feedback is for", async () => {
+    await renderSettings();
+
+    expect(summaryOf("feedback.title")).toBe(i18n.t("settings.about.feedbackSummary"));
   });
 
   it("sums up About", async () => {

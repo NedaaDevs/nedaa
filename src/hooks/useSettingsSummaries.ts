@@ -69,6 +69,7 @@ export const useSettingsSummaries = ({
       blocked && (morning || evening)
         ? t("settings.summary.athkar.notAllowed")
         : t(ATHKAR_SUMMARY[`${morning}-${evening}`]),
+    [SETTINGS_ROW.FEEDBACK]: t("settings.about.feedbackSummary"),
     [SETTINGS_ROW.ABOUT]: t("settings.summary.about"),
   };
 };
