@@ -5,6 +5,7 @@ import { BACKGROUND_TASK_LOG_EVENT } from "@/constants/logEvents/backgroundTasks
 import { BOOKING_LOG_AREA, BOOKING_LOG_EVENT } from "@/constants/logEvents/booking";
 import { PLACE_TIMES_EVENT } from "@/constants/logEvents/placeAndTimes";
 import { QURAN_LOG_EVENT } from "@/constants/logEvents/quran";
+import { FEEDBACK_LOG_EVENT } from "@/constants/logEvents/feedback";
 
 // Each event names its file, level and fields. A field takes no free text,
 // so nothing the user typed or where they are can reach a log line.
@@ -95,6 +96,7 @@ export const LOG_EVENT = {
   ...BACKGROUND_TASK_LOG_EVENT,
   ...QURAN_LOG_EVENT,
   ...AUDIO_LOG_EVENT,
+  ...FEEDBACK_LOG_EVENT,
   /** One per process that mounts the app. */
   LAUNCH_STARTED: {
     name: "launch.started",

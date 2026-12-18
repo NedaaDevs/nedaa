@@ -31,6 +31,7 @@ import { ScreenHeader } from "@/components/ui/screen-header";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { ALARM_ISSUE_LABEL_KEY } from "@/constants/AlarmHub";
 import { FEEDBACK_AREA, FEEDBACK_STATUS_ID, type FeedbackArea } from "@/constants/Feedback";
+import { FEEDBACK_SEND_SOURCE } from "@/constants/logEvents/feedback";
 import { VStack } from "@/components/ui/vstack";
 import { HStack } from "@/components/ui/hstack";
 import { Box } from "@/components/ui/box";
@@ -64,6 +65,7 @@ import {
 } from "@/types/feedback";
 import { ISSUE_CATEGORIES, type IssueCategory } from "@/utils/alarmReport";
 import { formatFileSizeLocale } from "@/utils/number";
+import { logFeedbackSendFailure } from "@/utils/feedbackLog";
 
 const TYPES: { type: ReportType; icon: typeof Bug; labelKey: string }[] = [
   { type: Report.CRASH, icon: AlertTriangle, labelKey: "feedback.type.crash" },
@@ -218,7 +220,10 @@ const FeedbackScreen = () => {
         setReceiptId(receipt.id);
         setStatus(SEND_STATUS.SUCCESS);
       })
-      .catch(() => setStatus(SEND_STATUS.ERROR));
+      .catch(() => {
+        logFeedbackSendFailure(FEEDBACK_SEND_SOURCE.SETTINGS);
+        setStatus(SEND_STATUS.ERROR);
+      });
     submittingRef.current = false;
   }, [type, logsAttached, logAttachment, buildLogs, image, draft, area, clearSentDraft]);
 

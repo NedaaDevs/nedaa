@@ -32,6 +32,7 @@ import { VStack } from "@/components/ui/vstack";
 import { isAlarmScreenPath } from "@/constants/Alarm";
 import { E2E_ID } from "@/constants/E2E";
 import { CRASH_REPORT_STATUS_ID } from "@/constants/Feedback";
+import { FEEDBACK_SEND_SOURCE } from "@/constants/logEvents/feedback";
 import { useRTL } from "@/contexts/RTLContext";
 import { useCrashPromptTurn } from "@/hooks/useCrashPromptTurn";
 import { useIsOffline } from "@/hooks/useIsOffline";
@@ -44,6 +45,7 @@ import {
   readPendingReport,
 } from "@/utils/crashHandler";
 import { layoutFocus } from "@/utils/layoutFocus";
+import { logFeedbackSendFailure } from "@/utils/feedbackLog";
 
 /** Asks to send the report a crash left; offline, a close keeps it. */
 const CrashReportPrompt = () => {
@@ -139,6 +141,7 @@ const CrashReportPrompt = () => {
       clearPendingReport();
       if (shown.current) setStatus(SEND_STATUS.SUCCESS);
     } catch {
+      logFeedbackSendFailure(FEEDBACK_SEND_SOURCE.CRASH_PROMPT);
       if (shown.current) setStatus(SEND_STATUS.ERROR);
     }
   }, [note, buildLog]);

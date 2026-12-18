@@ -24,6 +24,10 @@ import { Attachment, Tier, type OutgoingAttachment } from "@/types/feedback";
 import { useCrashPromptTurn } from "@/hooks/useCrashPromptTurn";
 import { clearPendingReport, readPendingReport } from "@/utils/crashHandler";
 
+import { LOG_EVENT } from "@/constants/LogEvents";
+import { FEEDBACK_SEND_SOURCE } from "@/constants/logEvents/feedback";
+import { AppLogger } from "@/utils/appLogger";
+
 let mockPathname = "/";
 jest.mock("expo-router", () => ({
   ...jest.requireActual("expo-router"),
@@ -386,6 +390,9 @@ describe("CrashReportPrompt", () => {
     });
 
     it("says the send failed, and says it again when a retry fails", async () => {
+      const event = jest.spyOn(AppLogger, "event").mockImplementation(() => {
+        throw new Error("log sink failed");
+      });
       const retry = later<FeedbackReceipt>();
       jest
         .mocked(submitFeedback)
@@ -402,6 +409,10 @@ describe("CrashReportPrompt", () => {
 
       const said = announce.mock.calls.filter(([text]) => text === t("feedback.error"));
       expect(said).toHaveLength(2);
+      expect(event).toHaveBeenCalledWith(LOG_EVENT.FEEDBACK_SEND_FAILED, {
+        source: FEEDBACK_SEND_SOURCE.CRASH_PROMPT,
+      });
+      event.mockRestore();
     });
 
     it("says the phone is offline", async () => {
