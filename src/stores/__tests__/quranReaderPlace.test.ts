@@ -128,7 +128,7 @@ describe("the reading place in the reader store", () => {
     expect(memoryKv.get(QURAN_STORE_KEY)).toBe(QURAN_2X);
     expect(JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY) ?? "null")).toMatchObject({
       state: { lastRead: { surah: 5, ayah: 77 } },
-      version: 3,
+      version: 4,
     });
   });
 

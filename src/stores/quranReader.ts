@@ -81,6 +81,26 @@ type Persisted = Pick<
   | "usageNoteSeen"
 >;
 
+// Versions 1 to 3 as they were read before the page size was cleared:
+// version 3 keeps every setting, versions 1 and 2 turn the engine on once.
+const migrateToVersion3 = (persisted: object, version: number): Partial<Persisted> => {
+  const saved = persisted as Partial<Persisted>;
+  if (version === 3) return saved;
+  // A follow switch (version 1, or the version 2 that turned the engine
+  // on already) reads as a follow level; that 2 keeps the engine choice.
+  if ("followPages" in persisted) {
+    const { followPages, ...settings } = persisted as Partial<Persisted> & {
+      followPages?: boolean;
+    };
+    return {
+      ...settings,
+      followLevel: followPages === false ? RecitationFollowLevel.OFF : RecitationFollowLevel.VERSE,
+      ...(version === 1 ? { engineEnabled: true } : {}),
+    };
+  }
+  return { ...saved, engineEnabled: true };
+};
+
 // Settings of the engine reader, apart from quran-storage so a 2.x install's
 // stored reader state is never rewritten.
 export const useQuranReaderStore = create<QuranReaderState>()(
@@ -117,7 +137,7 @@ export const useQuranReaderStore = create<QuranReaderState>()(
     }),
     withPersistReadLog({
       name: QURAN_READER_STORE_KEY,
-      version: 3,
+      version: 4,
       storage: createJSONStorage(() => Storage),
       partialize: (state): Persisted => ({
         engineEnabled: state.engineEnabled,
@@ -135,26 +155,14 @@ export const useQuranReaderStore = create<QuranReaderState>()(
         usageNoteSeen: state.usageNoteSeen,
       }),
       // Version 3 turns the engine reader on once: before it, only developer
-      // builds offered the choice. The reader's choice holds from then on.
+      // builds offered the choice. Version 4 clears the stored page size once,
+      // so the first-open choice shows again with the screen's preset picked.
+      // The reader's choices hold from then on.
       migrate: (persisted, version): Partial<Persisted> => {
         if (!persisted || typeof persisted !== "object") return {};
-        const saved = persisted as Partial<Persisted>;
-        if (version === 3) return saved;
-        if (version !== 1 && version !== 2) return {};
-        // A follow switch (version 1, or the version 2 that turned the engine
-        // on already) reads as a follow level; that 2 keeps the engine choice.
-        if ("followPages" in persisted) {
-          const { followPages, ...settings } = persisted as Partial<Persisted> & {
-            followPages?: boolean;
-          };
-          return {
-            ...settings,
-            followLevel:
-              followPages === false ? RecitationFollowLevel.OFF : RecitationFollowLevel.VERSE,
-            ...(version === 1 ? { engineEnabled: true } : {}),
-          };
-        }
-        return { ...saved, engineEnabled: true };
+        if (version === 4) return persisted as Partial<Persisted>;
+        if (version !== 1 && version !== 2 && version !== 3) return {};
+        return { ...migrateToVersion3(persisted, version), pageSize: null };
       },
       // A saved pace this build does not offer reads as none picked, a word
       // look it does not offer as the band.
