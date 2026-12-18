@@ -91,6 +91,6 @@ func exportNativeLogs() -> [[String: String]] {
                 ]
             }
     } catch {
-        return [["error": "Failed to read logs: \(error.localizedDescription)"]]
+        return [["error": "Failed to read logs: \(PersistentLog.errorCode(error))"]]
     }
 }

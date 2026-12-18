@@ -47,7 +47,7 @@ class AlarmBackgroundTaskManager {
             try BGTaskScheduler.shared.submit(request)
             PersistentLog.shared.alarm("BGTask scheduled for \(earliestDate) (alarm: \(alarmId.prefix(8)))")
         } catch {
-            PersistentLog.shared.alarm("BGTask schedule failed: \(error.localizedDescription)")
+            PersistentLog.shared.alarm("BGTask schedule failed: \(PersistentLog.errorCode(error))")
         }
     }
 
