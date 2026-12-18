@@ -22,6 +22,7 @@ module.exports = {
       ...base,
       displayName: "app",
       setupFiles: ["<rootDir>/jest.setup.js"],
+      setupFilesAfterEnv: ["<rootDir>/jest.afterEnv.js"],
       testPathIgnorePatterns: ["/node_modules/", "/scripts/", "/fixtures/", LIBRARY_TEST],
     },
     {
