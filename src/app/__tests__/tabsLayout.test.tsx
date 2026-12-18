@@ -33,6 +33,7 @@ import type { Fold } from "@/hooks/useFold";
 import type { VerticalBarEdgeIOS } from "expo-status-bar";
 import type { TabBarScroll } from "@/contexts/TabBarScrollContext";
 import { RAIL_PLAYER_ID, SIDE_RAIL_PART } from "@/components/ui/side-rail";
+import { ScreenSky, SKY_PART } from "@/components/ui/sky-background";
 import { APPLE_EDGE } from "@/constants/TabPlacement";
 import { NARROW, PANE_PART, PanePair } from "@/components/ui/pane-pair";
 import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
@@ -568,9 +569,11 @@ const renderWide = ({ stack = false }: { stack?: boolean } = {}) =>
       [`${TAB_GROUP}/${LAYOUT}`]: TabsLayout,
       ...Object.fromEntries(TAB_ROUTES.map((name) => [`${TAB_GROUP}/${name}`, () => null])),
       [BACK_DESTINATION.HOME.route]: () => (
-        <View testID={TODAY} style={{ flex: 1 }}>
-          <PanePair start={<View />} end={<View />} narrow={NARROW.START} />
-        </View>
+        <ScreenSky>
+          <View testID={TODAY} style={{ flex: 1 }}>
+            <PanePair start={<View />} end={<View />} narrow={NARROW.START} />
+          </View>
+        </ScreenSky>
       ),
       [BACK_DESTINATION.QURAN.route]: () => <View testID={READER} style={{ flex: 1 }} />,
       [BACK_DESTINATION.ATHKAR.route]: Counter,
@@ -779,6 +782,9 @@ describe("tabs on a wide window", () => {
         left: atStart ? RAIL : 0,
         width: width - RAIL,
       });
+      // The tabs stand on the screen's own sky.
+      const sky = screen.getByTestId(SKY_PART.CANVAS, { includeHiddenElements: true });
+      expect(at.span(sky)).toEqual({ left: 0, width });
       // The player stands over the page pane the screen lays out.
       expect(at.span(screen.getByTestId(RAIL_PLAYER_ID))).toEqual(
         at.span(screen.getByTestId(PANE_PART.END))

@@ -23,6 +23,7 @@ import { TAB_BAR_POSITION, TAB_PLACE, type TabPlacement } from "@/constants/TabP
 import { TAB_BAR_MORPH, TAB_BAR_MORPH_MODE, TAB_ITEMS, type TabItem } from "@/constants/TabBar";
 
 // Contexts
+import { SideTabsRoomContext } from "@/contexts/SideTabsRoomContext";
 import { TabBarScrollContext, useTabBarScroll } from "@/contexts/TabBarScrollContext";
 
 // Hooks
@@ -264,7 +265,7 @@ const TabsLayout = () => {
   const placement = useTabPlacement(false);
   const sideRoom = besideTabs(placement) ? railWidth() : 0;
   const atEnd = tabsAtEnd(placement);
-  const sceneSide = atEnd ? { paddingEnd: sideRoom } : { paddingStart: sideRoom };
+  const sideTabsRoom = atEnd ? { paddingEnd: sideRoom } : { paddingStart: sideRoom };
   // Start-edge side tabs go before the scene, so a screen reader reaches them first.
   const tabsFirst = sideRoom > 0 && !atEnd;
 
@@ -312,7 +313,6 @@ const TabsLayout = () => {
           const quran = route.name === OpeningTab.QURAN;
           return {
             headerShown: false,
-            sceneStyle: quran || sideRoom === 0 ? undefined : sceneSide,
             tabBarPosition: !quran && tabsFirst ? TAB_BAR_POSITION.FIRST : TAB_BAR_POSITION.LAST,
           };
         }}
@@ -320,7 +320,9 @@ const TabsLayout = () => {
           const quran = props.route.name === OpeningTab.QURAN;
           return (
             <TabsRoom quran={quran}>
-              <FrameInset frame={!quran && tabsFirst}>{tabScreenLayout(props)}</FrameInset>
+              <SideTabsRoomContext value={quran ? null : sideTabsRoom}>
+                <FrameInset frame={!quran && tabsFirst}>{tabScreenLayout(props)}</FrameInset>
+              </SideTabsRoomContext>
             </TabsRoom>
           );
         }}>

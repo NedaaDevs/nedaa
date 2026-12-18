@@ -1,5 +1,11 @@
 import { use, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { useWindowDimensions, type LayoutChangeEvent, type ViewInstance } from "react-native";
+import {
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type LayoutChangeEvent,
+  type ViewInstance,
+} from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 
 import { OpaqueBackground } from "@/components/ui/background";
@@ -14,6 +20,7 @@ import { SKY_PART } from "@/components/ui/sky-background/parts";
 import { SkyPaint } from "@/components/ui/sky-background/SkyPaint";
 import { useBodyOpacity } from "@/components/ui/sky-background/useBodyOpacity";
 import { LiveSkyContext, useLiveSky } from "@/components/ui/sky-background/useLiveSky";
+import { SideTabsRoomContext } from "@/contexts/SideTabsRoomContext";
 import { useScreenLive } from "@/hooks/useScreenLive";
 import { useStatusBarFade } from "@/hooks/useStatusBarFade";
 import { measureNow } from "@/utils/measureNow";
@@ -123,12 +130,20 @@ export const SkyBackground = ({ children, paused = false, decorative = false }: 
   );
 };
 
-const OwnSky = (props: Omit<Props, "paused">) => {
+const OwnSky = ({ children }: Pick<Props, "children">) => {
   const live = useScreenLive();
-  return <SkyBackground {...props} paused={!live} />;
+  const room = use(SideTabsRoomContext);
+  return (
+    <SkyBackground paused={!live}>
+      {/* The sky runs under side tabs; the content stands clear of them. */}
+      {room ? <View style={[styles.fill, room]}>{children}</View> : children}
+    </SkyBackground>
+  );
 };
 
 /** A route's sky: held still while out of focus or hidden by an overlay. */
-export const ScreenSky = ({ children }: Omit<Props, "paused">) =>
+export const ScreenSky = ({ children }: Pick<Props, "children">) =>
   // Panes drawn under one sky share it, so the two halves are one scene.
   use(SkyOccluderContext) ? children : <OwnSky>{children}</OwnSky>;
+
+const styles = StyleSheet.create({ fill: { flex: 1 } });
