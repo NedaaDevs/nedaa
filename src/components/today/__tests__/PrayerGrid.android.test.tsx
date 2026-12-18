@@ -3,6 +3,7 @@ import { screen, within } from "@testing-library/react-native";
 import { PrayerGrid } from "@/components/today/PrayerGrid";
 import { TEXT_END_ROOM } from "@/components/ui/text";
 import { PRAYER_ID } from "@/constants/Prayer";
+import { PANE_WIDTH } from "@/constants/Panes";
 import { PanePairedContext } from "@/contexts/PaneWidthContext";
 import { AppLocale, TextSize } from "@/enums/app";
 import i18n from "@/localization/i18n";
@@ -11,9 +12,12 @@ import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { UTC_DAY } from "@/test-helpers/prayerDay";
-import { PAIR_WIDTH, pairLineOf, ROW_WIDTH, rowLineOf } from "@/test-helpers/prayerRow";
+import { pairLineOf, ROW_WIDTH, rowLineOf } from "@/test-helpers/prayerRow";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { formatPrayerTime } from "@/utils/date";
+
+/** Widths two cards share: a common narrow phone, the narrowest pane. */
+const PAIR_WIDTH = { PHONE: 360, PANE: PANE_WIDTH.MIN } as const;
 
 // Text reads the platform once, at load; this file runs as Android.
 jest.mock("react-native", () => {

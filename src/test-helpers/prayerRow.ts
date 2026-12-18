@@ -3,7 +3,6 @@ import { getTokenValue } from "tamagui";
 import { SCREEN_GUTTER } from "@/components/ui/screen-content";
 import { ICON_SIZES } from "@/components/ui/icon";
 import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
-import { PANE_WIDTH } from "@/constants/Panes";
 import { EXPANDED_MIN_DP } from "@/hooks/useDeviceClass";
 import { endRoomOf, styleOf, type HostElement } from "@/test-helpers/text";
 
@@ -18,11 +17,6 @@ export const ROW_WIDTH = {
 } as const;
 
 export type RowWidth = (typeof ROW_WIDTH)[keyof typeof ROW_WIDTH];
-
-/** Widths two cards share: a common narrow phone, the narrowest pane. */
-export const PAIR_WIDTH = { PHONE: 360, PANE: PANE_WIDTH.MIN } as const;
-
-export type PairWidth = (typeof PAIR_WIDTH)[keyof typeof PAIR_WIDTH];
 
 /** One card of a row across a width, less its gutters and the cards' gaps. */
 const cardWidthIn = (width: number, cards: number) =>
@@ -69,7 +63,7 @@ export const pairLineOf = (
   card: HostElement,
   figure: HostElement,
   period: HostElement,
-  width: PairWidth
+  width: number
 ) => ({
   line: timeLine(figure, period),
   room:
