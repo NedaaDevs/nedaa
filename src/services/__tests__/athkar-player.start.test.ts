@@ -35,13 +35,19 @@ jest.mock("expo-sqlite/kv-store", () => ({
     removeItem: jest.fn(async () => {}),
   },
 }));
+const mockEvent = jest.fn();
 jest.mock("@/utils/appLogger", () => ({
-  AppLogger: { create: () => ({ i: jest.fn(), w: jest.fn(), e: jest.fn(), d: jest.fn() }) },
+  AppLogger: {
+    event: (...args: unknown[]) => mockEvent(...args),
+    create: () => ({ i: jest.fn(), w: jest.fn(), e: jest.fn(), d: jest.fn() }),
+  },
 }));
 
 /* eslint-disable import/first -- imports must follow jest.mock hoisting */
 import { ATHKAR_TYPE } from "@/constants/Athkar";
-import { AUDIO_COMMAND } from "@/constants/AudioEngine";
+import { AUDIO_COMMAND, AUDIO_OWNER } from "@/constants/AudioEngine";
+import { AUDIO_LOG_OPERATION } from "@/constants/logEvents/audio";
+import { LOG_EVENT } from "@/constants/LogEvents";
 import { audioEngine } from "@/services/audio/audioEngine";
 import { athkarPlayer } from "@/services/athkar-player";
 import { reciterRegistry } from "@/services/athkar-reciter-registry";
@@ -86,8 +92,16 @@ afterEach(() => {
 
 describe("starting audio on a dhikr", () => {
   test("a queue that fails to build leaves the player idle, with no dhikr loading", async () => {
-    jest.spyOn(athkarPlayer, "buildQueue").mockRejectedValue(new Error("no queue"));
+    const error = new Error("no queue");
+    jest.spyOn(athkarPlayer, "buildQueue").mockRejectedValue(error);
     await expect(athkarPlayer.startAndJumpTo(ID)).resolves.toBeUndefined();
+    expect(mockEvent).toHaveBeenCalledWith(
+      LOG_EVENT.AUDIO_OPERATION_FAILED,
+      {
+        operation: AUDIO_LOG_OPERATION.START_AND_JUMP,
+      },
+      error
+    );
     expect(state().playerState).toBe(PLAYER_STATE.IDLE);
     expect(state().loadingAthkarId).toBeNull();
   });
@@ -111,8 +125,20 @@ describe("starting audio on a dhikr", () => {
 
   test("a track the player cannot start leaves the player idle, with no dhikr loading", async () => {
     withOneDhikr();
-    audioEngineFake.fail("jump", new Error("no start"));
+    const error = new Error("no start");
+    audioEngineFake.fail("jump", error);
+    mockEvent.mockImplementationOnce(() => {
+      throw new Error("logger failed");
+    });
     await athkarPlayer.startAndJumpTo(ID);
+    expect(mockEvent).toHaveBeenCalledWith(
+      LOG_EVENT.AUDIO_TRACK_FAILED,
+      {
+        owner: AUDIO_OWNER.ATHKAR,
+        track: 1,
+      },
+      error
+    );
     expect(audioEngineFake.commands).toContain("clear");
     expect(audioEngineFake.queue()).toBeNull();
     expect(state().playerState).toBe(PLAYER_STATE.IDLE);

@@ -1,5 +1,6 @@
 import { SAVE_LOG_EVENT } from "@/constants/logEvents/saves";
 import { PERSIST_LOG_EVENT } from "@/constants/logEvents/persist";
+import { AUDIO_LOG_EVENT } from "@/constants/logEvents/audio";
 import { BACKGROUND_TASK_LOG_EVENT } from "@/constants/logEvents/backgroundTasks";
 import { BOOKING_LOG_AREA, BOOKING_LOG_EVENT } from "@/constants/logEvents/booking";
 import { PLACE_TIMES_EVENT } from "@/constants/logEvents/placeAndTimes";
@@ -93,6 +94,7 @@ export type SetupStep = (typeof SETUP_STEP)[keyof typeof SETUP_STEP];
 export const LOG_EVENT = {
   ...BACKGROUND_TASK_LOG_EVENT,
   ...QURAN_LOG_EVENT,
+  ...AUDIO_LOG_EVENT,
   /** One per process that mounts the app. */
   LAUNCH_STARTED: {
     name: "launch.started",

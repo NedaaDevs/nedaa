@@ -1,3 +1,10 @@
+import { AUDIO_LOG_OPERATION } from "@/constants/logEvents/audio";
+import { LOG_EVENT } from "@/constants/LogEvents";
+import {
+  createAudioLog,
+  logAudioOperationFailure,
+  tryAudioLog,
+} from "@/services/audio/audioLogging";
 import {
   AUDIO_CAUSE,
   AUDIO_COMMAND,
@@ -65,7 +72,7 @@ import { getUserAgent } from "@/utils/userAgent";
 import { AppLogger } from "@/utils/appLogger";
 import i18n from "@/localization/i18n";
 
-const log = AppLogger.create("quran-audio");
+const log = createAudioLog("quran-audio");
 
 // Two playback shapes share one player:
 //  - Listen (gapless): one playlist of all 114 surah files, so the OS lock-screen
@@ -116,6 +123,8 @@ class QuranAudioPlayer {
   private trackPlayed = 0;
   private playingSince: number | null = null;
   private reportedAt = 0;
+  private readonly loggedAyahs = new Set<string>();
+  private logsAyahProgress = false;
   private unheardInRow = 0;
   private unheardFrom: number | null = null;
   // Plays a failed reader play again; a failed surah plays its surah.
@@ -140,7 +149,21 @@ class QuranAudioPlayer {
       // A surah that reports progress has sounded; its failure is ordinary.
       this.outsideStep = null;
       if (this.startedAtStart(position)) return;
-      log.d("Progress", `pos=${position.toFixed(1)}s dur=${duration.toFixed(1)}s`);
+      const { currentSurah: surah, currentAyah: ayah } = this.store;
+      if (this.logsAyahProgress && surah !== null && ayah !== null) {
+        const key = `${surah}:${ayah}`;
+        if (!this.loggedAyahs.has(key)) {
+          this.loggedAyahs.add(key);
+          tryAudioLog(() =>
+            AppLogger.event(LOG_EVENT.AUDIO_AYAH_PROGRESS, {
+              surah,
+              ayah,
+              position_ms: Math.round(position * SECOND_MS),
+              duration_ms: Math.round(duration * SECOND_MS),
+            })
+          );
+        }
+      }
       this.store.setProgress(position, duration, Date.now(), rate, seek);
       playbackTimer.itemLeft(AUDIO_OWNER.QURAN, this.surahLeftMs(position, duration, rate));
     },
@@ -226,7 +249,7 @@ class QuranAudioPlayer {
     try {
       await this.channel.setRate(this.store.playbackRate);
     } catch (error) {
-      log.w("Player", `syncRate failed: ${String(error)}`);
+      logAudioOperationFailure(AUDIO_LOG_OPERATION.SYNC_RATE, error);
     }
   }
 
@@ -397,10 +420,8 @@ class QuranAudioPlayer {
       }
       await this.channel.play();
     } catch (error) {
-      log.e(
-        "Player",
-        "playSurah failed",
-        error instanceof Error ? error : new Error(String(error))
+      tryAudioLog(() =>
+        AppLogger.event(LOG_EVENT.AUDIO_QURAN_TRACK_FAILED, { surah, ayah: 1 }, error)
       );
       if (token === this.buildToken) await this.failSurah(surah, QURAN_PLAY_ERROR.STREAM, token);
     }
@@ -556,7 +577,7 @@ class QuranAudioPlayer {
       trackPlay(recitation.id);
       log.i(
         "Player",
-        `ayah ${surah}:${fromAyah}-${toAyah} tracks=${items.length} local=${localCount} remote=${items.length - localCount} first=${items[0]?.url.slice(0, 64)}`
+        `ayah ${surah}:${fromAyah}-${toAyah} tracks=${items.length} local=${localCount} remote=${items.length - localCount}`
       );
 
       const artist = await this.voiceLineOf(recitation);
@@ -579,6 +600,7 @@ class QuranAudioPlayer {
       this.loadedToken = token;
       this.surahPlaylistReciter = null;
       this.isSurahPlaylist = false;
+      this.logsAyahProgress = recitation.granularity === QURAN_GRANULARITY.AYAH;
       const toSurah = run?.choice.to.surah;
       this.store.setQueue({ kind, surah, fromAyah, toAyah, toSurah, recitationId: recitation.id });
       this.store.setCurrentAyah(surah, fromAyah);
@@ -589,10 +611,8 @@ class QuranAudioPlayer {
       // A stop or another owner during these awaits leaves the commands unrun.
       return token === this.buildToken && this.channel.owns();
     } catch (error) {
-      log.e(
-        "Player",
-        "playAyahRange failed",
-        error instanceof Error ? error : new Error(String(error))
+      tryAudioLog(() =>
+        AppLogger.event(LOG_EVENT.AUDIO_QURAN_TRACK_FAILED, { surah, ayah: fromAyah }, error)
       );
       if (token === this.buildToken) await this.teardown();
       return false;
@@ -601,6 +621,8 @@ class QuranAudioPlayer {
 
   // A play moves the player to a new track or queue.
   private startPlay(): void {
+    this.logsAyahProgress = false;
+    this.loggedAyahs.clear();
     this.replay = null;
     this.repeatRun = null;
     this.at = null;
@@ -630,7 +652,7 @@ class QuranAudioPlayer {
     try {
       plan = repeatPlan(choice, ayahsIn);
     } catch (error) {
-      log.w("Player", `repeat refused: ${String(error)}`);
+      logAudioOperationFailure(AUDIO_LOG_OPERATION.REPEAT, error);
       return false;
     }
     return this.startRepeat({ choice, plan, round: 1 });
@@ -747,7 +769,8 @@ class QuranAudioPlayer {
     }
     this.countRound(index, cause);
     const natural = cause === AUDIO_CAUSE.END;
-    log.i("Player", `track ${item.surah}:${item.ayah} cause=${cause ?? "?"} natural=${natural}`);
+    if (!this.logsAyahProgress)
+      log.i("Player", `track ${item.surah}:${item.ayah} cause=${cause ?? "?"} natural=${natural}`);
     const from = this.store.currentSurah;
     // A start place belongs to its own surah; a move away gives it up.
     if (from !== item.surah) this.startAt = null;
