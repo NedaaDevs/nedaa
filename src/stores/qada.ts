@@ -1,3 +1,5 @@
+import { withPersistReadLog } from "@/utils/persistRead";
+import { PERSIST_STORE } from "@/constants/logEvents/persist";
 import { create } from "zustand";
 import { seededStoreStorage } from "@/screenshot-mode/shotStorage";
 import { createJSONStorage, devtools, persist } from "zustand/middleware";
@@ -678,8 +680,8 @@ export const useQadaStore = create<QadaState>()(
           return Math.max(0, state.totalMissed);
         },
       }),
-      {
-        name: "qada-storage",
+      withPersistReadLog({
+        name: PERSIST_STORE.QADA,
         storage: createJSONStorage(seededStoreStorage),
         partialize: (state) => ({
           totalMissed: state.totalMissed,
@@ -691,7 +693,7 @@ export const useQadaStore = create<QadaState>()(
           privacyMode: state.privacyMode,
           reminderOffPending: state.reminderOffPending,
         }),
-      }
+      })
     )
   )
 );

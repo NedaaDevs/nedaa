@@ -1,3 +1,4 @@
+import { withPersistReadLog } from "@/utils/persistRead";
 import { create } from "zustand";
 import Storage from "expo-sqlite/kv-store";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -42,13 +43,13 @@ export const useListenSavedStore = create<ListenSavedState>()(
         })),
       remove: (recording) => set(({ saved }) => ({ saved: without(saved, recording) })),
     }),
-    {
+    withPersistReadLog({
       name: LISTEN_SAVED_STORE.NAME,
       storage: createJSONStorage(() => Storage),
       version: LISTEN_SAVED_STORE.VERSION,
       // Each load goes through readSaved, so a damaged record loads as a list.
       merge: (stored, current) => ({ ...current, saved: readSaved(stored) }),
       partialize: (state) => ({ saved: state.saved }),
-    }
+    })
   )
 );

@@ -1,3 +1,5 @@
+import { withPersistReadLog } from "@/utils/persistRead";
+import { PERSIST_STORE } from "@/constants/logEvents/persist";
 import { create } from "zustand";
 import Storage from "expo-sqlite/kv-store";
 import { createJSONStorage, devtools, persist } from "zustand/middleware";
@@ -622,10 +624,10 @@ export const usePrayerTimesStore = create<PrayerTimesStore>()(
           }
         },
       }),
-      {
-        name: "prayerTimes-storage",
+      withPersistReadLog({
+        name: PERSIST_STORE.PRAYER_TIMES,
         storage: createJSONStorage(() => Storage),
-      }
+      })
     ),
     { name: "PrayerTimesStores" }
   )

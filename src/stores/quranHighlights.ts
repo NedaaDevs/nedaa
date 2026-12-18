@@ -1,3 +1,5 @@
+import { withPersistReadLog } from "@/utils/persistRead";
+import { PERSIST_STORE } from "@/constants/logEvents/persist";
 import { create } from "zustand";
 import Storage from "expo-sqlite/kv-store";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -53,9 +55,9 @@ export const useHighlightStore = create<HighlightState>()(
           return { labels };
         }),
     }),
-    {
-      name: "quran-highlights",
+    withPersistReadLog({
+      name: PERSIST_STORE.QURAN_HIGHLIGHTS,
       storage: createJSONStorage(() => Storage),
-    }
+    })
   )
 );

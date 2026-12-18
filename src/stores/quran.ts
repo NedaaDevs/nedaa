@@ -25,12 +25,9 @@ import {
   SpreadPreference,
 } from "@/enums/quran";
 import { QuranState, VersionDownloadState } from "@/types/quran";
-import { AppLogger } from "@/utils/appLogger";
 import { isEnginePlace } from "@/utils/mushafAddress";
-import { reportFailedRead } from "@/utils/persistRead";
+import { withPersistReadLog, reportFailedRead } from "@/utils/persistRead";
 import { PAGE_ARRIVAL } from "@/enums/quranReader";
-
-const log = AppLogger.create("quran");
 
 // One edition's style dropped from one category; every other record stays.
 const withoutResolved = (
@@ -334,7 +331,7 @@ export const useQuranStore = create<QuranState>()(
           darkOfferDismissed: { ...prev.darkOfferDismissed, [version]: true },
         })),
     }),
-    {
+    withPersistReadLog({
       name: QURAN_STORE_KEY,
       storage: createJSONStorage(() => heldStorage),
       // A failed read keeps the record for the next launch; broken text, which
@@ -342,8 +339,6 @@ export const useQuranStore = create<QuranState>()(
       onRehydrateStorage: reportFailedRead((): object => useQuranStore.persist, {
         onUnreadable: (error) => {
           recordLoaded = error instanceof SyntaxError;
-          const fate = recordLoaded ? "to be replaced" : "kept";
-          log.w("Store", `Saved Quran record not read, ${fate}: ${String(error)}`);
         },
       }),
       partialize: (state) => ({
@@ -468,6 +463,6 @@ export const useQuranStore = create<QuranState>()(
         recordLoaded = true;
         return merged;
       },
-    }
+    })
   )
 );

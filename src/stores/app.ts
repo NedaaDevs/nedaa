@@ -1,3 +1,4 @@
+import { withPersistReadLog } from "@/utils/persistRead";
 import { create } from "zustand";
 import Storage from "expo-sqlite/kv-store";
 
@@ -119,7 +120,7 @@ export const useAppStore = create<AppState>()(
             }));
           },
         }),
-        {
+        withPersistReadLog({
           name: PRIOR_STATE_KEY.APP,
           storage: createJSONStorage(() => Storage),
           partialize: (state) => ({
@@ -145,16 +146,13 @@ export const useAppStore = create<AppState>()(
             const upgradePath = readUpgradePathState(saved.upgradePath);
             return { ...current, ...saved, onboardingStep, onboardingCounted, upgradePath };
           },
-          onRehydrateStorage: () => (state, error) => {
-            if (error) {
-              console.error("[AppStore] Rehydration error:", error);
-            }
+          onRehydrateStorage: () => (state) => {
             if (state?.locale) {
               i18n.changeLanguage(state.locale);
             }
             useAppStore.setState({ hasHydrated: true });
           },
-        }
+        })
       )
     )
   )

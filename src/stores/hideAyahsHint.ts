@@ -3,7 +3,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 import { HIDE_AYAHS_HINT_STORE_KEY } from "@/constants/DB";
-import { reportFailedRead } from "@/utils/persistRead";
+import { withPersistReadLog, reportFailedRead } from "@/utils/persistRead";
 
 type HideAyahsHintStore = {
   // Set once the reader has seen how a tap shows the next word.
@@ -20,7 +20,7 @@ export const useHideAyahsHintStore = create<HideAyahsHintStore>()(
       hintSeen: false,
       markHintSeen: () => set({ hintSeen: true }),
     }),
-    {
+    withPersistReadLog({
       name: HIDE_AYAHS_HINT_STORE_KEY,
       storage: createJSONStorage(() => Storage),
       partialize: (state) => ({ hintSeen: state.hintSeen }),
@@ -30,6 +30,6 @@ export const useHideAyahsHintStore = create<HideAyahsHintStore>()(
         ...current,
         hintSeen: current.hintSeen || (isRecord(persisted) && persisted.hintSeen === true),
       }),
-    }
+    })
   )
 );

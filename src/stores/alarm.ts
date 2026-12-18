@@ -1,3 +1,5 @@
+import { withPersistReadLog } from "@/utils/persistRead";
+import { PERSIST_STORE } from "@/constants/logEvents/persist";
 import { create } from "zustand";
 import { createJSONStorage, devtools, persist } from "zustand/middleware";
 import { seededStoreStorage } from "@/screenshot-mode/shotStorage";
@@ -570,14 +572,14 @@ export const useAlarmStore = create<AlarmState>()(
           return Object.values(scheduledAlarms).find((alarm) => alarm.alarmType === alarmType);
         },
       }),
-      {
-        name: "alarm-storage",
+      withPersistReadLog({
+        name: PERSIST_STORE.ALARM,
         storage: createJSONStorage(seededStoreStorage),
         merge: (persisted, current) => ({
           ...current,
           ...(persisted as object),
         }),
-      }
+      })
     ),
     { name: "alarm-store" }
   )

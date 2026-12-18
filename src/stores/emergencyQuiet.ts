@@ -1,3 +1,4 @@
+import { withPersistReadLog } from "@/utils/persistRead";
 import * as ExpoAlarm from "expo-alarm";
 import Storage from "expo-sqlite/kv-store";
 import { create } from "zustand";
@@ -98,7 +99,7 @@ export const useEmergencyQuietStore = create<EmergencyQuietStore>()(
         },
       };
     },
-    {
+    withPersistReadLog({
       name: EMERGENCY_QUIET_STORE_KEY,
       storage: createJSONStorage(() => Storage),
       partialize: (state) => ({ ledger: state.ledger }),
@@ -110,6 +111,6 @@ export const useEmergencyQuietStore = create<EmergencyQuietStore>()(
         const ledger = native ? seed(state.ledger, now) : settleClock(state.ledger, now);
         if (ledger !== state.ledger) useEmergencyQuietStore.setState({ ledger });
       },
-    }
+    })
   )
 );
