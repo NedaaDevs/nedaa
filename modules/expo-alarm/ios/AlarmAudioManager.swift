@@ -129,6 +129,17 @@ class AlarmAudioManager: NSObject, AVAudioPlayerDelegate {
         PersistentLog.shared.audio(message)
     }
 
+    /// `domain=<d> code=<n>`, plus `fourcc='<abcd>'` when the code spells one:
+    /// audio session codes are four-character codes, such as '!int' for
+    /// cannotInterruptOthers.
+    private func sessionErrorCode(_ error: NSError) -> String {
+        let code = UInt32(truncatingIfNeeded: error.code)
+        let bytes = [24, 16, 8, 0].map { UInt8((code >> $0) & 0xFF) }
+        let base = PersistentLog.errorCode(error)
+        guard bytes.allSatisfy({ (0x20...0x7E).contains($0) }) else { return base }
+        return base + " fourcc='\(String(decoding: bytes, as: UTF8.self))'"
+    }
+
     #if canImport(UIKit)
     private func getAppStateString() -> String {
         let appState = UIApplication.shared.applicationState
@@ -205,16 +216,9 @@ class AlarmAudioManager: NSObject, AVAudioPlayerDelegate {
             log("Session configured (playback, active)")
             return true
         } catch let error as NSError {
-            logError("Session error: \(error.localizedDescription)")
-            logError("  Domain: \(error.domain), Code: \(error.code)")
+            logError("Sound session failed: \(sessionErrorCode(error)) keepAlive=\(isKeepAliveActive)")
             if let underlying = error.userInfo[NSUnderlyingErrorKey] as? NSError {
-                logError("  Underlying: \(underlying.domain) code=\(underlying.code)")
-            }
-            if let reason = error.userInfo["NSLocalizedFailureReason"] as? String {
-                logError("  Reason: \(reason)")
-            }
-            for (key, value) in error.userInfo {
-                logError("  [\(key)]: \(value)")
+                logError("  Underlying: \(sessionErrorCode(underlying))")
             }
             // A background app holding a non-mixable category is refused the session. Mixing
             // is still permitted there, so fall back to it rather than ring silently.
@@ -232,8 +236,8 @@ class AlarmAudioManager: NSObject, AVAudioPlayerDelegate {
             try session.setActive(true)
             log("Session configured (playback, mixWithOthers) — cannot interrupt others")
             return true
-        } catch {
-            logError("Mixable session fallback failed: \(error)")
+        } catch let error as NSError {
+            logError("Mixable sound session failed: \(sessionErrorCode(error))")
             return false
         }
     }
@@ -244,7 +248,9 @@ class AlarmAudioManager: NSObject, AVAudioPlayerDelegate {
         retryWorkItem?.cancel()
         retryWorkItem = nil
 
-        log("Starting alarm sound: \(soundName), isPlaying=\(isPlaying), retry=\(retryCount)/\(maxRetries), preview=\(isPreview)")
+        // The sound is named only once it resolves to a bundled file ("Playback started"):
+        // a name with no bundled file may be a custom sound's, named after the user's own file.
+        log("Starting alarm sound: isPlaying=\(isPlaying), retry=\(retryCount)/\(maxRetries), preview=\(isPreview)")
 
         guard !isPlaying else {
             log("Already playing, ignoring")
@@ -274,7 +280,7 @@ class AlarmAudioManager: NSObject, AVAudioPlayerDelegate {
         }
 
         guard let url = findSoundFile(named: soundName) else {
-            logError("Sound file not found: \(soundName)")
+            logError("Sound file not found, nothing played")
             return false
         }
 
@@ -310,8 +316,7 @@ class AlarmAudioManager: NSObject, AVAudioPlayerDelegate {
             }
             return success
         } catch let error as NSError {
-            logError("Play error: \(error.localizedDescription)")
-            logError("  Domain: \(error.domain), Code: \(error.code)")
+            logError("Play error: \(PersistentLog.errorCode(error))")
             return false
         }
     }
@@ -332,7 +337,7 @@ class AlarmAudioManager: NSObject, AVAudioPlayerDelegate {
             do {
                 try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
             } catch let error as NSError {
-                logError("Deactivate error: \(error.localizedDescription)")
+                logError("Deactivate error: \(PersistentLog.errorCode(error))")
             }
         }
     }
@@ -476,7 +481,7 @@ class AlarmAudioManager: NSObject, AVAudioPlayerDelegate {
             try AVAudioSession.sharedInstance().setActive(true)
 
             guard let url = findSoundFile(named: soundName) else {
-                logError("Keep-alive audio file not found: \(soundName)")
+                logError("Keep-alive audio file not found")
                 return
             }
 
@@ -501,8 +506,8 @@ class AlarmAudioManager: NSObject, AVAudioPlayerDelegate {
             } else {
                 logError("Keep-alive play() returned false")
             }
-        } catch {
-            logError("Keep-alive failed: \(error.localizedDescription)")
+        } catch let error as NSError {
+            logError("Keep-alive failed: \(sessionErrorCode(error))")
         }
     }
 

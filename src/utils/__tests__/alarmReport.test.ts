@@ -28,7 +28,12 @@ jest.mock("@/utils/appLogger", () => {
   return { AppLogger: { create: () => log, registerReportSection: jest.fn() } };
 });
 
-const log = jest.requireMock("@/utils/appLogger").AppLogger.create();
+const { AppLogger } = jest.requireMock("@/utils/appLogger");
+const log = AppLogger.create();
+// Registered once at import; read before beforeEach clears the mock's calls.
+const nativeSection = (
+  AppLogger.registerReportSection.mock.calls as [string, () => Promise<string>][]
+).find(([name]) => name === "alarm-native")?.[1];
 const ALARM_TITLE = "Fajr with mum in Makkah";
 
 const setPlatform = (os: string) => Object.defineProperty(Platform, "OS", { get: () => os });
@@ -122,5 +127,37 @@ describe("copyAlarmReport", () => {
     expect(log.e).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(log.e.mock.calls)).not.toMatch(/var\/mobile|notes\.txt/);
     consoleError.mockRestore();
+  });
+});
+
+describe("alarm-native report section", () => {
+  // A dated native line, about as long as the longest the alarm module writes.
+  const nativeLine = (n: number) =>
+    `[2026-12-17 04:31:07.123][OBS] State 1a2b3c4d scheduled->alerting #${n}`.padEnd(120, ".");
+  const nativeLog = (lines: number) =>
+    Array.from({ length: lines }, (_, i) => nativeLine(i)).join("\n");
+
+  // The native log holds at most 500 lines, so the whole file reaches a report.
+  it("keeps the whole native log at its 500-line limit", async () => {
+    const text = nativeLog(500);
+    jest.mocked(ExpoAlarm.getPersistentLog).mockReturnValue(text);
+
+    await expect(nativeSection?.()).resolves.toBe(text);
+  });
+
+  it("starts a trimmed tail at a whole line", async () => {
+    jest.mocked(ExpoAlarm.getPersistentLog).mockReturnValue(nativeLog(2000));
+
+    const section = (await nativeSection?.()) ?? "";
+    const [marker, first, ...rest] = section.split("\n");
+
+    expect(marker).toBe("…[earlier entries trimmed]");
+    expect(first).toMatch(/^\[2026-12-17 /);
+    expect(first).toHaveLength(120);
+    expect(rest.at(-1)).toBe(nativeLine(1999));
+  });
+
+  it("names an empty native log", async () => {
+    await expect(nativeSection?.()).resolves.toBe("(empty)");
   });
 });

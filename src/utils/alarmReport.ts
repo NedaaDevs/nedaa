@@ -13,19 +13,23 @@ import { writeFileSync } from "@/utils/writeFileSync";
 const log = AppLogger.create("alarm");
 export { log as alarmLog };
 
-// Tail kept in shared bundles: enough to cover recent athan and alarm activity without
-// pushing the rest of the report past what a support message can carry.
-const NATIVE_LOG_TAIL_CHARS = 32 * 1024;
+// The native log keeps at most 500 lines of up to ~150 characters, so this
+// tail holds the whole file and a report carries every native line still kept.
+const NATIVE_LOG_TAIL_CHARS = 80 * 1024;
+
+/** The log's last `NATIVE_LOG_TAIL_CHARS`, starting at a whole line. */
+const nativeLogTail = (text: string): string => {
+  if (text.length <= NATIVE_LOG_TAIL_CHARS) return text;
+  const tail = text.slice(-NATIVE_LOG_TAIL_CHARS);
+  return `…[earlier entries trimmed]\n${tail.slice(tail.indexOf("\n") + 1)}`;
+};
 
 // The native alarm log records athan broadcasts, service starts, MediaPlayer state, and
 // audio focus — background activity no JS logger sees, because JS is not running for it.
 // Without this section a crash in that path leaves nothing in the shared report.
 AppLogger.registerReportSection("alarm-native", async () => {
   const text = ExpoAlarm.getPersistentLog();
-  if (!text) return "(empty)";
-  return text.length > NATIVE_LOG_TAIL_CHARS
-    ? `…[earlier entries trimmed]\n${text.slice(-NATIVE_LOG_TAIL_CHARS)}`
-    : text;
+  return text ? nativeLogTail(text) : "(empty)";
 });
 
 export const ISSUE_CATEGORIES = [

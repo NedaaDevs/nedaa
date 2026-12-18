@@ -55,6 +55,24 @@ public class ExpoAlarmModule: Module {
     private var _scheduledAlarmIds: Set<String> = []
     private let alarmIdsLock = NSLock()
 
+    // AlarmKit needs iOS 26.1, so below it every alarm call is refused. A static
+    // initializer runs once, so the line is written once per process.
+    private static let unsupportedLogged: Void = {
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        #if canImport(AlarmKit)
+        let builtWithAlarmKit = true
+        #else
+        let builtWithAlarmKit = false
+        #endif
+        PersistentLog.shared.alarm(
+            "AlarmKit not supported: iOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"
+                + " builtWithAlarmKit=\(builtWithAlarmKit), alarm calls refused")
+    }()
+
+    private func logAlarmKitUnsupported() {
+        _ = Self.unsupportedLogged
+    }
+
     private func withAlarmIds<T>(_ body: (inout Set<String>) -> T) -> T {
         alarmIdsLock.lock()
         defer { alarmIdsLock.unlock() }
@@ -276,13 +294,14 @@ public class ExpoAlarmModule: Module {
                         promise.resolve(true)
 
                     } catch {
-                        PersistentLog.shared.alarm("Schedule error: \(error.localizedDescription)")
+                        PersistentLog.shared.alarm("Schedule error: \(PersistentLog.errorCode(error))")
                         promise.reject("SCHEDULE_ERROR", error.localizedDescription)
                     }
                 }
                 return
             }
             #endif
+            self.logAlarmKitUnsupported()
             promise.resolve(false)
         }
 
@@ -308,7 +327,7 @@ public class ExpoAlarmModule: Module {
                         AlarmBackgroundTaskManager.shared.rescheduleForNextAlarm()
                         promise.resolve(true)
                     } catch {
-                        PersistentLog.shared.alarm("Cancel failed for \(id.prefix(8)): \(error.localizedDescription)")
+                        PersistentLog.shared.alarm("Cancel failed for \(id.prefix(8)): \(PersistentLog.errorCode(error))")
                         promise.resolve(false)
                     }
                 }
@@ -389,6 +408,7 @@ public class ExpoAlarmModule: Module {
                         }
                         promise.resolve(result)
                     } catch {
+                        PersistentLog.shared.alarm("AlarmKit alarms read failed: \(PersistentLog.errorCode(error))")
                         promise.resolve([])
                     }
                 }
@@ -547,7 +567,7 @@ public class ExpoAlarmModule: Module {
                                 try AlarmObserver.removeOwnAlarm(uuid)
                                 cancelledCount += 1
                             } catch {
-                                PersistentLog.shared.alarm("Failed to cancel backup \(id.prefix(8)): \(error.localizedDescription)")
+                                PersistentLog.shared.alarm("Failed to cancel backup \(id.prefix(8)): \(PersistentLog.errorCode(error))")
                             }
                         }
                     }
@@ -697,6 +717,7 @@ public class ExpoAlarmModule: Module {
             return
         }
         #endif
+        logAlarmKitUnsupported()
         promise.resolve("denied")
     }
 
@@ -717,12 +738,14 @@ public class ExpoAlarmModule: Module {
                         promise.resolve("notDetermined")
                     }
                 } catch {
+                    PersistentLog.shared.alarm("Authorization request failed: \(PersistentLog.errorCode(error))")
                     promise.resolve("denied")
                 }
             }
             return
         }
         #endif
+        logAlarmKitUnsupported()
         promise.resolve("denied")
     }
 
@@ -761,7 +784,8 @@ public class ExpoAlarmModule: Module {
     private func alarmSoundFileName(for alarmType: String) -> String? {
         let name = getAlarmSettings(alarmType)["sound"] as? String ?? ""
         guard let file = AlarmSoundResolver.fileName(named: name) else {
-            PersistentLog.shared.alarm("No bundled file for alarm sound \(name)")
+            // The name is left out: a custom sound is named after the user's own file.
+            PersistentLog.shared.alarm("No bundled file for the \(alarmType) alarm sound, system default used")
             return nil
         }
         return file

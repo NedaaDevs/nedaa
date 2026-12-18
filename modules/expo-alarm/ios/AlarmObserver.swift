@@ -21,7 +21,6 @@ private let appScheme = "dev.nedaa.app"
     private static let staleAlarmThresholdMs: Double = 2 * 60 * 60 * 1000
     private static let bypassStaleThreshold: TimeInterval = 30 * 60
     private static var observerTask: Task<Void, Never>?
-    private static var heartbeatTask: Task<Void, Never>?
     private static var backgroundTaskID: UIBackgroundTaskIdentifier = .invalid
     // Ids the app removed itself; AlarmKit reports their removal like a user Stop.
     private static var expectedRemovals: Set<UUID> = []
@@ -44,12 +43,12 @@ private let appScheme = "dev.nedaa.app"
             hasObservedInProcess = true
             stateLock.unlock()
 
-            startHeartbeat()
-
             stateLock.lock()
             observerTask = Task {
                 let plog = PersistentLog.shared
                 var previousAlarms: [UUID: Alarm.State] = [:]
+                // Unlike previousAlarms it keeps silenced alarms, so each change logs once.
+                var loggedStates: [UUID: Alarm.State] = [:]
                 var silencedIds: Set<UUID> = []
                 var isFirstIteration = true
 
@@ -61,10 +60,7 @@ private let appScheme = "dev.nedaa.app"
                 for await alarms in AlarmManager.shared.alarmUpdates {
                     let currentAlarms = Dictionary(uniqueKeysWithValues: alarms.map { ($0.id, $0.state) })
 
-                    plog.observer("Update: \(alarms.count) alarm(s), first=\(isFirstIteration)")
-                    for alarm in alarms {
-                        plog.observer("  \(alarm.id.uuidString.prefix(8))... = \(alarm.state)")
-                    }
+                    logStateChanges(alarms: alarms, loggedStates: &loggedStates)
 
                     if isFirstIteration {
                         isFirstIteration = false
@@ -88,8 +84,6 @@ private let appScheme = "dev.nedaa.app"
 
     @objc public static func stopObserving() {
         stateLock.lock()
-        heartbeatTask?.cancel()
-        heartbeatTask = nil
         observerTask?.cancel()
         observerTask = nil
         isObserving = false
@@ -105,38 +99,6 @@ private let appScheme = "dev.nedaa.app"
         if taskId != .invalid {
             UIApplication.shared.endBackgroundTask(taskId)
         }
-    }
-
-    // MARK: - Heartbeat
-
-    private static func startHeartbeat() {
-        stateLock.lock()
-        heartbeatTask?.cancel()
-        heartbeatTask = Task {
-            let plog = PersistentLog.shared
-            var beatCount = 0
-
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 30_000_000_000)
-                guard !Task.isCancelled else { break }
-
-                beatCount += 1
-                let keepAlive = AlarmAudioManager.shared.isKeepAliveRunning()
-                let audioPlaying = AlarmAudioManager.shared.isCurrentlyPlaying()
-
-                var alarmStates: [String] = []
-                if #available(iOS 26.1, *) {
-                    if let alarms = try? AlarmManager.shared.alarms {
-                        for alarm in alarms {
-                            alarmStates.append("\(alarm.id.uuidString.prefix(4))=\(alarm.state)")
-                        }
-                    }
-                }
-
-                plog.observer("Heartbeat #\(beatCount) keepAlive=\(keepAlive) audio=\(audioPlaying) [\(alarmStates.joined(separator: ","))]")
-            }
-        }
-        stateLock.unlock()
     }
 
     // MARK: - First Iteration Processing
@@ -163,7 +125,7 @@ private let appScheme = "dev.nedaa.app"
                 do {
                     try AlarmManager.shared.stop(id: alarm.id)
                 } catch {
-                    plog.observer("Stale alarm stop failed: \(error.localizedDescription)")
+                    plog.observer("Stale alarm stop failed: \(PersistentLog.errorCode(error))")
                 }
                 continue
             }
@@ -236,7 +198,6 @@ private let appScheme = "dev.nedaa.app"
         for alarm in alarms {
             let previousState = previousAlarms[alarm.id]
             if alarm.state == .alerting && previousState != .alerting && previousState != nil {
-                plog.observer("Alerting: \(alarm.id.uuidString.prefix(8))")
                 await handleAlarmAlerting(alarmId: alarm.id.uuidString.lowercased())
             }
         }
@@ -249,20 +210,32 @@ private let appScheme = "dev.nedaa.app"
                 continue
             }
             let wasAlerting = previousAlarms[alarmId] == .alerting
-            plog.observer("Gone: \(alarmId.uuidString.prefix(8)) wasAlerting=\(wasAlerting)")
             if wasAlerting {
                 plog.observer("Dismissed (was alerting): \(alarmId.uuidString.prefix(8))")
                 await handleAlarmDismissed(alarmId: alarmId.uuidString.lowercased())
             }
         }
+    }
 
-        // Log state changes
+    /// One line for each alarm whose AlarmKit state changed since the last update:
+    /// `State <id> <old>-><new>`, where `none` is an alarm not yet seen and `gone`
+    /// one AlarmKit no longer holds. Ids are cut to 8 characters, as elsewhere here.
+    @available(iOS 26.1, *)
+    private static func logStateChanges(alarms: [Alarm], loggedStates: inout [UUID: Alarm.State]) {
+        let plog = PersistentLog.shared
+        var current: [UUID: Alarm.State] = [:]
         for alarm in alarms {
-            let previousState = previousAlarms[alarm.id]
-            if previousState == .alerting && alarm.state != .alerting {
-                plog.observer("State change: alerting -> \(alarm.state)")
+            current[alarm.id] = alarm.state
+            let old = loggedStates[alarm.id]
+            if old != alarm.state {
+                let from = old.map { "\($0)" } ?? "none"
+                plog.observer("State \(alarm.id.uuidString.prefix(8)) \(from)->\(alarm.state)")
             }
         }
+        for (id, old) in loggedStates where current[id] == nil {
+            plog.observer("State \(id.uuidString.prefix(8)) \(old)->gone")
+        }
+        loggedStates = current
     }
 
     // MARK: - Bypass Backup
@@ -377,7 +350,7 @@ private let appScheme = "dev.nedaa.app"
             plog.observer("Backup scheduled: \(backupId.uuidString.prefix(8)) in \(Int(delay))s")
             return backupId
         } catch {
-            plog.observer("Backup scheduling failed: \(error.localizedDescription)")
+            plog.observer("Backup scheduling failed: \(PersistentLog.errorCode(error))")
             return nil
         }
     }
@@ -676,7 +649,7 @@ private let appScheme = "dev.nedaa.app"
             do {
                 try await center.add(request)
             } catch {
-                PersistentLog.shared.observer("Bypass notification \(i) failed: \(error)")
+                PersistentLog.shared.observer("Bypass notification \(i) failed: \(PersistentLog.errorCode(error))")
             }
         }
         PersistentLog.shared.observer("Bypass protection active: loud alarm + backup + 5 notifications")
@@ -751,7 +724,7 @@ private let appScheme = "dev.nedaa.app"
             )
             PersistentLog.shared.alarm("Live Activity started for \(alarmId.prefix(8))")
         } catch {
-            PersistentLog.shared.alarm("Live Activity request failed: \(error)")
+            PersistentLog.shared.alarm("Live Activity request failed: \(PersistentLog.errorCode(error))")
         }
     }
 
