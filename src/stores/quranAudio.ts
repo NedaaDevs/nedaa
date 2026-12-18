@@ -1,3 +1,5 @@
+import { withPersistReadLog } from "@/utils/persistRead";
+import { PERSIST_STORE } from "@/constants/logEvents/persist";
 import { create } from "zustand";
 import Storage from "expo-sqlite/kv-store";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -166,8 +168,8 @@ export const useQuranAudioStore = create<QuranAudioState>()(
           fromDevice: false,
         }),
     }),
-    {
-      name: "quran-audio-storage",
+    withPersistReadLog({
+      name: PERSIST_STORE.QURAN_AUDIO,
       storage: createJSONStorage(() => Storage),
       version: 2,
       // Saved state from before version 1 counts as a chosen reciter; before
@@ -196,7 +198,7 @@ export const useQuranAudioStore = create<QuranAudioState>()(
         listenMode: state.listenMode,
         playbackRate: state.playbackRate,
       }),
-    }
+    })
   )
 );
 

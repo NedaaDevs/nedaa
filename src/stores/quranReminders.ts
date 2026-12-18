@@ -1,3 +1,5 @@
+import { withPersistReadLog } from "@/utils/persistRead";
+import { PERSIST_STORE } from "@/constants/logEvents/persist";
 import { create } from "zustand";
 import Storage from "expo-sqlite/kv-store";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -38,8 +40,8 @@ export const useQuranRemindersStore = create<QuranRemindersStore>()(
         void rearmReminders();
       },
     }),
-    {
-      name: "quran-reminders-storage",
+    withPersistReadLog({
+      name: PERSIST_STORE.QURAN_REMINDERS,
       storage: createJSONStorage(() => Storage),
       // Keep seeded definitions; carry over enabled + schedule from persisted by id
       // so new seeded reminders appear and renamed fields don't break old data.
@@ -55,6 +57,6 @@ export const useQuranRemindersStore = create<QuranRemindersStore>()(
           }),
         };
       },
-    }
+    })
   )
 );

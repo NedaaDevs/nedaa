@@ -1,3 +1,5 @@
+import { withPersistReadLog } from "@/utils/persistRead";
+import { PERSIST_STORE } from "@/constants/logEvents/persist";
 import Storage from "expo-sqlite/kv-store";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -43,8 +45,8 @@ export const useCompassStore = create<CompassStore>()(
       },
       clearLastVerifiedFix: () => set({ lastVerifiedFix: null }),
     }),
-    {
-      name: "compass-storage",
+    withPersistReadLog({
+      name: PERSIST_STORE.COMPASS,
       storage: createJSONStorage(() => Storage),
       partialize: (state) => ({
         lastVerifiedFix: state.lastVerifiedFix,
@@ -59,7 +61,7 @@ export const useCompassStore = create<CompassStore>()(
             : null,
         };
       },
-    }
+    })
   )
 );
 

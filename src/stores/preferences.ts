@@ -4,7 +4,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { getCalendars } from "expo-localization";
 import { TODAY_STYLE, type TodayStyle } from "@/constants/Today";
 import { PREFERENCES_STORE_KEY } from "@/constants/DB";
-import { reportFailedRead } from "@/utils/persistRead";
+import { withPersistReadLog, reportFailedRead } from "@/utils/persistRead";
 import { OpeningTab, type OpeningTabValue, TextSize, type TextSizeValue } from "@/enums/app";
 
 // Seeds the initial 24-hour setting from the device clock; once the user
@@ -83,11 +83,11 @@ export const usePreferencesStore = create<PreferencesState>()(
       setTextSize: (value) => set({ textSize: value, textSizeOfferHandled: true }),
       markTextSizeOfferHandled: () => set({ textSizeOfferHandled: true }),
     }),
-    {
+    withPersistReadLog({
       name: PREFERENCES_STORE_KEY,
       storage: createJSONStorage(() => Storage),
       onRehydrateStorage: reportFailedRead((): object => usePreferencesStore.persist),
-    }
+    })
   )
 );
 

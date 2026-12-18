@@ -1,3 +1,5 @@
+import { withPersistReadLog } from "@/utils/persistRead";
+import { PERSIST_STORE } from "@/constants/logEvents/persist";
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import Storage from "expo-sqlite/kv-store";
@@ -24,9 +26,9 @@ export const useDebugModeStore = create<DebugModeState>()(
       isEnabled: false,
       toggle: () => set((state) => ({ isEnabled: !state.isEnabled })),
     }),
-    {
-      name: "debug-mode-storage",
+    withPersistReadLog({
+      name: PERSIST_STORE.DEBUG_MODE,
       storage: createJSONStorage(() => syncStorage),
-    }
+    })
   )
 );

@@ -1,3 +1,5 @@
+import { withPersistReadLog } from "@/utils/persistRead";
+import { PERSIST_STORE } from "@/constants/logEvents/persist";
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import Storage from "expo-sqlite/kv-store";
@@ -110,9 +112,9 @@ export const useCustomSoundsStore = create<CustomSoundsState & CustomSoundsActio
         console.log("[CustomSounds] Cleared all sounds");
       },
     }),
-    {
-      name: "custom-sounds-storage",
+    withPersistReadLog({
+      name: PERSIST_STORE.CUSTOM_SOUNDS,
       storage: createJSONStorage(() => Storage),
-    }
+    })
   )
 );

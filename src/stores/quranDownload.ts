@@ -1,3 +1,5 @@
+import { withPersistReadLog } from "@/utils/persistRead";
+import { PERSIST_STORE } from "@/constants/logEvents/persist";
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import Storage from "expo-sqlite/kv-store";
@@ -537,11 +539,11 @@ export const useQuranDownloadStore = create<QuranDownloadState>()(
         },
       };
     },
-    {
-      name: "quran-download-storage",
+    withPersistReadLog({
+      name: PERSIST_STORE.QURAN_DOWNLOAD,
       storage: createJSONStorage(() => Storage),
       // Only the resume states persist; downloaded/bytes are re-read from disk.
       partialize: (s) => ({ resumeStates: s.resumeStates }),
-    }
+    })
   )
 );

@@ -1,3 +1,5 @@
+import { withPersistReadLog } from "@/utils/persistRead";
+import { PERSIST_STORE } from "@/constants/logEvents/persist";
 import { create } from "zustand";
 import { persist, createJSONStorage, devtools } from "zustand/middleware";
 import Storage from "expo-sqlite/kv-store";
@@ -69,8 +71,8 @@ export const useAthkarAudioStore = create<AthkarAudioStore>()(
 
         clearDownloads: () => set({ downloads: {}, downloadProgress: {} }),
       }),
-      {
-        name: "athkar-audio-storage",
+      withPersistReadLog({
+        name: PERSIST_STORE.ATHKAR_AUDIO,
         storage: createJSONStorage(() => Storage),
         partialize: (state) => ({
           playbackMode: state.playbackMode,
@@ -85,7 +87,7 @@ export const useAthkarAudioStore = create<AthkarAudioStore>()(
           const known = Object.fromEntries(Object.entries(saved).filter(([key]) => key in current));
           return { ...current, ...known };
         },
-      }
+      })
     ),
     { name: "athkar-audio-store" }
   )

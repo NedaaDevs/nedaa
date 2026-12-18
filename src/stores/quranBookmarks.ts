@@ -1,3 +1,4 @@
+import { withPersistReadLog } from "@/utils/persistRead";
 import { create } from "zustand";
 import Storage from "expo-sqlite/kv-store";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -92,9 +93,9 @@ export const useBookmarkStore = create<BookmarkState>()(
           return { labels };
         }),
     }),
-    {
+    withPersistReadLog({
       name: QURAN_BOOKMARKS_STORE_KEY,
       storage: createJSONStorage(() => Storage),
-    }
+    })
   )
 );

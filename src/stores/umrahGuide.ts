@@ -1,3 +1,5 @@
+import { logPersistFailure, withPersistReadLog } from "@/utils/persistRead";
+import { PERSIST_FAILURE, PERSIST_STORE } from "@/constants/logEvents/persist";
 import { create } from "zustand";
 import { seededStoreStorage } from "@/screenshot-mode/shotStorage";
 import { createJSONStorage, devtools, persist } from "zustand/middleware";
@@ -44,7 +46,7 @@ const generateId = (): string => {
 export type FinishedUmrah = { record: UmrahRecord; saved: boolean };
 
 /** Where the guide keeps its state, and the shape's version there. */
-export const UMRAH_GUIDE_STORAGE = { KEY: "umrah-guide-storage", VERSION: 2 } as const;
+export const UMRAH_GUIDE_STORAGE = { KEY: PERSIST_STORE.UMRAH_GUIDE, VERSION: 2 } as const;
 
 type UmrahGuideState = {
   activeProgress: ActiveProgress | null;
@@ -702,11 +704,11 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
           },
         };
       },
-      {
+      withPersistReadLog({
         name: UMRAH_GUIDE_STORAGE.KEY,
         storage: createJSONStorage(seededStoreStorage),
         version: UMRAH_GUIDE_STORAGE.VERSION,
-        migrate: (persisted) => {
+        migrate: (persisted, version) => {
           const state = persisted as Omit<Partial<UmrahGuideState>, "activeProgress"> & {
             activeProgress?: StoredProgress | null;
           };
@@ -714,8 +716,8 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
           // A shape it cannot read loses only the Umrah, not what waits to be saved.
           try {
             return { ...state, activeProgress: stored && upgradeProgress(stored) };
-          } catch (error) {
-            log.e("store", "stored Umrah unreadable", error instanceof Error ? error : undefined);
+          } catch {
+            logPersistFailure(PERSIST_STORE.UMRAH_GUIDE, PERSIST_FAILURE.REPAIR, version);
             return { ...state, activeProgress: null };
           }
         },
@@ -724,7 +726,11 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
         merge: (persisted, current) => {
           const state = persisted as Partial<UmrahGuideState> | undefined;
           if (state?.activeProgress && !lapsReadable(state.activeProgress.laps)) {
-            log.e("store", "stored Umrah counts unreadable");
+            logPersistFailure(
+              PERSIST_STORE.UMRAH_GUIDE,
+              PERSIST_FAILURE.REPAIR,
+              UMRAH_GUIDE_STORAGE.VERSION
+            );
             return { ...current, ...state, activeProgress: null };
           }
           const activeProgress = state?.activeProgress && withoutStaleVisit(state.activeProgress);
@@ -737,7 +743,7 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
           selectedMiqat: state.selectedMiqat,
           preChecklist: state.preChecklist,
         }),
-      }
+      })
     )
   )
 );

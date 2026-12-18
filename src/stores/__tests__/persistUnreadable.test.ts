@@ -1,3 +1,5 @@
+import { LOG_EVENT } from "@/constants/LogEvents";
+import { PERSIST_FAILURE, PERSIST_STORE } from "@/constants/logEvents/persist";
 import {
   ALARM_GUIDE_STORE_KEY,
   ALARM_SETTINGS_STORE_KEY,
@@ -153,37 +155,26 @@ describe("the notification store", () => {
     });
   });
 });
-// The stores that log a failed read: their log domain and the words naming them.
-const LOGGED: { key: string; domain: string; named: string }[] = [
-  { key: ALARM_SETTINGS_STORE_KEY, domain: "alarm", named: "alarm settings" },
-  { key: ATHKAR_STORE_KEY, domain: "athkar", named: "athkar settings" },
-  {
-    key: NOTIFICATION_STORE_KEY,
-    domain: "notifications",
-    named: "alert settings",
-  },
-  {
-    key: QURAN_READER_STORE_KEY,
-    domain: "quran-reader",
-    named: "reader settings",
-  },
+const LOGGED = [
+  PERSIST_STORE.ALARM_SETTINGS,
+  PERSIST_STORE.ATHKAR,
+  PERSIST_STORE.NOTIFICATION,
+  PERSIST_STORE.QURAN_READER,
 ];
 
-it.each(LOGGED)(
-  "logs a failed read in $domain, naming the $named",
-  async ({ key, domain, named }) => {
-    await jest.isolateModulesAsync(async () => {
-      writeRecord(key, "{ not json");
-      const logger: typeof import("@/utils/appLogger") = require("@/utils/appLogger");
-      const warn = jest.spyOn(logger.AppLogger.create(domain), "w");
-      STORES.find((store) => store.key === key)?.load();
-      await settle();
+it.each(LOGGED)("logs a failed read for %s", async (key) => {
+  await jest.isolateModulesAsync(async () => {
+    writeRecord(key, "{ not json");
+    const logger: typeof import("@/utils/appLogger") = require("@/utils/appLogger");
+    const event = jest.spyOn(logger.AppLogger, "event").mockImplementation(() => {});
+    STORES.find((store) => store.key === key)?.load();
+    await settle();
 
-      expect(warn).toHaveBeenCalledWith(
-        "Store",
-        expect.stringContaining(`Saved ${named} not read`)
-      );
-    });
-  }
-);
+    expect(event).toHaveBeenCalledWith(
+      LOG_EVENT.PERSIST_HYDRATE_FAILED,
+      { store: key, kind: PERSIST_FAILURE.READ, version: -1 },
+      undefined
+    );
+  });
+});
 /* eslint-enable @typescript-eslint/no-require-imports */

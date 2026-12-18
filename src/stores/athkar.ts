@@ -42,7 +42,7 @@ import { asError } from "@/utils/asError";
 import { createDebouncedQueue } from "@/utils/debounce";
 import { AppLogger } from "@/utils/appLogger";
 import { ATHKAR_STORE_KEY } from "@/constants/DB";
-import { reportFailedRead } from "@/utils/persistRead";
+import { withPersistReadLog, reportFailedRead } from "@/utils/persistRead";
 import { reloadAthkarWidgets } from "expo-widget";
 
 const log = AppLogger.create("athkar");
@@ -1168,7 +1168,7 @@ export const useAthkarStore = create<AthkarStore>()(
           debouncedCleanup.add("cleanup", 5); // Keep only last 5 days
         },
       }),
-      {
+      withPersistReadLog({
         name: ATHKAR_STORE_KEY,
         storage: createJSONStorage(seededStoreStorage),
         partialize: (state) => ({
@@ -1199,12 +1199,11 @@ export const useAthkarStore = create<AthkarStore>()(
         // The database opens on the saved record or on the defaults.
         onRehydrateStorage: reportFailedRead<AthkarStore>((): object => useAthkarStore.persist, {
           onRead: (state) => state?.initializeStore(),
-          onUnreadable: (error): void => {
-            log.w("Store", `Saved athkar settings not read: ${String(error)}`);
+          onUnreadable: (): void => {
             void useAthkarStore.getState().initializeStore();
           },
         }),
-      }
+      })
     )
   )
 );

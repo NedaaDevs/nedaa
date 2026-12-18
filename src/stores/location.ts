@@ -1,3 +1,4 @@
+import { withPersistReadLog } from "@/utils/persistRead";
 import { create, type StoreApi } from "zustand";
 import { seededStoreStorage } from "@/screenshot-mode/shotStorage";
 import { createJSONStorage, devtools, persist } from "zustand/middleware";
@@ -1042,7 +1043,7 @@ export const useLocationStore = create<LocationStore>()(
           log.i("Manual", "manual location cleared; the device location will be used");
         },
       }),
-      {
+      withPersistReadLog({
         name: PRIOR_STATE_KEY.LOCATION,
         storage: createJSONStorage(seededStoreStorage),
         partialize: (state) => ({
@@ -1078,7 +1079,7 @@ export const useLocationStore = create<LocationStore>()(
           logRestore(found, saved, restored);
           return restored;
         },
-      }
+      })
     ),
     { name: "LocationStore" }
   )

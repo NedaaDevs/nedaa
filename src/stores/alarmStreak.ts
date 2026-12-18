@@ -1,3 +1,5 @@
+import { withPersistReadLog } from "@/utils/persistRead";
+import { PERSIST_STORE } from "@/constants/logEvents/persist";
 import { create } from "zustand";
 import { createJSONStorage, devtools, persist } from "zustand/middleware";
 import Storage from "expo-sqlite/kv-store";
@@ -31,14 +33,14 @@ export const useAlarmStreakStore = create<AlarmStreakState>()(
           set(nextFajrStreak(current, outcome, toLocalDateISO(Date.now())));
         },
       }),
-      {
-        name: "alarm-streak-storage",
+      withPersistReadLog({
+        name: PERSIST_STORE.ALARM_STREAK,
         storage: createJSONStorage(() => Storage),
         merge: (persisted, current) => ({
           ...current,
           ...(persisted as object),
         }),
-      }
+      })
     ),
     { name: "alarm-streak-store" }
   )

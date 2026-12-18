@@ -12,11 +12,8 @@ import {
   type PageTone,
   type ReaderView,
 } from "@/enums/quranReader";
-import { AppLogger } from "@/utils/appLogger";
 import type { AyahRef } from "@/utils/mushafAddress";
-import { reportFailedRead } from "@/utils/persistRead";
-
-const log = AppLogger.create("quran-reader");
+import { withPersistReadLog, reportFailedRead } from "@/utils/persistRead";
 
 export const deriveAutoScrollPace = (speed: number): AutoScrollSpeed => {
   if (speed <= AUTO_SCROLL_SPEED_LEVELS[2]) return AutoScrollSpeed.SLOW;
@@ -118,7 +115,7 @@ export const useQuranReaderStore = create<QuranReaderState>()(
       usageNoteSeen: false,
       seeUsageNote: () => set({ usageNoteSeen: true }),
     }),
-    {
+    withPersistReadLog({
       name: QURAN_READER_STORE_KEY,
       version: 3,
       storage: createJSONStorage(() => Storage),
@@ -173,9 +170,7 @@ export const useQuranReaderStore = create<QuranReaderState>()(
         };
       },
       // A failed read leaves the defaults; the reader opens on them.
-      onRehydrateStorage: reportFailedRead((): object => useQuranReaderStore.persist, {
-        onUnreadable: (error) => log.w("Store", `Saved reader settings not read: ${String(error)}`),
-      }),
-    }
+      onRehydrateStorage: reportFailedRead((): object => useQuranReaderStore.persist),
+    })
   )
 );

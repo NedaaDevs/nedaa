@@ -1,3 +1,5 @@
+import { withPersistReadLog } from "@/utils/persistRead";
+import { PERSIST_STORE } from "@/constants/logEvents/persist";
 import { create } from "zustand";
 import Storage from "expo-sqlite/kv-store";
 import { createJSONStorage, devtools, persist } from "zustand/middleware";
@@ -336,8 +338,8 @@ export const useProviderSettingsStore = create<ProviderSettingsStore>()(
 
         setInEffect: (settings) => set({ inEffect: settings }),
       }),
-      {
-        name: "provider-settings",
+      withPersistReadLog({
+        name: PERSIST_STORE.PROVIDER_SETTINGS,
         // 3: `inEffect`, which the migration's refetch fills.
         version: 3,
         storage: createJSONStorage(() => Storage),
@@ -348,7 +350,7 @@ export const useProviderSettingsStore = create<ProviderSettingsStore>()(
           inEffect: state.inEffect,
         }),
         migrate: migrateProviderSettings,
-      }
+      })
     ),
     { name: "ProviderSettings" }
   )
