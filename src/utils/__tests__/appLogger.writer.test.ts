@@ -1,15 +1,18 @@
 import { Platform } from "react-native";
 
 import { LAUNCH_KIND, LOG_EVENT } from "@/constants/LogEvents";
+import { PlatformType } from "@/enums/app";
 import { parseSessions } from "@/utils/logBundle";
 
 // The logger's view of the disk: one text per file, plus how each write was asked for.
 const mockFiles = new Map<string, string>();
 const mockWrites: { file: string; text: string; appended: boolean }[] = [];
 // tearNextWrite > 0: the next write leaves that many characters of its text, then throws.
+const mockReadWidget = jest.fn<Promise<string>, [unknown]>();
 const mockDisk = { failNextWrite: false, tearNextWrite: 0 };
 
 jest.mock("expo-file-system", () => {
+  const { appGroupId } = jest.requireActual<typeof import("@/constants/App")>("@/constants/App");
   class Directory {
     exists = true;
     create = () => undefined;
@@ -20,13 +23,16 @@ jest.mock("expo-file-system", () => {
   }
   class File {
     name: string;
-    constructor(_dir: unknown, name: string) {
+    dir: unknown;
+    constructor(dir: unknown, name: string) {
+      this.dir = dir;
       this.name = name;
     }
     get exists() {
-      return mockFiles.has(this.name);
+      return this.name === "widget-diagnostics.log" || mockFiles.has(this.name);
     }
     create = () => mockFiles.set(this.name, "");
+    text = () => mockReadWidget(this.dir);
     textSync = () => mockFiles.get(this.name) ?? "";
     writeSync = (text: string, options?: { append?: boolean }) => {
       const appended = options?.append === true;
@@ -45,7 +51,11 @@ jest.mock("expo-file-system", () => {
     };
     delete = () => mockFiles.delete(this.name);
   }
-  return { File, Directory, Paths: { document: "doc", cache: "cache" } };
+  return {
+    File,
+    Directory,
+    Paths: { document: "doc", cache: "cache", appleSharedContainers: { [appGroupId]: "group" } },
+  };
 });
 
 jest.mock("expo-application", () => ({
@@ -363,6 +373,58 @@ describe("the log writer", () => {
         expect(summary).not.toContain("Test: started");
         expect(summary).not.toContain("Test: written by the earlier build");
       });
+    });
+  });
+});
+
+describe("the widget report section", () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+    mockReadWidget.mockReset();
+  });
+
+  it.each([
+    [PlatformType.IOS, "group", '1797555600000 [ERROR] widgets.database message="open failed"'],
+    [
+      PlatformType.ANDROID,
+      "doc",
+      "1797555600000 [INFO] widgets.edge_scheduled durationMs=123 wake=true",
+    ],
+  ] as const)("includes the %s widget rows in full reports", async (os, directory, row) => {
+    mockReadWidget.mockResolvedValue(row + "\n");
+    await withLogger(async ({ AppLogger }) => {
+      const { Platform } = jest.requireActual<typeof import("react-native")>("react-native");
+      jest.replaceProperty(Platform, "OS", os);
+      const report = await AppLogger.buildReport({ domains: [] });
+      expect(report).not.toContain("====== WIDGETS ======");
+      const full = await AppLogger.buildReport();
+      expect(full).toContain(`====== WIDGETS ======\n${row}`);
+      expect(mockReadWidget).toHaveBeenCalledWith(directory);
+    });
+  });
+
+  it("adds native rows to the existing JS widget section", async () => {
+    const native = '1797555600000 [ERROR] widgets.database message="open failed"';
+    mockReadWidget.mockResolvedValue(native);
+    mockFiles.set("widgets.log", RECENT);
+    try {
+      await withLogger(async ({ AppLogger }) => {
+        const report = await AppLogger.buildReport();
+        expect(report.match(/====== WIDGETS ======/g)).toHaveLength(1);
+        expect(report).toContain(`${RECENT.trimEnd()}\n\n${native}`);
+      });
+    } finally {
+      mockFiles.delete("widgets.log");
+    }
+  });
+
+  it("keeps a failed widget read and its private error out of the report", async () => {
+    const privatePath = "/private/widget/path";
+    mockReadWidget.mockRejectedValue(new Error(privatePath));
+    await withLogger(async ({ AppLogger }) => {
+      const report = await AppLogger.buildReport();
+      expect(report).toContain("====== WIDGETS ======\n(unavailable)");
+      expect(report).not.toContain(privatePath);
     });
   });
 });
