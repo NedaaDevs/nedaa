@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+  <application>
+    <!-- expo-image-picker asks Google Play services for its photo picker; Huawei devices have none. -->
+    <service android:name="com.google.android.gms.metadata.ModuleDependencies" tools:node="remove"/>
+  </application>
+</manifest>

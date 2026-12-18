@@ -258,6 +258,9 @@ tasks.register("verifyHmsReleaseDependencies") {
 }
 
 if (isHms) {
+    // Takes the Google entries that libraries declare out of the release manifest.
+    android.sourceSets.release.manifest.srcFile "src/hms/AndroidManifest.xml"
+
     def verifyHmsAgConnectConfig = tasks.register("verifyHmsAgConnectConfig") {
         group = "verification"
         description = "Fails release packaging when the HMS AppGallery Connect config is missing"
