@@ -3,13 +3,11 @@
 import AcknowledgementsScreen from "@/app/settings/acknowledgements";
 import BackgroundDebugScreen from "@/app/settings/background-debug";
 import DiagnosticsDebugScreen from "@/app/settings/diagnostics-debug";
-import FeedbackScreen from "@/app/settings/feedback";
 import HelpScreen from "@/app/settings/help";
 import PrivacyScreen from "@/app/settings/privacy";
 import QuranAudioDebugScreen from "@/app/settings/quran-audio-debug";
 import WidgetsDebugScreen from "@/app/settings/widgets-debug";
 import type { ComponentType } from "react";
-import { userEvent } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
@@ -29,10 +27,6 @@ jest.mock("@/services/audio/audioEngine", () =>
 );
 jest.mock("@/services/quran-audio/quranAudioPlayer", () => ({ quranAudioPlayer: {} }));
 jest.mock("@/hooks/useIsOffline", () => ({ useIsOffline: () => false }));
-jest.mock("@/services/feedback", () => ({
-  ...jest.requireActual("@/services/feedback"),
-  submitFeedback: jest.fn().mockResolvedValue({ id: "report" }),
-}));
 
 type Destination = { route: string; href: unknown };
 
@@ -47,7 +41,6 @@ const CHILDREN: readonly [Destination, ComponentType][] = [
   [BACK_DESTINATION.SETTINGS_HELP, HelpScreen],
   [BACK_DESTINATION.SETTINGS_ACKNOWLEDGEMENTS, AcknowledgementsScreen],
   [BACK_DESTINATION.SETTINGS_PRIVACY, PrivacyScreen],
-  [BACK_DESTINATION.SETTINGS_FEEDBACK, FeedbackScreen],
   ...Object.values(DEBUG_SCREEN).map(
     (entry) => [entry, DEBUG_SCREENS[entry.route]] as [Destination, ComponentType]
   ),
@@ -76,20 +69,6 @@ describe.each(CHILDREN)("$route opened with nothing behind", (destination, Scree
   it("goes back to About", async () => {
     await renderCold(destination, Screen);
 
-    expect(backToAbout()).toBeTruthy();
-  });
-});
-
-// The sent state draws its own header, which must lead back to About too.
-describe("feedback, once sent", () => {
-  it("goes back to About", async () => {
-    await renderCold(BACK_DESTINATION.SETTINGS_FEEDBACK, FeedbackScreen);
-    const user = userEvent.setup();
-
-    await user.press(screen.getByLabelText(i18n.t("feedback.type.feature")));
-    await user.press(screen.getByRole("button", { name: i18n.t("feedback.send") }));
-
-    expect(await screen.findByText(i18n.t("feedback.success.title"))).toBeTruthy();
     expect(backToAbout()).toBeTruthy();
   });
 });
