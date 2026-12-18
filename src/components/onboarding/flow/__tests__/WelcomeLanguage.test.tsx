@@ -113,10 +113,11 @@ describe("WelcomeStep", () => {
     );
   });
 
-  it("draws the app icon with the shared brand icon, 96 points square", async () => {
+  it("draws the mark on the sky, with no icon tile", async () => {
     await renderWithTheme(<WelcomeStep {...stepProps()} />);
 
-    expect(screen.getByTestId(BRAND_ICON_FRAME)).toHaveStyle({ width: 96, height: 96 });
+    expect(screen.getByTestId(ONBOARDING_PART.MARK)).toBeOnTheScreen();
+    expect(screen.queryByTestId(BRAND_ICON_FRAME)).toBeNull();
   });
 
   it("keeps every control named, with a role and a 44pt target", async () => {

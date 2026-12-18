@@ -625,7 +625,7 @@ const ONE_RENDERER: readonly Rule[] = [
     drawsWith: /\buseCalculationChoices\(/,
     home: "components/calculation/useCalculationChoices.ts",
   },
-  // About, Welcome and the flow's loading state draw the theme's app icon.
+  // The theme's app icon has one drawing.
   {
     concept: "the app icon",
     shows: /<BrandIcon\b|assets\/images\/icon\.png/,
@@ -633,7 +633,7 @@ const ONE_RENDERER: readonly Rule[] = [
     drawsWith: /<BrandIcon\b/,
     home: "components/ui/brand-icon/index.tsx",
   },
-  // The splash and the shared verse images draw the icon's mark alike.
+  // The splash, onboarding and the shared verse images draw the icon's mark alike.
   {
     concept: "the app's mark",
     shows: /\bBRAND_MARK\b|<BrandMark\b/,

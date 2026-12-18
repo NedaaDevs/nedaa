@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { View } from "react-native";
 
+import { OnboardingMark } from "@/components/onboarding/flow/OnboardingMark";
 import type { StepProps } from "@/components/onboarding/flow/types";
-import { BrandIcon } from "@/components/ui/brand-icon";
 import { NARROW, PanePair } from "@/components/ui/pane-pair";
 import { SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
 import { Text } from "@/components/ui/text";
@@ -19,7 +19,7 @@ type Props = Pick<StepProps, "headingRef" | "onHeadingLayout"> & {
   children: ReactNode;
 };
 
-/** The icon, then the heading, line and ways on; beside it in two panes. */
+/** The mark, then the heading, line and ways on; beside it in two panes. */
 export const WelcomeLayout = ({ headingRef, onHeadingLayout, title, body, children }: Props) => {
   // Stacked, the columns' padding adds up to one column's padding and gap.
   const paired = usePaneLayout().panes === PANES.TWO;
@@ -36,7 +36,7 @@ export const WelcomeLayout = ({ headingRef, onHeadingLayout, title, body, childr
             paddingHorizontal="$8"
             paddingTop="$6"
             paddingBottom={paired ? "$6" : 0}>
-            <BrandIcon size="$24" />
+            <OnboardingMark />
           </VStack>
         }
         end={

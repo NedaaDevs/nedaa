@@ -3,11 +3,11 @@ import { TextInput, View } from "react-native";
 import { screen, userEvent, within } from "@testing-library/react-native";
 
 import { WelcomeLayout } from "@/components/onboarding/flow/WelcomeLayout";
-import { BRAND_ICON_FRAME, BrandIcon } from "@/components/ui/brand-icon";
 import { PANE_PART } from "@/components/ui/pane-pair";
 import { SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
+import { ONBOARDING_MARK, ONBOARDING_PART } from "@/constants/Onboarding";
 import { PANES } from "@/constants/Panes";
 import { AppDirection, TextSize } from "@/enums/app";
 import { TEXT_SIZE_MULTIPLIERS } from "@/constants/TextSize";
@@ -36,7 +36,10 @@ const ShippedWelcomeLayout = ({ children }: { children: ReactNode }) => (
     contentContainerStyle={{ flexGrow: 1, justifyContent: "center" }}
     showsVerticalScrollIndicator={false}>
     <VStack alignItems="center" paddingHorizontal="$8" paddingVertical="$6" gap="$5">
-      <BrandIcon size="$24" />
+      <View
+        testID={ONBOARDING_PART.MARK}
+        style={{ width: ONBOARDING_MARK.size, height: ONBOARDING_MARK.size }}
+      />
       <SkyOccluder>
         <VStack alignItems="center" gap="$2">
           <View accessible accessibilityRole="header">
@@ -90,7 +93,7 @@ const placesOf = async (window: Window, direction: AppDirection) => {
   const spans = await layOutHost(root, layout);
   const rows = await layOutHostRows(root, layout);
   const views: Record<string, HostElement> = {
-    picture: screen.getByTestId(BRAND_ICON_FRAME),
+    picture: screen.getByTestId(ONBOARDING_PART.MARK),
     heading: screen.getByRole("header"),
     title: screen.getByText(TITLE),
     body: screen.getByText(BODY),
@@ -138,7 +141,7 @@ describe("where one pane fits", () => {
       expect(await placesOf(window, direction)).toEqual(shipped);
       expect(screen.queryByTestId(PANE_PART.END)).toBeOnTheScreen();
       expect(
-        within(screen.getByTestId(PANE_PART.START)).getByTestId(BRAND_ICON_FRAME)
+        within(screen.getByTestId(PANE_PART.START)).getByTestId(ONBOARDING_PART.MARK)
       ).toBeTruthy();
     }
   );
@@ -164,7 +167,7 @@ describe("where two panes fit", () => {
 
       const start = screen.getByTestId(PANE_PART.START);
       const end = screen.getByTestId(PANE_PART.END);
-      expect(within(start).getByTestId(BRAND_ICON_FRAME)).toBeTruthy();
+      expect(within(start).getByTestId(ONBOARDING_PART.MARK)).toBeTruthy();
       expect(within(end).getByRole("header")).toBeTruthy();
       expect(within(end).getByText(BODY)).toBeTruthy();
       expect(within(end).getByTestId(TEST_ID.WAYS_ON)).toBeTruthy();
