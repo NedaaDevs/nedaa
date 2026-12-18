@@ -6,7 +6,6 @@ import {
   BottomTabBarHeightCallbackContext,
   BottomTabBarHeightContext,
   type BottomTabBarProps,
-  type BottomTabNavigationOptions,
 } from "expo-router/js-tabs";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
@@ -20,6 +19,7 @@ import { useTabBarFrameStore } from "@/stores/tabBarFrame";
 import { HiddenTab, OpeningTab } from "@/enums/app";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { PANES } from "@/constants/Panes";
+import { TAB_BAR_POSITION, TAB_PLACE, type TabPlacement } from "@/constants/TabPlacement";
 import { TAB_BAR_MORPH, TAB_BAR_MORPH_MODE, TAB_ITEMS, type TabItem } from "@/constants/TabBar";
 
 // Contexts
@@ -46,7 +46,6 @@ import {
   RAIL_PLAYER_ID,
   SideRail,
   TAB_HREF,
-  TAB_PLACE,
   TabsRoom,
   besideTabs,
   railFrameWidth,
@@ -55,7 +54,6 @@ import {
   useTabBarButtons,
   useTabBarEdgeGap,
   useTabPlacement,
-  type TabPlacement,
 } from "@/components/ui/side-rail";
 import { TabBar, TabBarDock } from "@/components/ui/tab-bar-item";
 import {
@@ -229,12 +227,6 @@ const useFootPane = (placement: TabPlacement) => {
     ? { start: lead + layout.lead + layout.start + layout.gap, width: layout.end }
     : { start: lead, width: frame };
 };
-
-// The tab view's frame before or after the scenes, in tree order.
-const TAB_BAR_POSITION = {
-  FIRST: "left",
-  LAST: "bottom",
-} as const satisfies Record<string, BottomTabNavigationOptions["tabBarPosition"]>;
 
 type FrameInsetProps = { frame: boolean; children: ReactNode };
 

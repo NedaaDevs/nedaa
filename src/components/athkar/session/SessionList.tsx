@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useCallback, useLayoutEffect, useRef } from "react";
 import type { LayoutChangeEvent } from "react-native";
 import { useTranslation } from "react-i18next";
 import { Check } from "lucide-react-native";
@@ -10,7 +10,9 @@ import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 import { useCountText, useRatioText } from "@/hooks/useRatioText";
 import { useDhikrText } from "@/hooks/useDhikrText";
+import { DHIKR_TEXT } from "@/constants/AthkarSession";
 import { textIndexAt, type Counts, type SessionItem } from "@/utils/athkarSession";
+import { keyText, rawText, type DhikrText } from "@/utils/athkarText";
 
 /** Test ids for the parts a test reaches. */
 export const SESSION_LIST_PART = { ROW: "session-list-row", CHECK: "session-list-check" } as const;
@@ -25,30 +27,46 @@ const CHECK_SIZE = 18;
 const TEXT_LINE_HEIGHT = 32;
 
 type RowProps = {
-  item: SessionItem;
+  kind: DhikrText["kind"];
+  words: string;
+  translation?: string | null;
+  target: number;
   count: number;
   /** The row's index in the session, from 0. */
   index: number;
   current: boolean;
   /** Absent in a list read only. */
   onJump?: (index: number) => void;
-  onLayout?: (event: LayoutChangeEvent) => void;
+  onCurrentLayout?: (event: LayoutChangeEvent) => void;
+  onRowLayout?: (index: number, y: number) => void;
 };
 
 // Memoised with stable props, so a count beside the reader redraws its own row only.
-const Row = memo(({ item, count, index, current, onJump, onLayout }: RowProps) => {
+const Row = memo((props: RowProps) => {
+  const {
+    kind,
+    words,
+    translation,
+    target,
+    count,
+    index,
+    current,
+    onJump,
+    onCurrentLayout,
+    onRowLayout,
+  } = props;
   const { t } = useTranslation();
   const { line } = useDhikrText();
   const countText = useCountText();
   const ratioText = useRatioText();
-  const done = count >= item.target;
-  const text = line(item.texts[textIndexAt(item, count)]);
+  const done = count >= target;
+  const text = line(kind === DHIKR_TEXT.KEY ? keyText(words) : rawText(words, translation));
   const tag = t("athkar.session.current");
-  const ratio = ratioText(count, item.target);
+  const ratio = ratioText(count, target);
   // Spoken as words; a reader says the slash of the drawn ratio as a symbol.
   const counted = t("a11y.athkar.cardProgress", {
     current: countText(count),
-    total: countText(item.target),
+    total: countText(target),
   });
   const spoken = [text, current ? tag : null, done ? t("a11y.athkar.cardComplete") : counted]
     .filter((part) => part !== null)
@@ -65,7 +83,9 @@ const Row = memo(({ item, count, index, current, onJump, onLayout }: RowProps) =
     borderRadius: "$control",
     backgroundColor: current ? "$accentTint" : "transparent",
     accessibilityLabel: spoken,
-    onLayout,
+    onLayout: onRowLayout
+      ? ({ nativeEvent }: LayoutChangeEvent) => onRowLayout(index, nativeEvent.layout.y)
+      : onCurrentLayout,
   } as const;
   const content = (
     <>
@@ -157,24 +177,34 @@ export const SessionList = ({
   onJump,
   onCurrentLayout,
   onRowLayout,
-}: SessionListProps) => (
-  <VStack>
-    {items.map((item, i) => (
-      <Row
-        key={item.id}
-        item={item}
-        count={counts[item.id] ?? 0}
-        index={i}
-        current={i === index}
-        onJump={onJump}
-        onLayout={
-          onRowLayout
-            ? ({ nativeEvent }) => onRowLayout(i, nativeEvent.layout.y)
-            : i === index
-              ? onCurrentLayout
-              : undefined
-        }
-      />
-    ))}
-  </VStack>
-);
+}: SessionListProps) => {
+  const actions = useRef({ onJump, onRowLayout });
+  useLayoutEffect(() => {
+    actions.current = { onJump, onRowLayout };
+  }, [onJump, onRowLayout]);
+  const jump = useCallback((i: number) => actions.current.onJump?.(i), []);
+  const measure = useCallback((i: number, y: number) => actions.current.onRowLayout?.(i, y), []);
+  return (
+    <VStack>
+      {items.map((item, i) => {
+        const count = counts[item.id] ?? 0;
+        const text = item.texts[textIndexAt(item, count)];
+        return (
+          <Row
+            key={item.id}
+            kind={text.kind}
+            words={text.kind === DHIKR_TEXT.KEY ? text.key : text.arabic}
+            translation={text.kind === DHIKR_TEXT.RAW ? text.translation : undefined}
+            target={item.target}
+            count={count}
+            index={i}
+            current={i === index}
+            onJump={onJump ? jump : undefined}
+            onCurrentLayout={i === index ? onCurrentLayout : undefined}
+            onRowLayout={onRowLayout ? measure : undefined}
+          />
+        );
+      })}
+    </VStack>
+  );
+};

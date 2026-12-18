@@ -477,6 +477,7 @@ describe("the editor beside the alarm list", () => {
         [OPENER]: () => <Text>{OPENER}</Text>,
         [SETTINGS_ALARM.route]: () => <AlarmSettings />,
         [ALARM_SETTINGS_ROUTE]: () => <AlarmTypeSettingsScreen />,
+        [BACK_DESTINATION.SETTINGS_FEEDBACK.route]: () => <Pathname />,
       },
       {
         initialUrl,
@@ -671,8 +672,79 @@ describe("the editor beside the alarm list", () => {
     expect(schedulePreviewAlarm).toHaveBeenCalledTimes(1);
   });
 
-  it("lets one readiness check cover both alarms, and opens no gate from a swapped one", async () => {
-    missing(N);
+  it("selects Friday for an unknown alarm route", async () => {
+    await setWindow(WIDE);
+    await renderInRoot("unknown");
+
+    expect(editorTitle("alarm.settings.fridayAlarm")).toBeOnTheScreen();
+    expect(
+      start().getByRole("button", {
+        name: rowName("alarm.settings.fridayAlarm"),
+        selected: true,
+      })
+    ).toBeOnTheScreen();
+  });
+
+  it("keeps feedback open when an earlier readiness check fails", async () => {
+    await setWindow(WIDE);
+    const app = await renderInRoot();
+    const report = await start().findByRole("button", { name: t("alarm.settings.reportProblem") });
+    const read = later<AlarmPermission[]>();
+    jest.mocked(readAlarmPermissions).mockReturnValueOnce(read.promise);
+
+    await turnOn();
+    await userEvent.press(report);
+    await act(async () => read.release([]));
+
+    expect(namesOf(app)?.at(-1)).toBe(BACK_DESTINATION.SETTINGS_FEEDBACK.route);
+  });
+
+  it("keeps a later Off when an earlier enable passes readiness", async () => {
+    const read = later<AlarmPermission[]>();
+    jest.mocked(readAlarmPermissions).mockReturnValueOnce(read.promise);
+    await renderScreen();
+    await turnOn();
+
+    await act(async () =>
+      useAlarmSettingsStore.setState({
+        [ALARM_TYPE.FAJR]: { ...useAlarmSettingsStore.getState()[ALARM_TYPE.FAJR], enabled: true },
+      })
+    );
+    await flip(await enableSwitch());
+    await act(async () => read.release([{ id: N, granted: true, canRequestInApp: false }]));
+
+    expect(mockSetEnabled.mock.calls).toEqual([[false]]);
+  });
+
+  it.each(["preview", null])(
+    "starts no UI timer after switching during a preview returning %s",
+    async (result) => {
+      const schedule = later<string | null>();
+      jest.mocked(schedulePreviewAlarm).mockReturnValueOnce(schedule.promise);
+      useAlarmSettingsStore.setState({
+        [ALARM_TYPE.FAJR]: { ...useAlarmSettingsStore.getState()[ALARM_TYPE.FAJR], enabled: true },
+      });
+      armFajr();
+      await setWindow(WIDE);
+      await renderInRoot();
+      await userEvent.press(await end().findByRole("button", { name: previewName }));
+      await userEvent.press(
+        start().getByRole("button", { name: rowName("alarm.settings.fridayAlarm") })
+      );
+      const interval = jest.spyOn(global, "setInterval");
+      const timeout = jest.spyOn(global, "setTimeout");
+      try {
+        await act(async () => schedule.release(result));
+        expect(interval).not.toHaveBeenCalledWith(expect.any(Function), 1000);
+        expect(timeout).not.toHaveBeenCalledWith(expect.any(Function), 3000);
+      } finally {
+        interval.mockRestore();
+        timeout.mockRestore();
+      }
+    }
+  );
+
+  it("checks both enable requests and opens no gate from the swapped alarm", async () => {
     await setWindow(WIDE);
     const app = await renderInRoot();
     await start().findByRole("button", { name: rowName("alarm.settings.fajrAlarm") });
@@ -687,10 +759,10 @@ describe("the editor beside the alarm list", () => {
     await flip(await enableSwitch());
     await act(async () => read.release([]));
 
-    expect(readAlarmPermissions).toHaveBeenCalledTimes(1);
+    expect(readAlarmPermissions).toHaveBeenCalledTimes(2);
     const names = namesOf(app) ?? [];
     expect(names.slice(names.indexOf(ALARM_SETTINGS_ROUTE) + 1)).toEqual([]);
-    expect(mockSetEnabled).not.toHaveBeenCalled();
+    expect(mockSetEnabled).toHaveBeenCalledWith(true);
   });
 
   it("draws the skipped row on the hub only, and reads nothing more beside an alarm", async () => {

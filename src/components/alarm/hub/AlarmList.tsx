@@ -57,11 +57,14 @@ import { OpenBesideContext, useOpenDetail } from "@/hooks/useOpenDetail";
 import { useVerifiedPlace } from "@/hooks/useVerifiedPlace";
 import { useAlarmSettingsStore } from "@/stores/alarmSettings";
 import { useDebugModeStore } from "@/stores/debugMode";
-import { AlarmTypeSettings } from "@/types/alarm";
+import type { AlarmType, AlarmTypeSettings } from "@/types/alarm";
 import { Report } from "@/types/feedback";
 import { requestAlarmPermission, type AlarmPermission } from "@/utils/alarmPermissions";
 import { formatNumberToLocale } from "@/utils/number";
 import { taskName } from "@/utils/taskRun";
+
+export const alarmTypeFromParam = (type: unknown): AlarmType =>
+  type === ALARM_TYPE.FAJR ? ALARM_TYPE.FAJR : ALARM_TYPE.FRIDAY;
 
 // Titles are ALARM_PERMISSION_TITLE_KEY's: one name per permission.
 const PERMISSION_COPY: Record<AlarmPermissionId, { icon: LucideIcon; descriptionKey: string }> = {
@@ -271,7 +274,7 @@ export const AlarmList = () => {
                     type={alarm.type}
                     selected={
                       beside?.open.route === BACK_DESTINATION.SETTINGS_ALARM_EDITOR.route &&
-                      beside.open.params.type === alarm.type
+                      alarmTypeFromParam(beside.open.params.type) === alarm.type
                     }
                     onPress={() =>
                       openDetail(BACK_DESTINATION.SETTINGS_ALARM_EDITOR, { type: alarm.type })

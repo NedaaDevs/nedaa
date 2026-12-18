@@ -6,7 +6,6 @@ import {
   useReservedRegions,
   useReservedRegionsReady,
   type ReservedRegion,
-  type ReservedRegionFrame,
 } from "react-native-reserved-regions";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -16,7 +15,7 @@ import { sidePadding } from "@/utils/safeArea";
 
 // The fold's strip in points: vertical from where reading starts, horizontal
 // from the top. A seamless fold has size 0.
-export type FoldBand = { axis: FoldAxis; start: number; size: number };
+export type FoldBand = { axis: FoldAxis; start: number; size: number; occludesContent?: true };
 
 /** FoldReader gives NONE or FLAT; HALF_OPEN has no producer. */
 export type Fold =
@@ -42,7 +41,10 @@ const divides = ({ start, size }: FoldBand, along: number) => start > 0 && start
 // Null unless the division crosses this window edge to edge: one of another
 // length belongs to the window before a turn.
 const bandOf = (
-  { x, y, width, height }: ReservedRegionFrame,
+  {
+    frame: { x, y, width, height },
+    occludesContent,
+  }: Extract<ReservedRegion, { kind: typeof REGION_KIND.DIVISION }>,
   window: Size,
   isRTL: boolean
 ): FoldBand | null => {
@@ -53,7 +55,8 @@ const bandOf = (
   const band: FoldBand = isVertical
     ? { axis: FOLD_AXIS.VERTICAL, start: isRTL ? window.width - x - width : x, size: width }
     : { axis: FOLD_AXIS.HORIZONTAL, start: y, size: height };
-  return divides(band, isVertical ? window.width : window.height) ? band : null;
+  if (!divides(band, isVertical ? window.width : window.height)) return null;
+  return occludesContent ? { ...band, occludesContent: true } : band;
 };
 
 /** The fold as the app's frame sees it, inside the side insets. */
@@ -76,7 +79,7 @@ const FoldReader = ({ size, children }: { size: Size; children: ReactNode }) => 
   // The first division that crosses the window; a second one is not used.
   const band = regions
     .filter((region) => region.kind === REGION_KIND.DIVISION)
-    .map((region) => bandOf(region.frame, size, isRTL))
+    .map((region) => bandOf(region, size, isRTL))
     .find((candidate) => candidate !== null);
 
   const window: Fold = band ? { state: FOLD_STATE.FLAT, band } : NO_FOLD;

@@ -23,6 +23,7 @@ import { BACK_DESTINATION, TAB_GROUP } from "@/constants/BackDestinations";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { FOLD_AXIS, FOLD_STATE } from "@/constants/Fold";
 import { PANES } from "@/constants/Panes";
+import { APPLE_EDGE, TAB_EDGE, TAB_PLACE, type TabPlacement } from "@/constants/TabPlacement";
 import { PaneWidthContext } from "@/contexts/PaneWidthContext";
 import { useRTL } from "@/contexts/RTLContext";
 import { OpeningTab, PlatformType, type OpeningTabValue } from "@/enums/app";
@@ -35,25 +36,6 @@ import { useTextScale } from "@/hooks/useTextScale";
 import { useToastFloorStore } from "@/stores/toastFloor";
 import { paneLayout, type PaneRoom } from "@/utils/paneLayout";
 import { tabBarEdgeGap } from "@/utils/safeArea";
-
-/** Where the tabs show: bar, rail, Apple's side column, or nowhere. */
-export const TAB_PLACE = { BAR: "bar", RAIL: "rail", COLUMN: "column", NONE: "none" } as const;
-
-/** The side of the frame the tabs stand on, in reading order. */
-export const TAB_EDGE = { START: "start", END: "end" } as const;
-export type TabEdge = (typeof TAB_EDGE)[keyof typeof TAB_EDGE];
-
-export type TabPlacement =
-  | { place: typeof TAB_PLACE.BAR }
-  | { place: typeof TAB_PLACE.NONE }
-  | { place: typeof TAB_PLACE.RAIL; edge: typeof TAB_EDGE.START }
-  | { place: typeof TAB_PLACE.COLUMN; edge: TabEdge };
-
-/** Apple's names for its vertical bar's side, in the app's direction. */
-export const APPLE_EDGE = {
-  LEADING: "leading",
-  TRAILING: "trailing",
-} as const satisfies Record<string, VerticalBarEdgeIOS>;
 
 export const SIDE_RAIL_PART = {
   /** The rail beside the content on a wide window. */
@@ -91,11 +73,10 @@ type TabRoom = PaneRoom & {
   quran: boolean;
 };
 
-// Side tabs stand in the frame and take a rail's room, so a vertical hinge
-// keeps the bar and the panes keep the hinge.
+// Side tabs take room from vertical panes and can cross an occluding horizontal fold.
 export const tabPlacement = ({ quran, verticalBarEdge, ...room }: TabRoom): TabPlacement => {
   if (quran) return NONE;
-  if (room.fold?.axis === FOLD_AXIS.VERTICAL) return BAR;
+  if (room.fold?.axis === FOLD_AXIS.VERTICAL || room.fold?.occludesContent) return BAR;
   if (verticalBarEdge !== null) {
     const edge = verticalBarEdge === APPLE_EDGE.LEADING ? TAB_EDGE.START : TAB_EDGE.END;
     return { place: TAB_PLACE.COLUMN, edge };

@@ -1,5 +1,4 @@
 import {
-  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -10,7 +9,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { Platform, View, type ScrollViewInstance, type ViewInstance } from "react-native";
 import { router, useLocalSearchParams, useRoute } from "expo-router";
-import { useNavigationState } from "expo-router/react-navigation";
+import { useNavigation, useNavigationState } from "expo-router/react-navigation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { HelpCircle } from "lucide-react-native";
 
@@ -26,7 +25,7 @@ import {
   type TaskTrialTarget,
 } from "@/components/alarm";
 import AlarmGuide from "@/components/alarm/AlarmGuide";
-import { AlarmList } from "@/components/alarm/hub/AlarmList";
+import { AlarmList, alarmTypeFromParam } from "@/components/alarm/hub/AlarmList";
 import { ChoiceCaption } from "@/components/alarm/ChoiceCaption";
 import { PaneRoute } from "@/components/navigation/PaneRoute";
 import { Box } from "@/components/ui/box";
@@ -96,15 +95,15 @@ const Pane = ({ children }: { children: ReactNode }) => (
 
 type EditorProps = {
   alarmType: AlarmType;
-  /** Set while a readiness check runs; outlives a swap to the other alarm. */
-  checkingRef: RefObject<boolean>;
+  pendingEnable: RefObject<Map<AlarmType, symbol>>;
   /** The alarm the screen shows now; null once the person has left. */
   shownRef: RefObject<AlarmType | null>;
 };
 
-const AlarmEditor = ({ alarmType, checkingRef, shownRef }: EditorProps) => {
+const AlarmEditor = ({ alarmType, pendingEnable, shownRef }: EditorProps) => {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
+  const navigation = useNavigation();
   const fajr = alarmType === ALARM_TYPE.FAJR;
   // Previews fire by scheduled type ("jummah"), not the settings key ("friday").
   const scheduledType = toScheduledAlarmType(alarmType);
@@ -146,6 +145,7 @@ const AlarmEditor = ({ alarmType, checkingRef, shownRef }: EditorProps) => {
   const [previewState, setPreviewState] = useState<AlarmPreviewState>(ALARM_PREVIEW_STATE.IDLE);
   // Seconds left in the pending window, ticked down live for the button label.
   const [previewRemaining, setPreviewRemaining] = useState(PREVIEW_ALARM_SECONDS);
+  const previewVisit = useRef(0);
   const previewIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const previewFailTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -154,14 +154,22 @@ const AlarmEditor = ({ alarmType, checkingRef, shownRef }: EditorProps) => {
     if (previewFailTimerRef.current) clearTimeout(previewFailTimerRef.current);
   };
 
-  useEffect(() => clearPreviewTimers, []);
+  useLayoutEffect(
+    () => () => {
+      previewVisit.current += 1;
+      clearPreviewTimers();
+    },
+    []
+  );
 
   const handlePreviewAlarm = async () => {
     if (previewState === ALARM_PREVIEW_STATE.PENDING) return;
     hapticSelection();
     clearPreviewTimers();
 
+    const visit = previewVisit.current;
     const id = await schedulePreviewAlarm(scheduledType, PREVIEW_ALARM_SECONDS);
+    if (visit !== previewVisit.current) return;
     if (id) {
       setPreviewState(ALARM_PREVIEW_STATE.PENDING);
       setPreviewRemaining(PREVIEW_ALARM_SECONDS);
@@ -184,26 +192,34 @@ const AlarmEditor = ({ alarmType, checkingRef, shownRef }: EditorProps) => {
     }
   };
 
-  // One readiness check at a time, so a quick second flip opens no second gate.
-  // Turning off needs no check, so it always goes through.
   const handleEnabledToggle = async (enabled: boolean) => {
-    if (enabled && checkingRef.current) return;
+    const pending = pendingEnable.current;
+    if (enabled && pending.has(alarmType)) return;
     hapticSelection();
-    if (enabled) {
-      checkingRef.current = true;
-      // Never rejects: a failed read is a no.
-      const ready = await canTurnOnAlarm();
-      checkingRef.current = false;
-      // The gate shows what is missing: the city first, then the permissions.
-      if (!ready) {
-        // No gate over the other alarm picked meanwhile; after a leave, as always.
-        const shown = shownRef.current;
-        if (shown === null || shown === alarmType)
-          router.push(BACK_DESTINATION.SETTINGS_ALARM.href);
-        return;
-      }
+    if (!enabled) {
+      pending.delete(alarmType);
+      await setEnabled(false);
+      return;
     }
-    await setEnabled(enabled);
+
+    const request = Symbol();
+    pending.set(alarmType, request);
+    const ready = await canTurnOnAlarm();
+    if (pending.get(alarmType) !== request) return;
+    pending.delete(alarmType);
+    if (ready) {
+      await setEnabled(true);
+      return;
+    }
+
+    const shown = shownRef.current;
+    const state = navigation.getState();
+    if (
+      (shown === null || shown === alarmType) &&
+      state?.routes[state.index]?.name !== BACK_DESTINATION.SETTINGS_FEEDBACK.route
+    ) {
+      router.push(BACK_DESTINATION.SETTINGS_ALARM.href);
+    }
   };
 
   const openTrial = (target: TaskTrialTarget) =>
@@ -427,8 +443,8 @@ const BesideOpener = ({ route, children }: BesideOpenerProps) => {
 const AlarmTypeSettingsScreen = () => {
   const route = useRoute();
   const { type } = useLocalSearchParams<{ type: string }>();
-  const alarmType = type === ALARM_TYPE.FAJR ? ALARM_TYPE.FAJR : ALARM_TYPE.FRIDAY;
-  const checkingRef = useRef(false);
+  const alarmType = alarmTypeFromParam(type);
+  const pendingEnable = useRef(new Map<AlarmType, symbol>());
   const shownRef = useRef<AlarmType | null>(alarmType);
   useLayoutEffect(() => {
     shownRef.current = alarmType;
@@ -450,7 +466,7 @@ const AlarmTypeSettingsScreen = () => {
     <AlarmEditor
       key={alarmType}
       alarmType={alarmType}
-      checkingRef={checkingRef}
+      pendingEnable={pendingEnable}
       shownRef={shownRef}
     />
   );
