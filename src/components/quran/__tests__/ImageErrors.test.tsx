@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { Image } from "react-native";
 
-import AyahImage from "@/components/quran/AyahImage";
+import AyahImage, { AYAH_IMAGE_ROW } from "@/components/quran/AyahImage";
 import LineImage from "@/components/quran/LineImage";
 import PageImage from "@/components/quran/PageImage";
 import { LOG_EVENT } from "@/constants/LogEvents";
@@ -95,7 +95,7 @@ it("logs the ayah image error callback", async () => {
     },
   ]);
   await render(<AyahImage {...props} surah={surah} ayah={ayah} maxWidth={320} fallback={null} />);
-  await screen.findByTestId("ayah-image-row");
+  await screen.findByTestId(AYAH_IMAGE_ROW);
   await expectError(QuranDrawError.AYAH_IMAGE, { surah, ayah });
 });
 
