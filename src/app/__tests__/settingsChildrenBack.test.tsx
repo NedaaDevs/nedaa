@@ -4,13 +4,14 @@ import FeedbackScreen from "@/app/settings/feedback";
 import HijriSettings from "@/app/settings/advance/hijri";
 import ProviderSettings from "@/app/settings/advance/provider";
 import type { ComponentType } from "react";
-import { userEvent } from "@testing-library/react-native";
+import { fireEvent, userEvent } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 
 import { BACK_DESTINATION, type BackDestination } from "@/constants/BackDestinations";
 import { AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
+import { useFeedbackDraftStore } from "@/stores/feedbackDraft";
 import { ThemeProvider } from "@/test-helpers/theme";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
@@ -37,6 +38,7 @@ const CHILDREN: readonly [BackDestination, ComponentType, BackDestination][] = [
 ];
 
 beforeEach(() => {
+  useFeedbackDraftStore.setState(useFeedbackDraftStore.getInitialState());
   useAppStore.setState({ locale: AppLocale.EN, hijriDaysOffset: 0 });
 });
 
@@ -59,11 +61,19 @@ describe.each(CHILDREN)("$route opened with nothing behind", ({ route, href }, S
   });
 });
 
-// The sent state draws its own header, which must lead back to Settings too.
 describe("feedback, once sent", () => {
-  it("goes back to Settings", async () => {
+  const settingsBack = () =>
+    i18n.t("a11y.backTo", { screen: i18n.t(BACK_DESTINATION.SETTINGS.title) });
+
+  it.each([
+    ["Back", settingsBack],
+    ["Done", () => i18n.t("feedback.success.done")],
+  ])("goes back to Settings with %s", async (_control, name) => {
     await renderRouter(
-      { [BACK_DESTINATION.SETTINGS_FEEDBACK.route]: () => <FeedbackScreen /> },
+      {
+        [BACK_DESTINATION.SETTINGS.route]: () => null,
+        [BACK_DESTINATION.SETTINGS_FEEDBACK.route]: () => <FeedbackScreen />,
+      },
       {
         initialUrl: BACK_DESTINATION.SETTINGS_FEEDBACK.href,
         wrapper: ({ children }) => <ThemeProvider>{children}</ThemeProvider>,
@@ -71,14 +81,20 @@ describe("feedback, once sent", () => {
     );
     const user = userEvent.setup();
 
-    await user.press(screen.getByLabelText(i18n.t("feedback.type.feature")));
+    await user.press(
+      screen.getByRole("radio", {
+        name: i18n.t("a11y.join", {
+          first: i18n.t("feedback.type.feature"),
+          second: i18n.t("feedback.kind.featureBody"),
+        }),
+      })
+    );
+    fireEvent.changeText(screen.getByLabelText(i18n.t("feedback.messageLabel")), "Friday reminder");
     await user.press(screen.getByRole("button", { name: i18n.t("feedback.send") }));
 
-    expect(await screen.findByText(i18n.t("feedback.success.title"))).toBeTruthy();
-    expect(
-      screen.getByRole("button", {
-        name: i18n.t("a11y.backTo", { screen: i18n.t(BACK_DESTINATION.SETTINGS.title) }),
-      })
-    ).toBeTruthy();
+    expect(await screen.findByText(i18n.t("feedback.success.title"))).toBeOnTheScreen();
+    await user.press(screen.getByRole("button", { name: name() }));
+
+    expect(screen).toHavePathname(BACK_DESTINATION.SETTINGS.href);
   });
 });

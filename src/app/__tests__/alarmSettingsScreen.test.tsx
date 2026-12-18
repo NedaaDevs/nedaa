@@ -103,8 +103,7 @@ const missing = (...ids: AlarmPermissionId[]) =>
 
 const t = i18n.t.bind(i18n);
 const pageTitle = (id: AlarmPermissionId) => t(ALARM_PERMISSION_TITLE_KEY[id]);
-const reportProblem = () =>
-  screen.findByRole("button", { name: t("alarm.settings.reportProblem") });
+const reportProblem = () => screen.findByRole("button", { name: t("feedback.reportProblem") });
 const notNow = () => screen.queryByRole("button", { name: t("common.notNow") });
 /** What a screen reader says for the hero, which reads as one. */
 const heroLabel = (): string =>
@@ -697,7 +696,7 @@ describe("Alarm settings custom sounds", () => {
   // The user's own sounds live in every sound list, not behind a hub row.
   it("has no custom sounds row", async () => {
     await renderScreen();
-    await screen.findByRole("button", { name: i18n.t("alarm.settings.reportProblem") });
+    await screen.findByRole("button", { name: i18n.t("feedback.reportProblem") });
 
     expect(customSounds()).toBeNull();
   });

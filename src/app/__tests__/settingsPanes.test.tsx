@@ -172,8 +172,11 @@ it("keeps the Feedback input mounted through a fold and restores its draft after
   const content = "Silent at Fajr";
 
   await user.press(start().getByRole("button", { name: label(SETTINGS_FEEDBACK.title) }));
+  const suggestion = () =>
+    screen.getByRole("radio", { name: new RegExp(t("feedback.type.feature")) });
+  await user.press(suggestion());
   const input = message();
-  const contact = () => screen.getByLabelText(t("feedback.contactLabel"));
+  const contact = () => screen.getByLabelText(t("feedback.reply.label"));
   await fireEvent.changeText(input, content);
   await fireEvent.changeText(contact(), "reader@example.com");
 
@@ -192,11 +195,12 @@ it("keeps the Feedback input mounted through a fold and restores its draft after
   expect(contact().props.value).toBe("reader@example.com");
 
   jest.mocked(submitFeedback).mockResolvedValue({ id: "receipt", tier: Tier.BASIC });
-  await user.press(screen.getByLabelText(t("feedback.type.feature")));
   await user.press(screen.getByRole("button", { name: t("feedback.send") }));
   await screen.findByText(t("feedback.success.title"));
   await act(() => router.back());
   await user.press(start().getByRole("button", { name: label(SETTINGS_FEEDBACK.title) }));
+  expect(screen.queryByLabelText(t("feedback.messageLabel"))).toBeNull();
+  await user.press(suggestion());
   expect(message().props.value).toBe("");
   expect(contact().props.value).toBe("");
 });

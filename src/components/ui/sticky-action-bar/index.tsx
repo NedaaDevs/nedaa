@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getTokenValue } from "tamagui";
 
@@ -28,13 +29,27 @@ type Props = {
   onPress: () => void;
   /** The widest the surface under the bar draws; a screen's column by default. */
   surface?: ExpandedWidth;
+  note?: string;
+  secondaryAction?: ReactNode;
+  keyboardVisible?: boolean;
 };
 
 // Drawn like the tab bar; it sits in the layout, so no row scrolls beneath it.
 // The surface spans the window; its content takes the bar's column.
-export const StickyActionBar = ({ state, label, busyStatus, onPress, surface }: Props) => {
+export const StickyActionBar = ({
+  state,
+  label,
+  busyStatus,
+  onPress,
+  surface,
+  note,
+  secondaryAction,
+  keyboardVisible = false,
+}: Props) => {
   const insets = useSafeAreaInsets();
   const busy = state === STICKY_ACTION_STATE.BUSY;
+
+  const disabled = busy || state === STICKY_ACTION_STATE.DISABLED;
 
   // Android speaks the live region below; iOS has no live regions.
   useIosAnnouncement(busy ? busyStatus : null);
@@ -45,7 +60,7 @@ export const StickyActionBar = ({ state, label, busyStatus, onPress, surface }: 
     <VStack
       testID={STICKY_ACTION_PART.ROOT}
       paddingTop="$2.5"
-      paddingBottom={insets.bottom + getTokenValue("$2.5", "space")}
+      paddingBottom={(keyboardVisible ? 0 : insets.bottom) + getTokenValue("$2.5", "space")}
       backgroundColor="$bar">
       <ActionBarColumn surface={surface} testID={STICKY_ACTION_PART.CONTENT}>
         <LiveRegion testID={STICKY_ACTION_PART.STATUS} message={busy ? busyStatus : null}>
@@ -59,16 +74,22 @@ export const StickyActionBar = ({ state, label, busyStatus, onPress, surface }: 
             </HStack>
           ) : null}
         </LiveRegion>
+        {note ? (
+          <Text size="sm" color="$muted" marginBottom="$tight">
+            {note}
+          </Text>
+        ) : null}
         <Button
           testID={STICKY_ACTION_PART.ACTION}
           size="lg"
-          disabled={busy}
+          disabled={disabled}
           onPress={onPress}
           accessibilityRole="button"
           accessibilityLabel={label}
-          accessibilityState={{ disabled: busy }}>
+          accessibilityState={{ disabled }}>
           <Button.Text>{label}</Button.Text>
         </Button>
+        {secondaryAction}
       </ActionBarColumn>
     </VStack>
   );

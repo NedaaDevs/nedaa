@@ -3,6 +3,7 @@ import { Modal, ScrollView, TouchableOpacity, View, StyleSheet } from "react-nat
 import { useTranslation } from "react-i18next";
 import { useTheme } from "@/components/ui/theme-color";
 import { Text } from "@/components/ui/text";
+import { LIST_ROW_VARIANT, ListRow } from "@/components/ui/list-row";
 import { Pressable } from "@/components/ui/pressable";
 import { useRTL } from "@/contexts/RTLContext";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -27,6 +28,7 @@ type SelectProps = {
   items?: SelectItem[];
   groups?: SelectGroup[];
   disabled?: boolean;
+  groupedRow?: boolean;
 };
 
 const ITEM_HEIGHT = 44;
@@ -39,6 +41,7 @@ const Select: React.FC<SelectProps> = ({
   items,
   groups,
   disabled,
+  groupedRow = false,
 }) => {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -74,26 +77,37 @@ const Select: React.FC<SelectProps> = ({
 
   return (
     <>
-      <Pressable
-        disabled={disabled}
-        onPress={handleOpen}
-        borderColor="$hairline"
-        borderWidth={1}
-        borderRadius="$control"
-        backgroundColor="$raised"
-        minHeight="$target"
-        paddingHorizontal="$stack"
-        justifyContent="center"
-        opacity={disabled ? 0.5 : 1}
-        accessibilityRole="combobox"
-        accessibilityLabel={
-          selectedLabel
-            ? t("a11y.join", { first: accessibilityLabel, second: selectedLabel })
-            : accessibilityLabel
-        }
-        accessibilityState={{ expanded: open }}>
-        <Text color={selectedLabel ? "$fg" : "$muted"}>{selectedLabel ?? placeholder}</Text>
-      </Pressable>
+      {groupedRow ? (
+        <ListRow
+          variant={LIST_ROW_VARIANT.GROUPED}
+          title={accessibilityLabel}
+          value={selectedLabel ?? placeholder}
+          expanded={open}
+          disabled={disabled}
+          onPress={handleOpen}
+        />
+      ) : (
+        <Pressable
+          disabled={disabled}
+          onPress={handleOpen}
+          borderColor="$hairline"
+          borderWidth={1}
+          borderRadius="$control"
+          backgroundColor="$raised"
+          minHeight="$target"
+          paddingHorizontal="$stack"
+          justifyContent="center"
+          opacity={disabled ? 0.5 : 1}
+          accessibilityRole="combobox"
+          accessibilityLabel={
+            selectedLabel
+              ? t("a11y.join", { first: accessibilityLabel, second: selectedLabel })
+              : accessibilityLabel
+          }
+          accessibilityState={{ expanded: open }}>
+          <Text color={selectedLabel ? "$fg" : "$muted"}>{selectedLabel ?? placeholder}</Text>
+        </Pressable>
+      )}
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
         {/* A native modal hosts its children outside the root frame's direction and side padding. */}

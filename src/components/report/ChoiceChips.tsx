@@ -1,3 +1,4 @@
+import { StyleSheet } from "react-native";
 import { useTranslation } from "react-i18next";
 
 import { HStack } from "@/components/ui/hstack";
@@ -47,14 +48,17 @@ export const ChoiceChips = <T extends string>({
               key={item}
               onPress={() => onChange(selected ? undefined : item)}
               disabled={disabled}
-              borderWidth={1}
+              borderWidth={StyleSheet.hairlineWidth}
               borderColor={selected ? "$accentPrimary" : "$borderColor"}
               backgroundColor={selected ? "$backgroundMuted" : "$backgroundSecondary"}
-              borderRadius="$10"
+              borderRadius="$pill"
+              minHeight="$target"
+              minWidth="$target"
+              justifyContent="center"
               paddingVertical="$2"
               paddingHorizontal="$3"
               accessibilityRole="radio"
-              accessibilityState={{ selected }}
+              accessibilityState={{ selected, disabled }}
               accessibilityLabel={t(itemKeys[item])}
               accessibilityHint={selected ? t(hintKey) : undefined}>
               <Text

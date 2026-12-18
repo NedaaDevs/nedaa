@@ -1,3 +1,4 @@
+import { FEEDBACK_DRAFT_KEY } from "@/constants/Feedback";
 import { PRIOR_STATE_KEY } from "@/constants/FirstVersion";
 import { LISTEN_PLACE_STORE, LISTEN_SAVED_STORE } from "@/constants/QuranListen";
 import {
@@ -28,6 +29,7 @@ export const PERSIST_STORE = {
   CUSTOM_SOUNDS: "custom-sounds-storage",
   DEBUG_MODE: "debug-mode-storage",
   EMERGENCY_QUIET: EMERGENCY_QUIET_STORE_KEY,
+  FEEDBACK_DRAFT: FEEDBACK_DRAFT_KEY,
   HIDE_AYAHS_HINT: HIDE_AYAHS_HINT_STORE_KEY,
   LOCATION: PRIOR_STATE_KEY.LOCATION,
   NOTIFICATION: NOTIFICATION_STORE_KEY,

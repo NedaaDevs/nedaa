@@ -2,6 +2,7 @@
 export const STICKY_ACTION_STATE = {
   HIDDEN: "hidden",
   READY: "ready",
+  DISABLED: "disabled",
   BUSY: "busy",
 } as const;
 

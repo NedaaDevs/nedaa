@@ -1,9 +1,8 @@
+import { Report } from "@/types/feedback";
+
 /** Test ids of the feedback screen's spoken statuses. */
 export const FEEDBACK_STATUS_ID = {
-  SENT: "feedback-status-sent",
-  FAILED: "feedback-status-failed",
   OFFLINE: "feedback-status-offline",
-  IMAGE: "feedback-status-image",
 } as const;
 
 /** Test ids of the crash prompt's spoken statuses. */
@@ -26,3 +25,53 @@ export const FEEDBACK_AREA = {
 } as const;
 
 export type FeedbackArea = (typeof FEEDBACK_AREA)[keyof typeof FEEDBACK_AREA];
+
+export const FEEDBACK_DRAFT_KEY = "feedback-draft-storage";
+
+export const FEEDBACK_AREA_KEY: Record<FeedbackArea, string> = {
+  [FEEDBACK_AREA.ALARMS]: "feedback.area.alarms",
+  [FEEDBACK_AREA.PRAYER_TIMES]: "feedback.area.prayerTimes",
+  [FEEDBACK_AREA.QIBLA]: "feedback.area.qibla",
+  [FEEDBACK_AREA.ATHKAR]: "feedback.area.athkar",
+  [FEEDBACK_AREA.QURAN]: "feedback.area.quran",
+  [FEEDBACK_AREA.WIDGETS]: "feedback.area.widgets",
+  [FEEDBACK_AREA.UMRAH]: "feedback.area.umrah",
+  [FEEDBACK_AREA.OTHER]: "feedback.area.other",
+};
+
+export const FEEDBACK_AREA_UNSET = "unset";
+
+export const FEEDBACK_KIND = {
+  BUG: Report.BUG,
+  FEATURE: Report.FEATURE,
+  OTHER: Report.OTHER,
+} as const;
+
+export type FeedbackKind = (typeof FEEDBACK_KIND)[keyof typeof FEEDBACK_KIND];
+
+export const FEEDBACK_KIND_COPY = {
+  [FEEDBACK_KIND.BUG]: {
+    title: "feedback.type.bug",
+    body: "feedback.kind.bugBody",
+    placeholder: "feedback.messagePlaceholder.bug",
+    example: "feedback.example.bug",
+    success: "feedback.success.bug",
+  },
+  [FEEDBACK_KIND.FEATURE]: {
+    title: "feedback.type.feature",
+    body: "feedback.kind.featureBody",
+    placeholder: "feedback.messagePlaceholder.feature",
+    example: "feedback.example.feature",
+    success: "feedback.success.feature",
+  },
+  [FEEDBACK_KIND.OTHER]: {
+    title: "feedback.type.other",
+    body: "feedback.kind.otherBody",
+    placeholder: "feedback.placeholder.other",
+    example: null,
+    success: "feedback.success.other",
+  },
+} as const satisfies Record<FeedbackKind, object>;
+
+export const parseFeedbackArea = (value: unknown) =>
+  Object.values(FEEDBACK_AREA).find((area) => area === value);

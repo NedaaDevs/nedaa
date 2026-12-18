@@ -7,7 +7,7 @@ import { StatePanel } from "@/components/ui/state-panel";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 import { PRAYER_ID, type PrayerId } from "@/constants/Prayer";
-import { STATE_PANEL_KIND, STATE_PANEL_VARIANT, type StatePanelKind } from "@/constants/StatePanel";
+import { STATE_PANEL_KIND, STATE_PANEL_VARIANT } from "@/constants/StatePanel";
 import { useCardDay } from "@/hooks/useCardDay";
 import { prayerNameKey } from "@/utils/prayerName";
 import { isFridayInTimeZone } from "@/utils/weekdayTimeZone";
@@ -25,9 +25,9 @@ const COPY = {
     title: "prayerDetail.states.error.title",
     body: "prayerDetail.states.error.body",
   },
-} as const satisfies Record<StatePanelKind, { title: string; body: string }>;
+} as const;
 
-type StateProps = { prayerId: PrayerId; kind: StatePanelKind; onRetry?: () => void };
+type StateProps = { prayerId: PrayerId; kind: keyof typeof COPY; onRetry?: () => void };
 
 /** A state panel under the chosen prayer's name; reader focus lands on it. */
 const SheetState = ({ prayerId, kind, onRetry }: StateProps) => {

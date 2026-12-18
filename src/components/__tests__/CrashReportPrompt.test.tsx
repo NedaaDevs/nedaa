@@ -33,6 +33,7 @@ jest.mock("expo-router", () => ({
   ...jest.requireActual("expo-router"),
   usePathname: () => mockPathname,
 }));
+jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
 jest.mock("react-native-safe-area-context", () => ({
   ...jest.requireActual("react-native-safe-area-context"),
@@ -241,7 +242,7 @@ describe("CrashReportPrompt", () => {
     expect(screen.getByText(t("report.contents.log"))).toBeOnTheScreen();
     expect(screen.getByText(t("report.contents.device"))).toBeOnTheScreen();
     expect(screen.getByText(t("report.contents.note"))).toBeOnTheScreen();
-    expect(screen.queryByText(t("feedback.contactLabel"))).toBeNull();
+    expect(screen.queryByText(t("feedback.reply.label"))).toBeNull();
   });
 
   describe("the log preview", () => {
