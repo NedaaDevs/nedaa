@@ -1009,7 +1009,7 @@ export const useAthkarStore = create<AthkarStore>()(
             );
             if (!bothCompleted && finishing === creditingFinish) creditLanded(todayInt);
             if (bothCompleted) {
-              log.i("Store", `Both sessions complete for day ${todayInt}, updating streak`);
+              log.i("Store", "Both sessions complete, updating streak");
 
               // Debounce streak update
               debouncedStreakUpdate.add(`${todayInt}`, todayInt);
