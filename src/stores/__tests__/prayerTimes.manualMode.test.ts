@@ -66,6 +66,7 @@ jest.mock("@/adapters/providers", () => ({
 jest.mock("@/utils/appLogger", () => ({
   AppLogger: {
     create: () => ({ d: jest.fn(), i: jest.fn(), w: jest.fn(), e: jest.fn() }),
+    event: jest.fn(),
   },
 }));
 

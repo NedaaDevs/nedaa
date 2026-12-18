@@ -52,6 +52,9 @@ import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { isRunning } from "@/stores/locationUpdate";
 import type { CityCandidate, CityOffer, ZonePlace } from "@/types/cityCheck";
 import { focusOn } from "@/utils/accessibilityFocus";
+import { AppLogger } from "@/utils/appLogger";
+import { LOG_EVENT } from "@/constants/LogEvents";
+import { OFFER_ANSWER, type OfferAnswer } from "@/constants/logEvents/placeAndTimes";
 import { resolveLocalizedName } from "@/utils/cities";
 
 /** The saved place as the offer found it; an update moves it under the card. */
@@ -296,7 +299,10 @@ const OfferCard = ({ offer }: { offer: CityOffer }) => {
 
   // --- Answers --------------------------------------------------------------
   const location = () => useLocationStore.getState();
+  const answered = (answer: OfferAnswer) =>
+    AppLogger.event(LOG_EVENT.LOCATION_OFFER_ANSWERED, { answer });
   const startUpdate = async () => {
+    answered(OFFER_ANSWER.UPDATE);
     act();
     location().startCityOfferUse({ city: saved.city, zone: saved.zone });
     const result = await applyCandidate(candidate);
@@ -313,6 +319,7 @@ const OfferCard = ({ offer }: { offer: CityOffer }) => {
     location().clearLocationFailure();
   };
   const keep = () => {
+    answered(OFFER_ANSWER.KEEP);
     act();
     if (view === OFFER_VIEW.FAILED) {
       leaveFailure();
@@ -325,6 +332,7 @@ const OfferCard = ({ offer }: { offer: CityOffer }) => {
     location().keepCityOffer();
   };
   const dontAsk = () => {
+    answered(OFFER_ANSWER.DONT_ASK);
     act();
     location().muteCityOffer();
   };
@@ -333,6 +341,7 @@ const OfferCard = ({ offer }: { offer: CityOffer }) => {
     location().dismissCityOffer();
   };
   const chooseCity = () => {
+    answered(OFFER_ANSWER.CHOOSE_CITY);
     close();
     router.push(locationPickerRoute(CITY_PICKER_VIEW.LIST));
   };
@@ -365,7 +374,13 @@ const OfferCard = ({ offer }: { offer: CityOffer }) => {
     disabled: offline || busy,
   };
   const retryAction: PairAction = { label: t("common.retry"), icon: RefreshCw, onPress: update };
-  const closeAction: PairAction = { label: t("common.close"), onPress: close };
+  const closeAction: PairAction = {
+    label: t("common.close"),
+    onPress: () => {
+      answered(OFFER_ANSWER.CLOSE);
+      close();
+    },
+  };
   const dontAskLabel =
     here && shape === OFFER_SHAPE.NAMED
       ? t("location.cityOffer.dontAsk", { city: here })

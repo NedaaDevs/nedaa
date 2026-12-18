@@ -50,6 +50,12 @@ import appStore from "@/stores/app";
 import { useCityCheckStore } from "@/stores/cityCheck";
 import i18n from "@/localization/i18n";
 import { AppLogger } from "@/utils/appLogger";
+import { LOG_EVENT } from "@/constants/LogEvents";
+import {
+  LOCATION_UPDATE_STEP,
+  PLACE_LOST,
+  RESTORED_RECORD,
+} from "@/constants/logEvents/placeAndTimes";
 
 // Services
 import { geocodeApi } from "@/api/geocodeApi";
@@ -67,7 +73,6 @@ import { trustedCityNear } from "@/utils/cityCheck/cityNear";
 import { cityForDevice } from "@/utils/cityCheck/deviceCity";
 import { countryCodeOf, toPlaceMark } from "@/utils/cityCheck/marks";
 import { hasNamesIn, resolveLocalizedName } from "@/utils/cities";
-import { errorText } from "@/utils/errorText";
 import { IS_SCREENSHOT_MODE } from "@/screenshot-mode/flag";
 
 const log = AppLogger.create("location");
@@ -103,6 +108,21 @@ const restoredTravelMode = (travelMode: unknown, autoUpdateLocation: unknown): T
   if (isTravelMode(travelMode)) return travelMode;
   if (autoUpdateLocation === false) return TRAVEL_MODE.OFF;
   return TRAVEL_MODE.ASK;
+};
+
+/** Logs the launch's read, and a record that fell back to the default. */
+const logRestore = (found: boolean, saved: Partial<LocationStore>, restored: LocationStore) => {
+  AppLogger.event(LOG_EVENT.LOCATION_RESTORED, {
+    record: found ? RESTORED_RECORD.FOUND : RESTORED_RECORD.NONE,
+    mode: restored.locationMode,
+    verified: restored.lastKnownCoords != null,
+  });
+  if (!found) return;
+  if (typeof saved.locationDetails !== "object" || saved.locationDetails === null) {
+    AppLogger.event(LOG_EVENT.LOCATION_PLACE_LOST, { reason: PLACE_LOST.NO_DETAILS });
+  } else if (saved.locationMode === LocationMode.MANUAL && !saved.manualLocation) {
+    AppLogger.event(LOG_EVENT.LOCATION_PLACE_LOST, { reason: PLACE_LOST.NO_CHOSEN_CITY });
+  }
 };
 
 /** How the place is set: the mode, and the city chosen and when. */
@@ -432,10 +452,14 @@ const readDevicePlace = (
     } catch (error) {
       const cause = error instanceof Error ? error : new Error("Failed to update location");
       if (!wanted() || choiceMoved(get(), choice)) {
-        log.i("Update", `abandoned read failed: ${cause.message}`);
+        log.i("Update", `abandoned read failed (${locationFailureOf(cause)})`);
         return null;
       }
-      log.e("Update", "update location failed", cause);
+      AppLogger.event(
+        LOG_EVENT.LOCATION_UPDATE_FAILED,
+        { step: LOCATION_UPDATE_STEP.UPDATE, failure: locationFailureOf(cause) },
+        cause
+      );
       set((state) => ({
         locationDetails: {
           ...state.locationDetails,
@@ -536,8 +560,9 @@ export const useLocationStore = create<LocationStore>()(
                   lng: location.coords.longitude,
                   locale: asked,
                 })
-                .catch((error) => {
-                  log.w("Geocode", `localized address failed: ${errorText(error)}`);
+                .catch(() => {
+                  // A fixed line: the error text may name the place.
+                  log.w("Geocode", "localized address failed");
                   return null;
                 });
 
@@ -591,9 +616,13 @@ export const useLocationStore = create<LocationStore>()(
                 error instanceof Error ? error : new Error("Failed to initialize location");
               // An abandoned fix: an info log, no device error.
               if (!wanted() || get().locationMode !== LocationMode.DEVICE) {
-                log.i("Init", `abandoned fix failed: ${cause.message}`);
+                log.i("Init", `abandoned fix failed (${locationFailureOf(cause)})`);
               } else {
-                log.e("Init", "initialize location failed", cause);
+                AppLogger.event(
+                  LOG_EVENT.LOCATION_UPDATE_FAILED,
+                  { step: LOCATION_UPDATE_STEP.INIT, failure: locationFailureOf(cause) },
+                  cause
+                );
                 set((state) => ({
                   locationDetails: {
                     ...state.locationDetails,
@@ -843,8 +872,9 @@ export const useLocationStore = create<LocationStore>()(
             revision,
             done: Promise.all([renameCurrent(), renamePrevious()])
               .then(([named]) => named)
-              .catch((error) => {
-                log.w("Geocode", `address translation failed: ${errorText(error)}`);
+              .catch(() => {
+                // A fixed line: the error text may name the place.
+                log.w("Geocode", "address translation failed");
                 return false;
               })
               .finally(() => {
@@ -868,7 +898,8 @@ export const useLocationStore = create<LocationStore>()(
 
             return response.data;
           } catch (error: any) {
-            console.error("Failed reverse geocode:", error);
+            // The API client logs the status; the answer's text may name the place.
+            log.w("Geocode", "reverse geocode failed");
             throw error as ErrorResponse;
           }
         },
@@ -1031,19 +1062,21 @@ export const useLocationStore = create<LocationStore>()(
         }),
         // A saved DEVICE mode would read the device position in a screenshot build.
         merge: (persisted, current) => {
+          const found = typeof persisted === "object" && persisted !== null;
           const {
             autoUpdateLocation,
             travelMode,
             ...saved
-          }: Partial<LocationStore> & { autoUpdateLocation?: unknown } =
-            typeof persisted === "object" && persisted !== null ? persisted : {};
-          return {
+          }: Partial<LocationStore> & { autoUpdateLocation?: unknown } = found ? persisted : {};
+          const restored: LocationStore = {
             ...current,
             ...saved,
             travelMode: restoredTravelMode(travelMode, autoUpdateLocation),
             locationDetails: restoredDetails(saved.locationDetails ?? current.locationDetails),
             ...(IS_SCREENSHOT_MODE ? { locationMode: LocationMode.MANUAL } : {}),
           };
+          logRestore(found, saved, restored);
+          return restored;
         },
       }
     ),

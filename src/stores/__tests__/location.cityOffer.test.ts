@@ -45,7 +45,7 @@ jest.mock("@/utils/location", () => ({
 
 jest.mock("@/utils/appLogger", () => {
   const log = { d: jest.fn(), i: jest.fn(), w: jest.fn(), e: jest.fn() };
-  return { AppLogger: { create: () => log, registerReportSection: jest.fn() } };
+  return { AppLogger: { create: () => log, event: jest.fn(), registerReportSection: jest.fn() } };
 });
 
 const BAHRAIN = COUNTRY_CODE.BAHRAIN;

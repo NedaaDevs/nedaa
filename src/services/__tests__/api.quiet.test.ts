@@ -8,6 +8,7 @@ const mockRequest = jest.fn(() => Promise.reject(NETWORK_FAILURE));
 jest.mock("axios", () => ({ __esModule: true, default: { create: () => mockRequest } }));
 jest.mock("expo-file-system", () => ({ File: jest.fn() }));
 jest.mock("@/utils/userAgent", () => ({ getUserAgent: () => "test" }));
+jest.mock("@/utils/appLogger", () => ({ AppLogger: { create: jest.fn(), event: jest.fn() } }));
 jest.mock("@/components/feedback/NetworkStatusBanner", () => ({
   NetworkStatusBanner: { showOffline: jest.fn(), showSlow: jest.fn(), showError: jest.fn() },
 }));

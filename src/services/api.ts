@@ -7,7 +7,16 @@ import type { TData, RequestMethod, RequestOptions, Response } from "@/types/api
 // Feedback
 import { NetworkStatusBanner } from "@/components/feedback/NetworkStatusBanner";
 
+import { GEOCODE, PRAYER_TIMES } from "@/constants/ApiRoutes";
+import { LOG_EVENT } from "@/constants/LogEvents";
+import {
+  API_FAILURE,
+  API_ROUTE,
+  type ApiFailure,
+  type ApiRoute,
+} from "@/constants/logEvents/placeAndTimes";
 import i18n from "@/localization/i18n";
+import { AppLogger } from "@/utils/appLogger";
 import { getUserAgent } from "@/utils/userAgent";
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
@@ -27,13 +36,20 @@ const apiInstance = axios.create({
   validateStatus: (status) => status >= 200 && status < 300,
 });
 
-const validateApiUrl = (): boolean => {
-  if (!API_URL) {
-    console.error("API_URL is not defined in environment variables");
-    return false;
-  }
-  return true;
-};
+// The API modules' paths; a path with an id matches by its pattern.
+const ROUTE_BY_PATH: ReadonlyMap<string, ApiRoute> = new Map([
+  [PRAYER_TIMES.GET_PRAYER_TIMES, API_ROUTE.PRAYER_TIMES],
+  [PRAYER_TIMES.PROVIDERS, API_ROUTE.PROVIDERS],
+  [GEOCODE.REVERSE, API_ROUTE.REVERSE_GEOCODE],
+  ["/quran/manifest", API_ROUTE.QURAN_MANIFEST],
+  ["/athkar/reciters", API_ROUTE.ATHKAR_RECITERS],
+]);
+const RECITER_MANIFEST_PATH = /^\/athkar\/reciters\/[^/]+\/manifest$/;
+
+/** A path's route name: a log line never holds the path or its query. */
+export const apiRouteOf = (path: string): ApiRoute =>
+  ROUTE_BY_PATH.get(path) ??
+  (RECITER_MANIFEST_PATH.test(path) ? API_ROUTE.ATHKAR_RECITER_MANIFEST : API_ROUTE.OTHER);
 
 const makeApiRequest = (
   method: RequestMethod,
@@ -42,8 +58,14 @@ const makeApiRequest = (
   contentType = "application/json",
   { quiet = false }: RequestOptions = {}
 ): Promise<Response> => {
-  // Check if API_URL is available before proceeding
-  if (!validateApiUrl()) {
+  const route = apiRouteOf(url);
+  if (!API_URL) {
+    AppLogger.event(LOG_EVENT.API_FAILED, {
+      route,
+      status: 0,
+      ms: 0,
+      reason: API_FAILURE.NOT_CONFIGURED,
+    });
     return Promise.resolve({
       data: null,
       message: "API_URL is not configured",
@@ -73,10 +95,16 @@ const makeApiRequest = (
     data.data = data;
   }
 
+  const startedAt = Date.now();
   return apiInstance(config)
     .then((response) => {
       const statusNumber = response.status;
       const success = statusNumber >= 200 && statusNumber < 300;
+      AppLogger.event(LOG_EVENT.API_RESPONSE, {
+        route,
+        status: statusNumber,
+        ms: Date.now() - startedAt,
+      });
       return {
         data: response.data,
         status: statusNumber,
@@ -88,14 +116,18 @@ const makeApiRequest = (
       let message = error?.response?.data?.error;
       const statusNumber = error?.response?.status;
       let errors = [];
+      let reason: ApiFailure = API_FAILURE.UNKNOWN;
 
       if (error.code === "NETWORK_ERROR" || error.code === "ERR_NETWORK") {
+        reason = API_FAILURE.NETWORK;
         message = "Network Error";
         banner?.showOffline(i18n.t("network.messages.serverUnavailable"));
       } else if (error.code === "ECONNABORTED" || error.message.includes("timeout")) {
+        reason = API_FAILURE.TIMEOUT;
         message = "Request timeout";
         banner?.showSlow(i18n.t("network.messages.timeout"));
       } else if (error.response) {
+        reason = API_FAILURE.HTTP;
         message = error.response.data?.error || error.message;
         errors = error.response.data?.errors ?? [];
 
@@ -107,6 +139,12 @@ const makeApiRequest = (
       } else {
         banner?.showError(i18n.t("network.messages.error"));
       }
+      AppLogger.event(
+        LOG_EVENT.API_FAILED,
+        { route, status: statusNumber ?? 0, ms: Date.now() - startedAt, reason },
+        // Only an unknown failure needs the error's own type and code.
+        reason === API_FAILURE.UNKNOWN ? error : undefined
+      );
 
       return { message, status: statusNumber, success: false, errors };
     });

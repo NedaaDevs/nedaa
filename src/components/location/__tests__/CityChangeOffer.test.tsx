@@ -16,6 +16,8 @@ import { APP_STATE } from "@/constants/AppState";
 import { E2E_ID } from "@/constants/E2E";
 import { AppLocale } from "@/enums/app";
 import { UPDATE_START, UPDATE_STEP } from "@/constants/Location";
+import { LOG_EVENT } from "@/constants/LogEvents";
+import { OFFER_ANSWER } from "@/constants/logEvents/placeAndTimes";
 import i18n from "@/localization/i18n";
 import { useLocationStore } from "@/stores/location";
 import { useLocationUpdateStore } from "@/stores/locationUpdate";
@@ -47,6 +49,7 @@ import { fontSizeOf } from "@/test-helpers/text";
 import { DUBAI_ZONE } from "@/test-helpers/place";
 import { RIYADH_ZONE } from "@/test-helpers/prayerDay";
 import type { CityCandidate, CityOfferStage } from "@/types/cityCheck";
+import { AppLogger } from "@/utils/appLogger";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
@@ -241,6 +244,21 @@ describe("the answers", () => {
     await userEvent.press(button("location.cityOffer.dontAsk", { city: "Jeddah" }));
     expect(label()).toContain(t("location.cityOffer.muted.title", { city: "Jeddah" }));
     expect(screen.queryAllByRole("button")).toHaveLength(0);
+  });
+
+  it("logs each answer by name, never the cities", async () => {
+    const logEvent = jest.spyOn(AppLogger, "event").mockImplementation(() => {});
+    offerUp();
+    await renderOffer();
+    await userEvent.press(button("location.cityOffer.keep", { saved: "Riyadh" }));
+    await userEvent.press(button("location.cityOffer.dontAsk", { city: "Jeddah" }));
+    const answers = logEvent.mock.calls.filter(
+      ([event]) => event === LOG_EVENT.LOCATION_OFFER_ANSWERED
+    );
+    expect(answers).toEqual([
+      [LOG_EVENT.LOCATION_OFFER_ANSWERED, { answer: OFFER_ANSWER.KEEP }],
+      [LOG_EVENT.LOCATION_OFFER_ANSWERED, { answer: OFFER_ANSWER.DONT_ASK }],
+    ]);
   });
 
   it("calls an unnamed saved place the saved place", async () => {
