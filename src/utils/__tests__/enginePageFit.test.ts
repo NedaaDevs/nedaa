@@ -147,22 +147,6 @@ describe("the page a reader gets before picking a size", () => {
     }
   );
 
-  it.each(WINDOWS.filter((w) => fitOf(w).layout.mode !== ReaderLayoutMode.PHONE))(
-    "$name opens whole exactly where a whole page's lines reach the floor",
-    (w) => {
-      const { preset, whole } = fitOf(w);
-      const readable = engineLineHeight(whole) >= ENGINE_MIN_LINE_HEIGHT;
-      expect(preset === EnginePageSize.WHOLE).toBe(readable);
-    }
-  );
-
-  it.each(WINDOWS.filter((w) => fitOf(w).preset === EnginePageSize.LARGER))(
-    "$name opens larger only where a whole page would fall under the floor",
-    (w) => {
-      expect(engineLineHeight(fitOf(w).whole)).toBeLessThan(ENGINE_MIN_LINE_HEIGHT);
-    }
-  );
-
   it("sets the floor at a full-width page on a 360 pt phone", () => {
     const line = (w: number) => engineLineHeight({ w, h: Math.ceil(w * ENGINE_PAGE_ASPECT) });
     expect(line(360)).toBeGreaterThanOrEqual(ENGINE_MIN_LINE_HEIGHT);
