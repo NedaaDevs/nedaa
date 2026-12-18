@@ -12,7 +12,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
-import android.util.Log
 import androidx.core.content.ContextCompat
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
@@ -131,7 +130,7 @@ class ExpoAlarmModule : Module() {
                 db.deleteAlarm(id)
                 promise.resolve(true)
             } catch (e: Exception) {
-                Log.e("ExpoAlarm", "cancelAlarm failed for $id: ${e.message}")
+                AlarmLogger.getInstance(context).e("ExpoAlarm", "cancelAlarm failed for $id", e)
                 promise.resolve(false)
             }
         }
@@ -144,11 +143,11 @@ class ExpoAlarmModule : Module() {
                 db.clearPendingChallenge()
                 db.clearBypassState()
                 if (AlarmService.isRunning) {
-                    AlarmService.stop(context)
+                    AlarmService.stop(context, StopBy.CANCEL_ALL)
                 }
                 promise.resolve(true)
             } catch (e: Exception) {
-                Log.e("ExpoAlarm", "cancelAllAlarms failed: ${e.message}")
+                AlarmLogger.getInstance(context).e("ExpoAlarm", "cancelAllAlarms failed", e)
                 promise.resolve(false)
             }
         }
@@ -307,7 +306,7 @@ class ExpoAlarmModule : Module() {
             audioManager.stopAll()
             // Stop all alarm services
             if (AlarmService.isRunning) {
-                AlarmService.stop(context)
+                AlarmService.stop(context, StopBy.STOP_EFFECTS)
             }
             if (AlarmOverlayService.isRunning) {
                 AlarmOverlayService.stop(context)
@@ -372,7 +371,7 @@ class ExpoAlarmModule : Module() {
 
         Function("stopAthan") {
             if (AthanService.isRunning) {
-                AthanService.stop(context)
+                AthanService.stop(context, StopBy.APP)
             }
             true
         }

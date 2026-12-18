@@ -42,8 +42,10 @@ class AlarmLogger private constructor(private val context: Context) {
             "message" to message
         )
 
+        // An event line has no tag: its name leads the message.
         fun format(dateFormat: SimpleDateFormat): String {
-            return "${dateFormat.format(Date(timestamp))} [$level] $tag: $message"
+            val source = if (tag.isEmpty()) "" else "$tag: "
+            return "${dateFormat.format(Date(timestamp))} [$level] $source$message"
         }
     }
 
@@ -62,14 +64,26 @@ class AlarmLogger private constructor(private val context: Context) {
         Log.w(tag, message)
     }
 
+    // The error keeps its cause chain and frames; its messages are masked.
     fun e(tag: String, message: String, throwable: Throwable? = null) {
         val fullMessage = if (throwable != null) {
-            "$message: ${throwable.message}\n${throwable.stackTraceToString()}"
+            "$message ${NativeCause.describe("error", throwable)}"
         } else {
             message
         }
         addLog("ERROR", tag, fullMessage)
         Log.e(tag, message, throwable)
+    }
+
+    fun event(line: AlarmEventLine) {
+        val text = line.format()
+        addLog(line.level.word, "", text)
+        val priority = when (line.level) {
+            EventLevel.INFO -> Log.INFO
+            EventLevel.WARN -> Log.WARN
+            EventLevel.ERROR -> Log.ERROR
+        }
+        Log.println(priority, TAG, text)
     }
 
     private fun addLog(level: String, tag: String, message: String) {

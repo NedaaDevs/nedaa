@@ -16,13 +16,18 @@ class AthanReceiver : BroadcastReceiver() {
     }
 
     override fun onReceive(context: Context, intent: Intent) {
-        val athanId = intent.getStringExtra(EXTRA_ATHAN_ID) ?: return
-        val prayerId = intent.getStringExtra(EXTRA_PRAYER_ID) ?: return
-        val soundName = intent.getStringExtra(EXTRA_SOUND_NAME) ?: return
+        val athanId = intent.getStringExtra(EXTRA_ATHAN_ID)
+        val prayerId = intent.getStringExtra(EXTRA_PRAYER_ID)
+        val soundName = intent.getStringExtra(EXTRA_SOUND_NAME)
+        if (athanId == null || prayerId == null || soundName == null) {
+            val missing = RequestPart.firstMissingAthan(athanId, prayerId, soundName) ?: RequestPart.ACTION
+            AlarmLogger.getInstance(context).event(AlarmEventLine.requestDropped(RequestPlace.ATHAN_RECEIVER, missing))
+            return
+        }
         val title = intent.getStringExtra(EXTRA_TITLE) ?: prayerId.replaceFirstChar { it.uppercase() }
         val stopLabel = intent.getStringExtra(EXTRA_STOP_LABEL) ?: "Stop"
 
-        AlarmLogger.getInstance(context).d(TAG, "Received athan broadcast: prayer=$prayerId, sound=$soundName")
+        AlarmLogger.getInstance(context).d(TAG, "Received athan broadcast: prayer=$prayerId, sound=${SoundLabel.of(soundName)}")
         AthanService.start(context, athanId, prayerId, soundName, title, stopLabel)
     }
 }

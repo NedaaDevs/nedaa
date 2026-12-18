@@ -1,5 +1,6 @@
 package expo.modules.alarm
 
+import android.app.Notification
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -20,6 +21,7 @@ class AlarmService : Service() {
         const val EXTRA_ALARM_TYPE = "alarm_type"
         const val EXTRA_ALARM_TITLE = "alarm_title"
         const val EXTRA_SOUND_NAME = "sound_name"
+        const val EXTRA_STOP_BY = "stop_by"
 
         @Volatile
         var isRunning = false
@@ -41,18 +43,23 @@ class AlarmService : Service() {
                 putExtra(EXTRA_ALARM_TITLE, title)
                 putExtra(EXTRA_SOUND_NAME, soundName)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
+            val log = AlarmLogger.getInstance(context)
+            AlarmEventLine.loggingRefusal(RingKind.ALARM, ServiceStep.REQUEST, log::event) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
             }
         }
 
-        fun stop(context: Context) {
+        fun stop(context: Context, by: StopBy) {
             val intent = Intent(context, AlarmService::class.java).apply {
                 action = ACTION_STOP
+                putExtra(EXTRA_STOP_BY, by.word)
             }
-            context.startService(intent)
+            val log = AlarmLogger.getInstance(context)
+            AlarmEventLine.loggingRefusal(RingKind.ALARM, ServiceStep.STOP, log::event) { context.startService(intent) }
         }
     }
 
@@ -68,8 +75,17 @@ class AlarmService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    // A refused promotion is logged, then thrown on as before.
+    private fun promote(notification: Notification) {
+        AlarmEventLine.loggingRefusal(RingKind.ALARM, ServiceStep.FOREGROUND, AlarmLogger.getInstance(this)::event) {
+            startForeground(AlarmNotificationManager.NOTIFICATION_ID, notification)
+        }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            val by = StopBy.fromWord(intent.getStringExtra(EXTRA_STOP_BY))
+            AlarmLogger.getInstance(this).event(AlarmEventLine.stopped(RingKind.ALARM, by, isRunning))
             stopAlarm()
             return START_NOT_STICKY
         }
@@ -94,9 +110,11 @@ class AlarmService : Service() {
 
         // Null/unknown action: must still call startForeground to avoid crash,
         // then immediately stop
+        val missing = if (intent?.action == ACTION_START) RequestPart.ALARM_ID else RequestPart.ACTION
+        AlarmLogger.getInstance(this).event(AlarmEventLine.requestDropped(RequestPlace.ALARM_SERVICE, missing))
         val notificationManager = AlarmNotificationManager(this)
         val notification = notificationManager.buildAlarmNotification("", "", "Alarm")
-        startForeground(AlarmNotificationManager.NOTIFICATION_ID, notification.build())
+        promote(notification.build())
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
         return START_NOT_STICKY
@@ -105,7 +123,7 @@ class AlarmService : Service() {
     // The foreground start the system requires, then this start alone ends.
     private fun endSkippedStart(startId: Int) {
         val notification = AlarmNotificationManager(this).buildSilentStartNotification()
-        startForeground(AlarmNotificationManager.NOTIFICATION_ID, notification)
+        promote(notification)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf(startId)
     }
@@ -118,7 +136,7 @@ class AlarmService : Service() {
 
         val notificationManager = AlarmNotificationManager(this)
         val notification = notificationManager.buildAlarmNotification(alarmId, alarmType, title)
-        startForeground(AlarmNotificationManager.NOTIFICATION_ID, notification.build())
+        promote(notification.build())
 
         val db = AlarmDatabase.getInstance(this)
         val settings = db.getAlarmSettings(alarmType)
@@ -138,7 +156,7 @@ class AlarmService : Service() {
             audioManager.startVibration(settings.vibrationPattern)
         }
 
-        AlarmLogger.getInstance(this).d("AlarmService", "Alarm ringing: id=$alarmId type=$alarmType sound=$sound")
+        AlarmLogger.getInstance(this).d("AlarmService", "Alarm ringing: id=$alarmId type=$alarmType sound=${SoundLabel.of(sound)}")
 
         if (AlarmOverlayService.usesNativeOverlay(this)) {
             AlarmOverlayService.start(this, alarmId, alarmType, title)
@@ -204,12 +222,15 @@ class AlarmService : Service() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         // Covers alarms with no overlay permission, where this service is the only one alive.
-        ringingAlarmId?.let { AlarmScheduler(this).rearmUnsolvedAlarm(it) }
+        val alarmId = ringingAlarmId
+        val rearmed = alarmId?.let { AlarmScheduler(this).rearmUnsolvedAlarm(it) } ?: false
+        AlarmLogger.getInstance(this).event(AlarmEventLine.taskRemoved(RingKind.ALARM, alarmId != null, rearmed))
         super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        AlarmLogger.getInstance(this).event(AlarmEventLine.serviceDestroyed(RingKind.ALARM, isRunning))
         ringBeat.stop()
         if (isRunning) {
             AlarmAudioManager.getInstance(this).stopAll()
