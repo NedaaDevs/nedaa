@@ -12,6 +12,7 @@ import {
 import { marginSwipeId } from "@/components/quran/engine/EnginePageMarginTap";
 import { ENGINE_PAGE_SCROLLER } from "@/components/quran/engine/EnginePageScroller";
 import EnginePager, { ENGINE_PAGER_PART } from "@/components/quran/engine/EnginePager";
+import { surroundSwipeId } from "@/components/quran/engine/EnginePageSurround";
 import { HideAyahsContext, type HideAyahs } from "@/components/quran/engine/hide/useHideAyahs";
 import { pageTapId } from "@/components/quran/engine/usePageTap";
 import { PAGE_TAP_PART } from "@/utils/readerGestures";
@@ -726,6 +727,40 @@ const pagerProps = (overrides: Partial<PagerProps>): PagerProps => ({
   tone: PageTone.NEDAA,
   scheme: "light",
   ...overrides,
+});
+
+describe("EnginePager beside the page on an upright iPad", () => {
+  const IPAD_PORTRAIT = { width: 834, height: 1170 };
+
+  it.each(Object.values(EnginePageSize))(
+    "turns by a drag that starts beside the page (%s)",
+    async (pageSize) => {
+      const { onPageChange } = await renderPager(50, { frame: IPAD_PORTRAIT, pageSize });
+      await dragGesture(surroundSwipeId(50), DEFAULTS.SWIPE_DISTANCE, State.END);
+      await dragGesture(surroundSwipeId(51), -DEFAULTS.SWIPE_DISTANCE, State.END);
+      expect(jest.mocked(onPageChange).mock.calls).toEqual([[51], [50]]);
+    }
+  );
+
+  it("lies under the page, so the page keeps the drags that start on it", async () => {
+    await renderPager(50, { frame: IPAD_PORTRAIT });
+    const surround = screen.getByTestId(surroundSwipeId(50));
+    expect(StyleSheet.flatten(surround.props.style)).toMatchObject(StyleSheet.absoluteFill);
+    expect(surround.parent?.children[0]).toBe(surround);
+  });
+
+  it("turns a whole spread by a drag beside it", async () => {
+    const { onPageChange } = await renderPager(50, { frame: IPAD_LANDSCAPE });
+    await dragGesture(surroundSwipeId(25), DEFAULTS.SWIPE_DISTANCE, State.END);
+    expect(jest.mocked(onPageChange).mock.calls).toEqual([[51]]);
+  });
+
+  it("keeps its drags while the page is zoomed in", async () => {
+    await renderPager(50, { frame: IPAD_PORTRAIT });
+    expect(gestureConfig(surroundSwipeId(50))).toMatchObject({ enabled: true });
+    await act(async () => viewOf(50).props.onZoomChanged({ zoom: 2 }));
+    expect(gestureConfig(surroundSwipeId(50))).toMatchObject({ enabled: false });
+  });
 });
 
 describe("EnginePager taps", () => {

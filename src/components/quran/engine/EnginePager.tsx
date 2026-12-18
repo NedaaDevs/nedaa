@@ -7,6 +7,7 @@ import { useRecitedWordOn } from "@/components/quran/engine/useEngineRecitationW
 import EnginePage from "@/components/quran/engine/EnginePage";
 import EnginePageRunningHead from "@/components/quran/engine/EnginePageRunningHead";
 import EnginePageScroller from "@/components/quran/engine/EnginePageScroller";
+import EnginePageSurround from "@/components/quran/engine/EnginePageSurround";
 import { HideAyahsContext } from "@/components/quran/engine/hide/useHideAyahs";
 import type { AyahJump } from "@/components/quran/engine/sheet/pagePress";
 import { showPressSheet } from "@/components/quran/engine/sheet/showPressSheet";
@@ -195,6 +196,9 @@ const EnginePager = ({
             {...look}
           />
         ));
+        const surround = (
+          <EnginePageSurround unit={u} onSwipe={current ? turn : undefined} zoomed={unitZoomed} />
+        );
         return (
           <View
             key={`${layout.mode}-${u}`}
@@ -237,14 +241,20 @@ const EnginePager = ({
                   current={current}
                   locked={unitZoomed}
                   footRoom={strip > 0 ? 0 : insets.bottom}>
-                  <View style={row}>{pages}</View>
+                  <View style={row}>
+                    {surround}
+                    {pages}
+                  </View>
                 </EnginePageScroller>
                 {strip > 0 ? (
                   <View testID={ENGINE_PAGER_PART.STRIP} style={{ height: strip }} />
                 ) : null}
               </>
             ) : (
-              pages
+              <>
+                {surround}
+                {pages}
+              </>
             )}
           </View>
         );
