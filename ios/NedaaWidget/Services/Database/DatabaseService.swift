@@ -21,7 +21,7 @@ class DatabaseService {
         if let tz = TimeZone(identifier: identifier) {
             return tz
         } else {
-            Logger.database("Invalid timezone identifier: \(identifier), using UTC", level: .warning)
+            Logger.database("Invalid timezone identifier, using UTC", level: .warning)
             return TimeZone(secondsFromGMT: 0)!
         }
     }
@@ -69,7 +69,7 @@ class DatabaseService {
         
         if let tzString = result {
             timeZone = tzString
-            Logger.database("Retrieved timezone: \(tzString)", level: .info)
+            Logger.database("Retrieved timezone", level: .info)
         } else {
             timeZone = ""
             Logger.database("Failed to retrieve timezone after \(maxRetries) attempts", level: .error)
@@ -132,7 +132,7 @@ class DatabaseService {
         do {
             return try convertStringToDate(timeString: timeString)
         } catch {
-            Logger.database("Error parsing date string: \(timeString) - \(error.localizedDescription)", level: .warning)
+            Logger.database("Error parsing date string: \(error.localizedDescription)", level: .warning)
             return Date()
         }
     }
@@ -155,21 +155,21 @@ class DatabaseService {
                 
                 if sqlite3_step(statement) == SQLITE_ROW {
                     guard let columnText = sqlite3_column_text(statement, 0) else {
-                        Logger.database("Query returned no data: \(query)", level: .warning)
+                        Logger.database("Query returned no data", level: .warning)
                         return nil
                     }
                     return String(cString: columnText)
                 } else {
-                    Logger.database("Query returned no rows: \(query)", level: .info)
+                    Logger.database("Query returned no rows", level: .info)
                 }
             } else {
                 let errmsg = String(cString: sqlite3_errmsg(db)!)
-                Logger.database("Error preparing query: \(query) - \(errmsg)", level: .error)
+                Logger.database("Error preparing query: \(errmsg)", level: .error)
             }
             
             return nil
         } catch {
-            Logger.database("Database error executing query: \(query) - \(error.localizedDescription)", level: .error)
+            Logger.database("Database error executing query: \(error.localizedDescription)", level: .error)
             return nil
         }
     }
@@ -236,12 +236,10 @@ class DatabaseService {
                         )
                     } catch {
                         Logger.database("JSON decoding error: \(error.localizedDescription)", level: .error)
-                        Logger.database("Timings JSON: \(timingsJson)", level: .debug)
-                        Logger.database("Other timings JSON: \(otherTimingsJson)", level: .debug)
                         throw DatabaseError.dataError(message: "Failed to decode prayer timings JSON: \(error.localizedDescription)")
                     }
                 } else {
-                    Logger.database("No prayer times found for query: \(query)", level: .info)
+                    Logger.database("No prayer times found for query", level: .info)
                 }
             } else {
                 let errmsg = String(cString: sqlite3_errmsg(db)!)

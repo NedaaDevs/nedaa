@@ -20,6 +20,7 @@ import {
 } from "@/constants/LogEvents";
 import { sessionMarker, pruneByAge, pruneGlobalBySize, buildBundle } from "@/utils/logBundle";
 import { formatEvent } from "@/utils/logEvent";
+import { readWidgetReport, WIDGET_REPORT_SECTION } from "@/utils/widgetReport";
 import { appendFileSync, writeFileSync } from "@/utils/writeFileSync";
 
 // Logging convention (keep shared diagnostic bundles signal, not noise):
@@ -40,7 +41,9 @@ const registry: Map<string, DomainLogger> = new Map();
 
 // Extra report sections from other subsystems (e.g. the background-task SQLite log).
 // Providers are registered at module load and rendered into every full bundle.
-const sectionProviders: Map<string, () => Promise<string>> = new Map();
+const sectionProviders = new Map<string, () => Promise<string>>([
+  [WIDGET_REPORT_SECTION, readWidgetReport],
+]);
 
 // The folder handle is built on first use, so importing the logger touches
 // no file system. A failed build is retried on the next call.
@@ -449,7 +452,10 @@ export const AppLogger = {
     if (!opts.domains) {
       for (const [name, provider] of sectionProviders) {
         const text = await provider().catch((e) => `(section failed: ${e?.message ?? e})`);
-        sections.push({ domain: name, text });
+        const existing = sections.find(({ domain }) => domain === name);
+        if (existing?.text.trim()) existing.text = `${existing.text.trimEnd()}\n\n${text}`;
+        else if (existing) existing.text = text;
+        else sections.push({ domain: name, text });
       }
     }
     return buildBundle({
