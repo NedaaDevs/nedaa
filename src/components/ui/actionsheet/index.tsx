@@ -14,12 +14,12 @@ import React, {
   type ReactNode,
   type RefObject,
 } from "react";
-import { getTokenValue, styled, View, Text as TamaguiText } from "tamagui";
+import { getTokenValue, styled, Theme, useThemeName, View, Text as TamaguiText } from "tamagui";
 import { useTranslation } from "react-i18next";
 import { BrightnessTheme } from "@/components/ui/brightness-theme";
 import { useTheme, useThemeColor } from "@/components/ui/theme-color";
 import { useTextScale } from "@/hooks/useTextScale";
-import type { GetProps } from "tamagui";
+import type { GetProps, ThemeName } from "tamagui";
 import {
   BackHandler,
   FlatList,
@@ -197,11 +197,6 @@ const SheetHeader = ({ blurTarget }: { blurTarget: BlurTarget }) => (
   </Material>
 );
 
-// gorhom portals the handle and the content to the app's root, out of any
-// theme above the sheet, so a set brightness is laid on them again there.
-const wear = (dark: boolean | undefined, node: ReactNode) =>
-  dark === undefined ? node : <BrightnessTheme dark={dark}>{node}</BrightnessTheme>;
-
 type SheetScrimProps = {
   shown: SharedValue<number>;
   onPress: () => void;
@@ -243,11 +238,18 @@ const SheetScrim = ({
   );
 };
 
-type ModalLayerProps = PropsWithChildren<{ fade: SharedValue<number> }>;
+type ModalLayerProps = PropsWithChildren<{
+  fade: SharedValue<number>;
+  /** The theme where the sheet is mounted; unset keeps the app's. */
+  themeName?: Slot<ThemeName>;
+}>;
 
 // The app's sibling holding backdrop and sheet: VoiceOver stays inside it,
 // and the escape gesture closes the top sheet.
-const ModalLayer = ({ fade, children }: ModalLayerProps) => {
+// gorhom draws it at the app's root, out of any theme above the sheet, so it
+// lays the theme where the sheet is mounted on every part again. The toast
+// keeps the app's theme.
+const ModalLayer = ({ fade, themeName, children }: ModalLayerProps) => {
   const { dismiss } = useBottomSheetModal();
   const { id, top } = useSheetLayer();
   const overlay = use(ActionsheetOverlay);
@@ -259,7 +261,13 @@ const ModalLayer = ({ fade, children }: ModalLayerProps) => {
       pointerEvents="box-none"
       accessibilityViewIsModal
       onAccessibilityEscape={() => dismiss()}>
-      <SheetLayerContext value={id}>{children}</SheetLayerContext>
+      {themeName ? (
+        <MountTheme slot={themeName}>
+          <SheetLayerContext value={id}>{children}</SheetLayerContext>
+        </MountTheme>
+      ) : (
+        <SheetLayerContext value={id}>{children}</SheetLayerContext>
+      )}
       {top ? overlay : null}
     </Animated.View>
   );
@@ -322,6 +330,11 @@ const createSlot = <T,>(initial: T): Slot<T> => {
 
 const useSlot = <T,>(slot: Slot<T>) => useSyncExternalStore(slot.subscribe, slot.get);
 
+/** Draws its subtree in the theme a slot names, redrawn when it changes. */
+const MountTheme = ({ slot, children }: PropsWithChildren<{ slot: Slot<ThemeName> }>) => (
+  <Theme name={useSlot(slot)}>{children}</Theme>
+);
+
 /** A dialog's footer: a rounded foot, clear of the home indicator. */
 // gorhom portals the footer, so it reads the presentation from a slot.
 const FooterFrame = ({ content, dialog }: { content: Slot<ReactNode>; dialog: Slot<boolean> }) => {
@@ -346,11 +359,15 @@ const SheetModal: React.FC<ActionsheetProps> = ({
   hasCloseButton = false,
   footer,
   draggable = true,
-  dark,
   letsTouchesThroughWhileClosing = false,
   children,
 }) => {
   const theme = useTheme();
+  // The theme where the sheet is mounted: a set brightness, a page's scheme
+  // or the app's. Held in a slot, so a change redraws an open sheet in place.
+  const themeName = useThemeName();
+  const [themeSlot] = useState(() => createSlot(themeName));
+  useLayoutEffect(() => themeSlot.set(themeName), [themeSlot, themeName]);
   const reduced = useReducedMotion();
   const snapHaptic = useHaptic(HAPTIC_FEEDBACK.LIGHT);
   const shadow = useElevationShadow(ELEVATION_LEVEL.E3);
@@ -632,14 +649,15 @@ const SheetModal: React.FC<ActionsheetProps> = ({
     return () => sub.remove();
   }, [isOpen, dismissOnCurve]);
 
-  const renderHandle = useCallback(
-    () => wear(dark, <SheetHeader blurTarget={blurTarget} />),
-    [dark]
-  );
+  const renderHandle = useCallback(() => <SheetHeader blurTarget={blurTarget} />, []);
 
   const renderLayer = useCallback(
-    ({ children: layer }: PropsWithChildren) => <ModalLayer fade={fade}>{layer}</ModalLayer>,
-    [fade]
+    ({ children: layer }: PropsWithChildren) => (
+      <ModalLayer fade={fade} themeName={themeSlot}>
+        {layer}
+      </ModalLayer>
+    ),
+    [fade, themeSlot]
   );
 
   const [closingSlot] = useState(() => createSlot(false));
@@ -717,7 +735,7 @@ const SheetModal: React.FC<ActionsheetProps> = ({
           <SettledContext value={shown}>
             {dialog ? <KeyboardWatch onChange={onKeyboard} /> : null}
             <SafeAreaInsetsContext value={dialog ? { ...insets, bottom: 0 } : insets}>
-              <OpenContext value={isOpen && !closing}>{wear(dark, children)}</OpenContext>
+              <OpenContext value={isOpen && !closing}>{children}</OpenContext>
             </SafeAreaInsetsContext>
           </SettledContext>
         </BlurTargetContext>

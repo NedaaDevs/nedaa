@@ -6,7 +6,9 @@ import {
   use,
   useCallback,
   useEffect,
+  useId,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -305,9 +307,44 @@ const PortalPart = memo(
 );
 PortalPart.displayName = "PortalPart";
 
+/** Where a provider's host draws a sheet's tree; null draws none. */
+type PortalHost = { place: (key: string, tree: ReactElement | null) => void };
+const PortalHostContext = createContext<PortalHost | null>(null);
+
+/**
+ * gorhom's provider. Its host draws each sheet's tree after the app, out of
+ * every context above the sheet, as gorhom's portal does. Without one, a
+ * sheet draws where it is mounted.
+ */
+export const BottomSheetModalProvider = ({ children }: PropsWithChildren) => {
+  const [trees, setTrees] = useState<ReadonlyMap<string, ReactElement>>(() => new Map());
+  const host = useMemo<PortalHost>(
+    () => ({
+      place: (key, tree) =>
+        setTrees((was) => {
+          const next = new Map(was);
+          if (tree) next.set(key, tree);
+          else next.delete(key);
+          return next;
+        }),
+    }),
+    []
+  );
+  return (
+    <PortalHostContext value={host}>
+      {children}
+      {[...trees].map(([key, tree]) => (
+        <Fragment key={key}>{tree}</Fragment>
+      ))}
+    </PortalHostContext>
+  );
+};
+
 /** gorhom's modal without reanimated: present mounts, dismiss unmounts. */
 export const BottomSheetModal = forwardRef<ModalMethods, ModalProps>((props, ref) => {
   modalProps(props);
+  const host = use(PortalHostContext);
+  const key = useId();
   const [mounted, setMounted] = useState(false);
   const [version, redraw] = useState(0);
   const latest = useRef(props);
@@ -399,7 +436,20 @@ export const BottomSheetModal = forwardRef<ModalMethods, ModalProps>((props, ref
     [version]
   );
 
-  if (!mounted) return null;
+  const tree = mounted ? (
+    <SheetParts sheet={props} internal={internal} dismissing={dismissing} />
+  ) : null;
+  // gorhom's portal hands the host the sheet's tree on each render.
+  useLayoutEffect(() => host?.place(key, tree));
+  useLayoutEffect(() => () => host?.place(key, null), [host, key]);
+  return host ? null : tree;
+});
+BottomSheetModal.displayName = "BottomSheetModal";
+
+type SheetPartsProps = { sheet: ModalProps; internal: object; dismissing: boolean };
+
+/** The sheet's parts in gorhom's order: backdrop, background, content, footer, handle. */
+const SheetParts = ({ sheet: props, internal, dismissing }: SheetPartsProps) => {
   const Container = props.containerComponent ?? Fragment;
   const Backdrop = props.backdropComponent;
   // An unset part draws gorhom's default; null draws none.
@@ -445,8 +495,7 @@ export const BottomSheetModal = forwardRef<ModalMethods, ModalProps>((props, ref
       {Handle ? <Handle indicatorStyle={props.handleIndicatorStyle} /> : null}
     </Container>
   );
-});
-BottomSheetModal.displayName = "BottomSheetModal";
+};
 
 /** gorhom's backdrop, touchable only above the index it disappears on. */
 export const BottomSheetBackdrop = ({

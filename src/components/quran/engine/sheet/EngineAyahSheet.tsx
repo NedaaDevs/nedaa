@@ -29,7 +29,7 @@ import { Section } from "@/components/ui/section";
 import { Text } from "@/components/ui/text";
 import { TextAction } from "@/components/ui/text-action";
 import { VStack } from "@/components/ui/vstack";
-import { QURAN_TEXT_FONT, isDarkPaper } from "@/constants/Quran";
+import { QURAN_TEXT_FONT } from "@/constants/Quran";
 import { SECTION_KIND } from "@/constants/Section";
 import { AyahSubViewKind, type QuranThemeType } from "@/enums/quran";
 import { ReaderView } from "@/enums/quranReader";
@@ -399,9 +399,7 @@ const EngineAyahSheet = ({
         snapPoints={SNAP_POINTS}
         // A sub-view's header drag goes back, so the sheet takes none here.
         draggable={panel === PANEL.ACTIONS || panel === PANEL.RIBBONS || panel === PANEL.REPEAT}
-        // Handle, surface and text wear the page, not the phone.
-        letsTouchesThroughWhileClosing
-        dark={isDarkPaper(quranTheme)}>
+        letsTouchesThroughWhileClosing>
         {body()}
       </Actionsheet>
       {sharing && data ? (

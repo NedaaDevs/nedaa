@@ -250,9 +250,13 @@ jest.mock("@/components/quran/DownloadProgressScreen", () => {
   };
 });
 jest.mock("@/components/quran/PageSlider", () => ({ __esModule: true, default: () => null }));
-jest.mock("@/components/quran/engine/chrome/ReaderReciterChoice", () => ({
-  ReaderReciterChoice: () => null,
-}));
+jest.mock("@/components/quran/engine/chrome/ReaderReciterChoice", () => {
+  const { Text: MockText } = jest.requireActual("react-native");
+  const { useThemeName } = jest.requireActual("tamagui");
+  // Names the scheme the chooser's sheet is drawn in.
+  const MockChoice = () => <MockText testID="reciter-choice">{useThemeName()}</MockText>;
+  return { ReaderReciterChoice: MockChoice };
+});
 jest.mock("@/components/quran/AutoScrollControl", () => ({
   __esModule: true,
   default: () => null,
@@ -622,6 +626,11 @@ describe("QuranScreen status bar text on a dark V4 pick", () => {
     mockEnginePaper = null;
     await openReader(true, MushafVersion.V4);
     expect(screen.getByTestId("download-banner")).toHaveTextContent(AppMode.LIGHT);
+  });
+
+  it("draws the reciter chooser in the engine's Night on a light phone", async () => {
+    await openReader(true, MushafVersion.V4);
+    expect(screen.getByTestId("reciter-choice")).toHaveTextContent(AppMode.DARK);
   });
 
   it("paints the screen behind the page in the engine's Night", async () => {
