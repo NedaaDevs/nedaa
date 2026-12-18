@@ -11,7 +11,7 @@ import {
   PaneRouteKeyContext,
 } from "@/components/ui/screen-header/useBackDestination";
 import { ScreenSky } from "@/components/ui/sky-background";
-import { TAB_GROUP } from "@/constants/BackDestinations";
+import { BACK_DESTINATION, TAB_GROUP } from "@/constants/BackDestinations";
 import { PANES } from "@/constants/Panes";
 import { OpenBesideContext, type OpenPage } from "@/hooks/useOpenDetail";
 import { usePaneLayout } from "@/hooks/usePaneLayout";
@@ -26,20 +26,21 @@ type Props = {
 type StackFamilyProps = Props & { family: Extract<PaneFamily, { listInTabs?: false }> };
 
 /** The list with the route; its first prompt beside it where two panes fit. */
-const ListRoute = ({ family: { First, useHasEntries }, children }: StackFamilyProps) => {
-  // With nothing to open, no prompt: the list takes the whole window.
-  const end = useHasEntries() ? <First /> : null;
-  return (
-    <ScreenSky>
-      <RouteTabs>
-        <PanePair start={children} end={end} narrow={NARROW.START} />
-      </RouteTabs>
-    </ScreenSky>
-  );
-};
+const ListRoute = ({ family: { ListPair }, children }: StackFamilyProps) => (
+  <ScreenSky>
+    <RouteTabs>
+      <ListPair list={children} />
+    </RouteTabs>
+  </ScreenSky>
+);
 
 /** A page with the route; its list beside it where two panes fit. */
-const PageRoute = ({ family: { list, List }, route, children, besideList }: StackFamilyProps) => {
+const PageRoute = ({
+  family: { list, List, listUnderLonePage },
+  route,
+  children,
+  besideList,
+}: StackFamilyProps) => {
   const two = usePaneLayout().panes === PANES.TWO;
   const navigation = useNavigation();
   const behind = useNavigationState((state) => {
@@ -47,37 +48,32 @@ const PageRoute = ({ family: { list, List }, route, children, besideList }: Stac
     return at > 0 ? state.routes[at - 1] : undefined;
   });
   const listKey = behind?.name === list.route ? behind.key : undefined;
-  // A page under another one waits until it is on top again.
-  const focused = useNavigationState((state) => state.routes[state.index]?.key === route.key);
+  const solePage = useNavigationState(
+    ({ routes, index }) => routes.length === 1 && routes[index]?.key === route.key
+  );
 
-  // The list goes under its page, so back from the pair leaves both.
+  // A linked page gets a back destination without displacing a caller.
   useEffect(() => {
-    if (!two || listKey || !focused) return;
+    if (!two || !listUnderLonePage || !solePage) return;
     const state = navigation.getState();
-    const at = state?.routes.findIndex(({ key }) => key === route.key) ?? -1;
-    if (!state || at < 0) return;
+    if (state?.routes.length !== 1 || state.routes[0]?.key !== route.key) return;
     navigation.dispatch(
-      CommonActions.reset({
-        ...state,
-        routes: [...state.routes.slice(0, at), { name: list.route }, ...state.routes.slice(at)],
-        index: state.index + 1,
-      })
+      CommonActions.reset({ ...state, routes: [{ name: list.route }, ...state.routes], index: 1 })
     );
-  }, [two, listKey, focused, navigation, route.key, list.route]);
+  }, [two, listUnderLonePage, solePage, navigation, list.route, route.key]);
 
   const open: OpenPage = { route: route.name, params: { ...route.params } };
-  const start = listKey ? (
-    <PaneRouteKeyContext value={listKey}>
-      <OpenBesideContext value={{ open, listKey, pageKey: route.key }}>
-        {besideList ?? (List ? <List /> : null)}
-      </OpenBesideContext>
-    </PaneRouteKeyContext>
-  ) : null;
   return (
     <ScreenSky>
       <RouteTabs>
         <PanePair
-          start={start}
+          start={
+            <PaneRouteKeyContext value={listKey ?? null}>
+              <OpenBesideContext value={{ open, listKey, pageKey: route.key }}>
+                {besideList ?? (List ? <List /> : null)}
+              </OpenBesideContext>
+            </PaneRouteKeyContext>
+          }
           end={
             <ListBesideContext value={two && listKey ? list.route : null}>
               {children}
@@ -89,6 +85,12 @@ const PageRoute = ({ family: { list, List }, route, children, besideList }: Stac
     </ScreenSky>
   );
 };
+
+const PREVIEW_ROUTES = new Set<string>([
+  BACK_DESTINATION.SETTINGS_PROVIDER.route,
+  BACK_DESTINATION.SETTINGS_THEME.route,
+  BACK_DESTINATION.SETTINGS_TEXT_SIZE.route,
+]);
 
 const TabPaneList = ({ List }: { List: ComponentType<SettingsListProps> }) => {
   const props = useSettingsListProps();
@@ -127,6 +129,7 @@ const TabPageRoute = ({
               </OpenBesideContext>
             ) : null
           }
+          expandEnd={PREVIEW_ROUTES.has(route.name)}
           end={<ListBesideContext value={two ? list.route : null}>{children}</ListBesideContext>}
           narrow={NARROW.END}
         />

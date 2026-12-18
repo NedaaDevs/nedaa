@@ -17,6 +17,7 @@ import {
 } from "@/constants/Alarm";
 import { rootScreenLayout, screenTopEdgeId } from "@/components/navigation/screen-edge";
 import { PANE_PART } from "@/components/ui/pane-pair";
+import { SIDE_RAIL_PART } from "@/components/ui/side-rail";
 import { SKY_PART } from "@/components/ui/sky-background";
 import { ALARM_GUIDE_CARDS, ALARM_TASK_SECTION_TEST_ID } from "@/constants/AlarmGuide";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
@@ -594,6 +595,23 @@ describe("the editor beside the alarm list", () => {
     );
     expect(start().queryByRole("button", { name: back })).toBeNull();
     expect(end().getByRole("button", { name: back })).toBeOnTheScreen();
+  });
+
+  it.each([
+    { from: "the hub", open: () => renderFromHub() },
+    {
+      from: "elsewhere",
+      open: async () => {
+        await renderApp(BACK_DESTINATION.HOME.href);
+        await act(() => router.push(editorHref(ALARM_TYPE.FAJR)));
+      },
+    },
+  ])("keeps the tabs in the side rail beside an editor opened from $from", async ({ open }) => {
+    await setWindow(WIDE);
+    await open();
+    expect(await start().findByRole("button", { selected: true })).toBeOnTheScreen();
+
+    expect(screen.getByTestId(SIDE_RAIL_PART.RAIL)).toBeOnTheScreen();
   });
 
   it("places the list at the reading start in RTL", async () => {

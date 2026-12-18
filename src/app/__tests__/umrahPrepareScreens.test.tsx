@@ -6,7 +6,7 @@ import GarmentsScreen from "@/app/umrah/prepare/ihram";
 import MiqatScreen from "@/app/umrah/prepare/miqat";
 import ProhibitionsScreen from "@/app/umrah/prepare/prohibitions";
 import { Linking, Text } from "react-native";
-import { Stack, usePathname } from "expo-router";
+import { Stack, router, usePathname } from "expo-router";
 import { act, userEvent, within } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 
@@ -262,6 +262,26 @@ describe("the Prepare hub", () => {
       expect(store().selectedGender).toBe(UMRAH_AUDIENCE.WOMAN);
       expect(list.getByText(women)).toBeOnTheScreen();
       expect(screen).toHavePathname(BACK_DESTINATION.UMRAH_CHECKLIST.href);
+    } finally {
+      await setWindow(PHONE);
+    }
+  });
+
+  it("keeps the opener behind a topic opened outside Prepare on a wide window", async () => {
+    const { UMRAH, UMRAH_MIQAT, UMRAH_PREPARE } = BACK_DESTINATION;
+    try {
+      await setWindow(WINDOWS.ipad11);
+      const result = await renderPrepare(UMRAH.href, true);
+      await act(() => router.push(UMRAH_MIQAT.href));
+      const stack = () => result.getRouterState()?.routes[0]?.state?.routes.map(({ name }) => name);
+
+      expect(stack()).toEqual([UMRAH.route, UMRAH_MIQAT.route]);
+      expect(
+        within(screen.getByTestId(PANE_PART.START)).getByText(t(UMRAH_PREPARE.title))
+      ).toBeOnTheScreen();
+      const page = within(screen.getByTestId(PANE_PART.END));
+      await userEvent.press(page.getByRole("button", { name: new RegExp(t(UMRAH.title)) }));
+      expect(stack()).toEqual([UMRAH.route]);
     } finally {
       await setWindow(PHONE);
     }

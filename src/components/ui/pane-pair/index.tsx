@@ -24,6 +24,8 @@ type Props = {
    */
   end: ReactElement | null;
   narrow: Narrow;
+  /** Give unused frame width to a detail that contains its own panes. */
+  expandEnd?: boolean;
 };
 
 type PaneProps = {
@@ -57,18 +59,20 @@ const checkSpan = (room: number) =>
  * span the app's frame: it splits the frame's width, not its own box. Readers
  * and the Tab key go through the start pane, then the end pane.
  */
-export const PanePair = ({ start, end, narrow }: Props) => {
+export const PanePair = ({ start, end, narrow, expandEnd }: Props) => {
   const { layout, width: room } = usePanes();
   const onLayout = checkSpan(room);
   // Both branches wrap in the same provider and key their panes by side, so a
   // change of panes keeps state.
   if (layout.panes === PANES.TWO && end !== null) {
+    const endWidth = expandEnd ? room - layout.start - layout.gap : layout.end;
+    const lead = expandEnd ? 0 : layout.lead;
     return (
       <PanePairedContext value>
         <View
           testID={PANE_PART.PAIR}
           onLayout={onLayout}
-          style={[styles.row, { paddingStart: layout.lead, gap: layout.gap }]}>
+          style={[styles.row, { paddingStart: lead, gap: layout.gap }]}>
           <Pane
             key={PANE_PART.START}
             testID={PANE_PART.START}
@@ -79,8 +83,8 @@ export const PanePair = ({ start, end, narrow }: Props) => {
           <Pane
             key={PANE_PART.END}
             testID={PANE_PART.END}
-            width={layout.end}
-            style={{ width: layout.end }}>
+            width={endWidth}
+            style={{ width: endWidth }}>
             {end}
           </Pane>
         </View>
