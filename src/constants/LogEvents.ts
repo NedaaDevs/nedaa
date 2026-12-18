@@ -1,4 +1,5 @@
 import { BACKGROUND_TASK_LOG_EVENT } from "@/constants/logEvents/backgroundTasks";
+import { BOOKING_LOG_AREA, BOOKING_LOG_EVENT } from "@/constants/logEvents/booking";
 import { PLACE_TIMES_EVENT } from "@/constants/logEvents/placeAndTimes";
 
 // Each event names its file, level and fields. A field takes no free text,
@@ -8,6 +9,7 @@ import { PLACE_TIMES_EVENT } from "@/constants/logEvents/placeAndTimes";
 export const LOG_AREA = {
   APP: "app",
   CRASH: "crash",
+  ...BOOKING_LOG_AREA,
 } as const;
 export type LogArea = (typeof LOG_AREA)[keyof typeof LOG_AREA];
 
@@ -119,6 +121,7 @@ export const LOG_EVENT = {
     fields: {},
   },
   ...PLACE_TIMES_EVENT,
+  ...BOOKING_LOG_EVENT,
 } as const satisfies Record<string, LogEventSpec>;
 export type LogEvent = (typeof LOG_EVENT)[keyof typeof LOG_EVENT];
 /** The `LOG_EVENT` member with this name, whatever spec carried the name. */

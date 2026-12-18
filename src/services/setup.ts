@@ -28,6 +28,7 @@ import { logLaunchWidgetAttachContext, logWidgetReloadError } from "@/services/w
 // Background task
 import { registerBackgroundRefresh } from "@/tasks/backgroundRefresh";
 import { BackgroundTaskLog } from "@/services/background-task-log";
+import { BOOKING_REASON } from "@/constants/logEvents/booking";
 
 export const appSetup = async (
   prayerStore: PrayerTimesStore,
@@ -82,7 +83,7 @@ export const appSetup = async (
     await umrahStore.initializeDb();
 
     step = SETUP_STEP.SCHEDULE_NOTIFICATIONS;
-    await notificationStore.scheduleAllNotifications();
+    await notificationStore.scheduleAllNotifications(BOOKING_REASON.LAUNCH);
 
     step = SETUP_STEP.INIT_TASK_LOG;
     await BackgroundTaskLog.initialize();

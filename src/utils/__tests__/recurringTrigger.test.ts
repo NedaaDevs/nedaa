@@ -25,6 +25,13 @@ jest.mock("expo-alarm", () => ({
   stopAthan: jest.fn(),
 }));
 jest.mock("@/services/cleanup", () => ({ cleanupManager: { register: jest.fn() } }));
+// The logger loads expo-application, which needs the real react-native.
+jest.mock("@/utils/appLogger", () => ({
+  AppLogger: {
+    create: () => ({ d: jest.fn(), i: jest.fn(), w: jest.fn(), e: jest.fn() }),
+    event: jest.fn(),
+  },
+}));
 
 describe("scheduleRecurringNotification weekday", () => {
   beforeEach(() => mockScheduleNotificationAsync.mockClear());

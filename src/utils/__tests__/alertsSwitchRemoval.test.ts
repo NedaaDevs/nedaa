@@ -41,7 +41,7 @@ jest.mock("@/utils/notifications", () => ({
 }));
 jest.mock("expo-alarm", () => ({
   ...jest.requireActual("expo-alarm"),
-  scheduleAthan: jest.fn(() => Promise.resolve(true)),
+  scheduleAthan: jest.fn(() => Promise.resolve({ booked: true })),
   cancelAllAthans: jest.fn(() => Promise.resolve(true)),
 }));
 jest.mock("expo-linking", () => ({ openSettings: jest.fn() }));
@@ -64,7 +64,10 @@ jest.mock("@/utils/notificationChannels", () => ({
   getNotificationChannelId: () => "test-channel",
 }));
 jest.mock("@/utils/appLogger", () => ({
-  AppLogger: { create: () => ({ d: jest.fn(), i: jest.fn(), w: jest.fn(), e: jest.fn() }) },
+  AppLogger: {
+    create: () => ({ d: jest.fn(), i: jest.fn(), w: jest.fn(), e: jest.fn() }),
+    event: jest.fn(),
+  },
 }));
 // The Qada row lives in SQLite; this holds the one row and records each write.
 const mockQadaRow = { reminder_type: "custom", reminder_days: 7, custom_date: "", privacy_mode: 0 };

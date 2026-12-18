@@ -17,6 +17,26 @@ import { afterAlarmWork } from "@/utils/alarmWorkFirst";
 // Types
 import type { NotificationOptions } from "@/types/notification";
 
+// Logging
+import {
+  BOOKING_LOG_EVENT,
+  BOOKING_REFUSAL,
+  LISTENER_STEP,
+  type BookingRefusal,
+} from "@/constants/logEvents/booking";
+import { AppLogger } from "@/utils/appLogger";
+
+/** A booking's outcome; the caller logs refusals, as it knows the alert. */
+export type BookingAnswer =
+  | { success: true; id: string }
+  | { success: false; message: string; refusal: BookingRefusal; error?: unknown };
+
+const NO_PERMISSION: BookingAnswer = {
+  success: false,
+  message: "Notifications permission not granted",
+  refusal: BOOKING_REFUSAL.NO_PERMISSION,
+};
+
 // Both schedulers send the same content; only their triggers differ.
 const buildContent = (
   notificationInput: NotificationContentInput,
@@ -54,12 +74,10 @@ export const scheduleNotification = async (
   date: Date,
   notificationInput: NotificationContentInput,
   options?: NotificationOptions & { timezone?: string }
-) => {
+): Promise<BookingAnswer> => {
   const { status } = await checkPermissions();
 
-  if (status !== PermissionStatus.GRANTED) {
-    return { success: false, message: "Notifications permission not granted" };
-  }
+  if (status !== PermissionStatus.GRANTED) return NO_PERMISSION;
 
   try {
     const content = buildContent(notificationInput, options);
@@ -67,8 +85,11 @@ export const scheduleNotification = async (
     // A past date, or an invalid one (NaN), schedules nothing.
     const secondsFromNow = Math.floor((date.getTime() - Date.now()) / 1000);
     if (!(secondsFromNow > 0)) {
-      console.warn(`Notification date is in the past: ${date}`);
-      return { success: false, message: "Cannot schedule notification in the past" };
+      return {
+        success: false,
+        message: "Cannot schedule notification in the past",
+        refusal: BOOKING_REFUSAL.PAST_TIME,
+      };
     }
 
     const trigger: Notifications.NotificationTriggerInput = {
@@ -85,8 +106,12 @@ export const scheduleNotification = async (
 
     return { success: true, id };
   } catch (error) {
-    console.error("Notification scheduling failed:", error);
-    return { success: false, message: `Failed to schedule notification: ${error}` };
+    return {
+      success: false,
+      message: `Failed to schedule notification: ${error}`,
+      refusal: BOOKING_REFUSAL.SYSTEM_ERROR,
+      error,
+    };
   }
 };
 
@@ -98,12 +123,10 @@ export const scheduleRecurringNotification = async (
   minute: number = 0, // 0-59 minute format, defaults to 0
   notificationInput: NotificationContentInput,
   options?: NotificationOptions & { timezone?: string; weekday?: number }
-) => {
+): Promise<BookingAnswer> => {
   const { status } = await checkPermissions();
 
-  if (status !== PermissionStatus.GRANTED) {
-    return { success: false, message: "Notifications permission not granted" };
-  }
+  if (status !== PermissionStatus.GRANTED) return NO_PERMISSION;
 
   try {
     const content = buildContent(notificationInput, options);
@@ -133,8 +156,12 @@ export const scheduleRecurringNotification = async (
 
     return { success: true, id };
   } catch (error) {
-    console.error("Recurring notification scheduling failed:", error);
-    return { success: false, message: `Failed to schedule recurring notification: ${error}` };
+    return {
+      success: false,
+      message: `Failed to schedule recurring notification: ${error}`,
+      refusal: BOOKING_REFUSAL.SYSTEM_ERROR,
+      error,
+    };
   }
 };
 
@@ -165,7 +192,11 @@ export const configureNotifications = () => {
           console.log("[Notifications] Content:", notification.request.content);
           // Add any custom handling for received notifications here
         } catch (error) {
-          console.error("[Notifications] Error handling received notification:", error);
+          AppLogger.event(
+            BOOKING_LOG_EVENT.ALERTS_LISTENER_FAILED,
+            { step: LISTENER_STEP.RECEIVE },
+            error
+          );
         }
       }
     );
@@ -179,7 +210,11 @@ export const configureNotifications = () => {
 
     console.log("[Notifications] Notification listeners configured successfully");
   } catch (error) {
-    console.error("[Notifications] Error configuring notifications:", error);
+    AppLogger.event(
+      BOOKING_LOG_EVENT.ALERTS_LISTENER_FAILED,
+      { step: LISTENER_STEP.CONFIGURE },
+      error
+    );
   }
 };
 
@@ -193,7 +228,11 @@ export const cleanupNotificationListeners = () => {
 
     console.log("[Notifications] Cleaned up notification listeners successfully");
   } catch (error) {
-    console.error("[Notifications] Error cleaning up notification listeners:", error);
+    AppLogger.event(
+      BOOKING_LOG_EVENT.ALERTS_LISTENER_FAILED,
+      { step: LISTENER_STEP.CLEANUP },
+      error
+    );
     // Force reset subscriptions even if cleanup fails
     notificationReceivedSubscription = null;
   }

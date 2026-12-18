@@ -32,8 +32,19 @@ import { isCustomSoundKey, createChannelWithCustomSound } from "@/utils/customSo
 import { PlatformType } from "@/enums/app";
 
 import { AppLogger } from "@/utils/appLogger";
+import {
+  BOOKING_KIND,
+  BOOKING_LOG_EVENT,
+  CHANNEL_STEP,
+  type ChannelStep,
+} from "@/constants/logEvents/booking";
 
-const log = AppLogger.create("notifications");
+const channelFailed = (step: ChannelStep, error?: unknown): void =>
+  AppLogger.event(
+    BOOKING_LOG_EVENT.ALERTS_CHANNEL_FAILED,
+    { kind: BOOKING_KIND.PRAYER_TIMES, step },
+    error
+  );
 
 type ChannelConfig = {
   id: string;
@@ -158,7 +169,7 @@ const deleteAllManagedChannels = async (): Promise<void> => {
       }
     }
   } catch (error) {
-    console.error("[NotificationChannels] Failed to delete managed channels:", error);
+    channelFailed(CHANNEL_STEP.DELETE, error);
   }
 };
 
@@ -350,9 +361,7 @@ export const createNotificationChannels = async (
             !!channel.vibrationPattern
           );
         } else {
-          console.warn(
-            `[NotificationChannels] Custom sound ${channel.soundKey} not found, skipping channel ${channel.id}`
-          );
+          channelFailed(CHANNEL_STEP.SOUND_GONE);
         }
       } else {
         // Handle bundled sound channels
@@ -371,7 +380,7 @@ export const createNotificationChannels = async (
         });
       }
     } catch (error) {
-      console.error(`[NotificationChannels] Failed to create channel ${channel.id}:`, error);
+      channelFailed(CHANNEL_STEP.CREATE, error);
     }
   }
 };
@@ -465,9 +474,7 @@ export const shouldUpdateChannels = async (
             // Verify custom sound still exists
             const customSound = customSounds.find((s) => s.id === config.sound);
             if (!customSound) {
-              console.warn(
-                `[NotificationChannels] Custom sound ${config.sound} not found, will skip channel`
-              );
+              channelFailed(CHANNEL_STEP.SOUND_GONE);
               continue;
             }
             // Always recreate custom sound channels to ensure correct URI
@@ -534,7 +541,7 @@ export const shouldUpdateChannels = async (
 
     return false;
   } catch (error) {
-    console.error("[NotificationChannels] Error checking if channels need update:", error);
+    channelFailed(CHANNEL_STEP.CHECK, error);
     return true; // Assume update needed on error
   }
 };
@@ -560,11 +567,7 @@ export const getActiveChannelMappings = async (): Promise<ChannelMapping[]> => {
 
     return mappings;
   } catch (error) {
-    log.e(
-      "Channels",
-      "getting active channel mappings failed",
-      error instanceof Error ? error : undefined
-    );
+    channelFailed(CHANNEL_STEP.INSPECT, error);
     return [];
   }
 };
@@ -595,6 +598,6 @@ export const debugChannelInfo = async (): Promise<void> => {
     const mappings = await getActiveChannelMappings();
     console.log(`[NotificationChannels] Debug: Active mappings:`, mappings);
   } catch (error) {
-    console.error("[NotificationChannels] Debug: Error getting channel info:", error);
+    channelFailed(CHANNEL_STEP.INSPECT, error);
   }
 };

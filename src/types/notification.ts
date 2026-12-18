@@ -1,3 +1,4 @@
+import type { BookingReason } from "@/constants/logEvents/booking";
 import type { OtherTimingId } from "@/constants/Prayer";
 // Constants
 import type {
@@ -137,7 +138,8 @@ export type NotificationAction = {
   withBatch: <T>(run: () => Promise<T>) => Promise<T>;
   // Reschedules now, or records that one is owed when a batch is open.
   requestReschedule: () => Promise<void>;
-  scheduleAllNotifications: () => Promise<SchedulingResult>;
+  /** `reason` is logged with the run. */
+  scheduleAllNotifications: (reason?: BookingReason) => Promise<SchedulingResult>;
   rescheduleIfNeeded: (force: boolean) => Promise<void>;
   updateAthkarNotificationSetting: (option: AthkarNotificationSettings) => Promise<void>;
   updateOtherTimingNotification: (id: OtherTimingId, enabled: boolean) => Promise<void>;

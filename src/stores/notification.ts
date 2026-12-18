@@ -43,6 +43,12 @@ import { DEFAULT_ATHAN_SOUND } from "@/constants/sounds";
 import { NOTIFICATION_TYPE } from "@/constants/Notification";
 import { PlatformType } from "@/enums/app";
 import { AppLogger } from "@/utils/appLogger";
+import {
+  BOOKING_KIND,
+  BOOKING_LOG_EVENT,
+  BOOKING_REASON,
+  type BookingReason,
+} from "@/constants/logEvents/booking";
 import { NOTIFICATION_STORE_KEY } from "@/constants/DB";
 import { reportFailedRead } from "@/utils/persistRead";
 
@@ -92,14 +98,25 @@ let debtsRecorded = 0;
 const bookingSettled = (state: NotificationStore): boolean =>
   state.batchDepth > 0 || !state.pendingReschedule;
 
+// The latest caller's reason; a run reads it as it starts.
+let requestedReason: BookingReason = BOOKING_REASON.OTHER;
+
+const withReason =
+  (run: () => Promise<SchedulingResult>) =>
+  (reason: BookingReason = BOOKING_REASON.OTHER): Promise<SchedulingResult> => {
+    requestedReason = reason;
+    return run();
+  };
+
 // Runs the scheduler and clears the debt it covered; a failed run owes one,
 // which the next return to the app pays.
 const rescheduleAndSettle = async (
   get: () => NotificationStore,
-  set: (partial: Pick<NotificationStore, "pendingReschedule">) => void
+  set: (partial: Pick<NotificationStore, "pendingReschedule">) => void,
+  reason: BookingReason
 ): Promise<void> => {
   const debtsBefore = debtsRecorded;
-  const result = await get().scheduleAllNotifications();
+  const result = await get().scheduleAllNotifications(reason);
   if (!result.success) {
     set({ pendingReschedule: true });
   } else if (debtsRecorded === debtsBefore && get().pendingReschedule) {
@@ -373,14 +390,14 @@ export const useNotificationStore = create<NotificationStore>()(
             // already cancelled everything, so the work is still owed.
             if (depth === 0 && get().pendingReschedule) {
               try {
-                await rescheduleAndSettle(get, set);
+                await rescheduleAndSettle(get, set, BOOKING_REASON.SETTINGS_CHANGED);
               } catch (error) {
                 // The run's own error is the one the caller needs.
                 if (!runFailed) throw error;
-                log.e(
-                  "Batch",
-                  "reschedule after a failed run",
-                  error instanceof Error ? error : undefined
+                AppLogger.event(
+                  BOOKING_LOG_EVENT.ALERTS_RUN_FAILED,
+                  { kind: BOOKING_KIND.PRAYER_TIMES, reason: BOOKING_REASON.SETTINGS_CHANGED },
+                  error
                 );
               }
             }
@@ -395,82 +412,94 @@ export const useNotificationStore = create<NotificationStore>()(
           }
 
           // A full reschedule covers whatever a previous failed flush still owed.
-          await rescheduleAndSettle(get, set);
+          await rescheduleAndSettle(get, set, BOOKING_REASON.SETTINGS_CHANGED);
         },
 
         // Runs cancel and rebuild every notification; two at once can duplicate them.
-        scheduleAllNotifications: singleFlight(async (): Promise<SchedulingResult> => {
-          // A screenshot build runs on a frozen clock, so every time to schedule is past.
-          if (IS_SCREENSHOT_MODE) {
-            return {
-              success: true,
-              scheduledCount: 0,
-              skipReason: SchedulingSkipReason.SCREENSHOT_MODE,
-            };
-          }
-          const {
-            settings,
-            morningNotification,
-            eveningNotification,
-            fullAthanPlayback,
-            fullIqamaPlayback,
-            otherTimingNotifications,
-            duhaTime,
-          } = get();
-          // The in-app switch is gone; a stored false means `finishAlertsSwitchRemoval`
-          // has not yet turned off what it silenced, so nothing is booked until it does.
-          if (settings.enabled === false) {
-            try {
-              await cancelAllAlerts();
-            } catch (error) {
-              // The booking stays owed for the next run.
-              const failure = error instanceof Error ? error : undefined;
-              log.e("Store", "cancel while the switch removal is pending failed", failure);
-              return { success: false, scheduledCount: 0, error: failure };
+        scheduleAllNotifications: withReason(
+          singleFlight(async (): Promise<SchedulingResult> => {
+            // Read before any await: a run queued behind this one sets the next reason.
+            const reason = requestedReason;
+            // A screenshot build runs on a frozen clock, so every time to schedule is past.
+            if (IS_SCREENSHOT_MODE) {
+              AppLogger.event(BOOKING_LOG_EVENT.ALERTS_SKIPPED, {
+                reason,
+                skip: SchedulingSkipReason.SCREENSHOT_MODE,
+              });
+              return {
+                success: true,
+                scheduledCount: 0,
+                skipReason: SchedulingSkipReason.SCREENSHOT_MODE,
+              };
             }
-            return {
-              success: true,
-              scheduledCount: 0,
-              skipReason: SchedulingSkipReason.ALERTS_SWITCH_PENDING,
-            };
-          }
-
-          set({ isScheduling: true });
-
-          try {
-            const timezone = locationStore.getState().locationDetails.timezone;
-
-            // Get two weeks worth of prayer data
-            const prayersData = prayerTimesStore.getState().twoWeeksTimings;
-
-            const result = await scheduleAllNotifications(
+            const {
               settings,
-              {
-                morningNotification,
-                eveningNotification,
-              },
-              prayersData,
-              timezone,
-              true,
-              { fullAthanPlayback, fullIqamaPlayback },
-              {},
+              morningNotification,
+              eveningNotification,
+              fullAthanPlayback,
+              fullIqamaPlayback,
               otherTimingNotifications,
-              duhaTime
-            );
-
-            if (result.success) {
-              set({ lastScheduledDate: new Date().toISOString() });
-              console.log(`Scheduled ${result.scheduledCount} notifications`);
-            } else if (result.skipReason) {
-              console.warn(`[Notification Store] Nothing scheduled: ${result.skipReason}`);
-            } else {
-              console.error("Failed to schedule notifications:", result.error);
+              duhaTime,
+            } = get();
+            // The in-app switch is gone; a stored false means `finishAlertsSwitchRemoval`
+            // has not yet turned off what it silenced, so nothing is booked until it does.
+            if (settings.enabled === false) {
+              try {
+                await cancelAllAlerts();
+              } catch (error) {
+                // The booking stays owed for the next run.
+                AppLogger.event(
+                  BOOKING_LOG_EVENT.ALERTS_RUN_FAILED,
+                  { kind: BOOKING_KIND.PRAYER_TIMES, reason },
+                  error
+                );
+                const failure = error instanceof Error ? error : undefined;
+                return { success: false, scheduledCount: 0, error: failure };
+              }
+              AppLogger.event(BOOKING_LOG_EVENT.ALERTS_SKIPPED, {
+                reason,
+                skip: SchedulingSkipReason.ALERTS_SWITCH_PENDING,
+              });
+              return {
+                success: true,
+                scheduledCount: 0,
+                skipReason: SchedulingSkipReason.ALERTS_SWITCH_PENDING,
+              };
             }
-            return result;
-          } finally {
-            set({ isScheduling: false });
-          }
-        }),
+
+            set({ isScheduling: true });
+
+            try {
+              const timezone = locationStore.getState().locationDetails.timezone;
+
+              // Get two weeks worth of prayer data
+              const prayersData = prayerTimesStore.getState().twoWeeksTimings;
+
+              const result = await scheduleAllNotifications(
+                settings,
+                {
+                  morningNotification,
+                  eveningNotification,
+                },
+                prayersData,
+                timezone,
+                true,
+                { fullAthanPlayback, fullIqamaPlayback },
+                { reason },
+                otherTimingNotifications,
+                duhaTime
+              );
+
+              // The scheduler logged the run: its counts, refusals or failure.
+              if (result.success) {
+                set({ lastScheduledDate: new Date().toISOString() });
+              }
+              return result;
+            } finally {
+              set({ isScheduling: false });
+            }
+          })
+        ),
 
         rescheduleIfNeeded: async (force = false) => {
           if (get().isScheduling) return;
@@ -478,7 +507,12 @@ export const useNotificationStore = create<NotificationStore>()(
           // A booking owed outside an edit session runs even on a day already booked.
           const owed = get().pendingReschedule && get().batchDepth === 0;
           if (shouldReschedule(get().lastScheduledDate, force || owed)) {
-            await rescheduleAndSettle(get, set);
+            const reason = force
+              ? BOOKING_REASON.FORCED
+              : owed
+                ? BOOKING_REASON.OWED
+                : BOOKING_REASON.NEW_DAY;
+            await rescheduleAndSettle(get, set, reason);
           }
         },
 
