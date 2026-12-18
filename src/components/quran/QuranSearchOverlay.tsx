@@ -103,11 +103,10 @@ type SearchOverlayProps = {
   children: ReactNode;
   finalFocus?: RefObject<HostInstance | null>;
   pageFocus?: RefObject<ViewInstance | null>;
-  pageLabel?: string;
 };
 
 const QuranSearchOverlay = forwardRef<QuranSearchHandle, SearchOverlayProps>(
-  ({ children, finalFocus, pageFocus, pageLabel }, ref) => {
+  ({ children, finalFocus, pageFocus }, ref) => {
     const { t } = useTranslation();
     const { height: screenH } = useWindowDimensions();
     const insets = useSafeAreaInsets();
@@ -576,11 +575,11 @@ const QuranSearchOverlay = forwardRef<QuranSearchHandle, SearchOverlayProps>(
           overlay on top — taps/long-presses are never blocked. */}
         <GestureDetector gesture={openPan}>
           <NativeView style={{ flex: 1 }}>
-            {expanded && pageLabel && (
+            {expanded && pageFocus && (
               <NativeView
                 ref={pageFocus}
                 accessible
-                accessibilityLabel={pageLabel}
+                accessibilityLabel={t("quran.featureCard.title")}
                 pointerEvents="none"
                 style={StyleSheet.absoluteFill}
               />
