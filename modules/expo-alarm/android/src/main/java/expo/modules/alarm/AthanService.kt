@@ -1,5 +1,6 @@
 package expo.modules.alarm
 
+import android.app.Notification
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -26,6 +27,7 @@ class AthanService : Service() {
         const val EXTRA_SOUND_NAME = "sound_name"
         const val EXTRA_TITLE = "title"
         const val EXTRA_STOP_LABEL = "stop_label"
+        const val EXTRA_STOP_BY = "stop_by"
 
         @Volatile
         var isRunning = false
@@ -40,19 +42,24 @@ class AthanService : Service() {
                 putExtra(EXTRA_TITLE, title)
                 putExtra(EXTRA_STOP_LABEL, stopLabel)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
+            val log = AlarmLogger.getInstance(context)
+            AlarmEventLine.loggingRefusal(RingKind.ATHAN, ServiceStep.REQUEST, log::event) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
             }
         }
 
-        fun stop(context: Context) {
+        fun stop(context: Context, by: StopBy) {
             if (!isRunning) return
             val intent = Intent(context, AthanService::class.java).apply {
                 action = ACTION_STOP
+                putExtra(EXTRA_STOP_BY, by.word)
             }
-            context.startService(intent)
+            val log = AlarmLogger.getInstance(context)
+            AlarmEventLine.loggingRefusal(RingKind.ATHAN, ServiceStep.STOP, log::event) { context.startService(intent) }
         }
     }
 
@@ -64,19 +71,36 @@ class AthanService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    // A refused promotion is logged, then thrown on as before.
+    private fun promote(notification: Notification) {
+        AlarmEventLine.loggingRefusal(RingKind.ATHAN, ServiceStep.FOREGROUND, AlarmLogger.getInstance(this)::event) {
+            startForeground(AthanNotificationManager.NOTIFICATION_ID, notification)
+        }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> {
-                val athanId = intent.getStringExtra(EXTRA_ATHAN_ID) ?: return START_NOT_STICKY
-                val prayerId = intent.getStringExtra(EXTRA_PRAYER_ID) ?: return START_NOT_STICKY
-                val soundName = intent.getStringExtra(EXTRA_SOUND_NAME) ?: return START_NOT_STICKY
+                val athanId = intent.getStringExtra(EXTRA_ATHAN_ID)
+                val prayerId = intent.getStringExtra(EXTRA_PRAYER_ID)
+                val soundName = intent.getStringExtra(EXTRA_SOUND_NAME)
+                if (athanId == null || prayerId == null || soundName == null) {
+                    val missing = RequestPart.firstMissingAthan(athanId, prayerId, soundName) ?: RequestPart.ACTION
+                    logDropped(missing)
+                    return START_NOT_STICKY
+                }
                 val title = intent.getStringExtra(EXTRA_TITLE) ?: prayerId.replaceFirstChar { it.uppercase() }
                 val stopLabel = intent.getStringExtra(EXTRA_STOP_LABEL) ?: "Stop"
                 startAthan(athanId, soundName, title, stopLabel)
             }
-            ACTION_STOP -> stopAthan()
+            ACTION_STOP -> stopAthan(StopBy.fromWord(intent.getStringExtra(EXTRA_STOP_BY)))
+            else -> logDropped(RequestPart.ACTION)
         }
         return START_NOT_STICKY
+    }
+
+    private fun logDropped(missing: RequestPart) {
+        AlarmLogger.getInstance(this).event(AlarmEventLine.requestDropped(RequestPlace.ATHAN_SERVICE, missing))
     }
 
     private fun getConfiguredAudioStream(athanId: String? = null): String {
@@ -110,7 +134,7 @@ class AthanService : Service() {
     }
 
     private fun startAthan(athanId: String, soundName: String, title: String, stopLabel: String) {
-        AlarmLogger.getInstance(this@AthanService).d(TAG, "Starting athan: title=$title, sound=$soundName")
+        AlarmLogger.getInstance(this@AthanService).d(TAG, "Starting athan: sound=${SoundLabel.of(soundName)}")
         if (isRunning) {
             AlarmLogger.getInstance(this@AthanService).d(TAG, "Already playing, stopping current playback first")
             stopPlayback()
@@ -122,12 +146,12 @@ class AthanService : Service() {
 
         val notificationManager = AthanNotificationManager(this)
         val notification = notificationManager.buildAthanNotification(title, stopLabel)
-        startForeground(AthanNotificationManager.NOTIFICATION_ID, notification.build())
+        promote(notification.build())
 
         val stream = getConfiguredAudioStream(athanId)
         if (stream == "media" && isDeviceSilenced()) {
             AlarmLogger.getInstance(this@AthanService).d(TAG, "Device is silenced and stream is media, skipping audio playback")
-            stopAthan()
+            stopAthan(StopBy.SILENCED)
             return
         }
 
@@ -138,8 +162,8 @@ class AthanService : Service() {
                 startFromResource(soundName, athanId)
             }
         } catch (e: Exception) {
-            AlarmLogger.getInstance(this@AthanService).e(TAG, "Failed to start athan playback: ${e.message}")
-            stopAthan()
+            AlarmLogger.getInstance(this@AthanService).event(AlarmEventLine.playFailed(RingKind.ATHAN, e))
+            stopAthan(StopBy.START_FAILED)
         }
     }
 
@@ -147,7 +171,8 @@ class AthanService : Service() {
         val cleanName = soundName.replace(Regex("\\.(ogg|mp3|wav|m4a|caf)$"), "")
         val resId = resources.getIdentifier(cleanName, "raw", packageName)
         if (resId == 0) {
-            stopAthan()
+            AlarmLogger.getInstance(this).event(AlarmEventLine.soundMissing(RingKind.ATHAN))
+            stopAthan(StopBy.NO_SOUND)
             return
         }
 
@@ -213,11 +238,12 @@ class AthanService : Service() {
             isLooping = false
             setOnCompletionListener {
                 AlarmLogger.getInstance(this@AthanService).d(TAG, "Playback completed naturally")
-                stopAthan()
+                stopAthan(StopBy.FINISHED)
             }
             setOnErrorListener { _, what, extra ->
-                AlarmLogger.getInstance(this@AthanService).e(TAG, "MediaPlayer error: what=$what, extra=$extra")
-                stopAthan()
+                AlarmLogger.getInstance(this@AthanService)
+                    .event(AlarmEventLine.playerError(RingKind.ATHAN, what, extra))
+                stopAthan(StopBy.PLAYER_ERROR)
                 true
             }
             setOnPreparedListener { mp ->
@@ -240,8 +266,8 @@ class AthanService : Service() {
         mediaPlayer = null
     }
 
-    private fun stopAthan() {
-        AlarmLogger.getInstance(this@AthanService).d(TAG, "Stopping athan service")
+    private fun stopAthan(by: StopBy) {
+        AlarmLogger.getInstance(this@AthanService).event(AlarmEventLine.stopped(RingKind.ATHAN, by, isRunning))
         stopPlayback()
         abandonAudioFocus()
         AthanNotificationManager(this).cancelNotification()
@@ -275,6 +301,7 @@ class AthanService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        AlarmLogger.getInstance(this).event(AlarmEventLine.serviceDestroyed(RingKind.ATHAN, isRunning))
         if (isRunning) {
             stopPlayback()
             abandonAudioFocus()

@@ -26,7 +26,12 @@ class AlarmReceiver : BroadcastReceiver() {
     }
 
     override fun onReceive(context: Context, intent: Intent) {
-        val alarmId = intent.getStringExtra(EXTRA_ALARM_ID) ?: return
+        val alarmId = intent.getStringExtra(EXTRA_ALARM_ID) ?: run {
+            AlarmLogger.getInstance(context).event(
+                AlarmEventLine.requestDropped(RequestPlace.ALARM_RECEIVER, RequestPart.ALARM_ID)
+            )
+            return
+        }
         AlarmLogger.getInstance(context).d("AlarmReceiver", "Alarm received: id=$alarmId")
         val alarmType = intent.getStringExtra(EXTRA_ALARM_TYPE) ?: "custom"
         val title = intent.getStringExtra(EXTRA_ALARM_TITLE) ?: "Alarm"
@@ -53,7 +58,7 @@ class AlarmReceiver : BroadcastReceiver() {
         try {
             db.setPendingChallenge(alarmId, alarmType, title)
         } catch (e: SQLException) {
-            AlarmLogger.getInstance(context).e("AlarmReceiver", "Pending challenge save failed: ${e.message}")
+            AlarmLogger.getInstance(context).e("AlarmReceiver", "Pending challenge save failed", e)
         }
 
         AlarmService.start(context, alarmId, alarmType, title, soundName)

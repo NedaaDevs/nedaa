@@ -40,6 +40,7 @@ class AthanNotificationManager(private val context: Context) {
 
         val stopIntent = Intent(context, AthanService::class.java).apply {
             action = AthanService.ACTION_STOP
+            putExtra(AthanService.EXTRA_STOP_BY, StopBy.NOTIFICATION.word)
         }
         val stopPendingIntent = PendingIntent.getService(
             context,
