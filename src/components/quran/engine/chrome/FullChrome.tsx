@@ -1,5 +1,5 @@
-import { use, useEffect, useEffectEvent, useState, type ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { use, useEffect, useEffectEvent, useState, type ReactNode, type RefObject } from "react";
+import { StyleSheet, View, type ViewInstance } from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { VStack } from "@/components/ui/vstack";
@@ -47,6 +47,8 @@ export { BARS_ARRIVAL_MS } from "@/components/quran/engine/chrome/useTapBars";
 export type ChromeActions = {
   onBack: () => void;
   onSearch?: () => void;
+  searchOpener?: RefObject<ViewInstance | null>;
+  besideTools?: boolean;
   tray: TrayActions;
   trayOpeners?: TrayOpeners;
   /** The recitation's player, drawn around the bars; its row tops the tray. */
@@ -165,12 +167,15 @@ const FullChrome = ({
   }, [shown]);
   useEffect(() => () => report(null), []);
 
-  // An action that opens its own screen puts the bars away first.
-  const opening = (open: () => void) => () => {
-    autoScroll?.onPlayingChange(false);
-    hideBars();
-    open();
-  };
+  // A beside panel gives the bars a fresh hide timer.
+  const opening =
+    (open: () => void, beside = false) =>
+    () => {
+      autoScroll?.onPlayingChange(false);
+      if (beside) setKept((count) => count + 1);
+      else hideBars();
+      open();
+    };
   const keeping = (open: () => void) => () => {
     setKept((count) => count + 1);
     open();
@@ -187,7 +192,9 @@ const FullChrome = ({
             open();
           }
         : open;
-    tray[item] = TRAY_KEEPS_BARS.has(item) ? keeping(go) : opening(go);
+    tray[item] = TRAY_KEEPS_BARS.has(item)
+      ? keeping(go)
+      : opening(go, item === TrayItem.SETTINGS && actions.besideTools);
   }
 
   // Paper behind the top bar hides the running head it would cut; the
@@ -235,7 +242,8 @@ const FullChrome = ({
                   goTo.show();
                 }}
                 titleRef={goTo.opener}
-                onSearch={actions.onSearch && opening(actions.onSearch)}
+                searchRef={actions.searchOpener}
+                onSearch={actions.onSearch && opening(actions.onSearch, actions.besideTools)}
                 titleTestID={FULL_CHROME_PART.TITLE}
               />
             </VStack>

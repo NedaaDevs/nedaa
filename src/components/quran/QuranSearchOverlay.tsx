@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 import {
   Pressable,
@@ -13,6 +14,9 @@ import {
   TextInput,
   useWindowDimensions,
   type TextInputInstance,
+  type HostInstance,
+  type ViewInstance,
+  View as NativeView,
 } from "react-native";
 import Animated, {
   Easing,
@@ -30,6 +34,9 @@ import { View, XStack, YStack } from "tamagui";
 import { ArrowLeft, ArrowRight, Search, X } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 
+import { ReaderBesidePanel } from "@/components/quran/sheets/ReaderBottomSheet";
+import { DEVICE_CLASS, useDeviceClass } from "@/hooks/useDeviceClass";
+import { Pressable as Target } from "@/components/ui/pressable";
 import { Text } from "@/components/ui/text";
 import {
   QURAN_TEXT_FONT,
@@ -92,11 +99,19 @@ const stripArabicArticle = (s: string) => (s.startsWith("ال") ? s.slice(2) : s
 // labels/colours; a result jumps to its page and closes.
 export type QuranSearchHandle = { open: () => void };
 
-const QuranSearchOverlay = forwardRef<QuranSearchHandle, { children: ReactNode }>(
-  ({ children }, ref) => {
+type SearchOverlayProps = {
+  children: ReactNode;
+  finalFocus?: RefObject<HostInstance | null>;
+  pageFocus?: RefObject<ViewInstance | null>;
+  pageLabel?: string;
+};
+
+const QuranSearchOverlay = forwardRef<QuranSearchHandle, SearchOverlayProps>(
+  ({ children, finalFocus, pageFocus, pageLabel }, ref) => {
     const { t } = useTranslation();
     const { height: screenH } = useWindowDimensions();
     const insets = useSafeAreaInsets();
+    const expanded = useDeviceClass() === DEVICE_CLASS.EXPANDED;
     const chrome = useQuranChromeColors();
     const { isRTL } = useRTL();
     const setCurrentPage = useQuranStore((s) => s.setCurrentPage);
@@ -108,6 +123,7 @@ const QuranSearchOverlay = forwardRef<QuranSearchHandle, { children: ReactNode }
     const [surahs, setSurahs] = useState<SurahMeta[]>([]);
     const [hits, setHits] = useState<AyahSearchHit[]>([]);
     const [open, setOpen] = useState(false);
+    const [beside, setBeside] = useState(false);
 
     // Only the legacy list's ref carries the handlerTag the close-pan relates to.
     // eslint-disable-next-line @typescript-eslint/no-deprecated
@@ -124,10 +140,13 @@ const QuranSearchOverlay = forwardRef<QuranSearchHandle, { children: ReactNode }
     // --- open/close state, set from gesture worklets and JS handlers alike ---
     const applyOpen = (v: boolean) => {
       setOpen(v);
-      if (!v) setQuery("");
+      if (!v) {
+        setBeside(false);
+        setQuery("");
+      }
     };
     const close = () => {
-      progress.set(withSpring(0, SPRING));
+      progress.set(beside ? 0 : withSpring(0, SPRING));
       applyOpen(false);
     };
 
@@ -140,6 +159,7 @@ const QuranSearchOverlay = forwardRef<QuranSearchHandle, { children: ReactNode }
       applyOpen(false);
     };
     const closeForSelect = () => {
+      if (beside) return close();
       selectFade.set(
         withTiming(0, { duration: 240, easing: Easing.out(Easing.cubic) }, (finished) => {
           if (finished) scheduleOnRN(finishSelectClose);
@@ -153,20 +173,21 @@ const QuranSearchOverlay = forwardRef<QuranSearchHandle, { children: ReactNode }
     // explicitly once the panel has opened — a real focus change that reliably
     // raises the keyboard on both platforms.
     useEffect(() => {
-      if (!open) return;
+      if (!open || beside) return;
       const id = setTimeout(() => inputRef.current?.focus(), 250);
       return () => clearTimeout(id);
-    }, [open]);
+    }, [open, beside]);
 
     useImperativeHandle(
       ref,
       () => ({
         open: () => {
-          progress.set(withSpring(1, SPRING));
+          setBeside(expanded);
+          progress.set(expanded ? 0 : withSpring(1, SPRING));
           setOpen(true);
         },
       }),
-      [progress]
+      [expanded, progress]
     );
 
     useEffect(() => {
@@ -393,168 +414,214 @@ const QuranSearchOverlay = forwardRef<QuranSearchHandle, { children: ReactNode }
       surahHits.length === 0 &&
       hits.length === 0;
 
+    const results = (
+      <YStack flex={1} paddingTop={beside ? undefined : insets.top}>
+        <XStack alignItems="center" gap="$2" paddingHorizontal="$3" paddingVertical="$2">
+          {!beside && (
+            <Pressable
+              onPress={close}
+              accessibilityRole="button"
+              accessibilityLabel={t("common.back")}
+              hitSlop={8}
+              style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>
+              <BackIcon color={chrome.accent} size={24} />
+            </Pressable>
+          )}
+
+          <XStack
+            flex={1}
+            alignItems="center"
+            gap="$2"
+            backgroundColor={chrome.cardBorder}
+            borderRadius={beside ? "$control" : 12}
+            paddingHorizontal="$3"
+            height={44}>
+            <Search color={chrome.subtleText} size={18} />
+            <TextInput
+              // Remount on open/close so closing mounts an unfocused field
+              // (dismissing the keyboard); the effect above focuses it on open.
+              // Plain RN TextInput, not the styled Input: the styled wrapper's
+              // text renders invisibly inside the panel's animated opacity on
+              // Android.
+              ref={inputRef}
+              key={open ? "open" : "closed"}
+              value={query}
+              onChangeText={setQuery}
+              placeholder={t("quran.search.placeholder")}
+              placeholderTextColor={chrome.subtleText}
+              style={{
+                flex: 1,
+                fontSize: 16,
+                padding: 0,
+                color: chrome.text,
+                textAlign: isRTL ? "right" : "left",
+                writingDirection: isRTL ? "rtl" : "ltr",
+              }}
+            />
+            {query.length > 0 && beside && (
+              <Target
+                onPress={() => setQuery("")}
+                accessibilityRole="button"
+                accessibilityLabel={t("a11y.common.clearSearch")}
+                alignItems="center"
+                justifyContent="center">
+                <X color={chrome.subtleText} size={18} />
+              </Target>
+            )}
+            {query.length > 0 && !beside && (
+              <Pressable
+                onPress={() => setQuery("")}
+                accessibilityRole="button"
+                accessibilityLabel={t("a11y.common.clearSearch")}
+                hitSlop={8}>
+                <X color={chrome.subtleText} size={18} />
+              </Pressable>
+            )}
+          </XStack>
+        </XStack>
+
+        {/* eslint-disable-next-line @typescript-eslint/no-deprecated */}
+        <LegacyScrollView
+          ref={scrollRef}
+          style={{ flex: 1 }}
+          scrollEventThrottle={16}
+          onScroll={(e) => scrollY.set(e.nativeEvent.contentOffset.y)}
+          contentContainerStyle={{
+            paddingHorizontal: 12,
+            paddingBottom: beside ? 0 : insets.bottom + 24,
+          }}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag">
+          {hasQuery && (
+            <>
+              {bmHits.length > 0 && (
+                <>
+                  <SectionLabel chrome={chrome} text={t("quran.library.bookmarks")} />
+                  {bmHits.map((b) => (
+                    <BookmarkRow
+                      key={`b-${b.surah}:${b.ayah}`}
+                      chrome={chrome}
+                      hit={b}
+                      label={bmLabels[b.color] ?? t(`quran.bookmark.color.${b.color}`)}
+                      onPress={() => jumpTo(b)}
+                    />
+                  ))}
+                </>
+              )}
+              {hlHits.length > 0 && (
+                <>
+                  <SectionLabel chrome={chrome} text={t("quran.library.highlights")} />
+                  {hlHits.map((h) => (
+                    <HighlightRow
+                      key={`h-${h.surah}:${h.ayah}`}
+                      chrome={chrome}
+                      hit={h}
+                      label={labels[h.color] ?? t(`quran.highlight.color.${h.color}`)}
+                      onPress={() => jumpTo(h)}
+                    />
+                  ))}
+                </>
+              )}
+              {surahHits.length > 0 && (
+                <>
+                  <SectionLabel chrome={chrome} text={t("quran.browse.surahs")} />
+                  {surahHits.map((s) => (
+                    <SurahRow
+                      key={`s-${s.number}`}
+                      chrome={chrome}
+                      surah={s}
+                      onPress={() => openSurah(s.number, s.pageStart)}
+                    />
+                  ))}
+                </>
+              )}
+              {hits.length > 0 && (
+                <>
+                  <SectionLabel chrome={chrome} text={t("quran.browse.verses")} />
+                  {sortedHits.map((hit) => (
+                    <VerseRow
+                      key={`v-${hit.surahNumber}:${hit.ayahNumber}`}
+                      chrome={chrome}
+                      hit={hit}
+                      onPress={() =>
+                        jumpTo({
+                          surah: hit.surahNumber,
+                          ayah: hit.ayahNumber,
+                          page: hit.page,
+                        })
+                      }
+                    />
+                  ))}
+                </>
+              )}
+              {empty && (
+                <YStack paddingVertical="$10" alignItems="center" gap="$2">
+                  <Search color={chrome.subtleText} size={28} />
+                  <Text fontSize={14} fontWeight="600" color={chrome.subtleText}>
+                    {t("quran.browse.noResults")}
+                  </Text>
+                </YStack>
+              )}
+            </>
+          )}
+        </LegacyScrollView>
+      </YStack>
+    );
+
     return (
       <>
         {/* The reader lives inside the open-pan, so the pan is a *parent* gesture
           (arbitrated with the reader's tap + page long-press) rather than an
           overlay on top — taps/long-presses are never blocked. */}
         <GestureDetector gesture={openPan}>
-          <View style={{ flex: 1 }}>{children}</View>
+          <NativeView style={{ flex: 1 }}>
+            {expanded && pageLabel && (
+              <NativeView
+                ref={pageFocus}
+                accessible
+                accessibilityLabel={pageLabel}
+                pointerEvents="none"
+                style={StyleSheet.absoluteFill}
+              />
+            )}
+            {children}
+          </NativeView>
         </GestureDetector>
 
-        <Animated.View
-          pointerEvents={open ? "auto" : "none"}
-          style={[StyleSheet.absoluteFill, { backgroundColor: "#000", zIndex: 30 }, backdropStyle]}>
-          <Pressable style={{ flex: 1 }} onPress={close} />
-        </Animated.View>
+        {beside ? (
+          <ReaderBesidePanel
+            background={chrome.background}
+            ink={chrome.accent}
+            finalFocus={finalFocus}
+            pageFocus={pageFocus}
+            onClose={close}
+            onShow={() => inputRef.current?.focus()}>
+            {results}
+          </ReaderBesidePanel>
+        ) : (
+          <>
+            <Animated.View
+              pointerEvents={open ? "auto" : "none"}
+              style={[
+                StyleSheet.absoluteFill,
+                { backgroundColor: "#000", zIndex: 30 },
+                backdropStyle,
+              ]}>
+              <Pressable style={{ flex: 1 }} onPress={close} />
+            </Animated.View>
 
-        <Animated.View
-          pointerEvents={open ? "auto" : "none"}
-          style={[
-            { position: "absolute", top: 0, left: 0, right: 0, overflow: "hidden", zIndex: 40 },
-            { backgroundColor: chrome.background },
-            panelStyle,
-          ]}>
-          <GestureDetector gesture={closePan}>
-            <YStack flex={1} paddingTop={insets.top}>
-              <XStack alignItems="center" gap="$2" paddingHorizontal="$3" paddingVertical="$2">
-                <Pressable
-                  onPress={close}
-                  accessibilityRole="button"
-                  accessibilityLabel={t("common.back")}
-                  hitSlop={8}
-                  style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>
-                  <BackIcon color={chrome.accent} size={24} />
-                </Pressable>
-
-                <XStack
-                  flex={1}
-                  alignItems="center"
-                  gap="$2"
-                  backgroundColor={chrome.cardBorder}
-                  borderRadius={12}
-                  paddingHorizontal="$3"
-                  height={44}>
-                  <Search color={chrome.subtleText} size={18} />
-                  <TextInput
-                    // Remount on open/close so closing mounts an unfocused field
-                    // (dismissing the keyboard); the effect above focuses it on open.
-                    // Plain RN TextInput, not the styled Input: the styled wrapper's
-                    // text renders invisibly inside the panel's animated opacity on
-                    // Android.
-                    ref={inputRef}
-                    key={open ? "open" : "closed"}
-                    value={query}
-                    onChangeText={setQuery}
-                    placeholder={t("quran.search.placeholder")}
-                    placeholderTextColor={chrome.subtleText}
-                    style={{
-                      flex: 1,
-                      fontSize: 16,
-                      padding: 0,
-                      color: chrome.text,
-                      textAlign: isRTL ? "right" : "left",
-                      writingDirection: isRTL ? "rtl" : "ltr",
-                    }}
-                  />
-                  {query.length > 0 && (
-                    <Pressable
-                      onPress={() => setQuery("")}
-                      accessibilityRole="button"
-                      accessibilityLabel={t("a11y.common.clearSearch")}
-                      hitSlop={8}>
-                      <X color={chrome.subtleText} size={18} />
-                    </Pressable>
-                  )}
-                </XStack>
-              </XStack>
-
-              {/* eslint-disable-next-line @typescript-eslint/no-deprecated */}
-              <LegacyScrollView
-                ref={scrollRef}
-                style={{ flex: 1 }}
-                scrollEventThrottle={16}
-                onScroll={(e) => scrollY.set(e.nativeEvent.contentOffset.y)}
-                contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: insets.bottom + 24 }}
-                showsVerticalScrollIndicator={false}
-                keyboardShouldPersistTaps="handled"
-                keyboardDismissMode="on-drag">
-                {hasQuery && (
-                  <>
-                    {bmHits.length > 0 && (
-                      <>
-                        <SectionLabel chrome={chrome} text={t("quran.library.bookmarks")} />
-                        {bmHits.map((b) => (
-                          <BookmarkRow
-                            key={`b-${b.surah}:${b.ayah}`}
-                            chrome={chrome}
-                            hit={b}
-                            label={bmLabels[b.color] ?? t(`quran.bookmark.color.${b.color}`)}
-                            onPress={() => jumpTo(b)}
-                          />
-                        ))}
-                      </>
-                    )}
-                    {hlHits.length > 0 && (
-                      <>
-                        <SectionLabel chrome={chrome} text={t("quran.library.highlights")} />
-                        {hlHits.map((h) => (
-                          <HighlightRow
-                            key={`h-${h.surah}:${h.ayah}`}
-                            chrome={chrome}
-                            hit={h}
-                            label={labels[h.color] ?? t(`quran.highlight.color.${h.color}`)}
-                            onPress={() => jumpTo(h)}
-                          />
-                        ))}
-                      </>
-                    )}
-                    {surahHits.length > 0 && (
-                      <>
-                        <SectionLabel chrome={chrome} text={t("quran.browse.surahs")} />
-                        {surahHits.map((s) => (
-                          <SurahRow
-                            key={`s-${s.number}`}
-                            chrome={chrome}
-                            surah={s}
-                            onPress={() => openSurah(s.number, s.pageStart)}
-                          />
-                        ))}
-                      </>
-                    )}
-                    {hits.length > 0 && (
-                      <>
-                        <SectionLabel chrome={chrome} text={t("quran.browse.verses")} />
-                        {sortedHits.map((hit) => (
-                          <VerseRow
-                            key={`v-${hit.surahNumber}:${hit.ayahNumber}`}
-                            chrome={chrome}
-                            hit={hit}
-                            onPress={() =>
-                              jumpTo({
-                                surah: hit.surahNumber,
-                                ayah: hit.ayahNumber,
-                                page: hit.page,
-                              })
-                            }
-                          />
-                        ))}
-                      </>
-                    )}
-                    {empty && (
-                      <YStack paddingVertical="$10" alignItems="center" gap="$2">
-                        <Search color={chrome.subtleText} size={28} />
-                        <Text fontSize={14} fontWeight="600" color={chrome.subtleText}>
-                          {t("quran.browse.noResults")}
-                        </Text>
-                      </YStack>
-                    )}
-                  </>
-                )}
-              </LegacyScrollView>
-            </YStack>
-          </GestureDetector>
-        </Animated.View>
+            <Animated.View
+              pointerEvents={open ? "auto" : "none"}
+              style={[
+                { position: "absolute", top: 0, left: 0, right: 0, overflow: "hidden", zIndex: 40 },
+                { backgroundColor: chrome.background },
+                panelStyle,
+              ]}>
+              <GestureDetector gesture={closePan}>{results}</GestureDetector>
+            </Animated.View>
+          </>
+        )}
       </>
     );
   }

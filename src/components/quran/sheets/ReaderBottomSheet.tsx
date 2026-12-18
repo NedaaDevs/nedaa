@@ -1,13 +1,30 @@
 import {
+  createContext,
+  use,
   type PropsWithChildren,
   type ReactNode,
   type RefObject,
   useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
 } from "react";
-import { BackHandler, type HostInstance, Platform, View } from "react-native";
+import {
+  BackHandler,
+  type HostInstance,
+  Modal,
+  Platform,
+  Pressable as NativePressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  type ViewInstance,
+} from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { useTranslation } from "react-i18next";
+import { X } from "lucide-react-native";
+import { YStack } from "tamagui";
 import { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -22,6 +39,7 @@ import {
 import { ANDROID_READER_FOCUS_SETTLE_MS, ModalLayer } from "@/components/ui/actionsheet";
 import { useCoverApp } from "@/components/ui/actionsheet/cover";
 import { sheetSideMargins, useSheetTopInset } from "@/components/ui/sheet-chrome";
+import { Pressable } from "@/components/ui/pressable";
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import { PlatformType } from "@/enums/app";
 import { QuranThemeType } from "@/enums/quran";
@@ -54,13 +72,121 @@ interface ReaderBottomSheetProps {
   children: React.ReactNode;
 }
 
+type ReaderPanelFocus = {
+  finalFocus?: RefObject<HostInstance | null>;
+  pageFocus?: RefObject<HostInstance | null>;
+};
+
+// The route scopes this opt-in to Engine Settings.
+export const ReaderBesideContext = createContext<ReaderPanelFocus | null>(null);
+
+export const READER_PANEL_PART = {
+  SURFACE: "reader-beside-surface",
+  BACKDROP: "reader-beside-backdrop",
+} as const;
+
+const PANEL_WIDTH = 400;
+const PANEL_BACKDROP = "rgba(0,0,0,0.4)";
+
+type ReaderBesidePanelProps = PropsWithChildren<
+  ReaderPanelFocus & {
+    background: string;
+    ink: string;
+    onClose: () => void;
+    onShow?: () => void;
+  }
+>;
+
+export const ReaderBesidePanel = ({
+  background,
+  ink,
+  onClose,
+  onShow,
+  finalFocus,
+  pageFocus,
+  children,
+}: ReaderBesidePanelProps) => {
+  const { t } = useTranslation();
+  const { direction, isRTL } = useRTL();
+  const insets = useSafeAreaInsets();
+  const closeRef = useRef<ViewInstance>(null);
+
+  const restore = useEffectEvent(() => restoreFocusOn(finalFocus?.current ?? pageFocus?.current));
+  useEffect(
+    () => () => {
+      if (Platform.OS === PlatformType.ANDROID) {
+        setTimeout(restore, ANDROID_READER_FOCUS_SETTLE_MS);
+      } else {
+        requestAnimationFrame(restore);
+      }
+    },
+    []
+  );
+
+  // The dialog owns keyboard resizing independently of the reader window.
+  return (
+    <Modal
+      animationType="none"
+      transparent
+      statusBarTranslucent
+      navigationBarTranslucent
+      supportedOrientations={[
+        "portrait",
+        "portrait-upside-down",
+        "landscape-left",
+        "landscape-right",
+      ]}
+      onRequestClose={onClose}
+      onShow={() => {
+        if (onShow) onShow();
+        else focusOn(closeRef.current);
+      }}>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <NativePressable
+          testID={READER_PANEL_PART.BACKDROP}
+          accessible={false}
+          importantForAccessibility="no"
+          onPress={onClose}
+          style={[StyleSheet.absoluteFill, { backgroundColor: PANEL_BACKDROP }]}
+        />
+        <YStack
+          testID={READER_PANEL_PART.SURFACE}
+          accessibilityViewIsModal
+          onAccessibilityEscape={onClose}
+          position="absolute"
+          top={insets.top}
+          bottom={insets.bottom}
+          end={isRTL ? insets.left : insets.right}
+          width={PANEL_WIDTH}
+          maxWidth="100%"
+          style={{ direction, backgroundColor: background }}
+          borderRadius="$sheet"
+          overflow="hidden"
+          padding="$inline">
+          <Pressable
+            ref={closeRef}
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel={t("common.close")}
+            alignSelf="flex-end"
+            alignItems="center"
+            justifyContent="center">
+            <X size={24} color={ink} />
+          </Pressable>
+          {children}
+        </YStack>
+      </GestureHandlerRootView>
+    </Modal>
+  );
+};
+
 const SCROLL_SNAP_POINTS = ["85%"];
 
 // Paper-themed reader bottom sheet on @gorhom/bottom-sheet. Owns all gorhom wiring:
 // present/dismiss driven by `open`, swipe/backdrop dismiss, and Android hardware back
 // (gorhom has none of its own). Stacks naturally — each open sheet is a modal in the
 // provider's stack and its back handler wins by reverse-registration order.
-const ReaderBottomSheet = ({
+const ReaderDetentSheet = ({
   open = true,
   onClose,
   quranTheme,
@@ -253,6 +379,27 @@ const ReaderBottomSheet = ({
       {...sizing[size]}>
       <RTLContext value={rtl}>{body[size]}</RTLContext>
     </BottomSheetModal>
+  );
+};
+
+const ReaderBottomSheet = (props: ReaderBottomSheetProps) => {
+  const beside = use(ReaderBesideContext);
+  if (!beside) return <ReaderDetentSheet {...props} />;
+  if (props.open === false) return null;
+  const colors = QURAN_THEME_COLORS[props.quranTheme];
+  return (
+    <ReaderBesideContext value={null}>
+      <ReaderBesidePanel
+        {...beside}
+        finalFocus={props.finalFocus}
+        background={colors.background}
+        ink={colors.headerColor}
+        onClose={props.onClose}>
+        <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
+          <YStack paddingHorizontal="$inline">{props.children}</YStack>
+        </ScrollView>
+      </ReaderBesidePanel>
+    </ReaderBesideContext>
   );
 };
 

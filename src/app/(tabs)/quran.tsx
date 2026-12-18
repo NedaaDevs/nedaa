@@ -26,6 +26,7 @@ import { useQuranAudioStore } from "@/stores/quranAudio";
 import { QURAN_PLAYER_STATE } from "@/types/quran-audio";
 import { QuranContentDB } from "@/services/quran-content-db";
 import { openAtAyah } from "@/services/quran-engine/ayahJump";
+import { formatNumberToLocale } from "@/utils/number";
 import { localizedSurahName } from "@/utils/surahName";
 import { useRTL } from "@/contexts/RTLContext";
 import { useResolvedQuranTheme, usePrefersDarkReader } from "@/hooks/useResolvedQuranTheme";
@@ -69,6 +70,8 @@ import QuranDbGate from "@/components/quran/QuranDbGate";
 import PageSlider from "@/components/quran/PageSlider";
 import AutoScrollControl from "@/components/quran/AutoScrollControl";
 import ReaderAudioControl from "@/components/quran/ReaderAudioControl";
+import { ReaderBesideContext } from "@/components/quran/sheets/ReaderBottomSheet";
+import { DEVICE_CLASS, useDeviceClass } from "@/hooks/useDeviceClass";
 import QuranSettingsSheet from "@/components/quran/QuranSettingsSheet";
 import EngineSettingsSheet from "@/components/quran/engine/settings/EngineSettingsSheet";
 import VersionSelectionScreen from "@/components/quran/VersionSelectionScreen";
@@ -162,6 +165,10 @@ const QuranBody = () => {
   const [showSettings, setShowSettings] = useState(false);
   const [showEngineSettings, setShowEngineSettings] = useState(false);
   const settingsOpener = useRef<ViewInstance>(null);
+  const classicSettingsOpener = useRef<ViewInstance>(null);
+  const searchOpener = useRef<ViewInstance>(null);
+  const pageFocus = useRef<ViewInstance>(null);
+  const expanded = useDeviceClass() === DEVICE_CLASS.EXPANDED;
   // Text coming on screen shows the size rocker briefly, then it follows the chrome.
   const [sizeHintVisible, setSizeHintVisible] = useState(false);
   const [showIntro, setShowIntro] = useState(false);
@@ -501,7 +508,15 @@ const QuranBody = () => {
               )
             : undefined
         }>
-        <QuranSearchOverlay ref={searchRef}>
+        <QuranSearchOverlay
+          ref={searchRef}
+          finalFocus={searchOpener}
+          pageFocus={pageFocus}
+          pageLabel={
+            expanded
+              ? t("a11y.quran.page", { page: formatNumberToLocale(String(currentPage)) })
+              : undefined
+          }>
           <ScreenStatusBar
             hidden={!barsShown}
             style={isDarkPaper(pageTheme) ? BRIGHTNESS.LIGHT : BRIGHTNESS.DARK}
@@ -527,6 +542,8 @@ const QuranBody = () => {
               onPaperChange: setEnginePaper,
               onTextShownChange: setEngineText,
               onSearch: () => searchRef.current?.open(),
+              searchOpener,
+              besideTools: expanded,
               tray: {
                 [TrayItem.INDEX]: () => libraryRef.current?.open(QURAN_LIBRARY_TAB.INDEX),
                 [TrayItem.SETTINGS]: () => setShowEngineSettings(true),
@@ -729,8 +746,9 @@ const QuranBody = () => {
                     </ReaderBarButton>
                   )}
                   <ReaderBarButton
+                    ref={searchOpener}
                     onPress={() => {
-                      setShowOverlay(false);
+                      if (!expanded) setShowOverlay(false);
                       searchRef.current?.open();
                     }}
                     label={t("quran.search.placeholder")}>
@@ -768,8 +786,9 @@ const QuranBody = () => {
                     />
                   </ReaderBarButton>
                   <ReaderBarButton
+                    ref={classicSettingsOpener}
                     onPress={() => {
-                      setShowOverlay(false);
+                      if (!expanded) setShowOverlay(false);
                       // Over stand-in pages the new reader's settings open.
                       if (engineActive) setShowEngineSettings(true);
                       else setShowSettings(true);
@@ -840,18 +859,25 @@ const QuranBody = () => {
             </>
           )}
 
-          {/* Engine settings bottom sheet; only the engine's tray opens it */}
+          {/* Engine settings */}
           {showEngineSettings && (
-            <EngineSettingsSheet
-              open
-              onClose={() => setShowEngineSettings(false)}
-              finalFocus={settingsOpener}
-            />
+            <ReaderBesideContext value={expanded ? { pageFocus } : null}>
+              <EngineSettingsSheet
+                open
+                onClose={() => setShowEngineSettings(false)}
+                finalFocus={
+                  chromeShown === null && expanded ? classicSettingsOpener : settingsOpener
+                }
+              />
+            </ReaderBesideContext>
           )}
 
-          {/* Settings bottom sheet */}
+          {/* Classic settings */}
           {showSettings && (
             <QuranSettingsSheet
+              beside={expanded}
+              finalFocus={classicSettingsOpener}
+              pageFocus={pageFocus}
               onClose={() => setShowSettings(false)}
               onDownloadMore={engineActive ? undefined : handleDownloadMore}
             />

@@ -1,12 +1,17 @@
-import { act, screen, userEvent } from "@testing-library/react-native";
+import { act, fireEvent, screen, userEvent } from "@testing-library/react-native";
 import { createRef, useState } from "react";
-import { AccessibilityInfo, type HostInstance, Platform, Text } from "react-native";
+import { AccessibilityInfo, type HostInstance, Platform, StyleSheet, Text } from "react-native";
 import { getTokenValue } from "tamagui";
 
-import ReaderBottomSheet from "@/components/quran/sheets/ReaderBottomSheet";
+import ReaderBottomSheet, {
+  READER_PANEL_PART,
+  ReaderBesidePanel,
+} from "@/components/quran/sheets/ReaderBottomSheet";
+import { FOLD, PHONE, setWindow } from "@/test-helpers/window";
 import { ACTIONSHEET_PART, ANDROID_READER_FOCUS_SETTLE_MS } from "@/components/ui/actionsheet";
 import { useAppCovered } from "@/components/ui/actionsheet/cover";
 import { QuranTheme } from "@/enums/quran";
+import i18n from "@/localization/i18n";
 import { PlatformType } from "@/enums/app";
 import { ReaderSheetSize } from "@/enums/quranReader";
 import {
@@ -39,6 +44,69 @@ const sheet = () => modalProps.mock.lastCall?.[0];
 const inScroller = () => sheetScrollerOf(screen.getByText("body")) !== null;
 
 describe("ReaderBottomSheet", () => {
+  it("keeps an expanded ayah-path sheet in Gorhom by default", async () => {
+    await setWindow(FOLD);
+    try {
+      await renderWithTheme(
+        <ReaderBottomSheet
+          name="ayah"
+          onClose={jest.fn()}
+          quranTheme={QuranTheme.NEDAA_LIGHT}
+          size={ReaderSheetSize.FIT_THEN_SCROLL}>
+          <Text>ayah tools</Text>
+        </ReaderBottomSheet>
+      );
+      expect(screen.getByText("ayah tools")).toBeVisible();
+      expect(screen.getByTestId(BOTTOM_SHEET_PART.HANDLE)).toBeVisible();
+      expect(sheet()?.enablePanDownToClose).toBe(true);
+      expect(screen.queryByTestId(READER_PANEL_PART.SURFACE)).toBeNull();
+    } finally {
+      await setWindow(PHONE);
+    }
+  });
+
+  it.each([false, true])("anchors at reading end and restores focus (RTL=%s)", async (isRTL) => {
+    jest.useFakeTimers();
+    const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent");
+    const opener = createRef<HostInstance>();
+    const page = createRef<HostInstance>();
+    const Fixture = ({ keepOpener }: { keepOpener: boolean }) => {
+      const [open, setOpen] = useState(true);
+      return (
+        <>
+          {keepOpener && <Text ref={opener}>opener</Text>}
+          <Text ref={page}>page</Text>
+          {open && (
+            <ReaderBesidePanel
+              background="#fff"
+              ink="#000"
+              onClose={() => setOpen(false)}
+              finalFocus={opener}
+              pageFocus={page}>
+              <Text>reader tools</Text>
+            </ReaderBesidePanel>
+          )}
+        </>
+      );
+    };
+    try {
+      await renderWithTheme(<Fixture keepOpener={!isRTL} />, { isRTL });
+      const panel = screen.getByTestId(READER_PANEL_PART.SURFACE);
+      expect(StyleSheet.flatten(panel.props.style)).toMatchObject({
+        position: "absolute",
+        direction: isRTL ? "rtl" : "ltr",
+        end: 0,
+      });
+      await fireEvent.press(screen.getByRole("button", { name: i18n.t("common.close") }));
+      expect(screen.queryByTestId(READER_PANEL_PART.SURFACE)).toBeNull();
+      await act(() => jest.advanceTimersByTime(ANDROID_READER_FOCUS_SETTLE_MS));
+      expect(focus).toHaveBeenCalledWith(isRTL ? page.current : opener.current, "focus");
+    } finally {
+      focus.mockRestore();
+      jest.useRealTimers();
+    }
+  });
+
   it("fits its content when no size is named", async () => {
     await renderSheet();
     expect(sheet()).toMatchObject({ enableDynamicSizing: true });

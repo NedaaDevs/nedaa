@@ -24,6 +24,7 @@ type TopBarProps = {
   onBack: () => void;
   onGoTo: () => void;
   onSearch?: () => void;
+  searchRef?: RefObject<ViewInstance | null>;
   titleTestID: string;
   /** The title's view, for a sheet to hand reader focus back to. */
   titleRef?: RefObject<ViewInstance | null>;
@@ -35,6 +36,7 @@ export const TopBarRow = ({
   onBack,
   onGoTo,
   onSearch,
+  searchRef,
   titleTestID,
   titleRef,
 }: TopBarProps) => {
@@ -77,7 +79,7 @@ export const TopBarRow = ({
         </VStack>
       </Pressable>
       {onSearch ? (
-        <ReaderBarButton onPress={onSearch} label={t("a11y.quran.chromeSearch")}>
+        <ReaderBarButton ref={searchRef} onPress={onSearch} label={t("a11y.quran.chromeSearch")}>
           <ReaderIcon sf="magnifyingglass" lucide={Search} size={ICON_SIZE} color={ink} />
         </ReaderBarButton>
       ) : (
