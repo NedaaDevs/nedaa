@@ -30,6 +30,7 @@ import { useLocationStore } from "@/stores/location";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { usePreferencesStore } from "@/stores/preferences";
 import { useQuranStore } from "@/stores/quran";
+import { useQuranReaderStore } from "@/stores/quranReader";
 import { captureAppState, emitAppState } from "@/test-helpers/appStateMock";
 import { clearHaptics, firedHaptics } from "@/test-helpers/hapticMock";
 import { holdHydration } from "@/test-helpers/hydration";
@@ -45,6 +46,7 @@ import { alarmSupport, phoneSupportsAlarms } from "@/utils/alarmSupport";
 import { AppLogger } from "@/utils/appLogger";
 import { checkLocationPermission } from "@/utils/location";
 import { checkPermissions } from "@/utils/notifications";
+import { mayCountUsage } from "@/utils/usageCounting";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
@@ -290,6 +292,73 @@ describe("Skip", () => {
     await press(ONBOARDING_PART.SKIP);
 
     expect(onScreen()).toBe(S.CITY);
+  });
+});
+
+describe("the line about counting", () => {
+  const usageLine = () => screen.queryByTestId(ONBOARDING_PART.USAGE_LINE);
+  const usageSeen = () => useQuranReaderStore.getState().usageNoteSeen;
+  /** Each step's id while the line is on screen. */
+  const stepsWithLine = async (ended: () => boolean) => {
+    const withLine: OnboardingStepId[] = [];
+    while (!ended() && withLine.length < 10) {
+      if (usageLine()) withLine.push(onScreen());
+      // Nothing is counted while the walk is still on screen.
+      expect(mayCountUsage()).toBe(false);
+      await moveOn();
+    }
+    return withLine;
+  };
+
+  beforeEach(() => useQuranReaderStore.setState({ usageNoteSeen: false }));
+
+  it("is on a new person's last step, and counting waits until they leave it", async () => {
+    await renderFlow();
+
+    expect(await stepsWithLine(firstRunDone)).toEqual([S.ALARMS]);
+    expect(usageSeen()).toBe(true);
+    expect(mayCountUsage()).toBe(true);
+  });
+
+  it("is on the last page of the walk from 2.x", async () => {
+    alertStatus = PermissionStatus.GRANTED;
+    useAppStore.setState({ isFirstRun: false });
+    useLocationStore.setState({ lastKnownCoords: MAKKAH });
+    await renderFlow(UPGRADE);
+
+    expect(await stepsWithLine(upgradeDone)).toEqual([S.READER]);
+    expect(usageSeen()).toBe(true);
+  });
+
+  it("is shown by a Skip from the last step", async () => {
+    useAppStore.setState({ onboardingStep: S.ALARMS });
+    await renderFlow();
+    expect(usageLine()).toBeOnTheScreen();
+
+    await press(ONBOARDING_PART.SKIP);
+
+    expect(usageSeen()).toBe(true);
+  });
+
+  // That person is never counted.
+  it("stays unshown after a Skip from an earlier step", async () => {
+    useAppStore.setState({ onboardingStep: S.CITY });
+    await renderFlow();
+    expect(usageLine()).toBeNull();
+
+    await press(ONBOARDING_PART.SKIP);
+
+    expect(firstRunDone()).toBe(true);
+    expect(usageSeen()).toBe(false);
+    expect(mayCountUsage()).toBe(false);
+  });
+
+  it("is left out with counting off", async () => {
+    usePreferencesStore.setState({ shareUsageStats: false });
+    await renderFlow();
+
+    expect(await stepsWithLine(firstRunDone)).toEqual([]);
+    expect(usageSeen()).toBe(false);
   });
 });
 
