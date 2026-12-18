@@ -2,19 +2,27 @@
 // the screens must bind to the mock below, not to its empty one.
 import RecordScreen, { UMRAH_RECORD_PART } from "@/app/umrah/record";
 import HistoryScreen from "@/app/umrah/history";
-import { AccessibilityInfo, Text } from "react-native";
+import { AccessibilityInfo, ScrollView, Text } from "react-native";
 import { Stack, router } from "expo-router";
 import { act, fireEvent, userEvent, within } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 
 import { PANE_FAMILIES } from "@/components/navigation/paneFamilies";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { transformSync } from "@babel/core";
+
 import { rootScreenLayout, screenTopEdgeId } from "@/components/navigation/screen-edge";
 import { LIST_ROW_PART } from "@/components/ui/list-row";
 import { PANE_PART } from "@/components/ui/pane-pair";
 import { SKY_PART, ScreenSky } from "@/components/ui/sky-background";
 import { STEPPER_PART } from "@/components/ui/stepper";
 import { CORRECTION_SHEET_PART } from "@/components/umrah/UmrahCorrectionSheet";
-import { UMRAH_HISTORY_FIRST, UMRAH_HISTORY_PART } from "@/components/umrah/UmrahHistoryList";
+import {
+  historyStackLayout,
+  UMRAH_HISTORY_FIRST,
+  UMRAH_HISTORY_PART,
+} from "@/components/umrah/UmrahHistoryList";
 import { UmrahPrepareTopic } from "@/components/umrah/UmrahPrepareScreen";
 import { UMRAH_RECORD_ROW } from "@/components/umrah/UmrahRecordRow";
 import { UMRAH_TIME_TABLE_PART } from "@/components/umrah/UmrahTimeTable";
@@ -85,7 +93,11 @@ const renderApp = (initialUrl: string, isRTL = false) =>
   renderRouter(
     {
       [LAYOUT]: () => (
-        <Stack screenOptions={{ headerShown: false }} screenLayout={rootScreenLayout} />
+        <Stack
+          screenOptions={{ headerShown: false }}
+          layout={historyStackLayout}
+          screenLayout={rootScreenLayout}
+        />
       ),
       [UMRAH.route]: () => <Text testID={UMRAH_STAND_IN}>{UMRAH.route}</Text>,
       [UMRAH_HISTORY.route]: HistoryScreen,
@@ -197,13 +209,34 @@ describe("a past Umrah and the list it was opened from", () => {
     await renderApp(UMRAH_HISTORY.href as string);
     await user().press(rowOf(screen.getAllByTestId(UMRAH_RECORD_ROW), 24));
     const scroller = listPane().getByTestId(UMRAH_HISTORY_PART.SCROLL);
-    fireEvent.scroll(scroller, { nativeEvent: { contentOffset: { x: 0, y: 300 } } });
+    await fireEvent.scroll(scroller, { nativeEvent: { contentOffset: { x: 0, y: 300 } } });
 
     await user().press(rowOf(rowsBeside(), 22));
 
     // The same native view keeps its own offset and the reader's place in it.
     expect(listPane().getByTestId(UMRAH_HISTORY_PART.SCROLL) === scroller).toBe(true);
     expect(pagePane().getByText("22 November 2026", { exact: false })).toBeOnTheScreen();
+  });
+
+  it("restores the settled history offset in both placements", async () => {
+    const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo").mockImplementation(() => {});
+    const historyScroll = () => screen.getByTestId(UMRAH_HISTORY_PART.SCROLL);
+    const settleAt = async (y: number) => {
+      await fireEvent(historyScroll(), "momentumScrollEnd", {
+        nativeEvent: { contentOffset: { x: 0, y } },
+      });
+    };
+
+    await setWindow(TURNED_DUO);
+    await renderApp(UMRAH_HISTORY.href as string);
+    await settleAt(120);
+    await user().press(rowOf(screen.getAllByTestId(UMRAH_RECORD_ROW), 24));
+    await fireEvent(historyScroll(), "contentSizeChange", 400, 900);
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 120, animated: false });
+
+    await settleAt(240);
+    await act(() => router.back());
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 240, animated: false });
   });
 
   it("leaves a record under another page alone when the window widens", async () => {
@@ -428,6 +461,41 @@ describe("the sky of every list and page sharing a window", () => {
     await renderStandIns(UMRAH.href as string);
 
     expect(skiesUnder(UMRAH.route)).toHaveLength(0);
+  });
+});
+
+const NAVIGATION = join(__dirname, "..");
+const FILES = ["PaneRoute.tsx", "paneFamilies.ts"] as const;
+
+/** Every component the React Compiler gave up on in a file, with its reason. */
+const compileErrors = (file: string) => {
+  const errors: string[] = [];
+  const path = join(NAVIGATION, file);
+  transformSync(readFileSync(path, "utf8"), {
+    filename: path,
+    babelrc: false,
+    configFile: false,
+    presets: [["@babel/preset-typescript", { isTSX: true, allExtensions: true }]],
+    plugins: [
+      [
+        "babel-plugin-react-compiler",
+        {
+          panicThreshold: "none",
+          logger: {
+            logEvent: (_file: string, event: { kind: string; detail?: unknown }) => {
+              if (event.kind === "CompileError") errors.push(String(event.detail));
+            },
+          },
+        },
+      ],
+    ],
+  });
+  return errors;
+};
+
+describe("the pane routes under the React Compiler", () => {
+  it.each(FILES)("compiles every component in %s", (file) => {
+    expect(compileErrors(file)).toEqual([]);
   });
 });
 

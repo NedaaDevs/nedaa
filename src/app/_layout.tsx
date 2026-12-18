@@ -40,6 +40,7 @@ import { ActionsheetOverlay } from "@/components/ui/actionsheet";
 import { useAppCovered, useSheetLayerUp } from "@/components/ui/actionsheet/cover";
 import { OnboardingGate } from "@/components/onboarding/flow/OnboardingGate";
 import { SplashHandover } from "@/components/splash/SplashHandover";
+import { historyStackLayout } from "@/components/umrah/UmrahHistoryList";
 import { rootScreenLayout } from "@/components/navigation/screen-edge";
 import CrashReportPrompt from "@/components/CrashReportPrompt";
 import WhatsNewSheet from "@/components/WhatsNewSheet";
@@ -125,7 +126,10 @@ function AppShell({ launchedByAlert }: { launchedByAlert: boolean }) {
 
               <AlertLaunchContext value={alertLaunch}>
                 <OnboardingGate path={gatePath}>
-                  <Stack screenOptions={{ headerShown: false }} screenLayout={rootScreenLayout}>
+                  <Stack
+                    screenOptions={{ headerShown: false }}
+                    layout={historyStackLayout}
+                    screenLayout={rootScreenLayout}>
                     <Stack.Screen name={TAB_GROUP} />
                     {/* Focus counts by swipes; iOS's edge swipe would close it. */}
                     <Stack.Screen

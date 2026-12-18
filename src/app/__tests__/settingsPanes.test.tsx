@@ -1,5 +1,9 @@
 // Load the screens before the router test library installs its Reanimated mock.
 import SettingsScreen from "@/app/(tabs)/settings";
+import ProviderScreen from "@/app/settings/advance/provider";
+import TextSizeScreen from "@/app/settings/textSize";
+import ThemeScreen from "@/app/settings/theme";
+import { StyleSheet } from "react-native";
 import AboutScreen from "@/app/settings/about";
 import FeedbackScreen from "@/app/settings/feedback";
 import PreferencesScreen from "@/app/settings/preferences";
@@ -23,12 +27,19 @@ import { Tier } from "@/types/feedback";
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
 jest.mock("@/hooks/useIsOffline", () => jest.requireActual("@/test-helpers/offlineMock"));
+jest.mock("@/utils/date", () => jest.requireActual("@/test-helpers/hijriDateMock"));
 jest.mock("@/services/feedback", () => ({
   ...jest.requireActual("@/services/feedback"),
   submitFeedback: jest.fn(),
 }));
 
-const { SETTINGS, SETTINGS_ABOUT, SETTINGS_FEEDBACK, SETTINGS_PREFERENCES } = BACK_DESTINATION;
+const { SETTINGS, SETTINGS_ABOUT, SETTINGS_ALARM, SETTINGS_FEEDBACK, SETTINGS_PREFERENCES } =
+  BACK_DESTINATION;
+const PREVIEW_SCREENS = [
+  [BACK_DESTINATION.SETTINGS_PROVIDER, ProviderScreen],
+  [BACK_DESTINATION.SETTINGS_THEME, ThemeScreen],
+  [BACK_DESTINATION.SETTINGS_TEXT_SIZE, TextSizeScreen],
+] as const;
 const [, SETTINGS_TAB] = SETTINGS.route.split("/");
 const WIDE = WINDOWS.ipad11;
 const NARROW = { ...PHONE, width: 390 };
@@ -54,8 +65,10 @@ const renderApp = (
       ),
       [SETTINGS.route]: SettingsTab,
       [SETTINGS_ABOUT.route]: AboutScreen,
+      [SETTINGS_ALARM.route]: () => null,
       [SETTINGS_FEEDBACK.route]: FeedbackScreen,
       [SETTINGS_PREFERENCES.route]: PreferencesScreen,
+      ...Object.fromEntries(PREVIEW_SCREENS.map(([{ route }, Screen]) => [route, Screen])),
     },
     {
       initialUrl,
@@ -99,6 +112,31 @@ it("keeps Settings beside a linked detail without inserting the tab in the root 
   expect(stackOf(app)).toEqual([SETTINGS_PREFERENCES.route]);
   expect(end().getByRole("header", { name: t(SETTINGS_PREFERENCES.title) })).toBeOnTheScreen();
 });
+
+it("keeps the alarm hub behind a Settings detail when its sidebar opens another detail", async () => {
+  await setWindow(WIDE);
+  const app = await renderApp();
+  await act(() => router.push(SETTINGS_ALARM.href));
+  await act(() => router.push(SETTINGS_FEEDBACK.href));
+
+  await userEvent.press(start().getByRole("button", { name: label(SETTINGS_PREFERENCES.title) }));
+
+  expect(stackOf(app)).toEqual([TAB_GROUP, SETTINGS_ALARM.route, SETTINGS_PREFERENCES.route]);
+});
+
+it.each(PREVIEW_SCREENS)(
+  "pairs the preview inside the Settings detail for %j",
+  async ({ href }) => {
+    await setWindow(WINDOWS.tabletLargeTurned);
+    await renderApp(href);
+
+    const [sidebar] = screen.getAllByTestId(PANE_PART.START);
+    expect(within(sidebar).getByRole("header", { name: t(SETTINGS.title) })).toBeOnTheScreen();
+    const [detail] = screen.getAllByTestId(PANE_PART.END);
+    const preview = within(detail).getByTestId(PANE_PART.END);
+    expect(StyleSheet.flatten(preview.props.style)?.width).toBeGreaterThan(0);
+  }
+);
 
 it("places Settings at the reading start in RTL", async () => {
   await setWindow(WIDE);

@@ -1,4 +1,16 @@
-import { use } from "react";
+import {
+  createContext,
+  use,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
+import { useIsFocused, useRoute, type Stack } from "expo-router";
+import type { NativeScrollEvent, NativeSyntheticEvent, ScrollViewInstance } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { History, Smartphone } from "lucide-react-native";
@@ -32,11 +44,58 @@ export const UMRAH_HISTORY_FIRST = "umrah-history-first";
 
 const { UMRAH, UMRAH_RECORD } = BACK_DESTINATION;
 
+type HistoryOffset = { y: number; source: symbol };
+const HistoryOffsets = createContext<Map<string, HistoryOffset> | null>(null);
+type StackLayout = NonNullable<ComponentProps<typeof Stack>["layout"]>;
+
+export const historyStackLayout: StackLayout = ({ state, children }) => (
+  <HistoryOffsetOwner routes={state.routes}>{children}</HistoryOffsetOwner>
+);
+
+const HistoryOffsetOwner = ({
+  routes,
+  children,
+}: {
+  routes: readonly { key: string }[];
+  children: ReactNode;
+}) => {
+  const [offsets] = useState(() => new Map<string, HistoryOffset>());
+  useEffect(() => {
+    for (const key of offsets.keys()) {
+      if (!routes.some((route) => route.key === key)) offsets.delete(key);
+    }
+  }, [offsets, routes]);
+  return <HistoryOffsets value={offsets}>{children}</HistoryOffsets>;
+};
+
+const useHistoryScroll = (key: string | undefined) => {
+  const offsets = use(HistoryOffsets);
+  const focused = useIsFocused();
+  const view = useRef<ScrollViewInstance>(null);
+  const [source] = useState(() => Symbol());
+  const restore = useCallback(() => {
+    if (!focused || !key || !view.current) return;
+    const offset = offsets?.get(key);
+    if (offset && offset.source !== source) {
+      view.current.scrollTo({ y: offset.y, animated: false });
+    }
+  }, [focused, key, offsets, source]);
+  useLayoutEffect(restore, [restore]);
+
+  const remember = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (!focused || !key) return;
+    offsets?.set(key, { y: nativeEvent.contentOffset.y, source });
+  };
+  return { view, restore, remember };
+};
+
 /** Each finished Umrah kept on the device, newest first. */
 export const UmrahHistoryList = () => {
   const { t } = useTranslation();
   const openDetail = useOpenDetail();
   const beside = use(OpenBesideContext);
+  const route = useRoute();
+  const { view, restore, remember } = useHistoryScroll(beside ? beside.listKey : route.key);
   const history = useUmrahGuideStore((state) => state.history);
   const failed = useUmrahGuideStore((state) => state.historyFailed);
   const loadHistory = useUmrahGuideStore((state) => state.loadHistory);
@@ -53,6 +112,10 @@ export const UmrahHistoryList = () => {
       </Box>
       <BelowFixedBar>
         <SkyScrollView
+          ref={view}
+          onScrollEndDrag={remember}
+          onMomentumScrollEnd={remember}
+          onContentSizeChange={restore}
           testID={UMRAH_HISTORY_PART.SCROLL}
           contentContainerStyle={{ paddingBottom: insets.bottom }}>
           <SkyOccluder column>
