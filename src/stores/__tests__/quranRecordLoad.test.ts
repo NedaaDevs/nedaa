@@ -1,3 +1,5 @@
+import { LOG_EVENT } from "@/constants/LogEvents";
+import { PERSIST_FAILURE, PERSIST_STORE } from "@/constants/logEvents/persist";
 import { QURAN_STORE_KEY } from "@/constants/DB";
 import { AUTO_SCROLL_SPEED_LEVELS, FONT_SIZE_MAX, QURAN_LIBRARY_TAB } from "@/constants/Quran";
 import {
@@ -19,10 +21,17 @@ jest.mock("expo-sqlite/kv-store", () => ({
   __esModule: true,
   default: {
     getItem: (key: string) => mockRead(key),
+    getItemSync: () => null,
     setItem: (key: string, value: string) => mockWrite(key, value),
     removeItem: async () => {},
   },
 }));
+
+const mockEvent = jest.fn();
+jest.mock("@/utils/appLogger", () => {
+  const { AppLogger } = jest.requireActual<typeof import("@/utils/appLogger")>("@/utils/appLogger");
+  return { AppLogger: { ...AppLogger, event: mockEvent } };
+});
 
 const SAVED_PAGE = 121;
 const TURNED_PAGE = 122;
@@ -60,8 +69,6 @@ const RECORD = JSON.stringify({ state: SAVED, version: 0 });
 // Saved fields a 2.x record lacks, at their defaults.
 const ADDED = { enginePlace: null, classicEditionGone: false } satisfies Partial<QuranState>;
 
-const LOG_DOMAIN = "quran";
-
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 // A fresh store over a read the test ends.
@@ -76,17 +83,12 @@ const open = () => {
   );
   let store!: typeof import("@/stores/quran").useQuranStore;
   let read!: typeof import("@/utils/persistRead");
-  let warn!: jest.SpyInstance;
   jest.isolateModules(() => {
-    const { AppLogger } =
-      jest.requireActual<typeof import("@/utils/appLogger")>("@/utils/appLogger");
-    warn = jest.spyOn(AppLogger.create(LOG_DOMAIN), "w").mockImplementation(() => {});
     store = jest.requireActual<typeof import("@/stores/quran")>("@/stores/quran").useQuranStore;
     read = jest.requireActual<typeof import("@/utils/persistRead")>("@/utils/persistRead");
   });
   return {
     store,
-    warn,
     unreadable: () => read.isPersistUnreadable(store.persist),
     land: (record: string | null) => {
       land(record);
@@ -106,7 +108,10 @@ const onDisk = () => {
 };
 const pageOnDisk = () => onDisk().lastReadPage;
 
-beforeEach(() => mockWrite.mockClear());
+beforeEach(() => {
+  mockWrite.mockClear();
+  mockEvent.mockClear();
+});
 
 describe("the saved Quran record", () => {
   it("is not written over while it loads, and opens on its own page", async () => {
@@ -158,15 +163,16 @@ describe("the saved Quran record", () => {
   });
 
   it("is kept for the next launch when the read fails", async () => {
-    const { store, fail, unreadable, warn } = open();
+    const { store, fail, unreadable } = open();
     expect(unreadable()).toBe(false);
     await fail();
     // Its waiters stop waiting, so the reader's place still saves.
     expect(unreadable()).toBe(true);
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith(
-      "Store",
-      expect.stringMatching(/not read, kept: .*read failed/)
+    expect(mockEvent).toHaveBeenCalledTimes(1);
+    expect(mockEvent).toHaveBeenCalledWith(
+      LOG_EVENT.PERSIST_HYDRATE_FAILED,
+      { store: PERSIST_STORE.QURAN, kind: PERSIST_FAILURE.READ, version: -1 },
+      undefined
     );
     store.getState().setCurrentPage(TURNED_PAGE);
     expect(store.getState().currentPage).toBe(TURNED_PAGE);
@@ -175,20 +181,24 @@ describe("the saved Quran record", () => {
   });
 
   it("starts with the first turn on a new install", async () => {
-    const { store, land, unreadable, warn } = open();
+    const { store, land, unreadable } = open();
     await land(null);
     expect(store.persist.hasHydrated()).toBe(true);
     expect(unreadable()).toBe(false);
-    expect(warn).not.toHaveBeenCalled();
+    expect(mockEvent).not.toHaveBeenCalled();
     store.getState().setCurrentPage(TURNED_PAGE);
     expect(pageOnDisk()).toBe(TURNED_PAGE);
   });
 
   it("is replaced when its text is broken, as no launch could read it", async () => {
-    const { store, land, warn } = open();
+    const { store, land } = open();
     await land("{");
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith("Store", expect.stringMatching(/not read, to be replaced: /));
+    expect(mockEvent).toHaveBeenCalledTimes(1);
+    expect(mockEvent).toHaveBeenCalledWith(
+      LOG_EVENT.PERSIST_HYDRATE_FAILED,
+      { store: PERSIST_STORE.QURAN, kind: PERSIST_FAILURE.READ, version: -1 },
+      undefined
+    );
     store.getState().setCurrentPage(TURNED_PAGE);
     expect(pageOnDisk()).toBe(TURNED_PAGE);
   });

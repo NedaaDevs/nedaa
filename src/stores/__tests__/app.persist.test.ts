@@ -1,3 +1,6 @@
+import { LOG_EVENT } from "@/constants/LogEvents";
+import { PERSIST_FAILURE, PERSIST_STORE } from "@/constants/logEvents/persist";
+import { AppLogger } from "@/utils/appLogger";
 import { ONBOARDING_STEP } from "@/constants/Onboarding";
 import { useAppStore } from "@/stores/app";
 
@@ -18,6 +21,8 @@ jest.mock("expo-sqlite/kv-store", () => ({
   },
 }));
 
+jest.mock("@/utils/appLogger", () => ({ AppLogger: { event: jest.fn() } }));
+
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const STORAGE_KEY = useAppStore.persist.getOptions().name ?? "";
 
@@ -37,6 +42,24 @@ describe("app store persistence", () => {
     await useAppStore.persist.rehydrate();
 
     expect(useAppStore.getState().hijriDaysOffset).toBe(2);
+  });
+
+  it("uses the current defaults after a corrupt read even when the logger throws", async () => {
+    const event = jest.mocked(AppLogger.event);
+    event.mockImplementationOnce(() => {
+      throw new Error("logger unavailable");
+    });
+    const { hijriDaysOffset } = useAppStore.getInitialState();
+    useAppStore.setState({ hijriDaysOffset, hasHydrated: false });
+    mockSaved.set(STORAGE_KEY, "{broken");
+    await useAppStore.persist.rehydrate();
+
+    expect(useAppStore.getState()).toMatchObject({ hijriDaysOffset, hasHydrated: true });
+    expect(event).toHaveBeenCalledWith(
+      LOG_EVENT.PERSIST_HYDRATE_FAILED,
+      { store: PERSIST_STORE.APP, kind: PERSIST_FAILURE.READ, version: -1 },
+      undefined
+    );
   });
 
   describe("a saved onboarding step", () => {

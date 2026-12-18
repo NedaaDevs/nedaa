@@ -17,10 +17,7 @@ import {
 } from "@/types/alarm";
 import { readSavedWakeTaskFields, syncWakeTaskFields } from "@/utils/wakeTasks";
 import { ALARM_SETTINGS_STORE_KEY } from "@/constants/DB";
-import { AppLogger } from "@/utils/appLogger";
-import { reportFailedRead } from "@/utils/persistRead";
-
-const log = AppLogger.create("alarm");
+import { withPersistReadLog, reportFailedRead } from "@/utils/persistRead";
 
 interface AlarmSettingsState {
   fajr: AlarmTypeSettings;
@@ -119,13 +116,10 @@ export const useAlarmSettingsStore = create<AlarmSettingsStore>()(
           return get()[alarmType];
         },
       }),
-      {
+      withPersistReadLog({
         name: ALARM_SETTINGS_STORE_KEY,
         storage: createJSONStorage(seededStoreStorage),
-        onRehydrateStorage: reportFailedRead((): object => useAlarmSettingsStore.persist, {
-          onUnreadable: (error) =>
-            log.w("Store", `Saved alarm settings not read: ${String(error)}`),
-        }),
+        onRehydrateStorage: reportFailedRead((): object => useAlarmSettingsStore.persist),
         merge: (persistedState, currentState) => {
           const persisted = persistedState as AlarmSettingsState | undefined;
           if (!persisted) return currentState;
@@ -162,7 +156,7 @@ export const useAlarmSettingsStore = create<AlarmSettingsStore>()(
             },
           };
         },
-      }
+      })
     ),
     { name: "AlarmSettingsStore" }
   )

@@ -1,3 +1,4 @@
+import { withPersistReadLog } from "@/utils/persistRead";
 import { SQLiteStorage } from "expo-sqlite/kv-store";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -97,7 +98,7 @@ export const useCityCheckStore = create<CityCheckStore>()(
         clearMemory: () => set({ cityCheck: EMPTY_MEMORY }),
       };
     },
-    {
+    withPersistReadLog({
       name: CITY_CHECK_STORE_KEY,
       storage: createJSONStorage(() => new SQLiteStorage(CITY_CHECK_STORAGE_DB_NAME)),
       partialize: (state) => ({ cityCheck: state.cityCheck }),
@@ -109,6 +110,6 @@ export const useCityCheckStore = create<CityCheckStore>()(
         ...current,
         cityCheck: memoryFrom(isRecord(persisted) ? persisted.cityCheck : null),
       }),
-    }
+    })
   )
 );

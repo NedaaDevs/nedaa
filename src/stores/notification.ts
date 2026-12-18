@@ -50,7 +50,7 @@ import {
   type BookingReason,
 } from "@/constants/logEvents/booking";
 import { NOTIFICATION_STORE_KEY } from "@/constants/DB";
-import { reportFailedRead } from "@/utils/persistRead";
+import { withPersistReadLog, reportFailedRead } from "@/utils/persistRead";
 
 const log = AppLogger.create("notifications");
 
@@ -539,7 +539,7 @@ export const useNotificationStore = create<NotificationStore>()(
           return buildUsedSoundsSet(settings);
         },
       }),
-      {
+      withPersistReadLog({
         name: NOTIFICATION_STORE_KEY,
         storage: createJSONStorage(() => Storage),
         onRehydrateStorage: reportFailedRead<NotificationStore>(
@@ -624,13 +624,12 @@ export const useNotificationStore = create<NotificationStore>()(
 
               syncNativeAudioStreams(state);
             },
-            onUnreadable: (error): void => {
-              log.w("Store", `Saved alert settings not read: ${String(error)}`);
+            onUnreadable: (): void => {
               syncNativeAudioStreams(useNotificationStore.getState());
             },
           }
         ),
-      }
+      })
     ),
     { name: "NotificationStore" }
   )
