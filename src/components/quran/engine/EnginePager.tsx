@@ -18,7 +18,6 @@ import { TOTAL_PAGES } from "@/constants/Quran";
 import {
   ENGINE_SPREAD_GUTTER,
   engineFillFor,
-  DEFAULT_ENGINE_PAGE_SIZE,
   enginePageFrame,
   enginePagePlace,
   enginePageScrolls,
@@ -47,7 +46,7 @@ type EnginePagerProps = {
   // The reader's own size: the window less what sits outside the reader.
   frame: { width: number; height: number };
   // How much of a page a large screen shows at once.
-  pageSize?: EnginePageSize;
+  pageSize: EnginePageSize;
   pageUri: (page: number) => string;
   wordsUri: (page: number) => string;
   colors: EngineThemeColors;
@@ -78,7 +77,7 @@ const EnginePager = ({
   page,
   layout,
   frame,
-  pageSize = DEFAULT_ENGINE_PAGE_SIZE,
+  pageSize,
   pageUri,
   wordsUri,
   onPageChange,

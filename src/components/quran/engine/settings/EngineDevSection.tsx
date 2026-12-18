@@ -4,7 +4,7 @@ import EnginePageSizeControl from "@/components/quran/engine/EnginePageSizeContr
 import { Section, SettingRow } from "@/components/quran/settings/SettingsControls";
 import { Switch } from "@/components/ui/switch";
 import type { QuranChromeColors } from "@/hooks/useQuranChromeColors";
-import { enginePageSizeOf, useEnginePageSizeOffered } from "@/hooks/useEnginePageSize";
+import { enginePageSizeOf, useEnginePageSizeRule } from "@/hooks/useEnginePageSize";
 import { useEngineOn } from "@/services/quran-engine/engineSupport";
 import { useEngineDevAids } from "@/stores/engineDevAids";
 import { useQuranReaderStore } from "@/stores/quranReader";
@@ -30,11 +30,11 @@ const PageSizeRow = ({ chrome }: { chrome: QuranChromeColors }) => {
   const { t } = useTranslation();
   const stored = useQuranReaderStore((state) => state.pageSize);
   const setPageSize = useQuranReaderStore((state) => state.setPageSize);
-  const offered = useEnginePageSizeOffered();
+  const { offered, preset } = useEnginePageSizeRule();
   if (!offered) return null;
   return (
     <SettingRow label={t("quran.engine.pageSize.label")} chrome={chrome} stacked>
-      <EnginePageSizeControl value={enginePageSizeOf(stored)} onChange={setPageSize} />
+      <EnginePageSizeControl value={enginePageSizeOf(stored, preset)} onChange={setPageSize} />
     </SettingRow>
   );
 };

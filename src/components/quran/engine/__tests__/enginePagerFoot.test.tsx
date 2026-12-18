@@ -3,7 +3,7 @@ import { screen, waitFor } from "@testing-library/react-native";
 import EnginePager from "@/components/quran/engine/EnginePager";
 import { PAGE_NUMBER_PART } from "@/constants/Quran";
 import { MushafVersion, SpreadPreference } from "@/enums/quran";
-import { EngineDivision, PageTone, ReaderView } from "@/enums/quranReader";
+import { EngineDivision, EnginePageSize, PageTone, ReaderView } from "@/enums/quranReader";
 import i18n from "@/localization/i18n";
 import { qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
 import { renderWithTheme } from "@/test-helpers/theme";
@@ -31,6 +31,7 @@ const openHizbPage = async (view: ReaderView) => {
     <EnginePager
       page={PAGE}
       frame={PHONE}
+      pageSize={EnginePageSize.WHOLE}
       layout={resolveReaderLayout({ ...PHONE, spreadPreference: SpreadPreference.OFF })}
       view={view}
       pageUri={uri}

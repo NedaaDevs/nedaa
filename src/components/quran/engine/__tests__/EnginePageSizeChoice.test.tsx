@@ -22,6 +22,8 @@ jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMo
 const IPAD_LANDSCAPE = { width: 1210, height: 810 };
 const IPAD_PORTRAIT = { width: 834, height: 1186 };
 const PHONE = { width: 430, height: 839 };
+// Large, but so short that a whole page's lines fall under a phone's.
+const SHORT_SIDEWAYS = { width: 900, height: 600 };
 
 let mockWindow: Frame = IPAD_LANDSCAPE;
 let mockIsPad = true;
@@ -77,12 +79,18 @@ describe("the first-open pick of a page size", () => {
   it.each([
     ["sideways", IPAD_LANDSCAPE],
     ["upright", IPAD_PORTRAIT],
-  ])("opens an iPad held %s on the larger page, with the pick over it", async (_, frame) => {
+  ])("opens an iPad held %s on the whole page, with the pick over it", async (_, frame) => {
     await renderOn(frame, true);
+    expect(screen.getByText(`pages: ${EnginePageSize.WHOLE}`)).toBeTruthy();
+    expect(whole()).toBeSelected();
+    expect(larger()).not.toBeSelected();
+    expect(screen.getByText(t("quran.engine.pageSize.changeLater"))).toBeTruthy();
+  });
+
+  it("opens a window too short for a readable whole page on the larger page", async () => {
+    await renderOn(SHORT_SIDEWAYS, false);
     expect(screen.getByText(`pages: ${EnginePageSize.LARGER}`)).toBeTruthy();
     expect(larger()).toBeSelected();
-    expect(whole()).not.toBeSelected();
-    expect(screen.getByText(t("quran.engine.pageSize.changeLater"))).toBeTruthy();
   });
 
   it("names the group and its two values for a screen reader", async () => {
@@ -96,26 +104,26 @@ describe("the first-open pick of a page size", () => {
 
   it("redraws the live page at each value without storing it", async () => {
     await renderOn(IPAD_LANDSCAPE, true);
-    await userEvent.press(whole());
-    expect(screen.getByText(`pages: ${EnginePageSize.WHOLE}`)).toBeTruthy();
-    expect(store.getState().pageSize).toBeNull();
     await userEvent.press(larger());
     expect(screen.getByText(`pages: ${EnginePageSize.LARGER}`)).toBeTruthy();
+    expect(store.getState().pageSize).toBeNull();
+    await userEvent.press(whole());
+    expect(screen.getByText(`pages: ${EnginePageSize.WHOLE}`)).toBeTruthy();
   });
 
   it("stores the value in view on Done and leaves the page", async () => {
     await renderOn(IPAD_LANDSCAPE, true);
-    await userEvent.press(whole());
-    await userEvent.press(done());
-    expect(store.getState().pageSize).toBe(EnginePageSize.WHOLE);
-    expect(screen.queryByRole("radio")).toBeNull();
-    expect(screen.getByText(`pages: ${EnginePageSize.WHOLE}`)).toBeTruthy();
-  });
-
-  it("stores the larger page when Done is the first press", async () => {
-    await renderOn(IPAD_LANDSCAPE, true);
+    await userEvent.press(larger());
     await userEvent.press(done());
     expect(store.getState().pageSize).toBe(EnginePageSize.LARGER);
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.getByText(`pages: ${EnginePageSize.LARGER}`)).toBeTruthy();
+  });
+
+  it("stores the whole page when Done is the first press", async () => {
+    await renderOn(IPAD_LANDSCAPE, true);
+    await userEvent.press(done());
+    expect(store.getState().pageSize).toBe(EnginePageSize.WHOLE);
   });
 
   it("does not ask a reader who already picked", async () => {
@@ -137,14 +145,14 @@ describe("the first-open pick of a page size", () => {
   });
 
   it("reopens over a stored pick when a developer route asks", async () => {
-    store.setState({ pageSize: EnginePageSize.WHOLE });
+    store.setState({ pageSize: EnginePageSize.LARGER });
     await renderOn(IPAD_LANDSCAPE, true, true);
-    expect(whole()).toBeSelected();
+    expect(larger()).toBeSelected();
   });
 
   it("tells a screen reader once that the pick is open", async () => {
     await renderOn(IPAD_LANDSCAPE, true);
-    await userEvent.press(whole());
+    await userEvent.press(larger());
     expect(announce).toHaveBeenCalledTimes(1);
     expect(announce).toHaveBeenCalledWith(t("quran.engine.pageSize.spoken"));
   });
@@ -182,13 +190,13 @@ describe("the page size before the stored pick is read", () => {
     };
   };
 
-  it("holds the pages and the pick, then shows a stored whole page without asking", async () => {
+  it("holds the pages and the pick, then shows a stored larger page without asking", async () => {
     const arrive = coldStart();
     await renderOn(IPAD_LANDSCAPE, true);
     expect(screen.getByText("pages: waiting")).toBeTruthy();
     expect(screen.queryByRole("radio")).toBeNull();
-    await arrive(EnginePageSize.WHOLE);
-    expect(screen.getByText(`pages: ${EnginePageSize.WHOLE}`)).toBeTruthy();
+    await arrive(EnginePageSize.LARGER);
+    expect(screen.getByText(`pages: ${EnginePageSize.LARGER}`)).toBeTruthy();
     expect(screen.queryByRole("radio")).toBeNull();
   });
 
@@ -196,7 +204,7 @@ describe("the page size before the stored pick is read", () => {
     const arrive = coldStart();
     await renderOn(IPAD_LANDSCAPE, true);
     await arrive(null);
-    expect(screen.getByText(`pages: ${EnginePageSize.LARGER}`)).toBeTruthy();
-    expect(larger()).toBeSelected();
+    expect(screen.getByText(`pages: ${EnginePageSize.WHOLE}`)).toBeTruthy();
+    expect(whole()).toBeSelected();
   });
 });

@@ -8,30 +8,38 @@ import { usePersistHydrated } from "@/hooks/usePersistHydrated";
 import type { Frame } from "@/hooks/useMeasuredFrame";
 import { useQuranReaderStore } from "@/stores/quranReader";
 import {
-  DEFAULT_ENGINE_PAGE_SIZE,
+  defaultEnginePageSize,
   enginePagePlace,
   enginePageSizeApplies,
 } from "@/utils/enginePageBox";
 
-// Whether this screen has two page sizes to pick from. Without the reader's
+export type EnginePageSizeRule = {
+  // Whether this screen offers two page sizes.
+  offered: boolean;
+  // The size the pages take until the reader picks one.
+  preset: EnginePageSize;
+};
+
+// What this screen offers and shows before a pick. Without the reader's
 // measured box it goes by the window under the status bar.
-export const useEnginePageSizeOffered = (frame?: Frame | null): boolean => {
+export const useEnginePageSizeRule = (frame?: Frame | null): EnginePageSizeRule => {
   const layout = useEngineReaderLayout();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  return enginePageSizeApplies(
-    enginePagePlace({
-      mode: layout.mode,
-      isLarge: layout.isLarge,
-      frame: frame ?? { width, height: height - insets.top },
-      bottomInset: insets.bottom,
-    })
-  );
+  const place = enginePagePlace({
+    mode: layout.mode,
+    isLarge: layout.isLarge,
+    frame: frame ?? { width, height: height - insets.top },
+    bottomInset: insets.bottom,
+  });
+  return { offered: enginePageSizeApplies(place), preset: defaultEnginePageSize(place) };
 };
 
-// The size a stored pick stands for: the default until the reader picks.
-export const enginePageSizeOf = (stored: EnginePageSize | null): EnginePageSize =>
-  stored ?? DEFAULT_ENGINE_PAGE_SIZE;
+// The size a stored pick stands for: the screen's preset until the reader picks.
+export const enginePageSizeOf = (
+  stored: EnginePageSize | null,
+  preset: EnginePageSize
+): EnginePageSize => stored ?? preset;
 
 export type EnginePageSizeState = {
   // False until the stored pick is read: the pages wait, so a stored size
@@ -57,13 +65,13 @@ export const useEnginePageSize = (
 ): EnginePageSizeState => {
   const stored = useQuranReaderStore((state) => state.pageSize);
   const setPageSize = useQuranReaderStore((state) => state.setPageSize);
-  const offered = useEnginePageSizeOffered(frame);
+  const { offered, preset } = useEnginePageSizeRule(frame);
   const ready = usePersistHydrated(useQuranReaderStore.persist);
   const [tried, setTried] = useState<EnginePageSize | null>(null);
   const [asked, setAsked] = useState(false);
 
   const asking = ready && frame !== null && offered && !asked && (ask || stored === null);
-  const fallback = enginePageSizeOf(stored);
+  const fallback = enginePageSizeOf(stored, preset);
   const pageSize = asking ? (tried ?? fallback) : fallback;
 
   return {
