@@ -1,7 +1,6 @@
 package expo.modules.alarm
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -163,7 +162,7 @@ class AlarmEventTest {
     fun noLogLineInterpolatesASoundOrItsAddress() {
         val raw = Regex("""\$\{?(soundName|sound|uri)\b""")
         val logCall = Regex("""\b(log|d|i|w|e)\(""")
-        for (file in listOf("AlarmAudioManager.kt", "AlarmService.kt", "AthanService.kt")) {
+        for (file in listOf("AlarmAudioManager.kt", "AlarmService.kt", "AthanService.kt", "AthanReceiver.kt")) {
             val source = java.io.File("src/main/java/expo/modules/alarm/$file").readText()
             val leaks = source.lines().filter { logCall.containsMatchIn(it) && raw.containsMatchIn(it) }
             assertTrue("$file logs a raw sound: $leaks", leaks.isEmpty())
@@ -185,16 +184,26 @@ class AlarmEventTest {
         }
     }
 
-    // A custom sound is a content address; only a bundled resource name is shown.
     @Test
-    fun aSoundLabelHidesACustomSoundAddress() {
-        assertEquals("beep", SoundLabel.of("beep"))
-        assertEquals("custom", SoundLabel.of("/data/user/0/sounds/my athan.mp3"))
-        assertEquals("custom", SoundLabel.of(""))
-        assertEquals("custom", SoundLabel.of("content://media/external/audio/media/42"))
-        assertEquals("custom", SoundLabel.of("file:///data/user/0/x/my mum.mp3"))
+    fun aSoundLabelShowsOnlyBundledNames() {
+        val bundled = "beep"
+        val bundledFile = "beep.ogg"
+        val custom = "custom"
+        val numericId = "2131820545"
+        fun isBundled(name: String): Boolean = name == bundled || name == bundledFile || name == numericId
+
+        assertEquals(bundled, SoundLabel.of(bundled, ::isBundled))
+        assertEquals(bundledFile, SoundLabel.of(bundledFile, ::isBundled))
+        assertEquals(custom, SoundLabel.of("private_recording.mp3", ::isBundled))
+        assertEquals(custom, SoundLabel.of(numericId, ::isBundled))
+        assertEquals(custom, SoundLabel.of("/data/user/0/sounds/my athan.mp3", ::isBundled))
+        assertEquals(custom, SoundLabel.of("", ::isBundled))
+        assertEquals(custom, SoundLabel.of("content://media/external/audio/media/42", ::isBundled))
+        assertEquals(custom, SoundLabel.of("file:///data/user/0/x/my mum.mp3", ::isBundled))
     }
 }
+
+private const val MESSAGE_MASK_FIXTURE = "log-message-masks.tsv"
 
 class NativeCauseTest {
 
@@ -233,24 +242,11 @@ class NativeCauseTest {
     }
 
     @Test
-    fun hostileMessagesLoseAddressesPathsAndDigits() {
-        val hostile = mapOf(
-            "Unable to open content://media/external/audio/media/42 for Riyadh" to listOf("content", "media/42", "riyadh"),
-            "open failed: /data/user/0/dev.nedaa.android/files/my mum fajr.mp3" to listOf("/data", "nedaa.android", "mum", "fajr"),
-            "https://api.example.com/v1/times?lat=21.4225" to listOf("https", "example.com", "4225"),
-            "at 21.4225,39.8262" to listOf("4225", "8262"),
-            "٢١٫٤٢٢٥" to listOf("٤٢٢٥"),
-            // A path may open after a quote, a backtick or `>`.
-            // The three quoted rows are logEvent.privacy.test.ts's, so both cleaners pin them.
-            "File '/var/mobile/Library/custom sounds/my mum.caf' does not exist" to listOf("/var/mobile", "custom", "sounds", "mum"),
-            "open \"/data/user/0/dev.nedaa/files/a.txt\"" to listOf("/data/user", "nedaa", "a.txt"),
-            "read `~/Documents/my mum.txt` failed" to listOf("documents", "mum"),
-            "open failed: \"/data/user/0/dev.nedaa.android/files/my mum.mp3\"" to listOf("/data", "nedaa.android", "mum"),
-            "setDataSource failed ->/storage/emulated/0/Download/Fajr Makkah.mp3" to listOf("storage", "download", "fajr", "makkah"),
-        )
-        for ((message, leaks) in hostile) {
-            val text = NativeCause.describe("error", RuntimeException(message)).lowercase()
-            for (leak in leaks) assertFalse("$leak leaked from: $text", text.contains(leak.lowercase()))
+    fun masksMessagesFromTheSharedTable() {
+        val rows = sharedTable(MESSAGE_MASK_FIXTURE)
+        assertTrue(rows.isNotEmpty())
+        for ((input, expected) in rows) {
+            assertEquals("Message: $input", expected, NativeCause.cleanMessage(input))
         }
     }
 

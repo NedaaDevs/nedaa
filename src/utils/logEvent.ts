@@ -42,22 +42,20 @@ const formatValue = (spec: LogFieldSpec, value: unknown): string => {
   }
 };
 
-// An address or path runs to the end, as a file name may hold spaces, and a
-// path may open after a quote. Digits in any script go, so no coordinate or
-// number the user typed is kept.
+// Addresses and paths mask the rest of the line because filenames can contain spaces.
 const MESSAGE_MASKS: [RegExp, string][] = [
   [/[a-z][a-z0-9+.-]*:\/\/.*$/i, "<url>"],
-  [/(^|[\s(=:,['"`])[~.]?\/.*$/, "$1<path>"],
+  [/(^|[\s(=:,['"`>])[~.]?\/.*$/, "$1<path>"],
   [/\p{Nd}+([.,\u066B]\p{Nd}+)*/gu, "<num>"],
 ];
 
 /** Masks addresses, paths and digits; the rest stays as written. */
-const cleanMessage = (text: string): string => {
+function cleanMessage(text: string): string {
   let out = text.slice(0, MAX_MESSAGE_INPUT).replace(/\s+/g, " ").trim();
   for (const [pattern, mask] of MESSAGE_MASKS) out = out.replace(pattern, mask);
   // The message is written inside double quotes.
   return out.replace(/"/g, "'").slice(0, MAX_MESSAGE);
-};
+}
 
 // Hermes and V8 write `at name (file:1:2)`, JSC writes `name@file:1:2`.
 const cleanFrame = (line: string): string | null => {

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   APP_SETUP_STEP,
   HOOK_SETUP_STEP,
@@ -9,6 +11,20 @@ import {
   type LogEventSpec,
 } from "@/constants/LogEvents";
 import { cleanError, formatEvent } from "@/utils/logEvent";
+
+const MESSAGE_MASK_FIXTURE = join(
+  __dirname,
+  "../../../modules/expo-alarm/fixtures/log-message-masks.tsv"
+);
+const messageMaskRows = readFileSync(MESSAGE_MASK_FIXTURE, "utf8")
+  .split(/\r?\n/)
+  .slice(1)
+  .filter(function hasCells(line) {
+    return line.length > 0;
+  })
+  .map(function splitCells(line) {
+    return line.split("\t");
+  });
 
 /** A city name in Arabic script, built from code points. */
 const ARABIC_CITY = String.fromCodePoint(0x0627, 0x0644, 0x0631, 0x064a, 0x0627, 0x0636);
@@ -153,10 +169,8 @@ describe("cleanError", () => {
     expect(cleaned.status).toBeUndefined();
   });
 
-  it("keeps a JS engine message readable", () => {
-    expect(cleanError(new TypeError("undefined is not a function")).message).toBe(
-      "undefined is not a function"
-    );
+  it.each(messageMaskRows)("masks message %p as %p", function (input, expected) {
+    expect(cleanError(new Error(input)).message).toBe(expected);
   });
 
   it("masks digits and leaves every other word as written", () => {
@@ -165,13 +179,6 @@ describe("cleanError", () => {
     expect(cleanError(new Error(message)).message).toBe(
       `fetch failed near <num> for 'note' in Riyadh ${ARABIC_CITY}`
     );
-  });
-
-  it("masks an address or a path to the end, spaces included", () => {
-    const masked = (message: string) => cleanError(new Error(message)).message;
-
-    expect(masked("load file:///var/Inbox/my mum fajr.mp3 failed")).toBe("load <url>");
-    expect(masked("open /var/Library/custom sounds/a.caf failed")).toBe("open <path>");
   });
 
   it("keeps each frame's function and position, not its file", () => {

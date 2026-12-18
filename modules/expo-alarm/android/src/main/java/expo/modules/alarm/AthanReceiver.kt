@@ -27,7 +27,7 @@ class AthanReceiver : BroadcastReceiver() {
         val title = intent.getStringExtra(EXTRA_TITLE) ?: prayerId.replaceFirstChar { it.uppercase() }
         val stopLabel = intent.getStringExtra(EXTRA_STOP_LABEL) ?: "Stop"
 
-        AlarmLogger.getInstance(context).d(TAG, "Received athan broadcast: prayer=$prayerId, sound=${SoundLabel.of(soundName)}")
+        AlarmLogger.getInstance(context).d(TAG, "Received athan broadcast: prayer=$prayerId, sound=${context.soundLogLabel(soundName)}")
         AthanService.start(context, athanId, prayerId, soundName, title, stopLabel)
     }
 }

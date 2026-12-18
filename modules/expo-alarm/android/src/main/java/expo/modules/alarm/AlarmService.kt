@@ -156,7 +156,7 @@ class AlarmService : Service() {
             audioManager.startVibration(settings.vibrationPattern)
         }
 
-        AlarmLogger.getInstance(this).d("AlarmService", "Alarm ringing: id=$alarmId type=$alarmType sound=${SoundLabel.of(sound)}")
+        AlarmLogger.getInstance(this).d("AlarmService", "Alarm ringing: id=$alarmId type=$alarmType sound=${soundLogLabel(sound)}")
 
         if (AlarmOverlayService.usesNativeOverlay(this)) {
             AlarmOverlayService.start(this, alarmId, alarmType, title)

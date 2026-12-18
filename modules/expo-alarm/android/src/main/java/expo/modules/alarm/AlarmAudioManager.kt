@@ -13,6 +13,7 @@ import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.util.TypedValue
 
 class AlarmAudioManager(private val context: Context) {
 
@@ -126,7 +127,7 @@ class AlarmAudioManager(private val context: Context) {
         gentleWakeUpDurationMinutes: Int
     ): Boolean {
         stopAlarmSound()
-        log("Starting alarm sound=${SoundLabel.of(soundName)} volumeLevel=$volumeLevel gentle=$gentleWakeUpEnabled/${gentleWakeUpDurationMinutes}min")
+        log("Starting alarm sound=${context.soundLogLabel(soundName)} volumeLevel=$volumeLevel gentle=$gentleWakeUpEnabled/${gentleWakeUpDurationMinutes}min")
         try {
             volume = volumeLevel.coerceIn(MIN_VOLUME, 1f)
 
@@ -164,14 +165,14 @@ class AlarmAudioManager(private val context: Context) {
         val chosen = if (soundName.startsWith("content://")) {
             Uri.parse(soundName)
         } else {
-            resourceUri(findSoundResource(soundName)).also {
-                if (it == null) log("No bundled resource for sound: ${SoundLabel.of(soundName)}")
+            resourceUri(context.findSoundResource(soundName)).also {
+                if (it == null) log("No bundled resource for requested sound")
             }
         }
         return listOfNotNull(
             chosen,
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
-            resourceUri(findSoundResource(FALLBACK_SOUND))
+            resourceUri(context.findSoundResource(FALLBACK_SOUND))
         ).distinct()
     }
 
@@ -387,12 +388,25 @@ class AlarmAudioManager(private val context: Context) {
         stopVibration()
         restoreSystemVolume()
     }
+}
 
-    // Returns 0 for a name with no bundled resource. The caller's candidate list owns
-    // the fallback, so an unknown name stays visible in the log instead of silently
-    // resolving to the fallback sound here.
-    private fun findSoundResource(name: String): Int {
-        val cleanName = name.replace(Regex("\\.(ogg|mp3|wav|m4a|caf)$"), "")
-        return context.resources.getIdentifier(cleanName, "raw", context.packageName)
-    }
+private const val RAW_RESOURCE_TYPE = "raw"
+private val SOUND_EXTENSION = Regex("\\.(ogg|mp3|wav|m4a|caf)$")
+
+internal fun Context.findSoundResource(name: String): Int {
+    val cleanName = name.replace(SOUND_EXTENSION, "")
+    return resources.getIdentifier(cleanName, RAW_RESOURCE_TYPE, packageName)
+}
+
+internal fun Context.soundLogLabel(name: String): String =
+    SoundLabel.of(name, this::isBundledSound)
+
+private fun Context.isBundledSound(name: String): Boolean {
+    val id = findSoundResource(name)
+    if (id == 0) return false
+
+    // The raw resource directory also holds XML.
+    val value = TypedValue()
+    resources.getValue(id, value, true)
+    return value.string?.let(SOUND_EXTENSION::containsMatchIn) ?: false
 }

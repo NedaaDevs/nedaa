@@ -96,12 +96,14 @@ enum class StopBy(override val word: String) : LogWord {
     }
 }
 
-/** A sound as a log may show it: a bundled name, or "custom" for anything else, such as an address. */
+/** Shows a sound name only when it resolves to a bundled resource. */
 object SoundLabel {
     private const val CUSTOM = "custom"
-    private val BUNDLED_NAME = Regex("^[A-Za-z0-9_.-]+$")
+    // Resource lookup also accepts numeric IDs.
+    private val RESOURCE_NAME = Regex("^[a-z_][a-z0-9_]*(?:\\.[a-z]+)?$")
 
-    fun of(soundName: String): String = if (BUNDLED_NAME.matches(soundName)) soundName else CUSTOM
+    fun of(soundName: String, isBundled: (String) -> Boolean): String =
+        if (RESOURCE_NAME.matches(soundName) && isBundled(soundName)) soundName else CUSTOM
 }
 
 enum class EventLevel(override val word: String) : LogWord {
