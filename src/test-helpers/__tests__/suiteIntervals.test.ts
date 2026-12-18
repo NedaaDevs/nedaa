@@ -31,10 +31,11 @@ describe("trackIntervals", () => {
 
   it("leaves alone an interval the suite already cleared", () => {
     const { timers, live } = makeTimers();
+    const clearSpy = jest.spyOn(timers, "clearInterval");
     const clearLeft = trackIntervals(timers);
     const cleared = timers.setInterval(() => undefined, 1000);
     timers.clearInterval(cleared);
-    const clearSpy = jest.spyOn(timers, "clearInterval");
+    clearSpy.mockClear();
 
     clearLeft();
     expect(clearSpy).not.toHaveBeenCalled();

@@ -9,6 +9,7 @@ import {
   type LogEventSpec,
 } from "@/constants/LogEvents";
 import type { AppLogger } from "@/utils/appLogger";
+import { formatEvent } from "@/utils/logEvent";
 
 // The type check is the test: each `@ts-expect-error` fails `tsc` once the
 // call it marks starts to compile.
@@ -53,6 +54,22 @@ export const typeChecks = () => {
   const asText: LogEventFields<Counted> = { count: "21.4225" };
   return [counted, asText];
 };
+
+const formatTypedFields = <E extends LogEventSpec>(spec: E, fields: LogEventFields<E>): string =>
+  formatEvent(spec, fields);
+
+it("formats catalog-typed fields without a type assertion", () => {
+  const spec = LOG_EVENT.LAUNCH_SOURCE;
+  const fields: LogEventFields<typeof spec> = {
+    tap: true,
+    alarm: false,
+    read: LAUNCH_READ.ANSWERED,
+  };
+
+  expect(formatTypedFields(spec, fields)).toBe(
+    `${spec.name} tap=true alarm=false read=${LAUNCH_READ.ANSWERED}`
+  );
+});
 
 it("is checked by the type checker", () => {
   expect(typeChecks).toBeInstanceOf(Function);

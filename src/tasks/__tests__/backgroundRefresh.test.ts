@@ -498,6 +498,35 @@ describe("single-flight guard", () => {
     expect(secondResult).toBe(firstResult);
   });
 
+  it("attributes a join during cleanup to the run it joins", async () => {
+    let releaseCleanup = () => {};
+    mockFinishRun.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          releaseCleanup = resolve;
+        })
+    );
+
+    const first = executeBackgroundRefresh();
+    await flushMicrotasks();
+    expect(mockFinishRun).toHaveBeenCalledWith(MOCK_RUN_ID);
+
+    const second = executeBackgroundRefresh();
+    releaseCleanup();
+    const [firstResult, secondResult] = await Promise.all([first, second]);
+
+    expect(mockStartRun).toHaveBeenCalledTimes(1);
+    expect(mockBgLog).toHaveBeenCalledWith(
+      BACKGROUND_REFRESH_TASK,
+      BACKGROUND_EVENT.RUN_COALESCED,
+      TASK_RESULT.SKIPPED,
+      expect.any(String),
+      undefined,
+      MOCK_RUN_ID
+    );
+    expect(secondResult).toBe(firstResult);
+  });
+
   it("starts a fresh run once the previous one has settled", async () => {
     await executeBackgroundRefresh();
     await executeBackgroundRefresh();

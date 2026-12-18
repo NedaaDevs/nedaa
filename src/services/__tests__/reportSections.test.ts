@@ -19,13 +19,16 @@ describe("readReportLine", () => {
     await expect(readReportLine("hijri", () => "hijri: offset=1")).resolves.toBe("hijri: offset=1");
   });
 
-  it("names a failed read, with a path in its error masked", async () => {
+  it.each([
+    ["cannot open /var/mobile/Containers/Data/notes.db", "cannot open <path>"],
+    ["cannot load https://example.test/input", "cannot load <url>"],
+    ["cannot parse 21.4225", "cannot parse <num>"],
+  ])("masks sensitive text in a failed read (%s)", async (message, masked) => {
     const line = await readReportLine("databases", () => {
-      throw new TypeError("cannot open /var/mobile/Containers/Data/notes.db");
+      throw new TypeError(message);
     });
 
-    expect(line).toMatch(/^databases: read failed TypeError "/);
-    expect(line).not.toMatch(/var\/mobile|notes\.db/);
+    expect(line).toBe(`databases: read failed TypeError "${masked}"`);
   });
 });
 
