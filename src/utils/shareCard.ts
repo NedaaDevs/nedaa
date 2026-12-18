@@ -191,6 +191,22 @@ export const verseBand = (canvas: ShareCanvas, fontSize: number, lines: number) 
   return { top, bottom: top + height };
 };
 
+/** How far each step moves a quiet colour toward the ink. */
+const QUIET_STEP = 0.05;
+
+/**
+ * A quiet colour made just dark (or light) enough to read on its ground: it
+ * moves toward `ink` one step at a time until it meets the reference target.
+ */
+export const quietInk = (quiet: string, ink: string, ground: string) => {
+  const steps = Math.round(1 / QUIET_STEP);
+  for (let step = 0; step <= steps; step++) {
+    const tried = step === 0 ? quiet : mix(quiet, ink, step * QUIET_STEP);
+    if (contrast(tried, ground) >= SHARE_CONTRAST.reference) return tried;
+  }
+  return ink;
+};
+
 // A look's inks for one card. The verse and the foot are measured together,
 // since one scrim runs under both.
 export const cardInk = (

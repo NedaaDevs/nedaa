@@ -141,14 +141,6 @@ export const ShareLookFamily = {
 } as const;
 export type ShareLookFamilyType = (typeof ShareLookFamily)[keyof typeof ShareLookFamily];
 
-// Nedaa's mark at the card's foot: the name line, the logo, or nothing.
-export const ShareMark = {
-  NAME: "name",
-  LOGO: "logo",
-  HIDDEN: "hidden",
-} as const;
-export type ShareMarkType = (typeof ShareMark)[keyof typeof ShareMark];
-
 // Highlight tag colours — each can be relabelled by the user (e.g. "Memorization").
 export const HighlightColor = {
   RED: "red",

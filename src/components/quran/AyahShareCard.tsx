@@ -1,18 +1,23 @@
-import { Image, Text as RNText } from "react-native";
-import { YStack } from "tamagui";
+import { Text as RNText } from "react-native";
+import { XStack, YStack } from "tamagui";
 import { useTranslation } from "react-i18next";
 
-import { Text } from "@/components/ui/text";
+import { BrandMark } from "@/components/ui/brand-mark";
+import { ARABIC_FACES, LATIN_FACES } from "@/constants/Fonts";
 import { MushafVersion, QuranThemeType } from "@/enums/quran";
-import { QURAN_THEME_COLORS, QURAN_TEXT_FONT, isDarkPaper } from "@/constants/Quran";
-import { metadataFontFamily } from "@/utils/surahName";
+import { QURAN_THEME_COLORS, QURAN_TEXT_FONT } from "@/constants/Quran";
+import { isArabicScript, metadataFontFamily } from "@/utils/surahName";
 import AyahImage from "@/components/quran/AyahImage";
+import { quietInk } from "@/utils/shareCard";
 
-// Use the mark variant that matches the share card's paper.
-const LOGO = {
-  light: require("../../../assets/images/ios-light.png"),
-  dark: require("../../../assets/images/ios-dark.png"),
-};
+export const AYAH_SHARE_PART = {
+  BRAND: "ayah-share-brand",
+  MARK: "ayah-share-mark",
+  TAGLINE: "ayah-share-tagline",
+} as const;
+
+/** The brand line, in points: it is a picture, so the reader's text size leaves it be. */
+const BRAND_LINE = { mark: 20, fontSize: 12, lineHeight: 20 } as const;
 
 interface AyahShareCardProps {
   version: MushafVersion;
@@ -30,7 +35,7 @@ interface AyahShareCardProps {
 const PADDING = 26;
 
 // The Mushaf share card: the verse as its edition's own lines on the reader's
-// paper, with the reference and an optional Nedaa logo. Hafs text stands in
+// paper, with the reference and an optional brand line. Hafs text stands in
 // while the edition image can't render. The verse and reference use raw RN
 // Text: the Quran and metadata faces are font families, not Tamagui tokens.
 const AyahShareCard = ({
@@ -48,7 +53,9 @@ const AyahShareCard = ({
   const { t } = useTranslation();
   const c = QURAN_THEME_COLORS[quranTheme];
   const ink = c.textTint ?? c.headerColor;
-  const dark = isDarkPaper(quranTheme);
+  const faces = isArabicScript() ? ARABIC_FACES : LATIN_FACES;
+  // The paper's quiet colour, lifted only as far as it must be to read.
+  const quiet = quietInk(c.pageNumberColor, ink, c.innerBackground);
 
   const verseText = (
     <RNText
@@ -92,29 +99,33 @@ const AyahShareCard = ({
         fallback={verseText}
       />
 
-      {/* Optional watermark: a restrained footer — hairline rule, small logomark,
-          and a muted uppercase attribution line (the "some text" carried on the
-          image when branding is on). */}
-      {includeLogo && (
-        <YStack alignItems="center" gap={8} marginTop={6}>
+      {/* The brand line: a hairline, then the mark and its line in the paper's
+          quiet ink. Decoration: the reference above already names the verse. */}
+      {includeLogo ? (
+        <YStack
+          testID={AYAH_SHARE_PART.BRAND}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          alignItems="center"
+          gap={10}
+          marginTop={4}>
           <YStack width={36} height={1} backgroundColor={c.frameColor} opacity={0.3} />
-          <YStack alignItems="center" gap={5}>
-            <Image
-              source={dark ? LOGO.dark : LOGO.light}
-              style={{ width: 24, height: 24 }}
-              resizeMode="contain"
-            />
-            <Text
-              fontSize={9}
-              fontWeight="700"
-              letterSpacing={1.2}
-              color={c.pageNumberColor}
-              style={{ textTransform: "uppercase" }}>
+          <XStack alignItems="center" gap={6}>
+            <BrandMark size={BRAND_LINE.mark} color={quiet} testID={AYAH_SHARE_PART.MARK} />
+            <RNText
+              testID={AYAH_SHARE_PART.TAGLINE}
+              allowFontScaling={false}
+              style={{
+                fontFamily: faces.regular,
+                fontSize: BRAND_LINE.fontSize,
+                lineHeight: BRAND_LINE.lineHeight,
+                color: quiet,
+              }}>
               {t("quran.share.tagline")}
-            </Text>
-          </YStack>
+            </RNText>
+          </XStack>
         </YStack>
-      )}
+      ) : null}
     </YStack>
   );
 };
