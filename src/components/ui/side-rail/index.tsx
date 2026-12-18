@@ -28,6 +28,7 @@ import { PaneWidthContext } from "@/contexts/PaneWidthContext";
 import { useRTL } from "@/contexts/RTLContext";
 import { OpeningTab, PlatformType, type OpeningTabValue } from "@/enums/app";
 import { useBarTabs } from "@/hooks/useBarTabs";
+import { DEVICE_CLASS, resolveDeviceClass } from "@/hooks/useDeviceClass";
 import { useFold } from "@/hooks/useFold";
 import { useHaptic } from "@/hooks/useHaptic";
 import { useScreenLive } from "@/hooks/useScreenLive";
@@ -130,12 +131,20 @@ type TabsBeside = { placement: TabPlacement };
 /** The tabs' placement, for the content they stand beside. */
 export const TabsBesideContext = createContext<TabsBeside | null>(null);
 
-type TabsRoomProps = { quran: boolean; children: ReactNode };
+type TabsRoomProps = { quran: boolean; pushed?: boolean; children: ReactNode };
 
 /** Gives content beside a rail the frame it leaves, so panes fit there. */
-export const TabsRoom = ({ quran, children }: TabsRoomProps) => {
-  const placement = useTabPlacement(quran);
-  const { width } = useWindowDimensions();
+export const TabsRoom = ({ quran, pushed = false, children }: TabsRoomProps) => {
+  const preferred = useTabPlacement(quran);
+  const window = useWindowDimensions();
+  // The system can keep its column on the outer display; a compact pushed page uses the full frame.
+  const placement =
+    pushed &&
+    preferred.place === TAB_PLACE.COLUMN &&
+    resolveDeviceClass(window) === DEVICE_CLASS.COMPACT
+      ? NONE
+      : preferred;
+  const { width } = window;
   const insets = useSafeAreaInsets();
   const beside = <TabsBesideContext value={{ placement }}>{children}</TabsBesideContext>;
   const outer = use(PaneWidthContext);
