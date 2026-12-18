@@ -71,7 +71,7 @@ const ReaderLibraryDrawer = forwardRef<ReaderLibraryDrawerHandle, ReaderLibraryD
     const libraryTab = useQuranStore((s) => s.libraryTab);
     const setLibraryTab = useQuranStore((s) => s.setLibraryTab);
 
-    // The root frame pads the side insets, so the drawer shares the room between them.
+    // The screen's edge pads the side insets, so the drawer shares the room between them.
     const drawerW = Math.min(
       Math.round((width - insets.left - insets.right) * WIDTH_FRACTION),
       MAX_WIDTH

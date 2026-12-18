@@ -184,6 +184,18 @@ describe("screen top edge", () => {
     }
   );
 
+  // A closed drawer waits off the screen's side, where Apple's column is.
+  it.each([
+    { ...BACK_DESTINATION.QURAN, clips: true },
+    { ...BACK_DESTINATION.HOME, clips: false },
+  ])("clips $route to its room: $clips", async ({ route, href, clips }) => {
+    await renderApp(href);
+
+    const [frame] = screen.getByTestId(screenTopEdgeId(route)).children;
+    if (typeof frame === "string") throw new Error("The edge holds text");
+    expect(StyleSheet.flatten(frame.props.style).overflow).toBe(clips ? "hidden" : undefined);
+  });
+
   // The tabs pad each tab, whatever Today draws.
   it("wraps no edge around the tabs", async () => {
     await renderApp(BACK_DESTINATION.ATHKAR.href);

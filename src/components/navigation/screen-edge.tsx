@@ -35,7 +35,9 @@ type EdgeProps = {
   children: ReactElement;
 };
 
-// One element in both states, so opening or padding never remounts the screen.
+// The same elements in every state, so opening or padding never remounts the
+// screen. A padded screen is clipped to its room: what it keeps off its side,
+// such as a closed drawer, stays out of the inset.
 const TopEdge = ({ route, open, fills = false, band, children }: EdgeProps) => {
   const { top, left, right } = useSafeAreaInsets();
   const { isRTL } = useRTL();
@@ -56,7 +58,9 @@ const TopEdge = ({ route, open, fills = false, band, children }: EdgeProps) => {
             ]
       }>
       <SideTabsRoomContext value={fills ? room : null}>
-        <UnderStatusBarContext value={open ? top : null}>{children}</UnderStatusBarContext>
+        <UnderStatusBarContext value={open ? top : null}>
+          <View style={fills ? styles.fill : styles.clip}>{children}</View>
+        </UnderStatusBarContext>
       </SideTabsRoomContext>
     </View>
   );
@@ -108,4 +112,7 @@ export const tabScreenLayout: TabScreenLayout = ({ route, children }) => {
   );
 };
 
-const styles = StyleSheet.create({ fill: { flex: 1 } });
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  clip: { flex: 1, overflow: "hidden" },
+});
