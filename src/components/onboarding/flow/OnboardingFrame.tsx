@@ -36,6 +36,8 @@ type Props = {
   onPrimary: () => void;
   onBack: () => void;
   onSkip: () => void;
+  /** A quiet line over the bottom bar, read before its buttons. */
+  footnote?: string;
   /** VoiceOver's magic tap while focus is anywhere inside the frame. */
   onMagicTap?: () => void;
   children: ReactNode;
@@ -54,6 +56,7 @@ export const OnboardingFrame = ({
   onPrimary,
   onBack,
   onSkip,
+  footnote,
   onMagicTap,
   children,
 }: Props) => {
@@ -123,6 +126,21 @@ export const OnboardingFrame = ({
       ) : null}
 
       <Box flex={1}>{children}</Box>
+
+      {footnote ? (
+        <SkyOccluder style={column}>
+          <Text
+            testID={ONBOARDING_PART.USAGE_LINE}
+            size="sm"
+            typography="body"
+            color="$mutedSky"
+            textAlign="center"
+            paddingHorizontal={SCREEN_GUTTER}
+            paddingTop="$2">
+            {footnote}
+          </Text>
+        </SkyOccluder>
+      ) : null}
 
       {chrome ? (
         <HStack

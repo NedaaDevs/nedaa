@@ -45,6 +45,7 @@ import { useLayoutFocus } from "@/hooks/useLayoutFocus";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
+import { useQuranReaderStore } from "@/stores/quranReader";
 import { waitForHydration } from "@/utils/storeHydration";
 import { isLargeOsTextActive } from "@/utils/textSizeOffer";
 
@@ -84,6 +85,8 @@ export const OnboardingFlow = ({ path, leaving = false }: Props) => {
   const setOnboardingCounted = useAppStore((state) => state.setOnboardingCounted);
   const setIsFirstRun = useAppStore((state) => state.setIsFirstRun);
   const setUpgradePath = useAppStore((state) => state.setUpgradePath);
+  const counting = usePreferencesStore((state) => state.shareUsageStats);
+  const seeUsageNote = useQuranReaderStore((state) => state.seeUsageNote);
   const haptic = useHaptic(HAPTIC_FEEDBACK.LIGHT);
   // Read once: an exit's write must not draw the flow again while it fades.
   // The upgrade path opens at its start each time.
@@ -136,6 +139,8 @@ export const OnboardingFlow = ({ path, leaving = false }: Props) => {
   const index = column ? resolveIndex(order, column, target) : -1;
   const current = column?.[index];
   const busy = current !== undefined && busyFor === current;
+  // The last step carries the line about counting; leaving from it marks it shown.
+  const usageLineShown = counting && current !== undefined && current === column?.at(-1);
   // Cleared on a step change: a returning step uses the frame's until it asks.
   if (primaryHiddenFor !== null && primaryHiddenFor !== current) setPrimaryHiddenFor(null);
   if (backFor !== null && backFor !== current) setBackFor(null);
@@ -199,6 +204,7 @@ export const OnboardingFlow = ({ path, leaving = false }: Props) => {
   const leave = () => {
     if (locked() || ending.current) return;
     ending.current = true;
+    if (usageLineShown) seeUsageNote();
     if (upgrading) setUpgradePath(UPGRADE_PATH_STATE.DONE);
     else setIsFirstRun(false);
   };
@@ -294,7 +300,8 @@ export const OnboardingFlow = ({ path, leaving = false }: Props) => {
           primaryLabel={ownPrimary?.label ?? t("onboarding.continue")}
           onPrimary={primary}
           onBack={back}
-          onSkip={skip}>
+          onSkip={skip}
+          footnote={usageLineShown ? t("onboarding.complete.usage") : undefined}>
           <StepTransition key={current} direction={direction} inPlace={!moved}>
             <Step {...stepProps} />
           </StepTransition>

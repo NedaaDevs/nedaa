@@ -84,6 +84,8 @@ export const ONBOARDING_PART = {
   BACK: "onboarding-back",
   PROGRESS: "onboarding-progress",
   PROGRESS_FILL: "onboarding-progress-fill",
+  /** The line about counting, over the last step's bottom bar. */
+  USAGE_LINE: "onboarding-usage-line",
   PREVIEW: "onboarding-preview",
   TRANSITION: "onboarding-transition",
   CHOOSE_CITY: "onboarding-choose-city",

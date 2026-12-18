@@ -1008,35 +1008,12 @@ describe("which screen opens with the new reader on", () => {
 });
 
 describe("the line about counting", () => {
-  const line = () => screen.queryByText(i18n.t("onboarding.complete.usage"));
-  const seen = () => useQuranReaderStore.getState().usageNoteSeen;
   const openPicker = async () => {
     useQuranStore.setState({ onboardingComplete: false, selectedVersion: null });
     useQuranReaderStore.setState({ engineEnabled: false });
     return renderWithTheme(<QuranScreen />);
   };
-
-  beforeEach(() => {
-    useQuranReaderStore.setState({ usageNoteSeen: false });
-    usePreferencesStore.setState({ shareUsageStats: true });
-  });
-
-  it.each([
-    ["the new reader", () => openReader(true)],
-    ["the Classic reader", () => openReader(false)],
-    ["the edition picker", openPicker],
-  ])("is on the first opening in %s, until OK", async (_, open) => {
-    await open();
-    expect(line()).toBeOnTheScreen();
-    expect(seen()).toBe(false);
-
-    await userEvent.press(screen.getByRole("button", { name: i18n.t("common.ok") }));
-
-    expect(line()).toBeNull();
-    expect(seen()).toBe(true);
-  });
-
-  it("is on the download screen, before the edition is in", async () => {
+  const openDownload = async () => {
     useQuranStore.setState({
       onboardingComplete: true,
       selectedVersion: MushafVersion.V2,
@@ -1047,21 +1024,22 @@ describe("the line about counting", () => {
       },
     });
     useQuranReaderStore.setState({ engineEnabled: false });
-    await renderWithTheme(<QuranScreen />);
+    return renderWithTheme(<QuranScreen />);
+  };
 
-    expect(screen.getByTestId("download-progress")).toBeOnTheScreen();
-    expect(line()).toBeOnTheScreen();
-  });
-
+  // Onboarding's last step carries it; the Quran tab never does.
   it.each([
-    ["was shown", () => useQuranReaderStore.setState({ usageNoteSeen: true })],
-    [
-      "does not apply, with counting off",
-      () => usePreferencesStore.setState({ shareUsageStats: false }),
-    ],
-  ])("stays away once it %s", async (_, arrange) => {
-    arrange();
-    await openReader(true);
-    expect(line()).toBeNull();
+    ["the new reader", () => openReader(true)],
+    ["the Classic reader", () => openReader(false)],
+    ["the edition picker", openPicker],
+    ["the download screen", openDownload],
+  ])("is not in %s, even when never shown", async (_, open) => {
+    useQuranReaderStore.setState({ usageNoteSeen: false });
+    usePreferencesStore.setState({ shareUsageStats: true });
+
+    await open();
+
+    expect(screen.queryByText(i18n.t("onboarding.complete.usage"))).toBeNull();
+    expect(useQuranReaderStore.getState().usageNoteSeen).toBe(false);
   });
 });

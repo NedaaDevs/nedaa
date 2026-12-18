@@ -77,7 +77,6 @@ import DownloadBanner from "@/components/quran/DownloadBanner";
 import DarkOfferBanner from "@/components/quran/DarkOfferBanner";
 import TextSizeControl from "@/components/quran/TextSizeControl";
 import HighlightLegend from "@/components/quran/HighlightLegend";
-import { UsageNote } from "@/components/quran/UsageNote";
 import SurahInfoCard from "@/components/quran/SurahInfoCard";
 import QuranSearchOverlay, { type QuranSearchHandle } from "@/components/quran/QuranSearchOverlay";
 import ReaderLibraryDrawer, {
@@ -931,12 +930,7 @@ const QuranBody = () => {
   );
 };
 
-/** The Quran in whichever state it opens, with the line about counting once. */
-const QuranScreen = () => (
-  <>
-    <QuranBody />
-    <UsageNote />
-  </>
-);
+/** The Quran in whichever state it opens. */
+const QuranScreen = () => <QuranBody />;
 
 export default QuranScreen;
