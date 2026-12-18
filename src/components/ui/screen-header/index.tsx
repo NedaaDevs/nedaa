@@ -18,10 +18,11 @@ import { VStack } from "@/components/ui/vstack";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { Pressable } from "@/components/ui/pressable";
-import { SCREEN_GUTTER, ScreenGutterContext } from "@/components/ui/screen-content";
+import { SCREEN_GUTTER, ScreenGutterContext, spaceWidth } from "@/components/ui/screen-content";
 import { centredAt, EXPANDED_WIDTH } from "@/components/ui/expanded";
 import { ListBesideContext, useBackBehind } from "@/components/ui/screen-header/useBackDestination";
-import { BackLink } from "@/components/ui/screen-header/back-link";
+import { BACK_LINK_START_MARGIN, BackLink } from "@/components/ui/screen-header/back-link";
+import { TopChrome } from "@/components/ui/top-chrome";
 import { useCountText } from "@/hooks/useRatioText";
 
 // Icons
@@ -196,7 +197,7 @@ export const ScreenHeader = ({
     // Both sides take the widest side's width, so the title sits in the centre.
     const side = Math.max(1, actions.length) * getTokenValue("$target", "size");
     return (
-      <HStack alignItems="center" paddingHorizontal="$stack" paddingVertical="$tight">
+      <TopChrome alignItems="center" gutter="$stack" paddingVertical="$tight" keepCentred>
         <Box width={side}>
           {hasBack && (
             <Pressable
@@ -221,7 +222,7 @@ export const ScreenHeader = ({
         <HStack width={side} justifyContent="flex-end">
           {buttons}
         </HStack>
-      </HStack>
+      </TopChrome>
     );
   }
 
@@ -236,7 +237,10 @@ export const ScreenHeader = ({
       {...(capped ? centredAt(EXPANDED_WIDTH.COLUMN) : undefined)}>
       {/* Beside another pane the top row stays, empty or not, so the titles line up. */}
       {(hasBack || actionRow || paired) && (
-        <HStack alignItems="center" minHeight="$target">
+        <TopChrome
+          alignItems="center"
+          minHeight="$target"
+          startOverhang={hasBack ? -spaceWidth(BACK_LINK_START_MARGIN) : 0}>
           {hasBack && <BackLink onPress={handleBack} label={backLabel} name={destinationName} />}
           {/* The back name gives way to the actions, never the reverse. */}
           {actionRow && (
@@ -244,7 +248,7 @@ export const ScreenHeader = ({
               {actionRow}
             </Box>
           )}
-        </HStack>
+        </TopChrome>
       )}
       <Text size="4xl" bold typography="title" color="$fg" accessibilityRole="header">
         {title}

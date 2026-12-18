@@ -11,7 +11,7 @@ import { FOCUS_COLUMN } from "@/components/athkar/session/FocusStage";
 import { SessionDone } from "@/components/athkar/session/SessionDone";
 import { SessionListSheet } from "@/components/athkar/session/SessionListSheet";
 import { Box } from "@/components/ui/box";
-import { HStack } from "@/components/ui/hstack";
+import { TopChrome } from "@/components/ui/top-chrome";
 import { ClaimSkyBodies } from "@/components/ui/sky-background/bodies";
 import { StatePanel } from "@/components/ui/state-panel";
 import { ATHKAR_TYPE } from "@/constants/Athkar";
@@ -52,7 +52,7 @@ export const ATHKAR_FOCUS_SCREEN_PART = {
 /** A state with no dhikr to touch: its content under the close control. */
 const Plain = ({ close, children }: { close: ReactNode; children: ReactNode }) => (
   <Box flex={1} paddingHorizontal="$3.5" {...FOCUS_COLUMN}>
-    <HStack justifyContent="flex-end">{close}</HStack>
+    <TopChrome justifyContent="flex-end">{close}</TopChrome>
     <Box flex={1} justifyContent="center">
       {children}
     </Box>

@@ -15,7 +15,7 @@ import {
 } from "@/components/athkar/session/FocusStage";
 import { SessionFigures } from "@/components/athkar/session/SessionFigures";
 import { Box } from "@/components/ui/box";
-import { HStack } from "@/components/ui/hstack";
+import { TopChrome } from "@/components/ui/top-chrome";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 import { SUBHA_STRING_KIND } from "@/constants/AthkarSubha";
@@ -35,13 +35,13 @@ export const SubhaFocus = ({ period, close, audio, ...rules }: AthkarFocusProps)
 
   return (
     <View style={styles.fill}>
-      <HStack alignItems="center" paddingHorizontal="$3.5" {...FOCUS_COLUMN}>
+      <TopChrome alignItems="center" gutter="$3.5" keepCentred {...FOCUS_COLUMN}>
         {audio}
         <Text flex={1} size="label" fontWeight="600" color="$mutedSky" textAlign="center">
           {period}
         </Text>
         {close}
-      </HStack>
+      </TopChrome>
       <FocusSurface stage={stage}>
         <FocusPlace stage={stage} testID={SUBHA_FOCUS_PART.PLACE} style={styles.place}>
           <VStack gap="$1" alignItems="center" paddingHorizontal="$5" {...FOCUS_COLUMN}>

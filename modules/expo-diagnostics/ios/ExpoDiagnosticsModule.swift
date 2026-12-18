@@ -1,5 +1,6 @@
 import ExpoModulesCore
 import MetricKit
+import UIKit
 
 // MetricKit subscriber must inherit NSObject (MXMetricManagerSubscriber refines NSObjectProtocol),
 // so it lives in its own NSObject class rather than on the Expo Module (a plain Swift class).
@@ -228,11 +229,60 @@ final class DiagnosticsInbox: NSObject, MXMetricManagerSubscriber {
   }
 }
 
+final class WindowControlProbeView: ExpoView {
+  let onClearanceChange = EventDispatcher()
+  private var geometryObservation: NSKeyValueObservation?
+  private var adaptedGuide: UILayoutGuide?
+  private var previousClearance: (left: CGFloat, right: CGFloat)?
+
+  required init(appContext: AppContext? = nil) {
+    super.init(appContext: appContext)
+    isUserInteractionEnabled = false
+    insetsLayoutMarginsFromSafeArea = false
+    layoutMargins = .zero
+  }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    geometryObservation = nil
+    adaptedGuide = nil
+    if #available(iOS 26.0, *),
+       traitCollection.userInterfaceIdiom == .pad,
+       let scene = window?.windowScene {
+      adaptedGuide = layoutGuide(for: .margins(cornerAdaptation: .horizontal))
+      geometryObservation = scene.observe(\.effectiveGeometry) { [weak self] _, _ in
+        DispatchQueue.main.async { [weak self] in
+          self?.setNeedsLayout()
+        }
+      }
+    }
+    setNeedsLayout()
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    var left: CGFloat = 0
+    var right: CGFloat = 0
+    if let adapted = adaptedGuide?.layoutFrame, bounds.width > 0 {
+      let ordinary = layoutMarginsGuide.layoutFrame
+      left = max(0, ceil(adapted.minX - ordinary.minX))
+      right = max(0, ceil(ordinary.maxX - adapted.maxX))
+    }
+    guard previousClearance?.left != left || previousClearance?.right != right else { return }
+    previousClearance = (left, right)
+    onClearanceChange(["left": left, "right": right])
+  }
+}
+
 public final class ExpoDiagnosticsModule: Module {
   private let inbox = DiagnosticsInbox()
 
   public func definition() -> ModuleDefinition {
     Name("ExpoDiagnostics")
+
+    View(WindowControlProbeView.self) {
+      Events("onClearanceChange")
+    }
 
     OnCreate {
       self.inbox.start()
