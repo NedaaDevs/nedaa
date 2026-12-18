@@ -46,7 +46,8 @@ public enum AlarmStopIntentHandler {
         plog.intent(
             "Stop intent ran in \(ProcessInfo.processInfo.processName): "
                 + "\(alarmId.prefix(8)) type=\(alarmType)")
-        log.intent("Stop intent: \(alarmId), type=\(alarmType), title=\(alarmTitle)")
+        // The title is left out of every log line: it can hold words the user chose.
+        log.intent("Stop intent: \(alarmId.prefix(8)), type=\(alarmType)")
 
         guard AlarmObserver.isLive(alarmId: alarmId) else {
             plog.intent("Stop intent for \(alarmId.prefix(8)) is stale, ignoring")

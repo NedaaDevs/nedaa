@@ -6,6 +6,20 @@ class PersistentLog {
     private let fileName = "alarm_debug.log"
     private let maxLines = 500
     private let queue = DispatchQueue(label: "dev.nedaa.app.persistentlog")
+    // Read back by a report in place of the file when the shared folder is missing.
+    static let missingFolderLine = "[shared folder missing: no native alarm log kept]"
+    // Read and set on `queue` only.
+    private var hasReportedMissingFolder = false
+
+    // Western digits and the Gregorian calendar whatever the phone's settings, so
+    // every line carries one dated shape, year included, for a reader to sort.
+    private static let timestampFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
+        return formatter
+    }()
 
     private func getLogPath() -> URL? {
         guard let directory = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupId) else {
@@ -14,14 +28,32 @@ class PersistentLog {
         return directory.appendingPathComponent(fileName)
     }
 
+    /// The log's path; a missing shared folder goes to the system log once per process,
+    /// since this file cannot hold it. Runs on `queue`.
+    private func logPathReportingMissingFolder() -> URL? {
+        if let path = getLogPath() { return path }
+        if !hasReportedMissingFolder {
+            hasReportedMissingFolder = true
+            if #available(iOS 14.0, *) {
+                NativeLogger.shared.alarmError("Shared folder missing: native alarm log not kept")
+            }
+        }
+        return nil
+    }
+
+    /// `domain=<d> code=<n>` of an error, for a log line. Its localized description
+    /// is left out: that is system text which can hold paths, file names and numbers.
+    static func errorCode(_ error: Error) -> String {
+        let nsError = error as NSError
+        return "domain=\(nsError.domain) code=\(nsError.code)"
+    }
+
     func write(_ category: String, _ message: String) {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "MM-dd HH:mm:ss.SSS"
-        let timestamp = formatter.string(from: Date())
+        let timestamp = Self.timestampFormatter.string(from: Date())
         let line = "[\(timestamp)][\(category)] \(message)\n"
 
         queue.async { [self] in
-            guard let path = getLogPath() else { return }
+            guard let path = logPathReportingMissingFolder() else { return }
 
             if FileManager.default.fileExists(atPath: path.path) {
                 // The throwing API: the legacy write raises an uncatchable
@@ -54,7 +86,7 @@ class PersistentLog {
 
     func read() -> String {
         return queue.sync {
-            guard let path = getLogPath() else { return "" }
+            guard let path = getLogPath() else { return Self.missingFolderLine }
             return (try? String(contentsOf: path, encoding: .utf8)) ?? ""
         }
     }
