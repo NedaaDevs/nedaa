@@ -107,6 +107,32 @@ describe("ReaderBottomSheet", () => {
     }
   });
 
+  it.each([true, false])(
+    "opens with focus on the asked target, else on close (asked=%s)",
+    async (asked) => {
+      const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent");
+      const title = createRef<HostInstance>();
+      try {
+        await renderWithTheme(
+          <ReaderBesidePanel
+            quranTheme={QuranTheme.NEDAA_LIGHT}
+            ink="#000"
+            onClose={jest.fn()}
+            initialFocus={asked ? title : undefined}>
+            <Text ref={title} accessibilityRole="header">
+              title
+            </Text>
+          </ReaderBesidePanel>
+        );
+        await fireEvent(screen.getByTestId(READER_PANEL_PART.SURFACE), "show");
+        expect(focus).toHaveBeenCalledTimes(1);
+        expect(focus.mock.calls[0][0] === title.current).toBe(asked);
+      } finally {
+        focus.mockRestore();
+      }
+    }
+  );
+
   it("fits its content when no size is named", async () => {
     await renderSheet();
     expect(sheet()).toMatchObject({ enableDynamicSizing: true });
