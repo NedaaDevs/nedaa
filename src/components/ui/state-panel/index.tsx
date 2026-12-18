@@ -1,4 +1,4 @@
-import { CircleAlert, Clock, Hourglass, Info, type LucideIcon } from "lucide-react-native";
+import { Check, CircleAlert, Clock, Hourglass, Info, type LucideIcon } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 
 import { Box } from "@/components/ui/box";
@@ -24,6 +24,7 @@ export const STATE_PANEL_ROOT_ID = "state-panel-root";
 /** Test ids for each kind's icon. */
 export const STATE_PANEL_ICON_ID: Record<StatePanelKind, string> = {
   [STATE_PANEL_KIND.LOADING]: "state-panel-icon-loading",
+  [STATE_PANEL_KIND.SUCCESS]: "state-panel-icon-success",
   [STATE_PANEL_KIND.UNAVAILABLE]: "state-panel-icon-unavailable",
   [STATE_PANEL_KIND.ERROR]: "state-panel-icon-error",
 };
@@ -34,11 +35,13 @@ type KindIcon = { icon: LucideIcon; color: string };
 // On a sheet all are amber: time for a wait or a gap, info for a failure.
 const KIND_ICON: Record<StatePanelVariant, Record<StatePanelKind, KindIcon>> = {
   [STATE_PANEL_VARIANT.CARD]: {
+    [STATE_PANEL_KIND.SUCCESS]: { icon: Check, color: "$success" },
     [STATE_PANEL_KIND.LOADING]: { icon: Hourglass, color: "$muted" },
     [STATE_PANEL_KIND.UNAVAILABLE]: { icon: Clock, color: "$warn" },
     [STATE_PANEL_KIND.ERROR]: { icon: CircleAlert, color: "$danger" },
   },
   [STATE_PANEL_VARIANT.FLAT]: {
+    [STATE_PANEL_KIND.SUCCESS]: { icon: Check, color: "$success" },
     [STATE_PANEL_KIND.LOADING]: { icon: Clock, color: "$warn" },
     [STATE_PANEL_KIND.UNAVAILABLE]: { icon: Clock, color: "$warn" },
     [STATE_PANEL_KIND.ERROR]: { icon: Info, color: "$warn" },
@@ -92,12 +95,18 @@ export const StatePanel = ({
   const message = t("a11y.sentences", { first: title, second: body });
   const { icon, color } = KIND_ICON[variant][kind];
   const look = LOOK[variant];
+  const success = kind === STATE_PANEL_KIND.SUCCESS;
   useIosAnnouncement(message);
   // A card on a screen draws the shared card; the flat one sits on its sheet.
   const Frame = variant === STATE_PANEL_VARIANT.CARD ? Card : VStack;
 
   return (
-    <Frame testID={STATE_PANEL_ROOT_ID} alignItems="center" gap="$1.5" {...look.frame}>
+    <Frame
+      testID={STATE_PANEL_ROOT_ID}
+      alignItems="center"
+      gap="$1.5"
+      {...look.frame}
+      {...(success && { paddingVertical: "$2" })}>
       {/* One announced message; the action stays reachable beside it. */}
       <VStack
         alignItems="center"
@@ -105,13 +114,23 @@ export const StatePanel = ({
         accessible
         accessibilityLabel={message}
         accessibilityLiveRegion="polite">
-        <Box testID={STATE_PANEL_ICON_ID[kind]} marginBottom={look.iconGap}>
+        <Box
+          testID={STATE_PANEL_ICON_ID[kind]}
+          marginBottom={look.iconGap}
+          {...(success && {
+            width: "$14",
+            height: "$14",
+            backgroundColor: "$successTint",
+            borderRadius: "$pill",
+            alignItems: "center",
+            justifyContent: "center",
+          })}>
           <Icon as={icon} color={color} {...look.icon} />
         </Box>
         <Text bold color="$fg" textAlign="center" {...look.title}>
           {title}
         </Text>
-        <Text size="sm" color="$muted" textAlign="center" {...look.body}>
+        <Text size="sm" color="$muted" textAlign="center" {...(!success && look.body)}>
           {body}
         </Text>
       </VStack>

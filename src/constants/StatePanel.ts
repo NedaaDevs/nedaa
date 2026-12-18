@@ -1,5 +1,6 @@
 /** Why a state panel stands in for content: a wait, a gap, or a failure. */
 export const STATE_PANEL_KIND = {
+  SUCCESS: "success",
   LOADING: "loading",
   UNAVAILABLE: "unavailable",
   ERROR: "error",

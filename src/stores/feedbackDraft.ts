@@ -1,20 +1,96 @@
 import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
 
-type FeedbackDraft = { message: string; contact: string };
+import {
+  FEEDBACK_AREA,
+  FEEDBACK_KIND,
+  parseFeedbackArea,
+  type FeedbackArea,
+  type FeedbackKind,
+} from "@/constants/Feedback";
+import { PERSIST_STORE } from "@/constants/logEvents/persist";
+import { seededStoreStorage } from "@/screenshot-mode/shotStorage";
+import { Report } from "@/types/feedback";
+import type { IssueCategory } from "@/utils/alarmReport";
+import { reportFailedRead, withPersistReadLog } from "@/utils/persistRead";
+
+type FeedbackDraft = {
+  kind: FeedbackKind | null;
+  area?: FeedbackArea;
+  alarmIssue?: IssueCategory;
+  message: string;
+  contact: string;
+  includeLog: boolean;
+};
 
 type FeedbackDraftState = {
   draft: FeedbackDraft;
-  setMessage: (message: string) => void;
-  setContact: (contact: string) => void;
+  seedPreset: (type: unknown, area: unknown) => void;
+  selectKind: (kind: FeedbackKind) => void;
+  selectArea: (area?: FeedbackArea) => void;
+  updateDraft: (
+    fields: Partial<Pick<FeedbackDraft, "message" | "contact" | "includeLog" | "alarmIssue">>
+  ) => void;
   clearSentDraft: (sent: FeedbackDraft) => void;
 };
 
-const EMPTY_DRAFT: FeedbackDraft = { message: "", contact: "" };
+const EMPTY_DRAFT: FeedbackDraft = { kind: null, message: "", contact: "", includeLog: false };
 
-/** Unsent text lives in memory across Feedback route visits. */
-export const useFeedbackDraftStore = create<FeedbackDraftState>()((set) => ({
-  draft: EMPTY_DRAFT,
-  setMessage: (message) => set(({ draft }) => ({ draft: { ...draft, message } })),
-  setContact: (contact) => set(({ draft }) => ({ draft: { ...draft, contact } })),
-  clearSentDraft: (sent) => set((state) => (state.draft === sent ? { draft: EMPTY_DRAFT } : state)),
-}));
+export const useFeedbackDraftStore = create<FeedbackDraftState>()(
+  persist(
+    (set, get) => ({
+      draft: EMPTY_DRAFT,
+      seedPreset: (type, area) => {
+        const { draft } = get();
+        if (draft.kind) return;
+        const kind = Object.values(FEEDBACK_KIND).find(
+          (value) => value === (type === Report.CRASH ? FEEDBACK_KIND.BUG : type)
+        );
+        if (!kind) return;
+        const bug = kind === FEEDBACK_KIND.BUG;
+        set({
+          draft: {
+            ...draft,
+            kind,
+            area: bug ? parseFeedbackArea(area) : undefined,
+            includeLog: bug,
+          },
+        });
+      },
+      selectKind: (kind) => {
+        const { draft } = get();
+        if (draft.kind === kind) return;
+        set({
+          draft: {
+            ...draft,
+            kind,
+            area: undefined,
+            alarmIssue: undefined,
+            includeLog: kind === FEEDBACK_KIND.BUG,
+          },
+        });
+      },
+      selectArea: (area) => {
+        const { draft } = get();
+        if (draft.area === area) return;
+        set({
+          draft: {
+            ...draft,
+            area,
+            alarmIssue: area === FEEDBACK_AREA.ALARMS ? draft.alarmIssue : undefined,
+          },
+        });
+      },
+      updateDraft: (fields) => set(({ draft }) => ({ draft: { ...draft, ...fields } })),
+      clearSentDraft: (sent) => {
+        if (get().draft === sent) set({ draft: EMPTY_DRAFT });
+      },
+    }),
+    withPersistReadLog({
+      name: PERSIST_STORE.FEEDBACK_DRAFT,
+      storage: createJSONStorage(seededStoreStorage),
+      partialize: ({ draft }) => ({ draft }),
+      onRehydrateStorage: reportFailedRead((): object => useFeedbackDraftStore.persist),
+    })
+  )
+);

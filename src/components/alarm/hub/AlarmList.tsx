@@ -310,7 +310,7 @@ export const AlarmList = () => {
                 key="report"
                 variant={LIST_ROW_VARIANT.GROUPED}
                 icon={MessageSquareWarning}
-                title={t("alarm.settings.reportProblem")}
+                title={t("feedback.reportProblem")}
                 onPress={() => {
                   hapticMedium();
                   // The form opens on a bug about the alarms; their details go

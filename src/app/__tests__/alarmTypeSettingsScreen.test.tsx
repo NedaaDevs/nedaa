@@ -706,7 +706,7 @@ describe("the editor beside the alarm list", () => {
   it("keeps feedback open when an earlier readiness check fails", async () => {
     await setWindow(WIDE);
     const app = await renderInRoot();
-    const report = await start().findByRole("button", { name: t("alarm.settings.reportProblem") });
+    const report = await start().findByRole("button", { name: t("feedback.reportProblem") });
     const read = later<AlarmPermission[]>();
     jest.mocked(readAlarmPermissions).mockReturnValueOnce(read.promise);
 

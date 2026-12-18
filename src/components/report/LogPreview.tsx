@@ -18,10 +18,11 @@ type Props = {
   onOpen?: () => Promise<unknown>;
   /** Scrolls the text in its own box; unset, it flows in the host's scroll. */
   bounded?: boolean;
+  expanded?: boolean;
 };
 
 /** A Preview toggle that shows the start of the log a report carries. */
-export const LogPreview = ({ body, onOpen, bounded = false }: Props) => {
+export const LogPreview = ({ body, onOpen, bounded = false, expanded = false }: Props) => {
   const { t } = useTranslation();
   const [shown, setShown] = useState(false);
   const label = t(shown ? "feedback.logs.hidePreview" : "feedback.logs.preview");
@@ -40,26 +41,28 @@ export const LogPreview = ({ body, onOpen, bounded = false }: Props) => {
   };
 
   const text =
-    shown && body !== undefined ? (
+    (expanded || shown) && body !== undefined ? (
       <Text size="xs" color="$typographySecondary">
-        {body.slice(0, LOG_PREVIEW_CHARS)}
+        {expanded ? body : body.slice(0, LOG_PREVIEW_CHARS)}
       </Text>
     ) : null;
 
   return (
     <>
-      <Pressable
-        onPress={toggle}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: shown }}
-        accessibilityLabel={label}
-        alignSelf="flex-start"
-        minHeight="$target"
-        justifyContent="center">
-        <Text size="xs" color="$accentPrimary">
-          {label}
-        </Text>
-      </Pressable>
+      {!expanded ? (
+        <Pressable
+          onPress={toggle}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: shown }}
+          accessibilityLabel={label}
+          alignSelf="flex-start"
+          minHeight="$target"
+          justifyContent="center">
+          <Text size="xs" color="$accentPrimary">
+            {label}
+          </Text>
+        </Pressable>
+      ) : null}
       {text && bounded ? (
         <ScrollView
           style={{ maxHeight: SCROLL_HEIGHT }}
