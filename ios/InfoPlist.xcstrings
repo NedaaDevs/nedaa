@@ -243,6 +243,18 @@
             "state" : "new",
             "value" : "Nedaa saves an ayah image to your photo library when you choose Save Image. It never sees your other photos."
           }
+        },
+        "ms" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nedaa menyimpan imej ayat ke pustaka foto anda apabila anda memilih Simpan Imej. Nedaa tidak melihat foto anda yang lain."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جب آپ \"تصویر محفوظ کریں\" منتخب کرتے ہیں تو نِداء آیت کی تصویر آپ کی فوٹو لائبریری میں محفوظ کرتا ہے۔ یہ آپ کی دوسری تصاویر نہیں دیکھتا۔"
+          }
         }
       }
     }
