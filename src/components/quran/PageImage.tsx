@@ -34,8 +34,12 @@ const PageImage = ({ version, page, screenWidth, availableHeight, quranTheme }: 
   const [sourceHeight, setSourceHeight] = useState(0);
 
   useEffect(() => {
-    Image.getSize(uri, (_w, h) => setSourceHeight(h));
-  }, [uri]);
+    Image.getSize(
+      uri,
+      (_w, h) => setSourceHeight(h),
+      () => logQuranDrawError(QuranDrawError.PAGE_IMAGE, page)
+    );
+  }, [uri, page]);
 
   const scale = screenWidth / IMAGE_SOURCE_WIDTH;
   const scaledPageHeight = sourceHeight > 0 ? Math.round(sourceHeight * scale) : availableHeight;

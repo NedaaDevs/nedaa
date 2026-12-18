@@ -5,9 +5,10 @@ import AyahImage from "@/components/quran/AyahImage";
 import LineImage from "@/components/quran/LineImage";
 import PageImage from "@/components/quran/PageImage";
 import { LOG_EVENT } from "@/constants/LogEvents";
-import { MushafVersion, QuranTheme } from "@/enums/quran";
+import { MushafImageType, MushafVersion, QuranTheme } from "@/enums/quran";
 import { QuranDrawError } from "@/enums/quranLogging";
 import { QuranContentDB } from "@/services/quran-content-db";
+import { QuranDownload } from "@/services/quran-download";
 import type { HostElement } from "@/test-helpers/text";
 import { AppLogger } from "@/utils/appLogger";
 
@@ -17,7 +18,7 @@ jest.mock("@/stores/quran", () => ({
 }));
 jest.mock("@/services/quran-content-db", () => ({ QuranContentDB: { getGlyphBounds: jest.fn() } }));
 jest.mock("@/services/quran-download", () => ({
-  QuranDownload: { getImageType: () => jest.requireActual("@/enums/quran").MushafImageType.LINE },
+  QuranDownload: { getImageType: jest.fn() },
 }));
 
 const props = { page: 42, version: MushafVersion.V1, quranTheme: QuranTheme.NEDAA_LIGHT };
@@ -26,6 +27,7 @@ const surah = 2;
 const ayah = 255;
 
 beforeEach(() => {
+  jest.mocked(QuranDownload.getImageType).mockReturnValue(MushafImageType.LINE);
   jest.spyOn(AppLogger, "event").mockImplementation(() => {
     throw new Error("log unavailable");
   });
@@ -96,3 +98,30 @@ it("logs the ayah image error callback", async () => {
   await screen.findByTestId("ayah-image-row");
   await expectError(QuranDrawError.AYAH_IMAGE, { surah, ayah });
 });
+
+it.each([QuranDrawError.PAGE_IMAGE, QuranDrawError.AYAH_IMAGE])(
+  "logs %s when page size lookup fails",
+  async (kind) => {
+    jest.spyOn(Image, "getSize").mockImplementation((_uri, _success, failure) => {
+      failure?.(new Error("file:///private/image.png"));
+      return Promise.resolve({ width: 0, height: 0 });
+    });
+    jest.mocked(QuranDownload.getImageType).mockReturnValue(MushafImageType.PAGE);
+    jest.mocked(QuranContentDB.getGlyphBounds).mockResolvedValue([]);
+    const isAyah = kind === QuranDrawError.AYAH_IMAGE;
+    await render(
+      isAyah ? (
+        <AyahImage {...props} surah={surah} ayah={ayah} maxWidth={320} fallback={null} />
+      ) : (
+        <PageImage {...props} screenWidth={100} availableHeight={200} />
+      )
+    );
+    expect(AppLogger.event).toHaveBeenCalledWith(LOG_EVENT.QURAN_DRAW_FAILED, {
+      kind,
+      page: props.page,
+      line: 0,
+      surah: isAyah ? surah : 0,
+      ayah: isAyah ? ayah : 0,
+    });
+  }
+);

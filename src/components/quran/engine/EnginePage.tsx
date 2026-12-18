@@ -369,7 +369,10 @@ const EnginePage = ({
               // A zoom moves the ink from under a screen reader's elements.
               zoomEnabled={!screenReader}
               onPageLoad={handleLoad}
-              onError={onLandingError}
+              onError={
+                onLandingError ??
+                (() => logQuranDrawError(QuranDrawError.ENGINE, page, landingAyah ?? undefined))
+              }
               onSwipe={handleSwipe}
               onDressChanged={onDressChanged ? (e) => onDressChanged(e.info) : undefined}
               onLayout={handleLayout}

@@ -1304,7 +1304,7 @@ describe("EngineData logging", () => {
     QuranDownloadStep.VERIFY,
     QuranDownloadStep.MARK,
   ])("logs failure at %s and keeps the engine in its normal error state", async (step) => {
-    const version = "v0.7.2";
+    const version = "V0.7.2";
     const data = engineDataFor(version);
     const { io, behaviour } = makeEngineIo();
     const failure = new Error("server returned HTTP 503");
@@ -1347,6 +1347,25 @@ describe("EngineData logging", () => {
     );
   });
 
+  it("records bytes on failure when the partial archive is outside the destination", async () => {
+    const data = engineDataFor("v0.7.2");
+    const { io } = makeEngineIo();
+    const transferred = 5;
+    jest.spyOn(io, "download").mockImplementation(({ onProgress }) => {
+      onProgress(null, transferred);
+      return { done: Promise.reject(new Error("network lost")), pause: jest.fn() };
+    });
+    const engine = createEngineData(io, sourceFor(data));
+
+    await engine.start();
+
+    expect(engine.snapshot().status).toBe(DownloadStatus.ERROR);
+    expect(AppLogger.event).toHaveBeenCalledWith(
+      LOG_EVENT.QURAN_DOWNLOAD_FAILED,
+      expect.objectContaining({ step: QuranDownloadStep.DOWNLOAD, bytes: transferred })
+    );
+  });
+
   it("reports a failed pause-state write without hiding the install error", async () => {
     const { io, behaviour } = makeEngineIo();
     behaviour.pauseNextDownload = true;
@@ -1373,6 +1392,7 @@ describe("EngineData logging", () => {
       LOG_EVENT.QURAN_DOWNLOAD_PAUSED,
       expect.objectContaining({
         step: QuranDownloadStep.DOWNLOAD,
+        bytes: 5,
         expected_bytes: data.pages.bytes,
       })
     );

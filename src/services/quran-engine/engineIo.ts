@@ -55,8 +55,7 @@ export const expoEngineIo: EngineIo = {
     const options: DownloadTaskOptions = {
       headers: { "User-Agent": getUserAgent() },
       onProgress: ({ bytesWritten, totalBytes }) => {
-        const fraction = downloadFraction(bytesWritten, totalBytes);
-        if (fraction !== null) onProgress(fraction);
+        onProgress(downloadFraction(bytesWritten, totalBytes), bytesWritten);
       },
     };
     const fresh = () => {
@@ -75,6 +74,7 @@ export const expoEngineIo: EngineIo = {
         } catch {
           // Paused: keep the partial file. A stale state starts over, empty.
           if (handle.paused) return resumeState;
+          onProgress(null, 0);
           task = fresh();
           handle.task = task;
           file = await task.downloadAsync();

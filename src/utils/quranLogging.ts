@@ -60,7 +60,7 @@ export const logQuranDownload = (
   } = {}
 ): void => {
   try {
-    const parts = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?$/.exec(version);
+    const parts = /^[vV]?(\d+)(?:\.(\d+))?(?:\.(\d+))?$/.exec(version);
     AppLogger.event(event, {
       kind,
       asset,
