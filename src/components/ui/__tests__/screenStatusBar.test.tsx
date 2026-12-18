@@ -1,7 +1,8 @@
 // Load the app layout before the router test library installs its animation mock.
 import { rootScreenLayout } from "@/components/navigation/screen-edge";
+import { useLayoutEffect } from "react";
 import { Platform, Text } from "react-native";
-import { StatusBar } from "expo-status-bar";
+import { StatusBar, type StatusBarProps } from "expo-status-bar";
 import { router, Stack } from "expo-router";
 import { Tabs } from "expo-router/js-tabs";
 import { act, renderRouter } from "expo-router/testing-library";
@@ -169,6 +170,39 @@ describe("ScreenStatusBar on Android", () => {
       hidden: true,
       style: BRIGHTNESS.LIGHT,
     });
+  });
+
+  // The tabs keep the reader mounted; the bar it hid belongs to the next screen.
+  it.each([
+    {
+      over: "another tab",
+      leave: () => router.navigate(BACK_DESTINATION.HOME.href),
+      back: () => router.navigate(BACK_DESTINATION.QURAN.href),
+    },
+    {
+      over: "a page over the tabs",
+      leave: () => router.push(ALARM_SCREEN_PATH.COMPLETE),
+      back: () => router.back(),
+    },
+  ])("gives the bar back to $over, and takes it again on return", async ({ leave, back }) => {
+    const live = new Set<StatusBarProps>();
+    jest.mocked(StatusBar).mockImplementation((props) => {
+      useLayoutEffect(() => {
+        live.add(props);
+        return () => void live.delete(props);
+      });
+      return <></>;
+    });
+    const hides = () => [...live].some((props) => props.hidden);
+    await renderApp(BACK_DESTINATION.QURAN.href);
+    expect(hides()).toBe(true);
+
+    await act(() => leave());
+    expect(hides()).toBe(false);
+
+    await act(() => back());
+    expect(hides()).toBe(true);
+    jest.mocked(StatusBar).mockImplementation(() => <></>);
   });
 });
 

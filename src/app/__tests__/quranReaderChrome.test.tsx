@@ -1228,11 +1228,17 @@ describe("reader bar tools beside the page", () => {
         const layout = resolveLayout.mock.results.at(-1)?.value;
         expect(layoutCall).toMatchObject(window);
         if (engine) {
-          const placement = enginePlace.mock.calls.findLast(
+          const placed = enginePlace.mock.calls.findLastIndex(
             ([input]) =>
               input.frame.width === measured.width && input.frame.height === measured.height
           );
-          const page = engineFrame.mock.results.at(-1)?.value;
+          const placement = enginePlace.mock.calls[placed];
+          // The measured frame's own page: the bars size one from the window too.
+          const place = Object.entries(enginePlace.mock.results[placed]?.value ?? {});
+          const sized = engineFrame.mock.calls.findLastIndex(([input]) =>
+            place.every(([key, value]) => Reflect.get(input, key) === value)
+          );
+          const page = engineFrame.mock.results[sized]?.value;
           expect(placement?.[0]).toMatchObject({
             frame: measured,
             bottomInset: PROOF_INSETS.bottom,

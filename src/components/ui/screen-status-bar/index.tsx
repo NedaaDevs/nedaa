@@ -1,6 +1,7 @@
 import { createContext, use, useId, useLayoutEffect, useState, type ReactNode } from "react";
 import { Platform } from "react-native";
 import { StatusBar } from "expo-status-bar";
+import { useIsFocused } from "expo-router";
 import { NavigationContext } from "expo-router/react-navigation";
 
 import { useBrightness } from "@/components/ui/theme-color";
@@ -59,6 +60,10 @@ type Props = {
   hidden?: boolean;
 };
 
+// Every <StatusBar> mounted counts, and a tab stays mounted behind the others.
+const FocusedStatusBar = (props: Bar) =>
+  useIsFocused() ? <StatusBar animated {...props} /> : null;
+
 // A focused screen claims its route's bar before paint and gives it back on
 // blur or unmount. <StatusBar> serves Android and a modal over the screen.
 export const ScreenStatusBar = ({ style, hidden = false }: Props) => {
@@ -82,7 +87,12 @@ export const ScreenStatusBar = ({ style, hidden = false }: Props) => {
     };
   }, [owner, navigation, id, barStyle, hidden]);
 
-  return <StatusBar animated hidden={hidden} style={barStyle} />;
+  // The app's own bar, under every route, has no focus to lose.
+  return navigation ? (
+    <FocusedStatusBar hidden={hidden} style={barStyle} />
+  ) : (
+    <StatusBar animated hidden={hidden} style={barStyle} />
+  );
 };
 
 // An iOS Modal has its own view controller, which shows the RN bar once that
