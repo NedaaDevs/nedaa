@@ -49,7 +49,10 @@ export const FocusCountdown = ({ paused = false, layout = FOCUS_LAYOUT.ROW }: Pr
   // In a row, name and figure share a baseline and the figure wraps under
   // when short of room; centred, the four lines stack.
   return (
-    <VStack testID={FOCUS_COUNTDOWN_PART.ROOT} alignItems={centred ? "center" : undefined}>
+    <VStack
+      testID={FOCUS_COUNTDOWN_PART.ROOT}
+      maxWidth="100%"
+      alignItems={centred ? "center" : undefined}>
       <Text
         size="md"
         typography="helper"
@@ -60,6 +63,7 @@ export const FocusCountdown = ({ paused = false, layout = FOCUS_LAYOUT.ROW }: Pr
       </Text>
       <HStack
         testID={FOCUS_COUNTDOWN_PART.ROW}
+        maxWidth="100%"
         flexDirection={centred ? "column" : "row"}
         flexWrap={centred ? "nowrap" : "wrap"}
         alignItems={centred ? "center" : "baseline"}
@@ -68,6 +72,7 @@ export const FocusCountdown = ({ paused = false, layout = FOCUS_LAYOUT.ROW }: Pr
         rowGap={centred ? "$0" : "$1"}>
         <VStack
           testID={FOCUS_COUNTDOWN_PART.NAME}
+          maxWidth="100%"
           flexGrow={centred ? 0 : 1}
           flexShrink={0}
           alignItems={align}>
@@ -78,6 +83,8 @@ export const FocusCountdown = ({ paused = false, layout = FOCUS_LAYOUT.ROW }: Pr
               typography="display"
               color="$fg"
               flexShrink={1}
+              numberOfLines={1}
+              adjustsFontSizeToFit
               textAlign={textAlign}>
               {name}
             </Text>

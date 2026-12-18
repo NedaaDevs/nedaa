@@ -12,7 +12,7 @@ import { APP_STATE } from "@/constants/AppState";
 import { FOCUS_LAYOUT } from "@/constants/Countdown";
 import { RAMADAN_MONTH } from "@/constants/Hijri";
 import { OTHER_TIMING, PRAYER_ID } from "@/constants/Prayer";
-import { TextSize } from "@/enums/app";
+import { AppLocale, TextSize } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { usePreferencesStore } from "@/stores/preferences";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
@@ -20,6 +20,7 @@ import { renderWithTheme } from "@/test-helpers/theme";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 import { controlProblems } from "@/test-helpers/controls";
 import { fontSizeOf, lineRatioOf } from "@/test-helpers/text";
+import { PHONE, setWindow } from "@/test-helpers/window";
 
 /** Wednesday 23 September 2026; the 25th is a Friday. */
 const day = (date: string): DayPrayerTimes => ({
@@ -196,6 +197,29 @@ describe("FocusCountdown", () => {
     expect(flipButton().props.accessibilityHint).toBe(name("a11y.today.flipHint"));
   });
 
+  it.each(Object.values(FOCUS_LAYOUT))(
+    "requests a single fitting line at 320 dp in the %s layout",
+    async (layout) => {
+      const language = i18n.language;
+      await setWindow({ ...PHONE, width: 320 });
+      try {
+        for (const locale of [AppLocale.EN, AppLocale.AR]) {
+          await act(() => i18n.changeLanguage(locale));
+          const view = await renderAt("2026-09-23", "18:10", { layout });
+          const prayer = within(screen.getByTestId(FOCUS_COUNTDOWN_PART.NAME)).getByText(
+            name("prayerTimes.maghrib")
+          );
+          expect(prayer).toHaveProp("numberOfLines", 1);
+          expect(prayer).toHaveProp("adjustsFontSizeToFit", true);
+          await view.unmount();
+        }
+      } finally {
+        await act(() => i18n.changeLanguage(language));
+        await setWindow(PHONE);
+      }
+    }
+  );
+
   // For a while after its time comes in, the prayer is named and counted up from.
   it("stays on a prayer just come in, as the current one, counting up", async () => {
     await renderAt("2026-09-23", "15:32");
@@ -289,15 +313,6 @@ describe("FocusCountdown", () => {
     expect(lineRatioOf(named)).toBeGreaterThanOrEqual(ROLE_RATIO.display);
   });
 
-  // Beside the countdown a long name has little room; it wraps.
-  it("lets a long name wrap, never truncating", async () => {
-    await renderAt("2026-09-23", "14:02");
-    const named = screen.getByText(name("prayerTimes.asr"));
-
-    expect(named).toHaveStyle({ flexShrink: 1 });
-    expect(named.props.numberOfLines).toBeUndefined();
-  });
-
   it("sets the figure to balance the name, its words at reading size", async () => {
     await renderAt("2026-09-23", "14:02");
 
@@ -351,15 +366,18 @@ describe("FocusCountdown", () => {
       expect(screen.queryAllByText(since, hidden)).toHaveLength(0);
     });
 
-    // A long name wraps under itself; neither it nor the figure shrinks away.
-    it.each(Object.values(TextSize))("at text size %s never clips the name", async (textSize) => {
-      usePreferencesStore.setState({ textSize });
-      await renderAt("2026-09-23", "14:02", { layout: FOCUS_LAYOUT.CENTRED });
-      const named = screen.getByText(name("prayerTimes.asr"));
+    it.each(Object.values(TextSize))(
+      "at text size %s fits the name without shrinking the figure",
+      async (textSize) => {
+        usePreferencesStore.setState({ textSize });
+        await renderAt("2026-09-23", "14:02", { layout: FOCUS_LAYOUT.CENTRED });
+        const named = screen.getByText(name("prayerTimes.asr"));
 
-      expect(named.props.numberOfLines).toBeUndefined();
-      expect(screen.getByTestId(FOCUS_COUNTDOWN_PART.FIGURE)).toHaveStyle({ flexShrink: 0 });
-    });
+        expect(named).toHaveProp("numberOfLines", 1);
+        expect(named).toHaveProp("adjustsFontSizeToFit", true);
+        expect(screen.getByTestId(FOCUS_COUNTDOWN_PART.FIGURE)).toHaveStyle({ flexShrink: 0 });
+      }
+    );
 
     it("gives every control a role, a name and a 44pt target", async () => {
       await renderAt("2026-09-23", "14:02", { layout: FOCUS_LAYOUT.CENTRED });
