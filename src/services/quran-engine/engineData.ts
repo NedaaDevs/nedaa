@@ -11,9 +11,9 @@ import {
 import { expoEngineIo } from "@/services/quran-engine/engineIo";
 import { getEngineSource, type EngineSource } from "@/services/quran-engine/engineManifest";
 import type { QuranEngineData, QuranEngineZip } from "@/types/quran";
-import { AppLogger } from "@/utils/appLogger";
-
-const log = AppLogger.create("quran-engine");
+import { LOG_EVENT } from "@/constants/LogEvents";
+import { QuranDownloadAsset, QuranDownloadKind, QuranDownloadStep } from "@/enums/quranLogging";
+import { logQuranDownload } from "@/utils/quranLogging";
 
 type InstallInfo = {
   progress: number;
@@ -139,6 +139,15 @@ const parseJson = (text: string | null): unknown => {
     return null;
   }
 };
+
+const logEngineFailure = (step: QuranDownloadStep, error?: unknown, version?: string) =>
+  logQuranDownload(
+    LOG_EVENT.QURAN_DOWNLOAD_FAILED,
+    QuranDownloadKind.ENGINE,
+    QuranDownloadAsset.ENGINE,
+    step,
+    { version, error }
+  );
 
 export const createEngineData = (
   io: EngineIo,
@@ -292,12 +301,11 @@ export const createEngineData = (
   };
 
   // Each removal on its own, so one that throws leaves the rest to run.
-  const tidy = (what: string, removal: () => void): void => {
+  const tidy = (removal: () => void): void => {
     try {
       removal();
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      log.w("Install", `Engine leftover ${what} not removed: ${message}`);
+      logEngineFailure(QuranDownloadStep.CLEANUP, error);
     }
   };
 
@@ -322,16 +330,16 @@ export const createEngineData = (
   // only when it reads as a data version.
   const removeOtherVersions = (keep: string[], replaced?: string): void => {
     if (replaced && !keep.some((k) => sameVersion(replaced, k))) {
-      tidy(replaced, () => io.remove(dirOf(replaced)));
+      tidy(() => io.remove(dirOf(replaced)));
     }
-    tidy("version list", () => {
+    tidy(() => {
       const names = io.listFolders(root);
       // Listed under its own name, a kept folder is apart from its variants.
       const kept = (name: string) =>
         keep.some((k) => name === k || (!names.includes(k) && sameVersion(name, k)));
       for (const name of names) {
         if (kept(name) || !isSafeDataVersion(name)) continue;
-        tidy(name, () => io.remove(dirOf(name)));
+        tidy(() => io.remove(dirOf(name)));
       }
     });
   };
@@ -363,8 +371,8 @@ export const createEngineData = (
     const replaced = asideDir(ASIDE.REPLACED, version);
     const clear = () => {
       io.remove(stagedUri);
-      tidy("staging", () => io.remove(staging));
-      tidy("replaced", () => io.remove(replaced));
+      tidy(() => io.remove(staging));
+      tidy(() => io.remove(replaced));
     };
     // A release staged for a version no longer installed replaces nothing.
     if (readMarker()?.dataVersion !== version) {
@@ -387,11 +395,10 @@ export const createEngineData = (
       }
       clear();
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      log.w("Install", `Engine release not swapped in: ${message}`);
+      logEngineFailure(QuranDownloadStep.MOVE, error, version);
       // The installed files come back; the staged release tries next launch.
       if (!io.exists(dir) && io.exists(replaced)) {
-        tidy("installed folder", () => io.renameFolder(replaced, version));
+        tidy(() => io.renameFolder(replaced, version));
       }
     }
   };
@@ -403,7 +410,7 @@ export const createEngineData = (
     const waiting = staged ? prefixes.map((p) => `${p}${staged.dataVersion}`) : [];
     for (const name of io.listFolders(root)) {
       if (waiting.includes(name) || !prefixes.some((p) => name.startsWith(p))) continue;
-      tidy(name, () => io.remove(`${root}/${name}`));
+      tidy(() => io.remove(`${root}/${name}`));
     }
   };
 
@@ -414,9 +421,9 @@ export const createEngineData = (
   const tidyOnLaunch = (): void => {
     if (tidied) return;
     tidied = true;
-    tidy("new marker", finishMarker);
-    tidy("staged release", swapStaged);
-    tidy("aside folders", removeStrayAsides);
+    tidy(finishMarker);
+    tidy(swapStaged);
+    tidy(removeStrayAsides);
     const marker = readMarker();
     if (marker && filesPresent(marker)) removeOtherVersions([marker.dataVersion]);
   };
@@ -436,18 +443,31 @@ export const createEngineData = (
     // A release of the installed version stages beside its folder.
     let staging: string | null = null;
     let release: string | null = null;
+    let logStep: QuranDownloadStep = QuranDownloadStep.SOURCE;
+    let logVersion: string | undefined;
+    let expectedBytes = 0;
+    let bytes = 0;
+    const report = (event: Parameters<typeof logQuranDownload>[0], error?: unknown) =>
+      logQuranDownload(event, QuranDownloadKind.ENGINE, QuranDownloadAsset.ENGINE, logStep, {
+        version: logVersion,
+        bytes,
+        expectedBytes,
+        error,
+      });
     try {
       tidyOnLaunch();
       marker = readMarker();
       installed = marker && filesPresent(marker) ? marker.dataVersion : null;
       const source = await getSource();
       if (!source) {
-        log.w("Install", "No engine data published");
+        report(LOG_EVENT.QURAN_DOWNLOAD_FAILED);
         await status();
         return;
       }
       const zip = source.data.pages;
       const version = source.data.dataVersion;
+      logVersion = version;
+      expectedBytes = zip.bytes;
       const zipPath = zipUri(version);
       release = releaseOf(source.data);
       if (installed && (waitsForLaunch(version, installed) || isStaged(source.data))) {
@@ -464,6 +484,7 @@ export const createEngineData = (
       }
       if (resume?.byReader) tapped = true;
 
+      logStep = QuranDownloadStep.VERIFY;
       const steps = planEngineInstall({
         marker,
         wanted: version,
@@ -499,6 +520,8 @@ export const createEngineData = (
             waitAgain();
             return;
           }
+          logStep = QuranDownloadStep.DOWNLOAD;
+          report(resume ? LOG_EVENT.QURAN_DOWNLOAD_RESUMED : LOG_EVENT.QURAN_DOWNLOAD_PROGRESS);
           downloading = true;
           active = io.download({
             url: source.zipUrl(zip),
@@ -518,27 +541,38 @@ export const createEngineData = (
               byReader: tapped,
               task: pausedAt,
             };
+            logStep = QuranDownloadStep.WRITE_RESUME;
             io.writeText(resumeUri, JSON.stringify(next));
+            logStep = QuranDownloadStep.DOWNLOAD;
+            report(LOG_EVENT.QURAN_DOWNLOAD_PAUSED);
             set({}, installed ? complete(EngineUpdate.WAITING) : incomplete(DownloadStatus.PAUSED));
             return;
           }
+          logStep = QuranDownloadStep.VERIFY;
           io.remove(resumeUri);
           if (!(await zipVerified(zipPath, zip))) {
             io.remove(zipPath);
             throw new Error("Downloaded zip failed its checksum");
           }
         } else if (step === EngineInstallStep.UNZIP) {
+          logStep = QuranDownloadStep.UNZIP;
+          bytes = zip.bytes;
+          report(LOG_EVENT.QURAN_DOWNLOAD_PROGRESS);
           // These files supersede a staged release; its record goes first.
           io.remove(stagedUri);
           if (staging) io.remove(staging);
           await io.unzip(zipPath, dir);
         } else if (step === EngineInstallStep.VERIFY) {
+          logStep = QuranDownloadStep.VERIFY;
+          report(LOG_EVENT.QURAN_DOWNLOAD_PROGRESS);
           if (!(await verifyFiles(zip, dir))) {
             // A bad file means a bad zip: start again from the network.
             io.remove(zipPath);
             throw new Error("Installed file failed its checksum");
           }
         } else if (step === EngineInstallStep.MARK) {
+          logStep = QuranDownloadStep.MARK;
+          report(LOG_EVENT.QURAN_DOWNLOAD_PROGRESS);
           const next = {
             dataVersion: version,
             installedAt: Date.now(),
@@ -560,24 +594,25 @@ export const createEngineData = (
       }
       brokenDownloads = { release: "", count: 0 };
       set({ progress: 1, dataVersion: version, byReader: false }, complete());
-      log.i("Install", `Engine pages ${version} installed`);
+      logStep = QuranDownloadStep.COMPLETE;
+      report(LOG_EVENT.QURAN_DOWNLOAD_PROGRESS);
+      logStep = QuranDownloadStep.CLEANUP;
       // Leftovers only: the new data is in place whatever happens here. The
       // folder this launch reads from stays until the next launch.
-      tidy("zip", () => io.remove(zipPath));
+      tidy(() => io.remove(zipPath));
       const inUse = served;
       removeOtherVersions(inUse ? [version, inUse] : [version], marker?.dataVersion);
     } catch (error) {
       active = null;
-      const message = error instanceof Error ? error : undefined;
       if (committed) {
-        log.w("Install", `Engine leftovers not removed: ${message?.message ?? ""}`);
+        report(LOG_EVENT.QURAN_DOWNLOAD_FAILED, error);
         set({ progress: 1, dataVersion: wanted, byReader: false }, complete());
         return;
       }
       // A new marker goes only when it is this install's own; one a launch
       // could not move may be the only whole marker. A staged release writes
       // none, so a marker of its version is the installed one.
-      tidy("new marker", () => {
+      tidy(() => {
         const next = parseMarker(nextMarkerUri);
         if (!next || (!staging && next.dataVersion === wanted)) io.remove(nextMarkerUri);
       });
@@ -587,9 +622,9 @@ export const createEngineData = (
       }
       if (staging) {
         const dir = staging;
-        tidy("staging", () => io.remove(dir));
+        tidy(() => io.remove(dir));
       }
-      log.e("Install", "Engine pages failed", message);
+      report(LOG_EVENT.QURAN_DOWNLOAD_FAILED, error);
       if (installed) {
         // The installed pages stay. A download that broke off waits for the
         // network; a bad file waits for the next launch.

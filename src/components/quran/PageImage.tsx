@@ -3,6 +3,7 @@ import { Image, ImageStyle, View } from "react-native";
 import { Paths } from "expo-file-system";
 
 import { DownloadStatus, MushafVersion, QuranThemeType } from "@/enums/quran";
+import { logQuranDrawError, QuranDrawError } from "@/utils/quranLogging";
 import {
   QURAN_THEME_COLORS,
   IMAGE_SOURCE_WIDTH,
@@ -58,7 +59,12 @@ const PageImage = ({ version, page, screenWidth, availableHeight, quranTheme }: 
 
   return (
     <View style={containerStyle}>
-      <Image source={{ uri }} style={imageStyle} fadeDuration={0} />
+      <Image
+        source={{ uri }}
+        style={imageStyle}
+        fadeDuration={0}
+        onError={() => logQuranDrawError(QuranDrawError.PAGE_IMAGE, page)}
+      />
     </View>
   );
 };

@@ -3,6 +3,7 @@ import { Image, ImageStyle, View } from "react-native";
 import { Paths } from "expo-file-system";
 
 import { DownloadStatus, MushafVersion, QuranThemeType } from "@/enums/quran";
+import { logQuranDrawError, QuranDrawError } from "@/utils/quranLogging";
 import { QURAN_THEME_COLORS, isColoredVersion, quranImageDirSegment } from "@/constants/Quran";
 import { useQuranStore } from "@/stores/quran";
 
@@ -52,7 +53,13 @@ const LineImage = ({
 
   return (
     <View style={containerStyle}>
-      <Image source={{ uri }} style={imageStyle} resizeMode="cover" fadeDuration={0} />
+      <Image
+        source={{ uri }}
+        style={imageStyle}
+        resizeMode="cover"
+        fadeDuration={0}
+        onError={() => logQuranDrawError(QuranDrawError.LINE_IMAGE, page, { line })}
+      />
     </View>
   );
 };

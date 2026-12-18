@@ -17,6 +17,7 @@ import {
 import { GestureDetector } from "react-native-gesture-handler";
 
 import { VStack } from "@/components/ui/vstack";
+import { logQuranDrawError, QuranDrawError } from "@/utils/quranLogging";
 import EngineAyahElements from "@/components/quran/engine/EngineAyahElements";
 import EngineAyahMarks from "@/components/quran/engine/EngineAyahMarks";
 import EnginePageRunningHead from "@/components/quran/engine/EnginePageRunningHead";
@@ -262,7 +263,16 @@ const EnginePage = ({
   const tajweed = useEngineTajweed({ page, viewRef, loadedPage, tone, scheme });
   useLandingShift({ viewRef, page, loadedPage, ayah: landingAyah, onShift: onLandingShift });
   // A page that fails to load has no line for a landing to wait on.
-  const onLandingError = landingAyah && onLandingShift ? () => onLandingShift(null) : undefined;
+  const onLandingError =
+    landingAyah && onLandingShift
+      ? () => {
+          logQuranDrawError(QuranDrawError.ENGINE, page, {
+            surah: landingAyah.surah,
+            ayah: landingAyah.ayah,
+          });
+          onLandingShift(null);
+        }
+      : undefined;
   const pressOpen = ayahPress.press != null;
   useEffect(() => {
     if (!pressOpen) return;

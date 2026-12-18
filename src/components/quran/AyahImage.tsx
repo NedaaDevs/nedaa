@@ -3,6 +3,7 @@ import { Image, View } from "react-native";
 import { Paths } from "expo-file-system";
 
 import { DownloadStatus, MushafImageType, MushafVersion, QuranThemeType } from "@/enums/quran";
+import { logQuranDrawError, QuranDrawError } from "@/utils/quranLogging";
 import {
   IMAGE_SOURCE_WIDTH,
   IMAGE_SOURCE_LINE_HEIGHT,
@@ -119,6 +120,7 @@ const AyahImage = ({
                     ? `${Paths.document.uri}quran/${dirSegment}/pages/${pad3(page)}.png`
                     : `${Paths.document.uri}quran/${dirSegment}/lines/${pad3(page)}/${pad3(run.line)}.png`,
                 }}
+                onError={() => logQuranDrawError(QuranDrawError.AYAH_IMAGE, page, { surah, ayah })}
                 fadeDuration={0}
                 tintColor={tintColor}
                 style={{

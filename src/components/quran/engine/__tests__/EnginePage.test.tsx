@@ -1,3 +1,6 @@
+import { LOG_EVENT } from "@/constants/LogEvents";
+import { QuranDrawError } from "@/enums/quranLogging";
+import { AppLogger } from "@/utils/appLogger";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { DEFAULTS } from "@quran.ws/qvp-react-native";
 import { State } from "react-native-gesture-handler";
@@ -353,7 +356,10 @@ describe("EnginePage", () => {
 });
 
 describe("EnginePage asked to place a landing", () => {
-  it("reports no line when its page fails to load", async () => {
+  it("reports no line when its page fails to load, even if logging throws", async () => {
+    const log = jest.spyOn(AppLogger, "event").mockImplementationOnce(() => {
+      throw new Error("log unavailable");
+    });
     // The page never answers the measure, so only the failure can report.
     qvpApi.ayahs.mockReturnValue(new Promise(() => {}));
     const onLandingShift = jest.fn();
@@ -367,6 +373,14 @@ describe("EnginePage asked to place a landing", () => {
     const view = screen.getByTestId("qvp-page-view");
     await act(async () => view.props.onError({ message: "no page data" }));
     expect(onLandingShift.mock.calls).toEqual([[null]]);
+    expect(log).toHaveBeenCalledWith(LOG_EVENT.QURAN_DRAW_FAILED, {
+      kind: QuranDrawError.ENGINE,
+      page: 5,
+      line: 0,
+      surah: 2,
+      ayah: 30,
+    });
+    log.mockRestore();
   });
 
   it("listens for no failure when no landing waits on it", async () => {

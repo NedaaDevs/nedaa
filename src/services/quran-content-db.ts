@@ -19,7 +19,9 @@ import { writeFileSync } from "@/utils/writeFileSync";
 import { closeForReplacement, createUnclosedConnections } from "@/utils/closeDatabase";
 import type { AyahRef } from "@/utils/mushafAddress";
 
-const log = AppLogger.create("quran-content-db");
+import { LOG_EVENT } from "@/constants/LogEvents";
+import { QuranDownloadAsset, QuranDownloadKind, QuranDownloadStep } from "@/enums/quranLogging";
+import { logQuranDownload } from "@/utils/quranLogging";
 
 // Read-only Quran content: the CDN-downloaded `quran.db` (ayah text + surah/
 // division metadata + mutashabihat) and the per-version `bounds-*.db` (glyph
@@ -112,84 +114,101 @@ const getTargetDir = async (): Promise<Directory> => {
   return targetDir;
 };
 
+const logContentFileCheck = (step: QuranDownloadStep, present: boolean, entries = 0): void => {
+  try {
+    AppLogger.event(LOG_EVENT.QURAN_CONTENT_FILE_CHECK, { step, present, entries });
+  } catch {
+    // Diagnostics cannot interrupt an install.
+  }
+};
+
 // Download the manifest's content zip and install `quran.db` under `destName`
 // (the live name for a first install, the staging name for a background update).
 // The version marker is written only after a verified move, so an interrupted
 // download is never stamped "installed".
-// Correlates concurrent/retried install attempts in logs.
-let installSeq = 0;
-
 const installContentDb = async (
   content: ContentManifest,
   targetDir: Directory,
   destName: string
 ): Promise<void> => {
-  const seq = ++installSeq;
-  log.i(
-    "Content",
-    `#${seq} downloading content DB v${content.content.version} → ${destName} (dir=${targetDir.uri})`
-  );
-  // Cache staging is scoped to destName so a foreground install (quran.db) and a
-  // background update (quran.db.next) never share the zip/extract dir — otherwise
-  // one's extractDir.delete() yanks the file the other is mid-move(), corrupting
-  // the install (java.nio NoSuchFileException).
-  const slug = destName.replace(/[^a-zA-Z0-9]/g, "_");
-  const zipFile = new File(Paths.cache, `quran-content-${slug}.zip`);
-  if (zipFile.exists) zipFile.delete();
-  const downloaded = await new DownloadTask(content.url, zipFile, {
-    headers: { "User-Agent": getUserAgent() },
-  }).downloadAsync();
-  if (!downloaded) throw new Error("[QuranContentDB] content DB download failed");
+  let step: QuranDownloadStep = QuranDownloadStep.DOWNLOAD;
+  let bytes = 0;
+  const report = (event: Parameters<typeof logQuranDownload>[0], error?: unknown) =>
+    logQuranDownload(event, QuranDownloadKind.CONTENT, QuranDownloadAsset.CONTENT, step, {
+      version: content.content.version,
+      bytes,
+      expectedBytes: content.content.bytes,
+      error,
+    });
 
-  const extractDir = new Directory(Paths.cache, `quran-content-${slug}`);
-  if (extractDir.exists) extractDir.delete();
-  extractDir.create({ intermediates: true });
-  await unzip(zipFile.uri, extractDir.uri);
+  try {
+    report(LOG_EVENT.QURAN_DOWNLOAD_PROGRESS);
+    // Cache staging is scoped to destName so a foreground install (quran.db) and a
+    // background update (quran.db.next) never share the zip/extract dir — otherwise
+    // one's extractDir.delete() yanks the file the other is mid-move(), corrupting
+    // the install (java.nio NoSuchFileException).
+    const slug = destName.replace(/[^a-zA-Z0-9]/g, "_");
+    const zipFile = new File(Paths.cache, `quran-content-${slug}.zip`);
+    if (zipFile.exists) zipFile.delete();
+    const downloaded = await new DownloadTask(content.url, zipFile, {
+      headers: { "User-Agent": getUserAgent() },
+    }).downloadAsync();
+    if (!downloaded) throw new Error("[QuranContentDB] content DB download failed");
 
-  const extracted = new File(extractDir, QURAN_DB_NAME);
-  if (!extracted.exists || extracted.size === 0) {
-    throw new Error("[QuranContentDB] content zip missing quran.db");
+    step = QuranDownloadStep.UNZIP;
+    report(LOG_EVENT.QURAN_DOWNLOAD_PROGRESS);
+    const extractDir = new Directory(Paths.cache, `quran-content-${slug}`);
+    if (extractDir.exists) extractDir.delete();
+    extractDir.create({ intermediates: true });
+    await unzip(zipFile.uri, extractDir.uri);
+
+    step = QuranDownloadStep.VERIFY;
+    const extracted = new File(extractDir, QURAN_DB_NAME);
+    if (!extracted.exists || extracted.size === 0) {
+      throw new Error("[QuranContentDB] content zip missing quran.db");
+    }
+    bytes = Number(extracted.size);
+    logContentFileCheck(step, targetDir.exists);
+    step = QuranDownloadStep.MOVE;
+    report(LOG_EVENT.QURAN_DOWNLOAD_PROGRESS);
+
+    const destFile = new File(targetDir, destName);
+    const destVersion = new File(targetDir, `${destName}.version`);
+    if (destFile.exists) destFile.delete();
+    const wal = new File(targetDir, `${destName}-wal`);
+    const shm = new File(targetDir, `${destName}-shm`);
+    if (wal.exists) wal.delete();
+    if (shm.exists) shm.delete();
+    await extracted.move(destFile);
+    logContentFileCheck(step, destFile.exists);
+    step = QuranDownloadStep.VERIFY;
+
+    // Verify the file landed before stamping the version marker — a stamped-but-
+    // missing DB is the state that can't self-recover. Existence only: File.size can
+    // read null on a freshly-moved handle even when the bytes are present, so it's not
+    // a reliable signal here. A truncated/corrupt DB is caught at open by the
+    // integrity probe, which triggers the recovery wipe.
+    const landed = new File(targetDir, destName);
+    if (!landed.exists) {
+      const entries = targetDir.exists ? targetDir.list().length : 0;
+      logContentFileCheck(step, destFile.exists, entries);
+      throw new Error("[QuranContentDB] content DB missing after install");
+    }
+
+    step = QuranDownloadStep.MARK;
+    if (destVersion.exists) destVersion.delete();
+    destVersion.create();
+    writeFileSync(destVersion, content.content.version);
+
+    step = QuranDownloadStep.CLEANUP;
+    zipFile.delete();
+    extractDir.delete();
+    step = QuranDownloadStep.COMPLETE;
+    report(LOG_EVENT.QURAN_DOWNLOAD_PROGRESS);
+  } catch (error) {
+    report(LOG_EVENT.QURAN_DOWNLOAD_FAILED, error);
+    throw error;
   }
-  log.i("Content", `#${seq} extracted ${extracted.size}B, target dir exists=${targetDir.exists}`);
-
-  const destFile = new File(targetDir, destName);
-  const destVersion = new File(targetDir, `${destName}.version`);
-  if (destFile.exists) destFile.delete();
-  const wal = new File(targetDir, `${destName}-wal`);
-  const shm = new File(targetDir, `${destName}-shm`);
-  if (wal.exists) wal.delete();
-  if (shm.exists) shm.delete();
-  await extracted.move(destFile);
-  log.i("Content", `#${seq} moved → dest exists=${destFile.exists}`);
-
-  // Verify the file landed before stamping the version marker — a stamped-but-
-  // missing DB is the state that can't self-recover. Existence only: File.size can
-  // read null on a freshly-moved handle even when the bytes are present, so it's not
-  // a reliable signal here. A truncated/corrupt DB is caught at open by the
-  // integrity probe, which triggers the recovery wipe.
-  const landed = new File(targetDir, destName);
-  if (!landed.exists) {
-    // Diagnose where the move actually left things before failing.
-    const names = targetDir.exists
-      ? targetDir
-          .list()
-          .map((e) => e.uri.split("/").pop())
-          .join(", ")
-      : "<target dir missing>";
-    log.e(
-      "Content",
-      `#${seq} landed missing — destFile.exists=${destFile.exists} target dir: [${names}]`
-    );
-    throw new Error("[QuranContentDB] content DB missing after install");
-  }
-
-  if (destVersion.exists) destVersion.delete();
-  destVersion.create();
-  writeFileSync(destVersion, content.content.version);
-
-  zipFile.delete();
-  extractDir.delete();
-  log.i("Content", `#${seq} installed content DB v${content.content.version} → ${destName}`);
 };
 
 // Swap a previously-staged background update into place. Safe to call only before
@@ -213,7 +232,13 @@ const applyStagedUpdate = (targetDir: Directory): void => {
   versionFile.create();
   writeFileSync(versionFile, version);
   stagedVersion.delete();
-  log.i("Content", `Applied staged content DB update v${version}`);
+  logQuranDownload(
+    LOG_EVENT.QURAN_DOWNLOAD_PROGRESS,
+    QuranDownloadKind.CONTENT,
+    QuranDownloadAsset.CONTENT,
+    QuranDownloadStep.MOVE,
+    { version }
+  );
 };
 
 const getInstalledContentVersion = (targetDir: Directory): string | null => {
@@ -233,7 +258,13 @@ const ensureInstalledDbForOpen = async (): Promise<void> => {
   const installed = getInstalledContentVersion(targetDir);
 
   if (!mustDownloadBeforeOpen(targetFile.exists, installed)) {
-    log.d("Content", `content DB v${installed} present`);
+    logQuranDownload(
+      LOG_EVENT.QURAN_DOWNLOAD_PROGRESS,
+      QuranDownloadKind.CONTENT,
+      QuranDownloadAsset.CONTENT,
+      QuranDownloadStep.READ_INSTALLED,
+      { version: installed ?? "" }
+    );
     return;
   }
 
@@ -241,7 +272,12 @@ const ensureInstalledDbForOpen = async (): Promise<void> => {
   if (!content) {
     // Offline with the DB already installed → use it; otherwise fail loudly.
     if (targetFile.exists) {
-      log.d("Content", "No manifest; using installed content DB");
+      logQuranDownload(
+        LOG_EVENT.QURAN_DOWNLOAD_PROGRESS,
+        QuranDownloadKind.CONTENT,
+        QuranDownloadAsset.CONTENT,
+        QuranDownloadStep.SOURCE
+      );
       return;
     }
     throw new Error("[QuranContentDB] No content manifest and no installed DB");
@@ -264,10 +300,22 @@ const checkForContentUpdate = async (): Promise<void> => {
     const content = await QuranManifestService.getContent();
     if (!content || !needsContentUpdate(installed, content.content.version)) return;
 
-    log.i("Content", `Staging background update v${installed} → v${content.content.version}`);
+    logQuranDownload(
+      LOG_EVENT.QURAN_DOWNLOAD_PROGRESS,
+      QuranDownloadKind.CONTENT,
+      QuranDownloadAsset.CONTENT,
+      QuranDownloadStep.INSTALL,
+      { version: content.content.version }
+    );
     await installContentDb(content, targetDir, STAGING_NAME);
   } catch (error) {
-    log.e("Content", "Background content update failed", error as Error);
+    logQuranDownload(
+      LOG_EVENT.QURAN_DOWNLOAD_FAILED,
+      QuranDownloadKind.CONTENT,
+      QuranDownloadAsset.CONTENT,
+      QuranDownloadStep.SOURCE,
+      { error }
+    );
   } finally {
     updateCheckInFlight = false;
   }
@@ -310,14 +358,35 @@ const recoverContentDb = async (opened: SQLite.SQLiteDatabase | null): Promise<v
 
     // A mapped WAL index makes deletion unsafe.
     if (await unclosedContent.closeAll(opened)) {
-      log.w("Open", "recovery wipe begin");
+      logQuranDownload(
+        LOG_EVENT.QURAN_DOWNLOAD_PROGRESS,
+        QuranDownloadKind.CONTENT,
+        QuranDownloadAsset.CONTENT,
+        QuranDownloadStep.CLEANUP
+      );
       removeContentFiles(targetDir, CONTENT_DB_FILES);
-      log.w("Open", "recovery wipe done — retry re-downloads");
+      logQuranDownload(
+        LOG_EVENT.QURAN_DOWNLOAD_PROGRESS,
+        QuranDownloadKind.CONTENT,
+        QuranDownloadAsset.CONTENT,
+        QuranDownloadStep.CLEANUP
+      );
     } else {
-      log.w("Open", "recovery wipe skipped — connection still open");
+      logQuranDownload(
+        LOG_EVENT.QURAN_DOWNLOAD_FAILED,
+        QuranDownloadKind.CONTENT,
+        QuranDownloadAsset.CONTENT,
+        QuranDownloadStep.CLEANUP
+      );
     }
   } catch (error) {
-    log.e("Open", "Recovery wipe failed", error as Error);
+    logQuranDownload(
+      LOG_EVENT.QURAN_DOWNLOAD_FAILED,
+      QuranDownloadKind.CONTENT,
+      QuranDownloadAsset.CONTENT,
+      QuranDownloadStep.CLEANUP,
+      { error }
+    );
   }
 };
 
@@ -336,7 +405,13 @@ const openContentDb = (
       return opened;
     } catch (error) {
       quranDbReady = false;
-      log.e("Open", "Error opening quran.db", error as Error);
+      logQuranDownload(
+        LOG_EVENT.QURAN_DOWNLOAD_FAILED,
+        QuranDownloadKind.CONTENT,
+        QuranDownloadAsset.CONTENT,
+        QuranDownloadStep.OPEN,
+        { error }
+      );
       try {
         await handleFailure(opened);
       } finally {
@@ -412,7 +487,13 @@ const openBoundsDb = (version: MushafVersion): Promise<SQLite.SQLiteDatabase> =>
           );
         } catch (error) {
           boundsDbMap.delete(version);
-          log.e("Bounds", `Error opening bounds-${version}.db`, error as Error);
+          logQuranDownload(
+            LOG_EVENT.QURAN_DOWNLOAD_FAILED,
+            version,
+            QuranDownloadAsset.META,
+            QuranDownloadStep.OPEN,
+            { error }
+          );
           throw error;
         }
       })()
@@ -448,9 +529,15 @@ const closeBoundsDb = async (version: MushafVersion): Promise<boolean> => {
 // An absent or table-less bounds DB means no geometry, not a failed render. Sits
 // outside cachedRead so the empty result is not cached.
 const boundsFallback =
-  <T>(label: string) =>
+  <T>(version: MushafVersion) =>
   (error: unknown): T[] => {
-    log.w("Bounds", `${label} unavailable: ${(error as Error)?.message ?? error}`);
+    logQuranDownload(
+      LOG_EVENT.QURAN_DOWNLOAD_FAILED,
+      version,
+      QuranDownloadAsset.META,
+      QuranDownloadStep.VERIFY,
+      { error }
+    );
     return [];
   };
 
@@ -472,7 +559,7 @@ const getLineMetadata = (version: MushafVersion, page: number): Promise<LineMeta
       surahNumber: row.surah_number,
       surahName: row.surah_name,
     }));
-  }).catch(boundsFallback<LineMetadata>(`line metadata p${page}`));
+  }).catch(boundsFallback<LineMetadata>(version));
 
 const getMarkerBounds = (version: MushafVersion, page: number): Promise<GlyphBound[]> =>
   cachedRead(`mb:${version}:${page}`, async () => {
@@ -506,7 +593,7 @@ const getMarkerBounds = (version: MushafVersion, page: number): Promise<GlyphBou
       height: row.height,
       isMarker: true,
     }));
-  }).catch(boundsFallback<GlyphBound>(`marker bounds p${page}`));
+  }).catch(boundsFallback<GlyphBound>(version));
 
 const getGlyphBounds = (version: MushafVersion, page: number): Promise<GlyphBound[]> =>
   cachedRead(`gb:${version}:${page}`, async () => {
@@ -538,7 +625,7 @@ const getGlyphBounds = (version: MushafVersion, page: number): Promise<GlyphBoun
       height: row.height,
       isMarker: row.is_marker === 1,
     }));
-  }).catch(boundsFallback<GlyphBound>(`glyph bounds p${page}`));
+  }).catch(boundsFallback<GlyphBound>(version));
 
 // An ayah's word glyphs (no ayah-end marker) in global reading order
 // (page → line → position). Each carries its canonical QPC wordIndex — the same
@@ -582,7 +669,7 @@ const getAyahWordGlyphs = (
       height: row.height,
       isMarker: row.is_marker === 1,
     }));
-  }).catch(boundsFallback<GlyphBound>(`ayah word glyphs ${surah}:${ayah}`));
+  }).catch(boundsFallback<GlyphBound>(version));
 
 const getSurahForPage = async (version: MushafVersion, page: number): Promise<string> => {
   try {
@@ -593,7 +680,13 @@ const getSurahForPage = async (version: MushafVersion, page: number): Promise<st
     );
     return result?.surah_name ?? "";
   } catch (error) {
-    log.w("Bounds", `surah name p${page} unavailable: ${(error as Error)?.message ?? error}`);
+    logQuranDownload(
+      LOG_EVENT.QURAN_DOWNLOAD_FAILED,
+      version,
+      QuranDownloadAsset.META,
+      QuranDownloadStep.VERIFY,
+      { error }
+    );
     return "";
   }
 };
@@ -929,7 +1022,13 @@ const getAyahTajweed = async (
     const palette = await getTajweedPalette(version);
     return [...indices].map((index) => ({ index, hex: palette.get(index) ?? "#888888" }));
   } catch (error) {
-    log.w("Tajweed", `rule palette lookup failed: ${(error as Error)?.message ?? error}`);
+    logQuranDownload(
+      LOG_EVENT.QURAN_DOWNLOAD_FAILED,
+      version,
+      QuranDownloadAsset.META,
+      QuranDownloadStep.VERIFY,
+      { error }
+    );
     return [];
   }
 };
