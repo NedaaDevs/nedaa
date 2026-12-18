@@ -133,7 +133,7 @@ const ActionButton = ({ action }: { action: ScreenHeaderAction }) => {
           borderColor="$accentText"
           alignItems="center"
           justifyContent="center">
-          <Text size="xs" fontWeight="600" color="$accentText" fontVariant={["tabular-nums"]}>
+          <Text size="xs" fontWeight="600" color="$accentText" fontVariant={["tabular-nums"]} glyph>
             {countText(action.count)}
           </Text>
         </Box>

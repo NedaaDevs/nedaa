@@ -36,7 +36,7 @@ export const SurahMedallion = ({ surah, active = false }: Props) => {
         <Rect {...square} />
         <Rect {...square} transform={`rotate(45, ${SIZE / 2}, ${SIZE / 2})`} />
       </Svg>
-      <Text size="helper" fontWeight="600" color="$fg" numeric>
+      <Text size="helper" fontWeight="600" color="$fg" numeric glyph>
         {formatNumberToLocale(String(surah))}
       </Text>
     </VStack>

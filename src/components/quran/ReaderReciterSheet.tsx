@@ -170,7 +170,7 @@ export const ReaderReciterSheet = ({
                         alignItems="center"
                         justifyContent="center"
                         backgroundColor="$backgroundInteractive">
-                        <Text size="lg" fontWeight="700" color="$typography">
+                        <Text size="lg" fontWeight="700" color="$typography" glyph>
                           {name.charAt(0)}
                         </Text>
                       </VStack>

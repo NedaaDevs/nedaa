@@ -24,7 +24,7 @@ export const ReciterMark = ({ name, size }: Props) => (
     flexShrink={0}
     accessibilityElementsHidden
     importantForAccessibility="no-hide-descendants">
-    <Text fontSize={Math.round(size * LETTER_SCALE)} fontWeight="600" color="$accent">
+    <Text fontSize={Math.round(size * LETTER_SCALE)} fontWeight="600" color="$accent" glyph>
       {Array.from(name.trim())[0] ?? ""}
     </Text>
   </VStack>
