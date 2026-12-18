@@ -73,6 +73,7 @@
         "NSMicrophoneUsageDescription": "Nedaa does not use the microphone.",
         "NSAlarmKitUsageDescription": "Nedaa needs alarm access to wake you for Fajr and Friday prayers.",
         "NSLocationWhenInUseUsageDescription": "Nedaa uses your location while you use the app to find your city, its prayer times and the Qibla direction.",
+        "NSPhotoLibraryAddUsageDescription": "Nedaa saves an ayah image to your photo library when you choose Save Image. It never sees your other photos.",
         "NSLocationAlwaysAndWhenInUseUsageDescription": "Nedaa uses your location to find your city and its prayer times.",
         "NSLocationAlwaysUsageDescription": "Nedaa uses your location to find your city and its prayer times.",
         "UIBackgroundModes": ["audio", "fetch", "remote-notification"],

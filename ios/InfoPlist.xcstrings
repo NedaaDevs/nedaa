@@ -227,6 +227,24 @@
           }
         }
       }
+    },
+    "NSPhotoLibraryAddUsageDescription" : {
+      "comment" : "Privacy - Photo Library Additions Usage Description",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يحفظ نِداء صورة الآية في مكتبة الصور عند اختيار \"حفظ الصورة\"، ولا يطّلع على صورك الأخرى."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Nedaa saves an ayah image to your photo library when you choose Save Image. It never sees your other photos."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

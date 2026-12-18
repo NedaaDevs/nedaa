@@ -113,6 +113,8 @@
     <string>Nedaa does not use the microphone.</string>
     <key>NSMotionUsageDescription</key>
     <string>Nedaa does not use motion data.</string>
+    <key>NSPhotoLibraryAddUsageDescription</key>
+    <string>Nedaa saves an ayah image to your photo library when you choose Save Image. It never sees your other photos.</string>
     <key>NSSupportsLiveActivities</key>
     <true/>
     <key>NSUserActivityTypes</key>
