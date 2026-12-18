@@ -106,7 +106,12 @@ import type { Athkar } from "@/types/athkar";
 import { PLAYER_STATE } from "@/types/athkar-audio";
 import { getTodayInt } from "@/utils/athkar";
 import { timestampToDateInt } from "@/utils/date";
+import { WINDOW_CONTROL_PROBE_ID } from "@/test-helpers/windowControlProbe";
 /* eslint-enable import/first */
+
+jest.mock("@/components/ui/top-chrome/window-control-probe", () =>
+  jest.requireActual("@/test-helpers/windowControlProbe")
+);
 
 // A whole screen laid out on every window can pass the default timeout.
 jest.setTimeout(20_000);
@@ -588,6 +593,34 @@ describe.each([AppDirection.LTR, AppDirection.RTL])("Focus on every window, %s",
     wear(null);
     await setWindow(PHONE);
   });
+
+  it.each([ATHKAR_LOOK.CLASSIC, ATHKAR_LOOK.HORIZON, ATHKAR_LOOK.SUBHA, null])(
+    "clears the close target (look %s)",
+    async (look) => {
+      const finished = look === null;
+      wear(look);
+      if (finished) seed({ counts: allDone });
+      await renderFocus(isRTL);
+      const clearance = 96;
+      const width = 408;
+      await fireEvent(screen.getByTestId(WINDOW_CONTROL_PROBE_ID), "clearanceChange", {
+        nativeEvent: { left: isRTL ? clearance : 0, right: isRTL ? 0 : clearance },
+      });
+      const layout = await layOutHost(screen.container, {
+        width,
+        direction,
+        errata: YOGA_ERRATA.REACT_NATIVE,
+      });
+      const target = layout.span(close());
+      expect(target.width).toBeGreaterThanOrEqual(44);
+      expect(close()).toHaveStyle({ minHeight: 44 });
+      expect(isRTL ? target.left : width - target.left - target.width).toBeGreaterThanOrEqual(
+        clearance + (finished ? ROW_PAD : 0)
+      );
+      await userEvent.press(close());
+      expect(mockBack).toHaveBeenCalledTimes(1);
+    }
+  );
 
   it("keeps a finished session and its way out in the column", async () => {
     seed({ counts: allDone });

@@ -2,7 +2,7 @@ import type { ReactElement } from "react";
 import { Text, View } from "react-native";
 import { Settings } from "lucide-react-native";
 import { router, Stack, Tabs, usePathname } from "expo-router";
-import { userEvent } from "@testing-library/react-native";
+import { fireEvent, userEvent } from "@testing-library/react-native";
 import { act, renderRouter, screen, within } from "expo-router/testing-library";
 
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
@@ -24,6 +24,12 @@ import { YOGA_ERRATA, layOutHost } from "@/test-helpers/yogaPlacement";
 import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
 import { countText } from "@/utils/digits";
+
+import { WINDOW_CONTROL_PROBE_ID } from "@/test-helpers/windowControlProbe";
+
+jest.mock("@/components/ui/top-chrome/window-control-probe", () =>
+  jest.requireActual("@/test-helpers/windowControlProbe")
+);
 
 const TITLE = "Alarm settings";
 const SUBTITLE = "Sounds, challenges and snooze";
@@ -381,6 +387,71 @@ describe("ScreenHeader", () => {
           .map((node) => node.props.accessibilityLabel ?? node.props.children);
 
         expect(names).toEqual(order);
+      }
+    );
+
+    const clearance = 96;
+    const windowWidth = 408;
+    const EDGES = [
+      { left: clearance, right: 0 },
+      { left: 0, right: clearance },
+      { left: 0, right: 0 },
+    ];
+    const AVOIDANCE_CASES = VARIANTS.flatMap((variant) =>
+      DIRECTIONS.flatMap((direction) => EDGES.map((edges) => ({ variant, direction, ...edges })))
+    );
+
+    it.each(AVOIDANCE_CASES)(
+      "$variant clears physical edges ($direction, left $left, right $right)",
+      async ({ variant, direction, left, right }) => {
+        const onPress = jest.fn();
+        await renderApp(
+          <ScreenHeader
+            title={TITLE}
+            variant={variant}
+            back={{ onPress, name: TITLE }}
+            actions={variant === "bar" ? actionsOf(1) : undefined}
+          />,
+          BACK_DESTINATION.SETTINGS_ALARM.href,
+          direction === AppDirection.RTL
+        );
+        const probe = screen.getByTestId(WINDOW_CONTROL_PROBE_ID);
+        const backName = i18n.t("a11y.backTo", { screen: TITLE });
+        const controls = screen.getAllByRole("button");
+        const layout = () =>
+          layOutHost(screen.container, {
+            width: windowWidth,
+            direction,
+            errata: YOGA_ERRATA.REACT_NATIVE,
+          });
+        const baseline = await layout();
+        const probeSpan = baseline.span(probe);
+        const row = probe.parent!;
+        const before = baseline.content(row);
+        await fireEvent(probe, "clearanceChange", { nativeEvent: { left, right } });
+
+        const placed = await layout();
+        const room = placed.content(row);
+        const minX = probeSpan.left + left;
+        const maxX = probeSpan.left + probeSpan.width - right;
+        expect(room.left).toBeGreaterThanOrEqual(minX);
+        expect(room.left + room.width).toBeLessThanOrEqual(maxX);
+        for (const control of controls) {
+          const target = placed.span(control);
+          expect(target.width).toBeGreaterThanOrEqual(44);
+          expect(target.left).toBeGreaterThanOrEqual(minX);
+          expect(target.left + target.width).toBeLessThanOrEqual(maxX);
+          expect(control).toHaveStyle({ minHeight: 44 });
+        }
+        if (variant === "bar") {
+          const title = placed.span(screen.getByRole("header", { name: TITLE }));
+          expect(title.left + title.width / 2).toBe(windowWidth / 2);
+        }
+
+        await fireEvent(probe, "clearanceChange", { nativeEvent: { left: 0, right: 0 } });
+        expect((await layout()).content(row)).toEqual(before);
+        await press(backName);
+        expect(onPress).toHaveBeenCalledTimes(1);
       }
     );
 

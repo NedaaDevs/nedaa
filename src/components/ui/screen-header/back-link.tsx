@@ -13,6 +13,8 @@ type Props = {
   name?: string;
 };
 
+export const BACK_LINK_START_MARGIN = "$-1.5";
+
 /** A back arrow pointing to the start edge, with the place it returns to. */
 export const BackLink = ({ onPress, label, name }: Props) => {
   const { isRTL } = useRTL();
@@ -26,7 +28,7 @@ export const BackLink = ({ onPress, label, name }: Props) => {
       gap="$0.5"
       flexShrink={1}
       // The chevron's side bearing hangs outside the title's column.
-      marginStart="$-1.5">
+      marginStart={BACK_LINK_START_MARGIN}>
       <Icon as={Chevron} size="lg" color="$accentText" />
       {name && (
         // A long name truncates on one line rather than push the row's other controls.

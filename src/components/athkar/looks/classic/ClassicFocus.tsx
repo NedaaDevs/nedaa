@@ -12,6 +12,7 @@ import {
   FocusSurface,
 } from "@/components/athkar/session/FocusStage";
 import { Box } from "@/components/ui/box";
+import { TopChrome } from "@/components/ui/top-chrome";
 import { HStack } from "@/components/ui/hstack";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
@@ -25,13 +26,13 @@ export const ClassicFocus = ({ period, close, audio, ...rules }: AthkarFocusProp
 
   return (
     <View style={styles.fill}>
-      <HStack alignItems="center" paddingHorizontal="$3.5" {...FOCUS_COLUMN}>
+      <TopChrome alignItems="center" gutter="$3.5" keepCentred {...FOCUS_COLUMN}>
         {audio}
         <Text flex={1} size="label" fontWeight="600" color="$mutedSky" textAlign="center">
           {period}
         </Text>
         {close}
-      </HStack>
+      </TopChrome>
       <FocusSurface stage={stage}>
         <FocusPlace stage={stage}>
           <HStack minHeight="$7" alignItems="center" paddingHorizontal="$5" {...FOCUS_COLUMN}>
