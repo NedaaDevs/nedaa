@@ -40,6 +40,7 @@
         "expo-hms-compat": "file:./modules/expo-hms-compat",
         "expo-hms-location": "file:./modules/expo-hms-location",
         "expo-hms-notifications": "file:./modules/expo-hms-notifications",
+        "expo-image-picker": "~58.0.10",
         "expo-keep-awake": "~58.0.3",
         "expo-linear-gradient": "~58.0.3",
         "expo-linking": "~58.0.15",
@@ -113,6 +114,7 @@
     },
   },
   "patchedDependencies": {
+    "@quran.ws/qvp-react-native@0.11.0": "patches/@quran.ws%2Fqvp-react-native@0.11.0.patch",
     "react-native-nitro-player@1.11.1": "patches/react-native-nitro-player@1.11.1.patch",
     "react-native-worklets@0.13.0": "patches/react-native-worklets@0.13.0.patch",
     "@tamagui/web@2.7.7": "patches/@tamagui%2Fweb@2.7.7.patch",
@@ -121,7 +123,6 @@
     "react-native@0.88.1": "patches/react-native@0.88.1.patch",
     "@gorhom/bottom-sheet@5.2.14": "patches/@gorhom%2Fbottom-sheet@5.2.14.patch",
     "expo-file-system@58.0.13": "patches/expo-file-system@58.0.13.patch",
-    "@quran.ws/qvp-react-native@0.11.0": "patches/@quran.ws%2Fqvp-react-native@0.11.0.patch",
   },
   "packages": {
     "2g": ["2g@1.0.1", "", { "peerDependencies": { "typescript": ">=5.8.0" }, "optionalPeers": ["typescript"], "bin": { "2g": "bin/cli.js" } }, "sha512-+uViadKOS/wwR4pFu5g8TPn3QHpKqoX19JHCnp8k/3cLpImdcXozwvZA6Q/5PeW3AcU8neL8faaMidBcv7o8CA=="],
@@ -1589,6 +1590,10 @@
     "expo-hms-location": ["expo-hms-location@file:modules/expo-hms-location", { "peerDependencies": { "expo": "*", "react": "*", "react-native": "*" } }],
 
     "expo-hms-notifications": ["expo-hms-notifications@file:modules/expo-hms-notifications", {}],
+
+    "expo-image-loader": ["expo-image-loader@58.0.3", "", { "peerDependencies": { "expo": "*" } }, "sha512-zlHudxC8OObyqCHmvdxJqURI7886KJ0cUJyn7R/a8FOD9fP837xKDN+u4SIt7XsSSVPNXzMd4Y7mN0pmup8NGA=="],
+
+    "expo-image-picker": ["expo-image-picker@58.0.10", "", { "dependencies": { "expo-image-loader": "~58.0.3" }, "peerDependencies": { "expo": "*" } }, "sha512-yqQC9UYMWSUxk6U0jaS1vE1w+b9Ru0FJmQ3KjUf9Q9oVg5xBxmg8+Ts+usazMAuPoskNIXJ++VZ+uK6br9yUGQ=="],
 
     "expo-json-utils": ["expo-json-utils@58.0.1", "", {}, "sha512-jNHNElOUPz2/vW3CbDKRn6tTF6eE9wwVbh/Isnqp5c/CdTcONzFVR3YHN3WQ05PnkmieyEqVfeOusOd1X9FDtQ=="],
 

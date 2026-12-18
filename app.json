@@ -93,7 +93,9 @@
       "package": "dev.nedaa.android",
       "blockedPermissions": [
         "ACTIVITY_RECOGNITION",
-        "android.permission.FOREGROUND_SERVICE_DATA_SYNC"
+        "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.CAMERA"
       ],
       "permissions": ["READ_MEDIA_AUDIO", "READ_EXTERNAL_STORAGE"]
     },
@@ -111,6 +113,14 @@
       ],
       "expo-router",
       "expo-localization",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": false,
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
       [
         "expo-location",
         {

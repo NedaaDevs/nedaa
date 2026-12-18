@@ -64,3 +64,8 @@ jest.mock("expo-glass-effect", () => {
     isGlassEffectAPIAvailable: () => false,
   };
 });
+
+// The native image picker is absent under Jest.
+jest.mock("expo-image-picker", () => ({ launchImageLibraryAsync: jest.fn() }), {
+  virtual: true,
+});

@@ -2,7 +2,7 @@ import Storage from "expo-sqlite/kv-store";
 
 import { FEEDBACK_AREA } from "@/constants/Feedback";
 import { useFeedbackDraftStore } from "@/stores/feedbackDraft";
-import { Report } from "@/types/feedback";
+import { Attachment, Report } from "@/types/feedback";
 
 const store = useFeedbackDraftStore;
 
@@ -14,6 +14,12 @@ beforeEach(() => {
 it("restores the draft before applying a route preset", async () => {
   store.getState().seedPreset(Report.CRASH, FEEDBACK_AREA.ALARMS);
   store.getState().updateDraft({ message: "Fajr", contact: "name@example.com", includeLog: false });
+  store.getState().setImage({
+    kind: Attachment.IMAGE,
+    mime: "image/png",
+    bytes: 4096,
+    body: { uri: "file:///cache/screenshot.png" },
+  });
   const draft = store.getState().draft;
   const saved = jest.mocked(Storage.setItem).mock.calls.at(-1)?.[1];
   expect(saved).toEqual(expect.any(String));
