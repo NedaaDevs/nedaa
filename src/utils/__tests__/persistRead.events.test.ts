@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { createStore } from "zustand/vanilla";
-import { createJSONStorage, persist } from "zustand/middleware";
+import { createJSONStorage, persist, type StorageValue } from "zustand/middleware";
 
 import { LOG_EVENT } from "@/constants/LogEvents";
 import { PERSIST_FAILURE, PERSIST_STORE } from "@/constants/logEvents/persist";
@@ -113,6 +113,30 @@ it("reports a malformed envelope without changing the result of hydration", asyn
   expect(event).toHaveBeenCalledWith(
     LOG_EVENT.PERSIST_HYDRATE_FAILED,
     { store: PERSIST_STORE.APP, kind: PERSIST_FAILURE.READ, version: 0 },
+    undefined
+  );
+});
+
+it("observes a read that resolves through a thenable", async () => {
+  const saved: StorageValue<typeof defaults> = { state: { count: 1 }, version: 1 };
+  const read: PromiseLike<StorageValue<typeof defaults> | null> = {
+    then: (...handlers) => Promise.resolve(saved).then(...handlers),
+  };
+  createStore<typeof defaults>()(
+    persist(
+      () => defaults,
+      withPersistReadLog({
+        name: PERSIST_STORE.APP,
+        storage: { getItem: () => read, setItem: jest.fn(), removeItem: jest.fn() },
+      })
+    )
+  );
+
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(event).toHaveBeenCalledWith(
+    LOG_EVENT.PERSIST_HYDRATE_FAILED,
+    { store: PERSIST_STORE.APP, kind: PERSIST_FAILURE.MIGRATION, version: 1 },
     undefined
   );
 });
