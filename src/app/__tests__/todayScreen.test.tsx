@@ -497,7 +497,9 @@ describe("Today", () => {
       const user = await choose();
 
       await user.press(
-        within(screen.getByTestId(TODAY_SCREEN_PART.DETAIL)).getByTestId(ACTIONSHEET_PART.CLOSE)
+        within(screen.getByTestId(TODAY_SCREEN_PART.DETAIL)).getByRole("button", {
+          name: i18n.t("common.close"),
+        })
       );
 
       expect(screen.queryByTestId(TODAY_SCREEN_PART.DETAIL)).toBeNull();
@@ -515,7 +517,9 @@ describe("Today", () => {
       expect(screen.getAllByTestId(SKY_PART.SUN, hidden)).toHaveLength(1);
 
       await user.press(
-        within(screen.getByTestId(TODAY_SCREEN_PART.DETAIL)).getByTestId(ACTIONSHEET_PART.CLOSE)
+        within(screen.getByTestId(TODAY_SCREEN_PART.DETAIL)).getByRole("button", {
+          name: i18n.t("common.close"),
+        })
       );
       // Taken back once the screen is up, the sky fades its sun out.
       await act(() => jest.advanceTimersByTimeAsync(5_000));
