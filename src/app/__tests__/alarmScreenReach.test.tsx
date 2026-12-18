@@ -114,6 +114,7 @@ const KEYBOARD = WINDOWS.duoInner.height - WINDOWS.duoInnerKeyboard.height;
 const SIZES = [
   { width: 1000, height: 500 },
   { width: 951, height: 669 },
+  { width: 1194, height: 834 },
   { width: 669, height: 951 },
   { width: 375, height: 667 },
 ];
@@ -184,6 +185,17 @@ describe("the ringing screen's controls at the largest text", () => {
         errata: YOGA_ERRATA.REACT_NATIVE,
       });
       const window: Rows = { top: 0, height };
+      // The time needs a scroll viewport even when the foot fills the window.
+      for (const body of screen.getAllByTestId(RINGING_PART.BODY)) {
+        for (const heading of within(body).queryAllByRole("header")) {
+          const scroll = scrollOf(heading);
+          expect(scroll).not.toBeNull();
+          if (scroll) {
+            expect(rows(scroll).height).toBeGreaterThan(0);
+            expect(inside(rows(scroll), window)).toBe(true);
+          }
+        }
+      }
       const controls = within(screen.getByTestId(RINGING_PART.FOOT)).getAllByRole("button");
       // Stop, or the task that leads to it, is the first control at the foot.
       const stop = controls[0];
