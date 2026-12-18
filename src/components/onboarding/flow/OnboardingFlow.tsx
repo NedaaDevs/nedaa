@@ -102,6 +102,8 @@ export const OnboardingFlow = ({ path, leaving = false }: Props) => {
   const [drawn, setDrawn] = useState<OnboardingStepId | null>(null);
   const [shownSteps, setShownSteps] = useState<ReadonlySet<OnboardingStepId>>(() => new Set());
   const [direction, setDirection] = useState<StepDirection>(STEP_DIRECTION.FORWARD);
+  // The step a walk opens on is drawn in place; every later step moves in.
+  const [moved, setMoved] = useState(false);
   // Keyed to the step that set them: no other step sees them.
   const [busyFor, setBusyFor] = useState<OnboardingStepId | null>(null);
   const [primaryHiddenFor, setPrimaryHiddenFor] = useState<OnboardingStepId | null>(null);
@@ -152,6 +154,7 @@ export const OnboardingFlow = ({ path, leaving = false }: Props) => {
   if (current !== undefined && current !== drawn) {
     setDrawn(current);
     if (drawn !== null) {
+      setMoved(true);
       setDirection(
         stepRank(order, current) > stepRank(order, drawn)
           ? STEP_DIRECTION.FORWARD
@@ -292,7 +295,7 @@ export const OnboardingFlow = ({ path, leaving = false }: Props) => {
           onPrimary={primary}
           onBack={back}
           onSkip={skip}>
-          <StepTransition key={current} direction={direction}>
+          <StepTransition key={current} direction={direction} inPlace={!moved}>
             <Step {...stepProps} />
           </StepTransition>
         </OnboardingFrame>

@@ -31,21 +31,27 @@ export const enterMs = (direction: StepDirection, reduced: boolean) => {
   return forward ? STEP_MOTION.FORWARD_MS : STEP_MOTION.BACK_MS;
 };
 
-type Props = { direction: StepDirection; children: ReactNode };
+type Props = {
+  direction: StepDirection;
+  /** Shown in place with no entry: the step a walk opens on. */
+  inPlace?: boolean;
+  children: ReactNode;
+};
 
 /** One step's content, moved in along the reading direction; keyed by step. */
-export const StepTransition = ({ direction, children }: Props) => {
+export const StepTransition = ({ direction, inPlace = false, children }: Props) => {
   const { isRTL } = useRTL();
   const reduced = useReducedMotion();
-  const instant = enterMs(direction, reduced) === 0;
-  // Mounted at the entry state: the first frame never shows the step in place.
-  const shift = useSharedValue(reduced ? 0 : enterOffset(direction, isRTL));
+  const still = inPlace || reduced;
+  const instant = inPlace || enterMs(direction, reduced) === 0;
+  // Mounted at the entry state: the first frame never shows a moving step in place.
+  const shift = useSharedValue(still ? 0 : enterOffset(direction, isRTL));
   const opacity = useSharedValue(instant ? OPAQUE : TRANSPARENT);
 
   // Once per mount: a language change does not replay the step shown.
   const enter = useEffectEvent(() => {
     const timing = { duration: enterMs(direction, reduced), easing: CURVE };
-    if (!reduced) shift.set(withTiming(0, timing));
+    if (!still) shift.set(withTiming(0, timing));
     if (!instant) opacity.set(withTiming(OPAQUE, timing));
   });
   useEffect(() => {

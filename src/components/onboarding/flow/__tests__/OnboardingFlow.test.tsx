@@ -644,6 +644,16 @@ describe("OnboardingFlow", () => {
       expect(screen.queryByTestId(ONBOARDING_PART.SKIP)).toBeNull();
     });
 
+    it("draws the opening step in place, with no entry animation", async () => {
+      jest.mocked(useSharedValue).mockClear();
+      jest.mocked(withTiming).mockClear();
+      await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
+
+      expect(currentStep()).toBe(S.WELCOME);
+      expect(useSharedValue).not.toHaveBeenCalledWith(enterOffset(STEP_DIRECTION.FORWARD, false));
+      expect(withTiming).not.toHaveBeenCalled();
+    });
+
     it("slides the first counted step in from the reading start, inside the frame", async () => {
       await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
       const welcome = screen.getByTestId(ONBOARDING_PART.TRANSITION);

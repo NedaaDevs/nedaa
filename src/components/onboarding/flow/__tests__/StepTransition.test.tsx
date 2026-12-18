@@ -30,12 +30,14 @@ const NEXT_KEY = "next";
 const Transition = ({
   stepKey,
   direction = FORWARD,
+  inPlace,
 }: {
   stepKey: string;
   direction?: StepDirection;
+  inPlace?: boolean;
 }) => (
   <RTLProvider>
-    <StepTransition key={stepKey} direction={direction}>
+    <StepTransition key={stepKey} direction={direction} inPlace={inPlace}>
       {null}
     </StepTransition>
   </RTLProvider>
@@ -67,6 +69,19 @@ it("mounts at the entry state, then moves into place", async () => {
   expect(useSharedValue).toHaveBeenNthCalledWith(2, 0);
   expect(withTiming).toHaveBeenCalledWith(0, expect.anything());
   expect(withTiming).toHaveBeenCalledWith(1, expect.anything());
+  expect(view.getByTestId(ONBOARDING_PART.TRANSITION)).toHaveStyle({
+    opacity: 1,
+    transform: [{ translateX: 0 }],
+  });
+});
+
+// The opening step never waits on an animation to become visible.
+it("mounts a step shown in place opaque and unshifted, with no animation", async () => {
+  const view = await renderWithTheme(<Transition stepKey={FIRST_KEY} inPlace />);
+
+  expect(useSharedValue).toHaveBeenNthCalledWith(1, 0);
+  expect(useSharedValue).toHaveBeenNthCalledWith(2, 1);
+  expect(withTiming).not.toHaveBeenCalled();
   expect(view.getByTestId(ONBOARDING_PART.TRANSITION)).toHaveStyle({
     opacity: 1,
     transform: [{ translateX: 0 }],
