@@ -249,7 +249,7 @@ const FeedbackScreen = () => {
           <SkyOccluder column>
             <ScreenHeader
               title={t("feedback.title")}
-              back={{ fallback: BACK_DESTINATION.SETTINGS_ABOUT }}
+              back={{ fallback: BACK_DESTINATION.SETTINGS }}
             />
           </SkyOccluder>
           <VStack flex={1} justifyContent="center">
@@ -344,7 +344,7 @@ const FeedbackScreen = () => {
         <SkyOccluder column>
           <ScreenHeader
             title={t("feedback.title")}
-            back={{ fallback: BACK_DESTINATION.SETTINGS_ABOUT }}
+            back={{ fallback: BACK_DESTINATION.SETTINGS }}
           />
         </SkyOccluder>
         <SkyOccluder column>
