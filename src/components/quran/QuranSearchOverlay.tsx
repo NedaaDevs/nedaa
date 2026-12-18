@@ -40,6 +40,7 @@ import { useDismissOnBack } from "@/hooks/useDismissOnBack";
 import { Pressable as Target } from "@/components/ui/pressable";
 import { Text } from "@/components/ui/text";
 import {
+  isDarkPaper,
   QURAN_TEXT_FONT,
   HIGHLIGHT_COLORS,
   HIGHLIGHT_COLOR_ORDER,
@@ -49,7 +50,8 @@ import {
 import { QuranContentDB, type AyahSearchHit } from "@/services/quran-content-db";
 import { localizedSurahName, metadataFontFamily } from "@/utils/surahName";
 import { formatNumberToLocale } from "@/utils/number";
-import { BookmarkColor, HighlightColor, RevelationPlace } from "@/enums/quran";
+import { BRIGHTNESS } from "@/constants/Palette";
+import { BookmarkColor, HighlightColor, RevelationPlace, type QuranThemeType } from "@/enums/quran";
 import { useQuranStore } from "@/stores/quran";
 import { useHighlightStore } from "@/stores/quranHighlights";
 import { useBookmarkStore } from "@/stores/quranBookmarks";
@@ -102,17 +104,17 @@ export type QuranSearchHandle = { open: () => void };
 
 type SearchOverlayProps = {
   children: ReactNode;
+  besidePaper?: QuranThemeType;
   finalFocus?: RefObject<HostInstance | null>;
   pageFocus?: RefObject<ViewInstance | null>;
 };
 
 const QuranSearchOverlay = forwardRef<QuranSearchHandle, SearchOverlayProps>(
-  ({ children, finalFocus, pageFocus }, ref) => {
+  ({ children, besidePaper, finalFocus, pageFocus }, ref) => {
     const { t } = useTranslation();
     const { height: screenH } = useWindowDimensions();
     const insets = useSafeAreaInsets();
     const expanded = useDeviceClass() === DEVICE_CLASS.EXPANDED;
-    const chrome = useQuranChromeColors();
     const { isRTL } = useRTL();
     const setCurrentPage = useQuranStore((s) => s.setCurrentPage);
     const setFlashAyah = useQuranStore((s) => s.setFlashAyah);
@@ -124,6 +126,10 @@ const QuranSearchOverlay = forwardRef<QuranSearchHandle, SearchOverlayProps>(
     const [hits, setHits] = useState<AyahSearchHit[]>([]);
     const [open, setOpen] = useState(false);
     const [beside, setBeside] = useState(false);
+    const paper = beside ? besidePaper : undefined;
+    const chrome = useQuranChromeColors(
+      paper ? (isDarkPaper(paper) ? BRIGHTNESS.DARK : BRIGHTNESS.LIGHT) : undefined
+    );
 
     // Only the legacy list's ref carries the handlerTag the close-pan relates to.
     // eslint-disable-next-line @typescript-eslint/no-deprecated
@@ -592,7 +598,7 @@ const QuranSearchOverlay = forwardRef<QuranSearchHandle, SearchOverlayProps>(
 
         {beside ? (
           <ReaderBesidePanel
-            background={chrome.background}
+            quranTheme={paper}
             ink={chrome.accent}
             finalFocus={finalFocus}
             pageFocus={pageFocus}

@@ -1233,6 +1233,7 @@ describe("reader bar tools beside the page", () => {
       };
 
       const before = snapshot();
+      const surfaces = [];
       for (const tool of ["settings", "search"] as const) {
         expect(screen.queryByTestId(READER_PANEL_PART.SURFACE)).toBeNull();
         const opener =
@@ -1242,7 +1243,9 @@ describe("reader bar tools beside the page", () => {
                 name: i18n.t(engine ? "a11y.quran.chromeSearch" : "quran.search.placeholder"),
               });
         await fireEvent.press(opener);
-        expect(screen.getByTestId(READER_PANEL_PART.SURFACE)).toBeVisible();
+        const surface = screen.getByTestId(READER_PANEL_PART.SURFACE);
+        expect(surface).toBeVisible();
+        surfaces.push(StyleSheet.flatten(surface.props.style).backgroundColor);
         const close = screen.getByRole("button", { name: i18n.t("common.close") });
         expect(close).toBeVisible();
         expect(StyleSheet.flatten(close.props.style)).toMatchObject({
@@ -1259,6 +1262,8 @@ describe("reader bar tools beside the page", () => {
         expect(screen.queryByTestId(READER_PANEL_PART.SURFACE)).toBeNull();
         expect(snapshot()).toEqual(before);
       }
+      expect(surfaces[0]).toBeDefined();
+      expect(surfaces[1]).toBe(surfaces[0]);
     }
   );
 

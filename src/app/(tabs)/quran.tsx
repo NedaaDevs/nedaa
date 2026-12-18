@@ -28,6 +28,7 @@ import { QuranContentDB } from "@/services/quran-content-db";
 import { openAtAyah } from "@/services/quran-engine/ayahJump";
 import { localizedSurahName } from "@/utils/surahName";
 import { useRTL } from "@/contexts/RTLContext";
+import { useReaderPage } from "@/hooks/useReaderPage";
 import { useResolvedQuranTheme, usePrefersDarkReader } from "@/hooks/useResolvedQuranTheme";
 import {
   QURAN_LIBRARY_TAB,
@@ -138,6 +139,7 @@ const QuranBody = () => {
   const choiceLoaded = usePersistHydrated(useQuranReaderStore.persist);
   const largeReaderControls = useLargeReaderControls();
   const engineActive = useEngineOn();
+  const engineSettingsPaper = useReaderPage().theme;
   // The paper on screen: the engine's while it paints, else today's. The
   // status bar, the screen behind, the sheets and the bar overlays follow it.
   const [enginePaper, setEnginePaper] = useState<QuranThemeType | null>(null);
@@ -507,7 +509,11 @@ const QuranBody = () => {
               )
             : undefined
         }>
-        <QuranSearchOverlay ref={searchRef} finalFocus={searchOpener} pageFocus={pageFocus}>
+        <QuranSearchOverlay
+          ref={searchRef}
+          besidePaper={engineActive ? engineSettingsPaper : undefined}
+          finalFocus={searchOpener}
+          pageFocus={pageFocus}>
           <ScreenStatusBar
             hidden={!barsShown}
             style={isDarkPaper(pageTheme) ? BRIGHTNESS.LIGHT : BRIGHTNESS.DARK}
