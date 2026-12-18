@@ -494,6 +494,11 @@ const QuranBody = () => {
     darkStatus !== DownloadStatus.DOWNLOADING &&
     !darkOfferDismissed[currentVersion];
 
+  const classicAudio =
+    chromeShown === null && !actionAyah && infoSurah == null && !guideSheet ? (
+      <ReaderAudioControl quranTheme={pageTheme} visible={barsShown} onLocate={goToPlaying} />
+    ) : null;
+
   return (
     <YStack flex={1} testID={QURAN_SCREEN_ID} style={{ backgroundColor: pageColors.background }}>
       {/* Wraps the reader so the pull-down search gesture is a parent of (and
@@ -610,10 +615,7 @@ const QuranBody = () => {
             </EnginePaperTheme>
           ) : null}
 
-          {/* Floating controls above the bottom chrome (≈120pt), suppressed while a
-          sheet has focus. `box-none` lets taps through when faded out. The reader
-          audio control is always available (press play to start from the current
-          page); the auto-scroll control stacks above it unless read-along is on. */}
+          {/* Auto-scroll floats above the chrome, with the audio card on compact windows. */}
           {!actionAyah && infoSurah == null && !guideSheet && (
             <YStack
               position="absolute"
@@ -628,14 +630,7 @@ const QuranBody = () => {
               at a time. Unmounted rather than faded so the audio control closes
               the gap instead of sitting under dead space. */}
               {!readAlong && <AutoScrollControl quranTheme={pageTheme} visible={showOverlay} />}
-              {/* The engine's chrome carries its own player in the tray. */}
-              {chromeShown === null && (
-                <ReaderAudioControl
-                  quranTheme={pageTheme}
-                  visible={barsShown}
-                  onLocate={goToPlaying}
-                />
-              )}
+              {!expanded && classicAudio}
             </YStack>
           )}
 
@@ -852,6 +847,9 @@ const QuranBody = () => {
                   quranTheme={quranTheme}
                   onPageChange={setCurrentPage}
                 />
+                {expanded && classicAudio ? (
+                  <YStack alignItems="center">{classicAudio}</YStack>
+                ) : null}
               </YStack>
             </>
           )}

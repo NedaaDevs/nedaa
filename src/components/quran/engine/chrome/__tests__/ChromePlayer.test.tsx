@@ -43,6 +43,7 @@ import { renderWithTheme, type TestTheme } from "@/test-helpers/theme";
 import { type AudioLiveState, type AudioPlayerView, type AudioSource } from "@/types/audioPlayer";
 import { QURAN_PLAYER_STATE } from "@/types/quran-audio";
 import { CHROME_HIDE_AFTER_MS } from "@/utils/readerGestures";
+import { PHONE, WINDOWS, setWindow } from "@/test-helpers/window";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
@@ -203,6 +204,27 @@ afterEach(() => {
 });
 
 describe("the reader's player in Full view", () => {
+  it("places the player below the tray in an expanded window", async () => {
+    await setWindow(WINDOWS.pixelFold);
+    try {
+      mockViews.quran = playing(AUDIO_SOURCE.QURAN);
+      await renderFull();
+      await tap();
+
+      const foot = screen.getByTestId(FULL_CHROME_PART.FOOT);
+      const tray = screen.getByTestId(TRAY_PART.FRAME);
+      const player = screen.getByTestId(AUDIO_PLAYER_PART.BAR);
+      expect(foot).toHaveStyle({ position: "absolute", bottom: 0 });
+      expect(foot).toContainElement(player);
+      expect(tray).not.toContainElement(player);
+      expect(
+        within(foot).getAllByTestId(new RegExp(`^(${TRAY_PART.FRAME}|${AUDIO_PLAYER_PART.BAR})$`))
+      ).toEqual([tray, player]);
+    } finally {
+      await setWindow(PHONE);
+    }
+  });
+
   it("opens the sheet from Listen while a recitation shows, past the hide timer", async () => {
     mockViews.quran = playing(AUDIO_SOURCE.QURAN);
     await renderFull();
