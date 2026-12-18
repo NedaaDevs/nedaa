@@ -1,3 +1,4 @@
+import { AppLogger } from "@/utils/appLogger";
 import * as SQLite from "expo-sqlite";
 import { Platform } from "react-native";
 import { Paths } from "expo-file-system";
@@ -21,6 +22,8 @@ import {
 import { timestampToDateInt } from "@/utils/date";
 import { isPrayerTimings, isOtherTimings } from "@/utils/typeGuards";
 import { createSerializedDatabase } from "@/utils/serializedDatabase";
+
+const log = AppLogger.create("db");
 
 export type PrayerTimesDBEntry = {
   date: number;
@@ -105,7 +108,7 @@ const batchInsertPrayerTimesEntries = async (
             // Validate against schema and prepare data
             const validatedEntry = PrayerTimesDBSchema.parse(entry);
 
-            console.debug(`[DB] Inserting entry for date: ${validatedEntry.date}`);
+            log.d("PrayerTimes", `Inserting entry for date: ${validatedEntry.date}`);
 
             await db.runAsync(
               `INSERT OR REPLACE INTO ${TABLE_NAME}
@@ -120,10 +123,7 @@ const batchInsertPrayerTimesEntries = async (
             );
             insertedCount++;
           } catch (entryError) {
-            console.error("[DB] Error processing entry:", {
-              entry,
-              error: entryError,
-            });
+            log.e("PrayerTimes", "Error processing entry", entryError);
             throw entryError; // Abort transaction on error
           }
         }
@@ -131,7 +131,7 @@ const batchInsertPrayerTimesEntries = async (
 
       return { success: true, insertedCount };
     } catch (error) {
-      console.error("[DB] Critical error during batch insert:", error);
+      log.e("PrayerTimes", "Critical error during batch insert", error);
       return {
         success: false,
         error: error instanceof Error ? error : new Error(String(error)),
@@ -188,7 +188,7 @@ const insertPrayerTimes = async (data: PrayerTimesResponse) => {
 
     return result;
   } catch (error) {
-    console.error("[DB] Insertion process failed:", error);
+    log.e("PrayerTimes", "Insertion process failed", error);
     throw error;
   }
 };
@@ -210,12 +210,12 @@ const getPrayerTimesByDate = (date: number): Promise<DayPrayerTimes | null> =>
 
       // Validate parsed data matches our types
       if (!isPrayerTimings(parsedTimings)) {
-        console.error("[DB] Invalid prayer timings format:", parsedTimings);
+        log.e("PrayerTimes", "Invalid prayer timings format");
         return null;
       }
 
       if (!isOtherTimings(parsedOtherTimings)) {
-        console.error("[DB] Invalid other timings format:", parsedOtherTimings);
+        log.e("PrayerTimes", "Invalid other timings format");
         return null;
       }
 
@@ -229,7 +229,7 @@ const getPrayerTimesByDate = (date: number): Promise<DayPrayerTimes | null> =>
         otherTimings,
       };
     } catch (dbError) {
-      console.error("[DB] Error accessing database:", dbError);
+      log.e("PrayerTimes", "Error accessing database", dbError);
       return null;
     }
   });
@@ -245,7 +245,7 @@ const getPrayerTimesByDateRange = async (
   endDate: number
 ): Promise<DayPrayerTimes[]> => {
   if (!startDate || !endDate || startDate > endDate) {
-    console.error("[DB] Invalid date range parameters:", startDate, endDate);
+    log.e("PrayerTimes", `Invalid date range: ${startDate} to ${endDate}`);
     return [];
   }
 
@@ -267,7 +267,7 @@ const getPrayerTimesByDateRange = async (
 
           // Validate parsed data
           if (!isPrayerTimings(parsedTimings) || !isOtherTimings(parsedOtherTimings)) {
-            console.error(`[DB] Invalid timings format for date ${result.date}`);
+            log.e("PrayerTimes", `Invalid timings format for date ${result.date}`);
             continue;
           }
 
@@ -278,13 +278,13 @@ const getPrayerTimesByDateRange = async (
             otherTimings: parsedOtherTimings,
           });
         } catch (parseError) {
-          console.error(`[DB] Error parsing timings for date ${result.date}:`, parseError);
+          log.e("PrayerTimes", `Error parsing timings for date ${result.date}`, parseError);
         }
       }
 
       return prayerTimes;
     } catch (dbError) {
-      console.error("[DB] Error accessing database for date range:", dbError);
+      log.e("PrayerTimes", "Error accessing database for date range", dbError);
       return [];
     }
   });
@@ -298,16 +298,16 @@ const getPrayerTimesByDateRange = async (
 const cleanData = (cutoffDate: number): Promise<boolean> =>
   sdb.run(async (db) => {
     try {
-      console.log(`[DB] Cleaning up prayer times data older than ${cutoffDate}`);
+      log.i("PrayerTimes", `Cleaning up prayer times data older than ${cutoffDate}`);
 
       // Delete records older than the cutoff date
       const query = `DELETE FROM ${TABLE_NAME} WHERE date < ?`;
       await db.runAsync(query, [cutoffDate]);
 
-      console.log(`[DB] Cleanup completed successfully`);
+      log.i("PrayerTimes", "Cleanup completed successfully");
       return true;
     } catch (error) {
-      console.error("[DB] Error cleaning up old data:", error);
+      log.e("PrayerTimes", "Error cleaning up old data", error);
       return false;
     }
   });
@@ -319,7 +319,7 @@ const deleteDaysAfter = (lastKeptDate: number): Promise<boolean> =>
       await db.runAsync(`DELETE FROM ${TABLE_NAME} WHERE date > ?`, [lastKeptDate]);
       return true;
     } catch (error) {
-      console.error("[DB] Error deleting prayer times after a date:", error);
+      log.e("PrayerTimes", "Error deleting prayer times after a date", error);
       return false;
     }
   });

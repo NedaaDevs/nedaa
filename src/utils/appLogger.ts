@@ -19,7 +19,7 @@ import {
   type LogLevel,
 } from "@/constants/LogEvents";
 import { sessionMarker, pruneByAge, pruneGlobalBySize, buildBundle } from "@/utils/logBundle";
-import { formatEvent } from "@/utils/logEvent";
+import { formatEvent, formatLogError } from "@/utils/logEvent";
 import { readWidgetReport, WIDGET_REPORT_SECTION } from "@/utils/widgetReport";
 import { appendFileSync, writeFileSync } from "@/utils/writeFileSync";
 
@@ -178,20 +178,33 @@ class DomainLogger {
   }
 
   d(tag: string, msg: string) {
-    this.record(LOG_LEVEL.DEBUG, `${tag}: ${msg}`, tag, msg);
+    this.writeLine(LOG_LEVEL.DEBUG, tag, msg);
   }
 
   i(tag: string, msg: string) {
-    this.record(LOG_LEVEL.INFO, `${tag}: ${msg}`, tag, msg);
+    this.writeLine(LOG_LEVEL.INFO, tag, msg);
   }
 
-  w(tag: string, msg: string) {
-    this.record(LOG_LEVEL.WARN, `${tag}: ${msg}`, tag, msg);
+  w(tag: string, msg: string, error?: unknown) {
+    this.writeLine(LOG_LEVEL.WARN, tag, msg, error);
   }
 
-  e(tag: string, msg: string, error?: Error) {
-    const fullMsg = error ? `${msg}: ${error.message}\n${error.stack}` : msg;
-    this.record(LOG_LEVEL.ERROR, `${tag}: ${fullMsg}`, tag, fullMsg);
+  e(tag: string, msg: string, error?: unknown) {
+    this.writeLine(LOG_LEVEL.ERROR, tag, msg, error);
+  }
+
+  private writeLine(level: LogLevel, tag: string, msg: string, error?: unknown): void {
+    try {
+      if (error !== undefined) msg += `: ${formatLogError(error)}`;
+    } catch {
+      // Keep the line if the error cannot be read.
+    }
+
+    try {
+      this.record(level, `${tag}: ${msg}`, tag, msg);
+    } catch {
+      // Logging failures leave the caller running.
+    }
   }
 
   // `record` is private: entries come only through d/i/w/e or `AppLogger.event`.

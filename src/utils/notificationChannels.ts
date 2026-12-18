@@ -21,7 +21,7 @@ import {
   RETIRED_CHANNEL_ID,
   SYSTEM_SOUND,
 } from "@/constants/Notification";
-import { isAthanSound, isIqamaFullSound } from "@/constants/sounds";
+import { BUNDLED_SOUNDS, isAthanSound, isIqamaFullSound } from "@/constants/sounds";
 
 // Utils
 import { getNotificationSound } from "@/utils/sound";
@@ -38,6 +38,8 @@ import {
   CHANNEL_STEP,
   type ChannelStep,
 } from "@/constants/logEvents/booking";
+
+const log = AppLogger.create("notifications");
 
 const channelFailed = (step: ChannelStep, error?: unknown): void =>
   AppLogger.event(
@@ -189,7 +191,7 @@ export const createNotificationChannels = async (
 ): Promise<void> => {
   if (Platform.OS !== PlatformType.ANDROID) return;
 
-  console.log("[NotificationChannels] Creating channels, fullAthanPlayback:", fullAthanPlayback);
+  log.i("Channels", `Creating channels, fullAthanPlayback: ${fullAthanPlayback}`);
 
   // Delete all managed channels and recreate from store settings.
   // Android channels have immutable sound — the only way to update is delete + recreate.
@@ -577,26 +579,35 @@ export const getActiveChannelMappings = async (): Promise<ChannelMapping[]> => {
  */
 export const debugChannelInfo = async (): Promise<void> => {
   if (Platform.OS !== PlatformType.ANDROID) {
-    console.log("[NotificationChannels] Debug: Not on Android platform");
+    log.i("Channels", "Inspection skipped outside Android");
     return;
   }
 
   try {
     const channels = await Notifications.getNotificationChannelsAsync();
-    console.log(`[NotificationChannels] Debug: Found ${channels.length} total channels`);
+    log.i("Channels", `Found ${channels.length} total channels`);
 
     const managedChannels = channels.filter((ch) => isManagedChannel(ch.id));
 
-    console.log(`[NotificationChannels] Debug: Found ${managedChannels.length} managed channels`);
+    log.i("Channels", `Found ${managedChannels.length} managed channels`);
 
-    for (const channel of managedChannels) {
-      console.log(
-        `[NotificationChannels] Debug: Channel '${channel.id}' - Sound: '${channel.sound}' - Name: '${channel.name}'`
-      );
+    for (const [index, channel] of managedChannels.entries()) {
+      const sound =
+        channel.sound && Object.hasOwn(BUNDLED_SOUNDS, channel.sound) ? channel.sound : undefined;
+      log.i("Channels", `Managed channel ${index + 1}${sound ? `, bundled sound: ${sound}` : ""}`);
     }
 
     const mappings = await getActiveChannelMappings();
-    console.log(`[NotificationChannels] Debug: Active mappings:`, mappings);
+    log.i(
+      "Channels",
+      `Active mappings: ${mappings
+        .map(({ prayerName, notificationType, soundKey }) =>
+          Object.hasOwn(BUNDLED_SOUNDS, soundKey)
+            ? `${prayerName}/${notificationType}/${soundKey}`
+            : `${prayerName}/${notificationType}`
+        )
+        .join(", ")}`
+    );
   } catch (error) {
     channelFailed(CHANNEL_STEP.INSPECT, error);
   }
