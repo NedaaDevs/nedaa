@@ -147,6 +147,21 @@ module.exports = defineConfig([
   {
     files: ["src/**/*.{ts,tsx,js,jsx}"],
     ignores: [
+      "src/utils/appLogger.ts", // Logger failures fall back to the console.
+      "src/utils/__tests__/appLogger.writer.test.ts", // The writer test observes the development console sink.
+      "src/utils/customSoundTest.ts", // Manual sound tests print step-by-step results.
+      "src/screenshot-mode/announceScreenshotReady.ts", // The capture runner reads the ready line.
+      "src/screenshot-mode/router.ts", // Capture routing reports progress to the runner.
+      "src/screenshot-mode/ScreenshotModeWrapper.tsx", // Capture setup reports failures to the runner.
+      "src/components/athkar/useAthkarScreenshotSeed.ts", // Fixture failures surface in capture output.
+      "src/components/quran/engine/DevEnginePageBody.tsx", // The dev benchmark emits machine-readable timings.
+      "src/components/ui/pane-pair/index.tsx", // The dev layout assertion reports measured widths.
+    ],
+    rules: { "no-console": "error" },
+  },
+  {
+    files: ["src/**/*.{ts,tsx,js,jsx}"],
+    ignores: [
       "src/services/audio/audioEngine.ts",
       "src/services/audio/__tests__/audioEngine.test.ts",
     ],

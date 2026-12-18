@@ -27,6 +27,10 @@ import { Attachment, Report, Tier, type OutgoingAttachment } from "@/types/feedb
 import { getAlarmDiagnosticReport } from "@/utils/alarmReport";
 import { formatFileSizeLocale } from "@/utils/number";
 
+import { LOG_EVENT } from "@/constants/LogEvents";
+import { FEEDBACK_SEND_SOURCE } from "@/constants/logEvents/feedback";
+import { AppLogger } from "@/utils/appLogger";
+
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
 jest.mock("@/hooks/useIsOffline", () => jest.requireActual("@/test-helpers/offlineMock"));
@@ -103,6 +107,9 @@ describe("Feedback", () => {
   });
 
   it("says the send failed, and its retry sends under the same key", async () => {
+    const event = jest.spyOn(AppLogger, "event").mockImplementation(() => {
+      throw new Error("log sink failed");
+    });
     jest.mocked(submitFeedback).mockRejectedValueOnce(new Error()).mockResolvedValue(RECEIPT);
     await renderFeedback();
     const user = userEvent.setup();
@@ -117,6 +124,10 @@ describe("Feedback", () => {
     const [first, retry] = jest.mocked(submitFeedback).mock.calls.map(([input]) => input);
     expect(first.clientKey).toEqual(expect.any(String));
     expect(retry.clientKey).toBe(first.clientKey);
+    expect(event).toHaveBeenCalledWith(LOG_EVENT.FEEDBACK_SEND_FAILED, {
+      source: FEEDBACK_SEND_SOURCE.SETTINGS,
+    });
+    event.mockRestore();
   });
 
   // Jest runs as iOS, which has no live regions.
