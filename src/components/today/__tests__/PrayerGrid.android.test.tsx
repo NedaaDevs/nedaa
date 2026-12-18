@@ -3,13 +3,15 @@ import { screen, within } from "@testing-library/react-native";
 import { PrayerGrid } from "@/components/today/PrayerGrid";
 import { TEXT_END_ROOM } from "@/components/ui/text";
 import { PRAYER_ID } from "@/constants/Prayer";
+import { PanePairedContext } from "@/contexts/PaneWidthContext";
 import { AppLocale, TextSize } from "@/enums/app";
 import i18n from "@/localization/i18n";
+import { DEVICE_CLASS, type DeviceClass } from "@/hooks/useDeviceClass";
 import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { UTC_DAY } from "@/test-helpers/prayerDay";
-import { ROW_WIDTH, rowLineOf } from "@/test-helpers/prayerRow";
+import { PAIR_WIDTH, pairLineOf, ROW_WIDTH, rowLineOf } from "@/test-helpers/prayerRow";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { formatPrayerTime } from "@/utils/date";
 
@@ -23,20 +25,26 @@ jest.mock("react-native", () => {
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@/hooks/useDeviceClass", () => {
   const actual = jest.requireActual("@/hooks/useDeviceClass");
-  return { ...actual, useDeviceClass: () => actual.DEVICE_CLASS.EXPANDED };
+  return { ...actual, useDeviceClass: () => mockDevice ?? actual.DEVICE_CLASS.EXPANDED };
 });
+
+let mockDevice: DeviceClass | undefined;
 
 const DHUHR = UTC_DAY.timings[PRAYER_ID.DHUHR];
 
-/** Dhuhr's card in Today's one long row, with its figure and period. */
-const renderDhuhr = async () => {
+/** Dhuhr's card on Today, with its figure and period. */
+const renderDhuhr = async (paired = false) => {
   jest.useFakeTimers({ now: new Date("2026-09-23T14:02:00.000Z") });
   usePrayerTimesStore.setState({
     yesterdayTimings: null,
     todayTimings: UTC_DAY,
     tomorrowTimings: null,
   });
-  await renderWithTheme(<PrayerGrid onSelect={jest.fn()} />);
+  await renderWithTheme(
+    <PanePairedContext value={paired}>
+      <PrayerGrid onSelect={jest.fn()} />
+    </PanePairedContext>
+  );
   const time = formatPrayerTime(DHUHR, "UTC", { locale: AppLocale.EN, use24HourTime: false });
   const card = screen.getByRole("button", {
     name: i18n.t("a11y.today.prayerCard", {
@@ -52,7 +60,7 @@ const renderDhuhr = async () => {
   };
 };
 
-describe("PrayerGrid on Android, a card in one long row", () => {
+describe("PrayerGrid on Android", () => {
   beforeEach(() => {
     useAppStore.setState({ locale: AppLocale.EN });
     usePreferencesStore.setState({
@@ -61,7 +69,10 @@ describe("PrayerGrid on Android, a card in one long row", () => {
       textSize: TextSize.DEFAULT,
     });
   });
-  afterEach(() => jest.useRealTimers());
+  afterEach(() => {
+    mockDevice = undefined;
+    jest.useRealTimers();
+  });
 
   it("keeps the end room on the period alone", async () => {
     const { figure, period } = await renderDhuhr();
@@ -83,5 +94,20 @@ describe("PrayerGrid on Android, a card in one long row", () => {
     const { line, room } = rowLineOf(card, figure, period, ROW_WIDTH.NARROWEST);
 
     expect(line - TEXT_END_ROOM).toBeLessThanOrEqual(room);
+  });
+
+  it("keeps the widest time and its period on one line in a phone's two columns", async () => {
+    mockDevice = DEVICE_CLASS.COMPACT;
+    const { card, figure, period } = await renderDhuhr();
+    const { line, room } = pairLineOf(card, figure, period, PAIR_WIDTH.PHONE);
+
+    expect(line).toBeLessThanOrEqual(room);
+  });
+
+  it("keeps the widest time and its period on one line in the narrowest pane", async () => {
+    const { card, figure, period } = await renderDhuhr(true);
+    const { line, room } = pairLineOf(card, figure, period, PAIR_WIDTH.PANE);
+
+    expect(line).toBeLessThanOrEqual(room);
   });
 });

@@ -58,6 +58,8 @@ type CardProps = {
   spoken: string;
   selected: boolean;
   layout: PrayerCardLayout;
+  /** In a pane beside another: less side padding, for the time's line. */
+  snug: boolean;
   /** The share of the way to the next prayer, drawn as a bar when lit. */
   progress: number | null;
   /** A silent mark at the end of a card to read, such as a bell or a finger. */
@@ -110,8 +112,8 @@ const CARD_FRAME = {
   borderRadius: "$card",
 } as const;
 
-/** A card's side padding; a card in one long row keeps less, for its time's line. */
-const CARD_INSET = { WIDE: "$3.5", STACKED: "$2.5" } as const;
+/** A card's side padding; a narrow card keeps less, for its time's line. */
+const CARD_INSET = { WIDE: "$3.5", TIGHT: "$2.5" } as const;
 type CardInset = (typeof CARD_INSET)[keyof typeof CARD_INSET];
 
 /** The space between the grid's cards, and between a joined card's halves. */
@@ -119,7 +121,7 @@ const CARD_GRID_GAP = "$2.5";
 
 const CARD_ICON_SIZE: IconSize = "md";
 
-type FaceProps = Pick<CardProps, "card" | "name" | "figure" | "period" | "layout"> & {
+type FaceProps = Pick<CardProps, "card" | "name" | "figure" | "period" | "layout" | "snug"> & {
   lit: boolean;
   past: boolean;
   athanOff: boolean;
@@ -192,7 +194,10 @@ const JoinedFace = (face: FaceProps) => (
     </HStack>
     {/* The inset sits inside the half: a flex child's own padding widens its share. */}
     <Box flex={1}>
-      <HStack alignItems="center" gap={CARD_FRAME.gap} paddingStart={CARD_INSET.WIDE}>
+      <HStack
+        alignItems="center"
+        gap={CARD_FRAME.gap}
+        paddingStart={face.snug ? CARD_INSET.TIGHT : CARD_INSET.WIDE}>
         {/* The icon's room in a column's card. */}
         <Box width={ICON_SIZES[CARD_ICON_SIZE]} />
         <Box flexShrink={1}>
@@ -212,6 +217,7 @@ const PrayerCardView = ({
   spoken,
   selected,
   layout,
+  snug,
   progress,
   mark,
   onPress,
@@ -227,7 +233,7 @@ const PrayerCardView = ({
   const athanOff = !useAthanOn(card.id);
   const stacked = layout === PRAYER_CARD_LAYOUT.STACKED;
   const Face = layout === PRAYER_CARD_LAYOUT.JOINED ? JoinedFace : CardFace;
-  const inset = stacked ? CARD_INSET.STACKED : CARD_INSET.WIDE;
+  const inset = stacked || snug ? CARD_INSET.TIGHT : CARD_INSET.WIDE;
   const stateLabel = t(
     current
       ? "a11y.today.prayerCardCurrent"
@@ -260,6 +266,7 @@ const PrayerCardView = ({
         figure={figure}
         period={period}
         layout={layout}
+        snug={snug}
         lit={next}
         past={past}
         athanOff={athanOff}
@@ -372,6 +379,7 @@ export const PrayerGrid = ({
               spoken={spoken}
               selected={card.id === selected}
               layout={prayerCardLayout(index, shown.length, columns, textSize)}
+              snug={paired}
               progress={progress ? share : null}
               mark={card.id === lead.id ? mark : undefined}
               onPress={onSelect && ((opener) => onSelect(card.id, opener))}

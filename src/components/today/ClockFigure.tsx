@@ -37,8 +37,9 @@ export const ClockFigure = ({
 }: Props) => {
   const look = CLOCK_FIGURE_LOOK[size];
   const sheet = size === CLOCK_FIGURE_SIZE.SHEET;
-  // In a row card the gap is the figure's end room, so the time keeps its line.
-  const fitted = size === CLOCK_FIGURE_SIZE.ROW && period !== "";
+  // In a card the gap is the figure's end room, so the time keeps its line.
+  const inCard = size === CLOCK_FIGURE_SIZE.CARD || size === CLOCK_FIGURE_SIZE.ROW;
+  const fitted = inCard && period !== "";
   return (
     <HStack
       accessible={spoken !== undefined}
