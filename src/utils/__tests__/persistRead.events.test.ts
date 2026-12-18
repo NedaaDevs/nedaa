@@ -140,3 +140,26 @@ it("observes a read that resolves through a thenable", async () => {
     undefined
   );
 });
+
+it.each([
+  ["a JSON primitive", "5", defaults],
+  ["a non-callable then", '{"state":{"count":1},"version":0,"then":false}', { count: 1 }],
+])("reads %s on the synchronous path", async (_case, raw, expected) => {
+  const store = createStore<typeof defaults>()(
+    persist(
+      () => defaults,
+      withPersistReadLog({
+        name: PERSIST_STORE.APP,
+        storage: createJSONStorage(() => ({
+          getItem: () => raw,
+          setItem: jest.fn(),
+          removeItem: jest.fn(),
+        })),
+      })
+    )
+  );
+
+  await Promise.resolve();
+  expect(store.persist.hasHydrated()).toBe(true);
+  expect(store.getState()).toEqual(expected);
+});

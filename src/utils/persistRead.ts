@@ -22,6 +22,12 @@ export const logPersistFailure = (store: PersistStore, kind: PersistFailure, ver
   );
 };
 
+const isThenable = <T>(value: T | PromiseLike<T>): value is PromiseLike<T> =>
+  typeof value === "object" &&
+  value !== null &&
+  "then" in value &&
+  typeof value.then === "function";
+
 /** Observes hydration without changing storage results or the store's recovery callback. */
 export const withPersistReadLog = <S, P, R>(
   options: PersistOptions<S, P, R> & { name: PersistStore }
@@ -59,7 +65,7 @@ export const withPersistReadLog = <S, P, R>(
           return value;
         };
         const value = storage.getItem(key);
-        return value !== null && "then" in value ? value.then(observe) : observe(value);
+        return isThenable(value) ? value.then(observe) : observe(value);
       },
     },
     onRehydrateStorage(state) {
