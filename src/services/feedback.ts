@@ -1,9 +1,10 @@
 import * as Application from "expo-application";
 import * as Device from "expo-device";
-import { getDocumentAsync } from "expo-document-picker";
+import { launchImageLibraryAsync } from "expo-image-picker";
 import { File } from "expo-file-system";
 import { Platform } from "react-native";
 
+import { FEEDBACK_IMAGE_LIMIT, IMAGE_MAX_BYTES, type FeedbackImage } from "@/constants/Feedback";
 import { PlatformType } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { AppLogger, getInstallSource } from "@/utils/appLogger";
@@ -91,9 +92,6 @@ export const shareLogAttachment = (attachment: OutgoingAttachment): Promise<void
   AppLogger.shareText(String(attachment.body), "report");
 
 // Image is the only user-media kind allowed at the basic tier (video requires attestation).
-const IMAGE_MIMES = ["image/jpeg", "image/png", "image/heic", "image/webp"];
-export const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
-
 const EXT_MIME: Record<string, string> = {
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
@@ -102,33 +100,33 @@ const EXT_MIME: Record<string, string> = {
   ".webp": "image/webp",
 };
 
-export type ImagePickResult =
-  | { ok: true; attachment: OutgoingAttachment }
-  | { ok: false; reason: "canceled" | "tooLarge" | "unsupported" };
+const IMAGE_MIMES = Object.values(EXT_MIME);
 
-// Pick a single image from the device and shape it into an OutgoingAttachment (streamed on upload).
-export const pickImageAttachment = async (): Promise<ImagePickResult> => {
-  const res = await getDocumentAsync({
-    type: IMAGE_MIMES,
-    copyToCacheDirectory: true,
-    multiple: false,
+export const readFeedbackImageSize = (uri: string): number => {
+  try {
+    const file = new File(uri);
+    return file.exists ? (file.size ?? 0) : 0;
+  } catch {
+    return 0;
+  }
+};
+
+export const pickImageAttachment = async (): Promise<FeedbackImage | null | undefined> => {
+  const result = await launchImageLibraryAsync({
+    mediaTypes: ["images"],
+    allowsEditing: false,
+    allowsMultipleSelection: FEEDBACK_IMAGE_LIMIT > 1,
+    selectionLimit: FEEDBACK_IMAGE_LIMIT,
   });
-  if (res.canceled || res.assets.length === 0) return { ok: false, reason: "canceled" };
+  if (result.canceled) return undefined;
 
-  const asset = res.assets[0];
-  const file = new File(asset.uri);
-  // Some providers omit mimeType/size; fall back to the file extension and a byte read.
-  const mime = asset.mimeType ?? EXT_MIME[file.extension.toLowerCase()] ?? "";
-  if (!IMAGE_MIMES.includes(mime)) return { ok: false, reason: "unsupported" };
+  const asset = result.assets[0];
+  if (!asset) return null;
+  const mime = asset.mimeType ?? EXT_MIME[new File(asset.uri).extension.toLowerCase()];
+  const bytes = readFeedbackImageSize(asset.uri);
+  if (!IMAGE_MIMES.includes(mime) || bytes <= 0 || bytes > IMAGE_MAX_BYTES) return null;
 
-  const bytes = asset.size ?? (await file.arrayBuffer()).byteLength;
-  if (bytes <= 0) return { ok: false, reason: "unsupported" };
-  if (bytes > IMAGE_MAX_BYTES) return { ok: false, reason: "tooLarge" };
-
-  return {
-    ok: true,
-    attachment: { kind: Attachment.IMAGE, mime, bytes, body: { uri: asset.uri } },
-  };
+  return { kind: Attachment.IMAGE, mime, bytes, body: { uri: asset.uri } };
 };
 
 // One operation to the caller: onProgress reports a single 0→1 track across create/upload/submit.

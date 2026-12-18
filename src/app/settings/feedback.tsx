@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  Image,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
@@ -9,7 +10,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { router, useLocalSearchParams } from "expo-router";
-import { Bug, Lightbulb, MessageCircle, Share2 } from "lucide-react-native";
+import { Bug, Lightbulb, MessageCircle, ImagePlus, Share2, X } from "lucide-react-native";
 
 import {
   Actionsheet,
@@ -17,6 +18,7 @@ import {
   ActionsheetContent,
   ActionsheetTitle,
 } from "@/components/ui/actionsheet";
+import { Box } from "@/components/ui/box";
 import { Button } from "@/components/ui/button";
 import { ChoiceGroup, ChoiceRow } from "@/components/ui/choice-row";
 import { ErrorLine } from "@/components/ui/error-line";
@@ -49,6 +51,7 @@ import {
   FEEDBACK_AREA_KEY,
   FEEDBACK_AREA_UNSET,
   FEEDBACK_KIND,
+  FEEDBACK_SCREENSHOT_ID,
   FEEDBACK_KIND_COPY,
   FEEDBACK_STATUS_ID,
   parseFeedbackArea,
@@ -65,6 +68,8 @@ import { usePersistHydrated } from "@/hooks/usePersistHydrated";
 import {
   buildLogAttachment,
   generateClientKey,
+  pickImageAttachment,
+  readFeedbackImageSize,
   shareLogAttachment,
   submitFeedback,
 } from "@/services/feedback";
@@ -73,6 +78,7 @@ import { useFeedbackDraftStore } from "@/stores/feedbackDraft";
 import { SEND_STATUS, type OutgoingAttachment, type SendStatus } from "@/types/feedback";
 import { ISSUE_CATEGORIES } from "@/utils/alarmReport";
 import { logFeedbackSendFailure } from "@/utils/feedbackLog";
+import { formatFileSizeLocale } from "@/utils/number";
 
 const KIND_ICON = {
   [FEEDBACK_KIND.BUG]: Bug,
@@ -93,9 +99,17 @@ const FeedbackScreen = () => {
     area?: string;
   }>();
   const hydrated = usePersistHydrated(useFeedbackDraftStore.persist);
-  const { draft, seedPreset, selectKind, selectArea, updateDraft, clearSentDraft } =
-    useFeedbackDraftStore();
-  const { kind, area, alarmIssue, message, contact, includeLog } = draft;
+  const {
+    draft,
+    imageDropCount,
+    setImage,
+    seedPreset,
+    selectKind,
+    selectArea,
+    updateDraft,
+    clearSentDraft,
+  } = useFeedbackDraftStore();
+  const { kind, area, alarmIssue, message, contact, includeLog, image } = draft;
   const bug = kind === FEEDBACK_KIND.BUG;
   const logsAttached = bug && includeLog;
   const aboutAlarms = bug && area === FEEDBACK_AREA.ALARMS;
@@ -105,6 +119,8 @@ const FeedbackScreen = () => {
     if (hydrated) seedPreset(presetType, presetArea);
   }, [hydrated, presetType, presetArea, seedPreset]);
 
+  const [picking, setPicking] = useState(false);
+  const pickInFlight = useRef(false);
   const [choosing, setChoosing] = useState(false);
   const [needsText, setNeedsText] = useState(false);
   const [status, setStatus] = useState<SendStatus>(SEND_STATUS.IDLE);
@@ -136,6 +152,42 @@ const FeedbackScreen = () => {
     clientKey.current = null;
     if (failed) setStatus(SEND_STATUS.IDLE);
     if (shareFailed) setShareFailed(false);
+  };
+
+  const dropImage = () => {
+    setImage(undefined, true);
+    markEdited();
+  };
+
+  useEffect(() => {
+    if (hydrated && image && readFeedbackImageSize(image.body.uri) !== image.bytes) {
+      setImage(undefined, true);
+      clientKey.current = null;
+    }
+  }, [hydrated, image, setImage]);
+
+  const addImage = async () => {
+    if (
+      pickInFlight.current ||
+      sendInFlight.current ||
+      useFeedbackDraftStore.getState().draft.image
+    )
+      return;
+    pickInFlight.current = true;
+    setPicking(true);
+    try {
+      const selected = await pickImageAttachment();
+      if (selected === null) setImage(undefined, true);
+      if (selected) {
+        setImage(selected);
+        markEdited();
+      }
+    } catch {
+      setImage(undefined, true);
+    } finally {
+      pickInFlight.current = false;
+      setPicking(false);
+    }
   };
 
   const buildLogs = async (description?: string) =>
@@ -173,7 +225,11 @@ const FeedbackScreen = () => {
   };
 
   const onSend = async () => {
-    if (!kind || offline || sendInFlight.current) return;
+    if (!kind || offline || sendInFlight.current || pickInFlight.current) return;
+    if (image && readFeedbackImageSize(image.body.uri) !== image.bytes) {
+      dropImage();
+      return;
+    }
     if (!message.trim() && !logsAttached) {
       setNeedsText(true);
       input.current?.focus();
@@ -192,7 +248,7 @@ const FeedbackScreen = () => {
         message,
         contact,
         area: bug ? area : undefined,
-        attachments: logsAttached ? [await getLogs()] : [],
+        attachments: [...(logsAttached ? [await getLogs()] : []), ...(image ? [image] : [])],
         clientKey: key,
       });
 
@@ -333,6 +389,64 @@ const FeedbackScreen = () => {
                         <Text size="xs" color="$muted">
                           {t(copy.example)}
                         </Text>
+                      ) : null}
+                      {image ? (
+                        <HStack gap="$3" alignItems="center">
+                          <Box
+                            width="$target"
+                            height="$target"
+                            borderRadius="$control"
+                            overflow="hidden">
+                            <Image
+                              testID={FEEDBACK_SCREENSHOT_ID}
+                              source={image.body}
+                              style={styles.thumbnail}
+                              accessible={false}
+                              onError={() => {
+                                if (useFeedbackDraftStore.getState().draft.image === image)
+                                  dropImage();
+                              }}
+                            />
+                          </Box>
+                          <Text size="sm" color="$muted" flex={1}>
+                            {formatFileSizeLocale(image.bytes, t)}
+                          </Text>
+                          <Button
+                            intent="link"
+                            minHeight="$target"
+                            minWidth="$target"
+                            disabled={submitting}
+                            onPress={() => {
+                              setImage();
+                              markEdited();
+                            }}
+                            accessibilityRole="button"
+                            accessibilityLabel={t("a11y.feedback.removeImage")}
+                            accessibilityState={{ disabled: submitting }}>
+                            <Button.Icon as={X} />
+                            <Button.Text>{t("feedback.image.remove")}</Button.Text>
+                          </Button>
+                        </HStack>
+                      ) : (
+                        <Button
+                          intent="link"
+                          alignSelf="flex-start"
+                          minHeight="$target"
+                          disabled={submitting || picking}
+                          onPress={addImage}
+                          accessibilityRole="button"
+                          accessibilityLabel={t("feedback.image.add")}
+                          accessibilityState={{ disabled: submitting || picking }}>
+                          <Button.Icon as={ImagePlus} />
+                          <Button.Text>{t("feedback.image.add")}</Button.Text>
+                        </Button>
+                      )}
+                      {imageDropCount > 0 ? (
+                        <ErrorLine
+                          key={imageDropCount}
+                          message={t("feedback.imageDropped")}
+                          announce
+                        />
                       ) : null}
                     </VStack>
 
@@ -477,7 +591,7 @@ const FeedbackScreen = () => {
               state={
                 submitting
                   ? STICKY_ACTION_STATE.BUSY
-                  : offline
+                  : offline || picking
                     ? STICKY_ACTION_STATE.DISABLED
                     : STICKY_ACTION_STATE.READY
               }
@@ -532,6 +646,7 @@ const FeedbackScreen = () => {
 
 const styles = StyleSheet.create({
   keyboard: { flex: 1 },
+  thumbnail: { width: "100%", height: "100%" },
   center: { flexGrow: 1, justifyContent: "center" },
 });
 

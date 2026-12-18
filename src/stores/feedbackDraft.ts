@@ -7,6 +7,7 @@ import {
   parseFeedbackArea,
   type FeedbackArea,
   type FeedbackKind,
+  type FeedbackImage,
 } from "@/constants/Feedback";
 import { PERSIST_STORE } from "@/constants/logEvents/persist";
 import { seededStoreStorage } from "@/screenshot-mode/shotStorage";
@@ -21,10 +22,13 @@ type FeedbackDraft = {
   message: string;
   contact: string;
   includeLog: boolean;
+  image?: FeedbackImage;
 };
 
 type FeedbackDraftState = {
   draft: FeedbackDraft;
+  imageDropCount: number;
+  setImage: (image?: FeedbackImage, dropped?: boolean) => void;
   seedPreset: (type: unknown, area: unknown) => void;
   selectKind: (kind: FeedbackKind) => void;
   selectArea: (area?: FeedbackArea) => void;
@@ -40,6 +44,12 @@ export const useFeedbackDraftStore = create<FeedbackDraftState>()(
   persist(
     (set, get) => ({
       draft: EMPTY_DRAFT,
+      imageDropCount: 0,
+      setImage: (image, dropped = false) =>
+        set(({ draft, imageDropCount }) => ({
+          draft: { ...draft, image },
+          imageDropCount: dropped ? imageDropCount + 1 : 0,
+        })),
       seedPreset: (type, area) => {
         const { draft } = get();
         if (draft.kind) return;
@@ -83,7 +93,7 @@ export const useFeedbackDraftStore = create<FeedbackDraftState>()(
       },
       updateDraft: (fields) => set(({ draft }) => ({ draft: { ...draft, ...fields } })),
       clearSentDraft: (sent) => {
-        if (get().draft === sent) set({ draft: EMPTY_DRAFT });
+        if (get().draft === sent) set({ draft: EMPTY_DRAFT, imageDropCount: 0 });
       },
     }),
     withPersistReadLog({

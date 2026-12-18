@@ -1,4 +1,13 @@
-import { Report } from "@/types/feedback";
+import { Attachment, Report, type OutgoingAttachment } from "@/types/feedback";
+
+export const FEEDBACK_IMAGE_LIMIT = 1;
+export const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+export const FEEDBACK_SCREENSHOT_ID = "feedback-screenshot";
+
+export type FeedbackImage = OutgoingAttachment & {
+  kind: typeof Attachment.IMAGE;
+  body: { uri: string };
+};
 
 /** Test ids of the feedback screen's spoken statuses. */
 export const FEEDBACK_STATUS_ID = {

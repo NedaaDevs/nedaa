@@ -1,3 +1,5 @@
+import { AccessibilityInfo } from "react-native";
+
 import FeedbackScreen from "@/app/settings/feedback";
 import { fireEvent, userEvent } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
@@ -8,6 +10,9 @@ import {
   FEEDBACK_AREA,
   FEEDBACK_KIND,
   FEEDBACK_KIND_COPY,
+  FEEDBACK_IMAGE_LIMIT,
+  FEEDBACK_SCREENSHOT_ID,
+  IMAGE_MAX_BYTES,
   type FeedbackKind,
 } from "@/constants/Feedback";
 import { buildLogAttachment, shareLogAttachment, submitFeedback } from "@/services/feedback";
@@ -32,6 +37,23 @@ jest.mock("@/services/feedback", () => ({
 jest.mock("@/services/reportSections", () => ({
   buildAreaSection: jest.fn(),
 }));
+
+const { launchImageLibraryAsync } = jest.requireMock("expo-image-picker");
+const PHOTO = {
+  uri: "file:///cache/screenshot.png",
+  mimeType: "image/png",
+  width: 800,
+  height: 600,
+};
+const PHOTO_BYTES = 4096;
+const mockFileInfo = jest.fn();
+jest.mock("expo-file-system", () => ({
+  ...jest.requireActual("expo-file-system"),
+  File: jest.fn((uri: string) => mockFileInfo(uri)),
+}));
+
+const addImage = () => button("feedback.image.add");
+const removeImage = () => button("a11y.feedback.removeImage");
 
 const LOG_TEXT = "Raw log text";
 const LOG: OutgoingAttachment = {
@@ -181,4 +203,104 @@ it("disables Send offline and shares a bug as a file while its log is enabled", 
   expect(submitFeedback).not.toHaveBeenCalled();
   await user.press(logSwitch());
   expect(screen.queryByRole("button", { name: t("feedback.offlineShare") })).toBeNull();
+});
+
+describe("feedback screenshots", () => {
+  beforeEach(() => {
+    mockFileInfo.mockReset().mockReturnValue({ exists: true, size: PHOTO_BYTES });
+    launchImageLibraryAsync.mockReset().mockResolvedValue({
+      canceled: false,
+      assets: [PHOTO],
+    });
+  });
+
+  it("adds a thumbnail, enforces the limit, and removes it via a named button", async () => {
+    launchImageLibraryAsync.mockResolvedValueOnce({
+      canceled: false,
+      assets: [PHOTO, { ...PHOTO, uri: "file:///cache/extra.png" }],
+    });
+    await renderFeedback(`${href}?type=${Report.BUG}`);
+    const user = userEvent.setup();
+
+    await user.press(addImage());
+
+    expect(launchImageLibraryAsync).toHaveBeenCalledWith({
+      mediaTypes: ["images"],
+      allowsEditing: false,
+      allowsMultipleSelection: false,
+      selectionLimit: FEEDBACK_IMAGE_LIMIT,
+    });
+    expect(screen.getByTestId(FEEDBACK_SCREENSHOT_ID)).toHaveProp("source", { uri: PHOTO.uri });
+    expect(screen.queryByRole("button", { name: t("feedback.image.add") })).toBeNull();
+    expect(mockFileInfo).not.toHaveBeenCalledWith("file:///cache/extra.png");
+
+    await user.press(removeImage());
+    expect(screen.queryByTestId(FEEDBACK_SCREENSHOT_ID)).toBeNull();
+    expect(addImage()).toBeEnabled();
+  });
+
+  it.each(["oversized", "failed"])("announces when a %s image is dropped", async (reason) => {
+    const announce = jest
+      .spyOn(AccessibilityInfo, "announceForAccessibility")
+      .mockImplementation(() => {});
+    try {
+      if (reason === "oversized")
+        mockFileInfo.mockReturnValue({ exists: true, size: IMAGE_MAX_BYTES + 1 });
+      else launchImageLibraryAsync.mockRejectedValueOnce(new Error("picker failed"));
+      await renderFeedback(`${href}?type=${Report.BUG}`);
+
+      await userEvent.setup().press(addImage());
+
+      expect(screen.getByText(t("feedback.imageDropped"))).toBeOnTheScreen();
+      expect(announce).toHaveBeenCalledWith(t("feedback.imageDropped"));
+      expect(screen.queryByTestId(FEEDBACK_SCREENSHOT_ID)).toBeNull();
+    } finally {
+      announce.mockRestore();
+    }
+  });
+
+  it("drops a missing draft image when opening the form", async () => {
+    useFeedbackDraftStore.getState().setImage({
+      kind: Attachment.IMAGE,
+      mime: PHOTO.mimeType,
+      bytes: PHOTO_BYTES,
+      body: { uri: PHOTO.uri },
+    });
+    mockFileInfo.mockReturnValue({ exists: false });
+    await renderFeedback(`${href}?type=${Report.BUG}`);
+
+    expect(await screen.findByText(t("feedback.imageDropped"))).toBeOnTheScreen();
+    expect(useFeedbackDraftStore.getState().draft.image).toBeUndefined();
+  });
+
+  it("sends the screenshot along with the technical log", async () => {
+    await renderFeedback(`${href}?type=${Report.BUG}`);
+    const user = userEvent.setup();
+    await user.press(addImage());
+    await user.press(button("feedback.send"));
+
+    expect(submitFeedback).toHaveBeenCalledWith(
+      expect.objectContaining({
+        attachments: [
+          LOG,
+          {
+            kind: Attachment.IMAGE,
+            mime: PHOTO.mimeType,
+            bytes: PHOTO_BYTES,
+            body: { uri: PHOTO.uri },
+          },
+        ],
+      })
+    );
+  });
+
+  it("leaves the draft untouched when the picker is cancelled", async () => {
+    launchImageLibraryAsync.mockResolvedValueOnce({ canceled: true, assets: null });
+    await renderFeedback(`${href}?type=${Report.BUG}`);
+    const before = useFeedbackDraftStore.getState().draft;
+    await userEvent.setup().press(addImage());
+
+    expect(useFeedbackDraftStore.getState().draft).toBe(before);
+    expect(screen.queryByText(t("feedback.imageDropped"))).toBeNull();
+  });
 });
