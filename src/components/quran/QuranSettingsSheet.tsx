@@ -20,6 +20,7 @@ import { X } from "lucide-react-native";
 
 import { ReaderBesidePanel } from "@/components/quran/sheets/ReaderBottomSheet";
 import { Text } from "@/components/ui/text";
+import { useDismissOnBack } from "@/hooks/useDismissOnBack";
 import { useQuranChromeColors } from "@/hooks/useQuranChromeColors";
 import QuickSettingsRow from "@/components/quran/settings/QuickSettingsRow";
 import MushafSection from "@/components/quran/settings/MushafSection";
@@ -56,6 +57,7 @@ const QuranSettingsBody = ({ onClose, onDownloadMore }: QuranSettingsSheetProps)
 };
 
 const CompactSettingsSheet = ({ onClose, onDownloadMore }: QuranSettingsSheetProps) => {
+  useDismissOnBack(true, onClose);
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const chrome = useQuranChromeColors();

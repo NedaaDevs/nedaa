@@ -36,6 +36,7 @@ import { useTranslation } from "react-i18next";
 
 import { ReaderBesidePanel } from "@/components/quran/sheets/ReaderBottomSheet";
 import { DEVICE_CLASS, useDeviceClass } from "@/hooks/useDeviceClass";
+import { useDismissOnBack } from "@/hooks/useDismissOnBack";
 import { Pressable as Target } from "@/components/ui/pressable";
 import { Text } from "@/components/ui/text";
 import {
@@ -148,6 +149,7 @@ const QuranSearchOverlay = forwardRef<QuranSearchHandle, SearchOverlayProps>(
       progress.set(beside ? 0 : withSpring(0, SPRING));
       applyOpen(false);
     };
+    useDismissOnBack(open && !beside, close);
 
     // Selecting a result dissolves the overlay in place (a quick ease-out fade,
     // no height roll-up) so the reader and its freshly-highlighted ayah are

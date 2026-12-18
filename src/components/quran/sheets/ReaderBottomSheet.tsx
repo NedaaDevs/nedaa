@@ -11,7 +11,6 @@ import {
   useState,
 } from "react";
 import {
-  BackHandler,
   type HostInstance,
   Modal,
   Platform,
@@ -44,6 +43,7 @@ import { PlatformType } from "@/enums/app";
 import { QuranThemeType } from "@/enums/quran";
 import { ReaderSheetSize } from "@/enums/quranReader";
 import { RTLContext, useRTL } from "@/contexts/RTLContext";
+import { useDismissOnBack } from "@/hooks/useDismissOnBack";
 import { focusOn, restoreFocusOn } from "@/utils/accessibilityFocus";
 import { AppLogger } from "@/utils/appLogger";
 
@@ -236,19 +236,10 @@ const ReaderDetentSheet = ({
     }
   }, [open, name]);
 
-  // Only while open: hardware back dismisses this sheet instead of navigating.
-  // Returning true consumes the event; reverse-registration means a stacked top
-  // sheet's handler runs first, so back pops one level at a time. Gating on `open`
-  // keeps an always-mounted-but-closed sheet from swallowing back.
-  useEffect(() => {
-    if (!open) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      log.d("sheet", `${name}: back`);
-      ref.current?.dismiss();
-      return true;
-    });
-    return () => sub.remove();
-  }, [open, name]);
+  useDismissOnBack(open, () => {
+    log.d("sheet", `${name}: back`);
+    ref.current?.dismiss();
+  });
 
   // Focus moves in once per presentation, not on each detent change.
   const focused = useRef(false);

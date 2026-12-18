@@ -1255,6 +1255,52 @@ describe("reader bar tools beside the page", () => {
     }
   );
 
+  it.each([
+    { window: PHONE, expanded: false, engine: false },
+    { window: PHONE, expanded: false, engine: true },
+    { window: FOLD, expanded: true, engine: false },
+    { window: FOLD, expanded: true, engine: true },
+  ])(
+    "closes reader tools on Back (expanded=$expanded, engine=$engine)",
+    async ({ window, expanded, engine }) => {
+      const back = androidBack();
+      await setWindow(window);
+      await openReader(engine);
+      if (engine) await frameAt(ENGINE_READER_PART.FRAME, window.width, window.height);
+      await openBars(engine);
+
+      const closeOnBack = async () => {
+        if (expanded) {
+          // Android delivers Back to the native Modal while it is visible.
+          await fireEvent(screen.getByTestId(READER_PANEL_PART.SURFACE), "requestClose");
+        } else {
+          expect(await back()).toBe(true);
+        }
+        expect(screen.queryByTestId(READER_PANEL_PART.SURFACE)).toBeNull();
+        expect(screen.getByTestId(QURAN_SCREEN_ID)).toBeOnTheScreen();
+        expect(await back()).toBe(false);
+      };
+
+      expect(await back()).toBe(false);
+      await fireEvent.press(settingsButton(engine));
+      expect(screen.getByRole("header", { name: i18n.t("quran.settings.title") })).toBeVisible();
+      await closeOnBack();
+      expect(screen.queryByRole("header", { name: i18n.t("quran.settings.title") })).toBeNull();
+
+      if (!expanded) await openBars(engine);
+      await fireEvent.press(
+        screen.getByRole("button", {
+          name: i18n.t(engine ? "a11y.quran.chromeSearch" : "quran.search.placeholder"),
+        })
+      );
+      const searchInput = () => screen.getByPlaceholderText(i18n.t("quran.search.placeholder"));
+      await fireEvent.changeText(searchInput(), "test");
+      expect(searchInput()).toHaveProp("value", "test");
+      await closeOnBack();
+      expect(searchInput()).toHaveProp("value", "");
+    }
+  );
+
   it.each([false, true])("keeps compact settings sheets (engine=%s)", async (engine) => {
     await openReader(engine);
     if (engine) await frameAt(ENGINE_READER_PART.FRAME, PHONE.width, PHONE.height);
