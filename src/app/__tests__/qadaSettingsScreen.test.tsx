@@ -31,7 +31,7 @@ import { getSoundChoices } from "@/utils/sound";
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
 jest.mock("@/utils/appLogger", () => ({
-  AppLogger: { create: () => ({ i: jest.fn(), w: jest.fn(), e: jest.fn() }) },
+  AppLogger: { create: () => ({ i: jest.fn(), w: jest.fn(), e: jest.fn() }), event: jest.fn() },
 }));
 jest.mock("@/components/ui/hold-to-confirm/Fill", () => ({ Fill: () => null }));
 jest.mock("@/hooks/useHaptic", () => ({ useHaptic: () => jest.fn(async () => {}) }));
