@@ -216,10 +216,11 @@ export const SHOTS: readonly ShotInput[] = [
   {
     id: "athkar-audio",
     screen: "athkar-with-audio",
-    seed: ATHKAR_WITH_AUDIO_PRESET.TRACK_2_AT_1M14S,
+    seed: ATHKAR_WITH_AUDIO_PRESET.MORNING_COUNTED,
     scenario: ORDINARY_DAY,
-    durationMs: MIN_FILM_MS,
-    steps: [{ do: SHOT_STEP.PLAY_AUDIO }, wait(MIN_FILM_MS)],
+    // Long enough for one repeat to end, so the count moves.
+    durationMs: 28_000,
+    steps: [{ do: SHOT_STEP.PLAY_AUDIO }, wait(28_000)],
   },
   { id: "quran-page", screen: "quran", seed: "al-kahf-page-293", scenario: ORDINARY_DAY },
   {

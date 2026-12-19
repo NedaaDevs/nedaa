@@ -123,11 +123,25 @@ describe("the Athkar film's play step", () => {
   });
 
   it("fails when the player could not start", async () => {
+    jest.useFakeTimers();
     mockPlayer.startAndJumpTo.mockResolvedValue(undefined);
 
-    await expect(play({ do: SHOT_STEP.PLAY_AUDIO })).rejects.toThrow(
+    const played = expect(play({ do: SHOT_STEP.PLAY_AUDIO })).rejects.toThrow(
       "the recitation did not start"
     );
+    await jest.runAllTimersAsync();
+    await played;
+    jest.useRealTimers();
+  });
+
+  it("waits for a streamed track that plays after the start", async () => {
+    mockPlayer.startAndJumpTo.mockImplementation(async () => {
+      useAthkarStore.setState({ playerState: PLAYER_STATE.LOADING });
+      setTimeout(() => useAthkarStore.setState({ playerState: PLAYER_STATE.PLAYING }), 20);
+    });
+
+    await expect(play({ do: SHOT_STEP.PLAY_AUDIO })).resolves.toBeUndefined();
+    expect(useAthkarStore.getState().playerState).toBe(PLAYER_STATE.PLAYING);
   });
 
   it("selects the default reciter before starting the player", async () => {

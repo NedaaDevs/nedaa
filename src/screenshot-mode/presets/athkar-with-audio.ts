@@ -20,6 +20,13 @@ const raw = {
     pausedAtSeconds: 74,
     totalSeconds: 240,
   },
+  // The same dhikr as below, before its audio starts.
+  [ATHKAR_WITH_AUDIO_PRESET.MORNING_COUNTED]: {
+    trackIndex: 8,
+    pausedAtSeconds: 0,
+    totalSeconds: 30,
+    counted: 3,
+  },
   // The ninth morning dhikr, said three of its seven times, with the audio on.
   [ATHKAR_WITH_AUDIO_PRESET.MORNING_PLAYING]: {
     trackIndex: 8,

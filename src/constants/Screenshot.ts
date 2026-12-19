@@ -108,6 +108,7 @@ export type AthkarPresetId = (typeof ATHKAR_PRESET)[keyof typeof ATHKAR_PRESET];
 
 export const ATHKAR_WITH_AUDIO_PRESET = {
   TRACK_2_AT_1M14S: "track-2-at-1m14s",
+  MORNING_COUNTED: "morning-counted",
   MORNING_PLAYING: "morning-playing",
 } as const;
 

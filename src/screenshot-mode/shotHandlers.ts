@@ -36,6 +36,25 @@ const turnPage = (by: number) => () => {
   setCurrentPage(clampPage(currentPage + by));
 };
 
+const ATHKAR_START_TIMEOUT_MS = 10_000;
+
+// A streamed first track plays some time after the player accepts it.
+const athkarPlays = () =>
+  new Promise<void>((resolve, reject) => {
+    const plays = () => useAthkarStore.getState().playerState === PLAYER_STATE.PLAYING;
+    if (plays()) return resolve();
+    const timer = setTimeout(() => {
+      unsubscribe();
+      reject(new Error("the recitation did not start"));
+    }, ATHKAR_START_TIMEOUT_MS);
+    const unsubscribe = useAthkarStore.subscribe(() => {
+      if (!plays()) return;
+      clearTimeout(timer);
+      unsubscribe();
+      resolve();
+    });
+  });
+
 const openOnAlarm = (step: ShotStep) => {
   if (step.do !== SHOT_STEP.OPEN || step.target !== ALARM_TARGET.TASK) {
     throw new Error(`the alarm cannot open ${"target" in step ? step.target : step.do}`);
@@ -59,9 +78,7 @@ export const SHOT_HANDLERS: ShotHandlers = {
       if (reciter === null) throw new Error("no default Athkar reciter is available");
       useAthkarAudioStore.setState({ selectedReciterId: reciter.id });
       await athkarPlayer.startAndJumpTo(id);
-      if (useAthkarStore.getState().playerState !== PLAYER_STATE.PLAYING) {
-        throw new Error("the recitation did not start");
-      }
+      await athkarPlays();
     },
     [SHOT_STEP.PAUSE_AUDIO]: () => athkarPlayer.pause(),
   },
