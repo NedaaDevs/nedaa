@@ -2,7 +2,12 @@ import { act, screen, userEvent } from "@testing-library/react-native";
 
 import config from "../../../../tamagui.config";
 
-import { PRAYER_COUNT_PART, PRAYER_COUNT_SIZE, PrayerCount } from "@/components/today/PrayerCount";
+import {
+  PRAYER_COUNT_ALIGN,
+  PRAYER_COUNT_PART,
+  PRAYER_COUNT_SIZE,
+  PrayerCount,
+} from "@/components/today/PrayerCount";
 import { COUNTDOWN_PART } from "@/components/ui/countdown";
 import { COUNT_AXIS, type CountAxis } from "@/constants/Countdown";
 import { RAMADAN_MONTH } from "@/constants/Hijri";
@@ -48,6 +53,24 @@ const renderIn = async (locale: AppLocale) => {
   );
   return name;
 };
+
+describe("PrayerCount's figure", () => {
+  it.each(Object.values(PRAYER_COUNT_ALIGN))("sits with its caption (%s)", async (align) => {
+    await renderWithTheme(
+      <PrayerCount
+        count={COUNT}
+        countedName={i18n.t("prayerTimes.asr")}
+        size={PRAYER_COUNT_SIZE.HERO}
+        openKey={0}
+        align={align}
+        onFlip={jest.fn()}
+      />
+    );
+
+    expect(screen.getByTestId(PRAYER_COUNT_PART.ROOT)).toHaveStyle({ alignItems: align });
+    expect(screen.getByTestId(COUNTDOWN_PART.ROW, HIDDEN)).toHaveStyle({ justifyContent: align });
+  });
+});
 
 // One flip pattern for Today's hero and the prayer sheet.
 describe("PrayerCount's flip row", () => {

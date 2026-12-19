@@ -279,6 +279,7 @@ function SnoozedView({
               counting={COUNT_DIRECTION.DOWN}
               openKey={0}
               switchKey=""
+              centred
               fontSize={RINGING_TYPE.COUNT.fontSize}
               lineHeight={RINGING_TYPE.COUNT.lineHeight}
               fontWeight="600"

@@ -79,6 +79,7 @@ export const PrayerCount = ({ count, countedName, size, openKey, align, onFlip }
           counting={until ? COUNT_DIRECTION.DOWN : COUNT_DIRECTION.UP}
           openKey={openKey}
           switchKey={count.axis}
+          centred={align === PRAYER_COUNT_ALIGN.CENTER}
           size={size}
           fontWeight="600"
           typography="title"

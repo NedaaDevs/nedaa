@@ -141,6 +141,8 @@ type CountdownProps = DigitTextProps & {
   openKey: number;
   /** A new value whirls the reels from where they stand to the new figure. */
   switchKey: string;
+  /** Sits in the middle of its reserve, not at the reading start. */
+  centred?: boolean;
 };
 
 /** A figure on digit reels that slide to each new value, in tabular figures. */
@@ -150,6 +152,7 @@ export const Countdown = ({
   counting,
   openKey,
   switchKey,
+  centred = false,
   ...textProps
 }: CountdownProps) => {
   const { isRTL } = useRTL();
@@ -168,8 +171,10 @@ export const Countdown = ({
           />
         ))}
       </View>
-      {/* Left to right in every language, from the reading start of the reserve. */}
-      <View testID={COUNTDOWN_PART.ROW} style={[styles.row, isRTL && styles.rowRTL]}>
+      {/* Left to right in every language, wherever it sits in the reserve. */}
+      <View
+        testID={COUNTDOWN_PART.ROW}
+        style={[styles.row, isRTL && styles.rowRTL, centred && styles.rowCentred]}>
         {characters.map((character, i) => {
           const digits = digitsOf(character);
           // Keyed from the end, so 10:00 to 9:59 turns each place against itself.
@@ -259,4 +264,5 @@ const styles = StyleSheet.create({
   },
   // The row is forced LTR, so an RTL reading start is its far end.
   rowRTL: { justifyContent: "flex-end" },
+  rowCentred: { justifyContent: "center" },
 });

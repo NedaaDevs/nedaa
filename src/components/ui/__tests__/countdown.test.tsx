@@ -101,6 +101,13 @@ describe("Countdown", () => {
     }
   );
 
+  // A centred figure shares the spare room, so it sits under what it counts to.
+  it.each([false, true])("centres its digits where asked (rtl: %s)", async (isRTL) => {
+    await renderWithTheme(figure("1:18", { centred: true }), { isRTL });
+
+    expect(part(COUNTDOWN_PART.ROW)[0]).toHaveStyle({ justifyContent: "center" });
+  });
+
   it("sets its digits in tabular figures", async () => {
     await renderWithTheme(figure("1:18"));
 
