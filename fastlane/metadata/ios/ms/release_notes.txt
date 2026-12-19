@@ -2,6 +2,8 @@ Nedaa 3 kini hadir. Setiap skrin direka semula, aplikasi mendapat ikon baharu, d
 
 Kami memberi perhatian paling besar kepada saat-saat yang penting: bangun untuk solat Subuh, melalui setiap langkah Umrah, dan menjejak puasa qada anda. Untuk al-Quran, bacaan qari kini boleh mengulang ayat, menukar kelajuan dan berhenti dengan pemasa tidur.
 
+Pada iPad, apabila skrin cukup luas, senarai kekal di hadapan anda dan halaman yang anda pilih dipaparkan di sebelahnya.
+
 Kami juga menjadikan Nedaa lebih mudah digunakan oleh semua, dengan sokongan yang lebih baik untuk teks besar, VoiceOver dan Kurangkan Gerakan.
 
 Semua dalam Nedaa terbuka untuk semua orang, seperti sejak awal: tiada apa-apa untuk dibeli, tiada iklan, tiada akaun.

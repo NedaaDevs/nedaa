@@ -2,6 +2,8 @@ Nedaa 3 is here. We redesigned every screen, gave the app a new icon, and added 
 
 We gave the most care to the moments that matter: getting up for Fajr, finding your way through Umrah, and keeping up with your athkar and your missed fasts. For the Quran, recitations can repeat an ayah, change speed and stop on a sleep timer.
 
+On iPad, when there is room, a list and the page you open from it sit side by side.
+
 We also worked to make Nedaa easier for everyone to use, with better support for larger text, VoiceOver and Reduce Motion.
 
 Everything in Nedaa is open to everyone, as it always has been: nothing to buy, no ads, no account.

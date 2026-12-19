@@ -12,4 +12,6 @@ Baca mushaf penuh, dengan warna tajwid jika anda mahu, atau tukar ke Mod Teks. S
 CIRI LAIN
 Arah kiblat, kalendar dan penukar tarikh Hijri, panduan Umrah langkah demi langkah, penjejak puasa qada, serta widget untuk Skrin Utama, termasuk waktu sahur dan berbuka pada bulan Ramadan.
 
+Sesuai untuk telefon, tablet dan telefon boleh lipat: apabila skrin cukup luas, senarai dan halaman yang anda pilih dipaparkan bersebelahan.
+
 Nedaa ialah aplikasi sumber terbuka. Tiada iklan, tiada akaun, tiada penjejakan dan tiada pengumpulan data. Tersedia dalam bahasa Melayu, Inggeris, Arab dan Urdu.

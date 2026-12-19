@@ -15,4 +15,6 @@ Morning and evening athkar from Hisn al-Muslim, with audio. You can add your own
 ALSO
 Qibla, a Hijri calendar and date converter, a step-by-step Umrah guide, a qada fasting tracker, and home screen widgets, with suhoor and iftar times in Ramadan.
 
+Made for phones, tablets and foldables: when the screen has room, a list and the page you open from it sit side by side.
+
 Nedaa is open source. No ads, no account, no tracking, no data collection. Available in English, Arabic, Malay and Urdu.
