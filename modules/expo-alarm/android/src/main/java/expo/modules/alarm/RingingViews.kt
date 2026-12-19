@@ -88,6 +88,16 @@ internal class RingingHalo(context: Context) : View(context) {
         scaleY = scale
     }
 
+    // The halo fills the header after the heading and minimum height size it.
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val height = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
+            MeasureSpec.getSize(heightMeasureSpec)
+        } else {
+            0
+        }
+        setMeasuredDimension(getDefaultSize(suggestedMinimumWidth, widthMeasureSpec), height)
+    }
+
     // The ring keeps its size where it fits, and room for its breath where not.
     override fun onDraw(canvas: Canvas) {
         val room = minOf(width, height) / RingingLook.HALO_SCALE

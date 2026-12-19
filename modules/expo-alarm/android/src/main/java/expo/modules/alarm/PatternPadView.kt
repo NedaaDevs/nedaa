@@ -129,7 +129,13 @@ internal class PatternPadView(context: Context, pad: PatternPad, onTap: (View) -
 
     private var lit = false
 
-    val frame: FrameLayout = FrameLayout(context).apply {
+    val frame: FrameLayout = object : FrameLayout(context) {
+        // Size the pad before measuring its fill so the fill cannot stretch it.
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val height = resolveSize(minimumHeight, heightMeasureSpec)
+            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+        }
+    }.apply {
         minimumHeight = context.dp(HEIGHT_DP)
         isClickable = true
         isFocusable = true
