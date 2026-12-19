@@ -218,7 +218,10 @@ export const createIosDriver = (io: IosIo = HOST_IO, opts: IosOptions = {}) => {
     // Any stage counts: a film may finish its steps before the first poll.
     waitUntilReady: async ({ serial }, request, timeoutMs) => {
       const signal = await waitFor(serial, request, timeoutMs, "ready signal", () => true);
-      const time = iosStatusTime(clockShown(signal.clock, request));
+      const clock = clockShown(signal.clock, request);
+      // An iPad also shows the date, which simctl takes only with an ISO time.
+      const date = process.env.SCREENSHOT_STATUS_DATE;
+      const time = date ? `${date}T${clock}:00.000+03:00` : iosStatusTime(clock);
       await simctl("status_bar", serial, "override", "--time", time);
     },
 

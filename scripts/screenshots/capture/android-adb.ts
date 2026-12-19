@@ -51,7 +51,7 @@ export const ADB = {
     demoClock(PINNED_CLOCK),
     demo("battery", "-e", "level", "100", "-e", "plugged", "false", "-e", "powersave", "false"),
     demo("network", "-e", "wifi", "show", "-e", "level", "4", "-e", "fully", "true"),
-    demo("network", "-e", "mobile", "show", "-e", "level", "4", "-e", "datatype", "none"),
+    demo("network", "-e", "mobile", "hide"),
     demo("notifications", "-e", "visible", "false"),
   ],
   // The status bar's clock, from HH:mm.

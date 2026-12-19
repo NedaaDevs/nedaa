@@ -168,6 +168,12 @@ const WEBSITE_SHOTS: readonly ShotInput[] = [
 // Stills and films. Their content is a draft; edit this list, not the runner.
 export const SHOTS: readonly ShotInput[] = [
   {
+    id: "qada-home",
+    screen: "qada",
+    seed: "batches-4-3-2-done-5",
+    scenario: ORDINARY_DAY,
+  },
+  {
     id: "qada-batches",
     screen: "qada-batches",
     seed: "batches-4-3-2-done-5",
