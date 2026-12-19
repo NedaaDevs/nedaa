@@ -30,9 +30,9 @@
 </p>
 
 <p align="center">
-  <img src="./assets/images/readme/prayer-times.png" width="250">
-  <img src="./assets/images/readme/athkar.png" width="250">
-  <img src="./assets/images/readme/qibla.png" width="250">
+  <img src="./fastlane/screenshots/ios/en-US/01-prayer-times-iphone-6.3.png" alt="Today: the next prayer, its countdown and the five prayer times" width="250">
+  <img src="./fastlane/screenshots/ios/en-US/03-quran-page-iphone-6.3.png" alt="A page of the Madinah Mushaf in the Quran reader" width="250">
+  <img src="./fastlane/screenshots/ios/en-US/04-reliable-alarms-iphone-6.3.png" alt="The Fajr alarm with its wake-up task and snooze" width="250">
 </p>
 
 ## What it does
