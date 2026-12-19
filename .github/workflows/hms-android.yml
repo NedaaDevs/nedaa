@@ -17,7 +17,7 @@ on:
       - ".github/actions/setup-deps/**"
       - ".github/workflows/hms-android.yml"
   push:
-    branches: [master, v3]
+    branches: [master]
     paths: *hms-paths
 
 concurrency:

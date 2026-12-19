@@ -9,7 +9,7 @@ on:
       ref:
         description: Branch, tag or SHA to check
         required: true
-        default: v3
+        default: master
         type: string
   pull_request:
     paths: &paths
@@ -38,19 +38,18 @@ on:
       - "src/constants/E2E.ts"
   # A schedule fires only from the default branch; pushes check their own branch.
   push:
-    branches: [v3, master]
+    branches: [master]
     paths: *paths
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ inputs.ref || (github.event_name == 'schedule' && 'v3') || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ inputs.ref || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 env:
-  # A schedule runs the default branch's copy of this file, so it names v3 itself.
-  CHECK_REF: ${{ inputs.ref || (github.event_name == 'schedule' && 'v3') || '' }}
+  CHECK_REF: ${{ inputs.ref || '' }}
   ARTIFACT: android-release-check-${{ github.run_id }}-${{ github.run_attempt }}
   # Pull request runs restore caches and never save them.
   CACHE_READ_ONLY: ${{ github.event_name == 'pull_request' }}

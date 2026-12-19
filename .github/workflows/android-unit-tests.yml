@@ -7,7 +7,7 @@ on:
       - "android/**"
       - ".github/workflows/android-unit-tests.yml"
   push:
-    branches: [master, v3]
+    branches: [master]
     paths: *paths
 
 concurrency:

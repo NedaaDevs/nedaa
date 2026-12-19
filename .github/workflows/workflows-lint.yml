@@ -6,7 +6,7 @@ on:
     paths: &workflow-paths
       - ".github/**"
   push:
-    branches: [master, v3]
+    branches: [master]
     paths: *workflow-paths
 
 concurrency:
