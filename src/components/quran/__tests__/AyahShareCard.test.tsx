@@ -10,7 +10,7 @@ import { quietInk } from "@/utils/shareCard";
 jest.mock("@/components/quran/AyahImage", () => ({ __esModule: true, default: () => null }));
 
 const HIDDEN = { includeHiddenElements: true } as const;
-const TAGLINE = "Shared with Nedaa";
+const TAGLINE = "Nedaa";
 
 const show = (includeLogo: boolean, quranTheme: QuranThemeType = QuranTheme.SEPIA) =>
   render(

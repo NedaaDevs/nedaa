@@ -3,12 +3,13 @@ import ar from "@/localization/locales/ar.json";
 
 // The switch displays and announces the same label.
 const SHIPPED = {
-  en: "Include logo",
-  ar: "إضافة الشعار",
+  en: "Show Nedaa logo",
+  ar: "إظهار شعار نِداء",
 } as const;
 
-it("keeps the English share tagline", () => {
-  expect(en["quran.share.tagline"]).toBe("Shared with Nedaa");
+it("uses the app name beside the logo in English and Arabic", () => {
+  expect(en["quran.share.tagline"]).toBe(en["brand.name"]);
+  expect(ar["quran.share.tagline"]).toBe(ar["brand.name"]);
 });
 
 describe.each([

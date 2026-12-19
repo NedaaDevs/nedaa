@@ -78,21 +78,21 @@ describe("ShareImageSheet", () => {
 
   it("shows the brand line by default and hides it with the switch", async () => {
     await show(SHARE_VERSES.short);
-    const toggle = screen.getByRole("switch", { name: "Include logo" });
+    const toggle = screen.getByRole("switch", { name: "Show Nedaa logo" });
     expect(toggle).toBeChecked();
-    expect(screen.getByText("Shared with Nedaa", HIDDEN)).toBeTruthy();
+    expect(screen.getByText("Nedaa", HIDDEN)).toBeTruthy();
 
     await userEvent.setup().press(toggle);
-    expect(screen.getByRole("switch", { name: "Include logo" })).not.toBeChecked();
-    expect(screen.queryByText("Shared with Nedaa", HIDDEN)).toBeNull();
+    expect(screen.getByRole("switch", { name: "Show Nedaa logo" })).not.toBeChecked();
+    expect(screen.queryByText("Nedaa", HIDDEN)).toBeNull();
     expect(useQuranStore.getState().shareIncludeLogo).toBe(false);
   });
 
   it("opens with the last choice", async () => {
     useQuranStore.setState({ shareIncludeLogo: false });
     await show(SHARE_VERSES.short);
-    expect(screen.getByRole("switch", { name: "Include logo" })).not.toBeChecked();
-    expect(screen.queryByText("Shared with Nedaa", HIDDEN)).toBeNull();
+    expect(screen.getByRole("switch", { name: "Show Nedaa logo" })).not.toBeChecked();
+    expect(screen.queryByText("Nedaa", HIDDEN)).toBeNull();
   });
 
   it("keeps the choice past a restart", () => {
@@ -122,7 +122,7 @@ describe("ShareImageSheet", () => {
   it("writes the hint in the sheet's ink, like the switch label", async () => {
     await show(SHARE_VERSES.short);
     const hint = StyleSheet.flatten(screen.getByText(i18n.t("quran.share.markHint")).props.style);
-    const label = StyleSheet.flatten(screen.getByText("Include logo").props.style);
+    const label = StyleSheet.flatten(screen.getByText("Show Nedaa logo").props.style);
     expect(hint.color).toBe(label.color);
   });
 
@@ -149,9 +149,9 @@ describe("ShareImageSheet", () => {
     useQuranStore.setState({ shareStyle: ShareCardStyle.IMAGE });
     await show(SHARE_VERSES.short, true);
     expect(screen.queryAllByRole("radio", { name: /^Background: / })).toHaveLength(0);
-    await userEvent.setup().press(screen.getByRole("switch", { name: "Include logo" }));
+    await userEvent.setup().press(screen.getByRole("switch", { name: "Show Nedaa logo" }));
     expect(useQuranStore.getState().shareIncludeLogo).toBe(false);
-    expect(screen.queryByText("Shared with Nedaa", HIDDEN)).toBeNull();
+    expect(screen.queryByText("Nedaa", HIDDEN)).toBeNull();
   });
 
   it.each([
