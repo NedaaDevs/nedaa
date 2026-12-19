@@ -12,6 +12,7 @@ import {
   TASK_SHELL_PART,
   WAY_OUT_SOUNDING_SECONDS,
 } from "@/constants/WakeTaskShell";
+import { ROLE_RATIO } from "@/components/ui/text/sizing";
 import { EMERGENCY_QUIET_MS, EMERGENCY_QUIET_PART } from "@/constants/EmergencyQuiet";
 import { AppLocale, PlatformType } from "@/enums/app";
 import type { EmergencyQuietControl } from "@/hooks/useAlarmScreen";
@@ -21,7 +22,7 @@ import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
 import { layOut } from "@/test-helpers/layout";
-import { styleOf, type HostElement } from "@/test-helpers/text";
+import { lineRatioOf, styleOf, type HostElement } from "@/test-helpers/text";
 import { quietControl } from "@/test-helpers/quietControl";
 import { renderWithTheme } from "@/test-helpers/theme";
 import type { WakeTask } from "@/types/alarm";
@@ -713,5 +714,17 @@ describe("TaskShell", () => {
       expect(screen.getByRole("button", { name: "solve tap" })).toBeVisible();
       expect(screen.queryByText(/drew/)).toBeNull();
     });
+  });
+
+  it("gives a vowelled Arabic task name room for its stacked marks", async () => {
+    await act(() => i18n.changeLanguage(AppLocale.AR));
+    const { solve } = await setUpTrial([DHIKR_1, DHIKR_1]);
+    const name = t("alarm.task.name.dhikr");
+    expect(lineRatioOf(screen.getByText(name))).toBeGreaterThanOrEqual(ROLE_RATIO.vowelled - 0.05);
+
+    await solve("dhikr");
+    const next = screen.getByText(t("alarm.task.next", { name }));
+    expect(lineRatioOf(next)).toBeGreaterThanOrEqual(ROLE_RATIO.vowelled - 0.05);
+    await act(() => i18n.changeLanguage(AppLocale.EN));
   });
 });

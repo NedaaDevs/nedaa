@@ -44,6 +44,7 @@ import {
   type TaskPosition,
   type TaskRunSnapshot,
 } from "@/utils/taskRun";
+import { isArabicScript } from "@/utils/surahName";
 import { quietSecondsFor } from "@/utils/taskClock";
 
 const SECOND_MS = 1000;
@@ -164,6 +165,8 @@ const TaskShell = (props: Props) => {
   const stepLine =
     steps > 1 ? t("alarm.task.stepOf", { step: position.step + 1, total: steps }) : null;
 
+  // A task name can stack a shadda and a haraka above its letters.
+  const nameRole = isArabicScript() ? "vowelled" : undefined;
   const nextTask = handover && tasks[handover.task];
   const handoverPosition =
     handover && t("alarm.task.taskOf", { task: handover.task + 1, total: tasks.length });
@@ -243,7 +246,13 @@ const TaskShell = (props: Props) => {
       {quietUntil !== null && !done && <QuietBanner until={quietUntil} />}
 
       {!handover && (
-        <Text size="heading" bold color="$fg" accessibilityRole="header" marginTop="$2">
+        <Text
+          size="heading"
+          typography={nameRole}
+          bold
+          color="$fg"
+          accessibilityRole="header"
+          marginTop="$2">
           {t(board.titleKey)}
         </Text>
       )}
@@ -269,7 +278,7 @@ const TaskShell = (props: Props) => {
               <Text size="lg" fontWeight="600" color="$muted" textAlign="center">
                 {handoverPosition}
               </Text>
-              <Text size="heading" bold color="$fg" textAlign="center">
+              <Text size="heading" typography={nameRole} bold color="$fg" textAlign="center">
                 {handoverNext}
               </Text>
             </VStack>
