@@ -29,6 +29,7 @@ import { DEFAULT_ATHKAR_DATA } from "@/constants/AthkarData";
 import { getPreset } from "@/screenshot-mode/presets";
 import { SHORT_DHIKR } from "@/screenshot-mode/presets/athkar";
 import { useAthkarStore } from "@/stores/athkar";
+import { useAthkarAudioStore } from "@/stores/athkar-audio";
 import { useScreenshotStore } from "@/stores/screenshotStore";
 import { AppLocale } from "@/enums/app";
 
@@ -310,15 +311,20 @@ describe("the playing Focus preset", () => {
 
 describe("the paused Focus preset", () => {
   const NAME = ATHKAR_WITH_AUDIO_PRESET.TRACK_2_AT_1M14S;
+  const seed = getPreset("athkar-with-audio", NAME);
 
   beforeEach(() => {
     jest.useFakeTimers();
-    useAthkarStore.setState({ morningAthkarList: MORNING, playerState: PLAYER_STATE.IDLE });
+    useAthkarStore.setState({
+      morningAthkarList: MORNING,
+      playerState: PLAYER_STATE.IDLE,
+      loadingAthkarId: null,
+    });
     useScreenshotStore.getState().setShot({
       screen: "athkar-with-audio",
       locale: AppLocale.EN,
       seed: NAME,
-      payload: getPreset("athkar-with-audio", NAME) ?? {},
+      payload: seed ?? {},
     });
   });
   afterEach(() => {
@@ -326,9 +332,42 @@ describe("the paused Focus preset", () => {
     useScreenshotStore.getState().reset();
   });
 
-  it("stays paused", async () => {
+  it("holds the paused preset against drift before playback starts", async () => {
     await renderHook(() => useAthkarFocusScreenshotSeed());
     await act(() => jest.advanceTimersByTime(2000));
-    expect(useAthkarStore.getState().playerState).toBe(PLAYER_STATE.PAUSED);
+
+    await act(() =>
+      useAthkarStore.setState({ playerState: PLAYER_STATE.IDLE, currentAthkarIndex: 0 })
+    );
+
+    expect(useAthkarStore.getState()).toMatchObject({
+      playerState: PLAYER_STATE.PAUSED,
+      currentAthkarIndex: seed?.trackIndex,
+    });
+  });
+
+  it("preserves real playback after loading starts, even when the list length changes", async () => {
+    const reciterId = "default-reciter";
+    const index = 3;
+    await renderHook(() => useAthkarFocusScreenshotSeed());
+    await act(() => jest.advanceTimersByTime(0));
+
+    await act(() => {
+      useAthkarAudioStore.setState({ selectedReciterId: reciterId });
+      const { currentAthkarId, setLoadingAthkarId, setPlayerState } = useAthkarStore.getState();
+      setLoadingAthkarId(currentAthkarId);
+      setPlayerState(PLAYER_STATE.PLAYING);
+      useAthkarStore.setState({ currentAthkarIndex: index });
+      jest.advanceTimersByTime(2000);
+    });
+    await act(() => useAthkarStore.setState({ morningAthkarList: MORNING.slice(0, -1) }));
+    await act(() => jest.advanceTimersByTime(2000));
+
+    expect(useAthkarStore.getState()).toMatchObject({
+      loadingAthkarId: null,
+      playerState: PLAYER_STATE.PLAYING,
+      currentAthkarIndex: index,
+    });
+    expect(useAthkarAudioStore.getState().selectedReciterId).toBe(reciterId);
   });
 });

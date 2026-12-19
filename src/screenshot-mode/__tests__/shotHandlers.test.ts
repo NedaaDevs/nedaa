@@ -1,7 +1,9 @@
 import { SHOT_STEP } from "@/screenshot-mode/shotSteps";
 import { SHOT_HANDLERS } from "@/screenshot-mode/shotHandlers";
+import { reciterRegistry } from "@/services/athkar-reciter-registry";
 import { useAthkarStore } from "@/stores/athkar";
-import { PLAYER_STATE } from "@/types/athkar-audio";
+import { useAthkarAudioStore } from "@/stores/athkar-audio";
+import { PLAYER_STATE, type ReciterCatalogEntry } from "@/types/athkar-audio";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { useQuranReaderStore } from "@/stores/quranReader";
@@ -13,6 +15,9 @@ jest.mock("@/services/athkar-player", () => ({
   athkarPlayer: { startAndJumpTo: jest.fn() },
 }));
 const mockPlayer = jest.requireMock("@/services/athkar-player").athkarPlayer;
+jest.mock("@/services/athkar-reciter-registry", () => ({
+  reciterRegistry: { getDefaultReciter: jest.fn() },
+}));
 jest.mock("@/services/quran-audio/quranAudioPlayer", () => ({
   quranAudioPlayer: { playAyah: jest.fn(), pause: jest.fn() },
 }));
@@ -99,10 +104,23 @@ describe("the Quran film's play step", () => {
 
 describe("the Athkar film's play step", () => {
   const play = SHOT_HANDLERS["athkar-with-audio"]![SHOT_STEP.PLAY_AUDIO]!;
-  // The seed shows a paused player before the film plays it.
-  beforeEach(() =>
-    useAthkarStore.setState({ currentAthkarId: "morning-1", playerState: PLAYER_STATE.PAUSED })
-  );
+  const defaultReciter: ReciterCatalogEntry = {
+    id: "default-reciter",
+    name: { en: "Default reciter" },
+    type: "clips",
+    totalSize: 0,
+    thikrCount: 0,
+    sampleUrl: "",
+    manifestUrl: "",
+    isDefault: true,
+  };
+
+  beforeEach(() => {
+    mockPlayer.startAndJumpTo.mockReset();
+    jest.mocked(reciterRegistry.getDefaultReciter).mockResolvedValue(defaultReciter);
+    useAthkarAudioStore.setState({ selectedReciterId: "screenshot-reciter" });
+    useAthkarStore.setState({ currentAthkarId: "morning-1", playerState: PLAYER_STATE.PAUSED });
+  });
 
   it("fails when the player could not start", async () => {
     mockPlayer.startAndJumpTo.mockResolvedValue(undefined);
@@ -112,12 +130,22 @@ describe("the Athkar film's play step", () => {
     );
   });
 
-  it("passes once the player runs", async () => {
-    mockPlayer.startAndJumpTo.mockImplementation(async () =>
-      useAthkarStore.setState({ playerState: PLAYER_STATE.PLAYING })
-    );
+  it("selects the default reciter before starting the player", async () => {
+    mockPlayer.startAndJumpTo.mockImplementation(async () => {
+      expect(useAthkarAudioStore.getState().selectedReciterId).toBe(defaultReciter.id);
+      useAthkarStore.setState({ playerState: PLAYER_STATE.PLAYING });
+    });
 
     await expect(play({ do: SHOT_STEP.PLAY_AUDIO })).resolves.toBeUndefined();
     expect(mockPlayer.startAndJumpTo).toHaveBeenCalledWith("morning-1");
+  });
+
+  it("fails before starting the player when no default reciter is available", async () => {
+    jest.mocked(reciterRegistry.getDefaultReciter).mockResolvedValue(null);
+
+    await expect(play({ do: SHOT_STEP.PLAY_AUDIO })).rejects.toThrow(
+      "no default Athkar reciter is available"
+    );
+    expect(mockPlayer.startAndJumpTo).not.toHaveBeenCalled();
   });
 });

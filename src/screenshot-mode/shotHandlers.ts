@@ -5,9 +5,11 @@ import { runScreenshotClock } from "@/screenshot-mode/clock";
 import type { ShotHandlers } from "@/screenshot-mode/runShotSteps";
 import { SHOT_STEP, type ShotStep } from "@/screenshot-mode/shotSteps";
 import { athkarPlayer } from "@/services/athkar-player";
+import { reciterRegistry } from "@/services/athkar-reciter-registry";
 import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
 import { engineOn } from "@/services/quran-engine/engineSupport";
 import { useAthkarStore } from "@/stores/athkar";
+import { useAthkarAudioStore } from "@/stores/athkar-audio";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { QURAN_PLAYER_STATE } from "@/types/quran-audio";
@@ -53,6 +55,9 @@ export const SHOT_HANDLERS: ShotHandlers = {
     [SHOT_STEP.PLAY_AUDIO]: async () => {
       const id = useAthkarStore.getState().currentAthkarId;
       if (id === null) throw new Error("no dhikr is open to play");
+      const reciter = await reciterRegistry.getDefaultReciter();
+      if (reciter === null) throw new Error("no default Athkar reciter is available");
+      useAthkarAudioStore.setState({ selectedReciterId: reciter.id });
       await athkarPlayer.startAndJumpTo(id);
       if (useAthkarStore.getState().playerState !== PLAYER_STATE.PLAYING) {
         throw new Error("the recitation did not start");

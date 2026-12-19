@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 // Stores
 import { useAthkarStore } from "@/stores/athkar";
@@ -141,9 +141,17 @@ export function useAthkarLandingScreenshotSeed(): "morning" | "evening" | null {
 export function useAthkarFocusScreenshotSeed(): boolean {
   const seed = useScreenshotSeed("athkar-with-audio");
   const morningAthkarList = useAthkarStore((s) => s.morningAthkarList);
+  const releasedSeed = useRef<typeof seed>(null);
 
   useEffect(() => {
+    if (releasedSeed.current === seed) return;
+    releasedSeed.current = null;
     if (!seed) return;
+
+    if (useAthkarStore.getState().loadingAthkarId !== null) {
+      releasedSeed.current = seed;
+      return;
+    }
 
     const timers: ReturnType<typeof setTimeout>[] = [];
     // Shown playing, no audio starts: the control draws from the store.
@@ -195,13 +203,20 @@ export function useAthkarFocusScreenshotSeed(): boolean {
     REASSERT_DELAYS_MS.forEach((delay) => {
       timers.push(setTimeout(apply, delay));
     });
-    // The session reloads progress from the database after mount.
+    const clearTimers = () => timers.forEach(clearTimeout);
     const unsubscribe = useAthkarStore.subscribe((state) => {
+      if (state.loadingAthkarId !== null) {
+        releasedSeed.current = seed;
+        clearTimers();
+        unsubscribe();
+        return;
+      }
+      // The session reloads progress from the database after mount.
       if (drifted(state)) apply();
     });
 
     return () => {
-      timers.forEach(clearTimeout);
+      clearTimers();
       unsubscribe();
     };
   }, [seed, morningAthkarList.length]);
