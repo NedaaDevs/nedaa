@@ -1,5 +1,7 @@
 package expo.modules.alarm
 
+import android.app.ActivityManager
+import android.app.Application
 import android.app.Notification
 import android.app.Service
 import android.content.Context
@@ -9,6 +11,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.Process
 
 class AlarmService : Service() {
 
@@ -92,8 +95,15 @@ class AlarmService : Service() {
 
         if (intent?.action == ACTION_START) {
             val alarmId = intent.getStringExtra(EXTRA_ALARM_ID)
-            val record = alarmId?.let { AlarmDatabase.getInstance(this).getAlarm(it) }
             val redelivered = flags and START_FLAG_REDELIVERY != 0
+            if (redelivered) {
+                AlarmLogger.getInstance(this).d(
+                    "AlarmService", "Start intent redelivered: id=$alarmId flags=$flags pid=${Process.myPid()}"
+                )
+                // Query exit history after the service handles the start.
+                handler.post { logPreviousProcessExit(alarmId) }
+            }
+            val record = alarmId?.let { AlarmDatabase.getInstance(this).getAlarm(it) }
             val action = RedeliveredStart.actionFor(redelivered, RedeliveredStart.isEnded(record?.completed), isRunning)
             if (alarmId != null && action != RedeliveredStart.Action.RING) {
                 AlarmLogger.getInstance(this).w("AlarmService", "Skipping ended alarm: id=$alarmId")
@@ -118,6 +128,28 @@ class AlarmService : Service() {
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
         return START_NOT_STICKY
+    }
+
+    private fun logPreviousProcessExit(alarmId: String?) {
+        val details = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            "history=unsupported"
+        } else {
+            try {
+                val processName = Application.getProcessName()
+                val exit = getSystemService(ActivityManager::class.java)
+                    ?.getHistoricalProcessExitReasons(packageName, 0, 0)
+                    ?.firstOrNull { it.processName == processName && it.pid != Process.myPid() }
+                if (exit == null) {
+                    "history=unavailable"
+                } else {
+                    "history=latest_same_process exitPid=${exit.pid} exitReason=${exit.reason}" +
+                        " exitStatus=${exit.status} exitTimestampMs=${exit.timestamp}"
+                }
+            } catch (e: RuntimeException) {
+                "history=lookup_failed error=${e.javaClass.simpleName}"
+            }
+        }
+        AlarmLogger.getInstance(this).d("AlarmService", "Process exit history: id=$alarmId $details")
     }
 
     // The foreground start the system requires, then this start alone ends.
@@ -175,7 +207,7 @@ class AlarmService : Service() {
         } catch (e: RuntimeException) {
             "power state unavailable: ${e.message}"
         }
-        AlarmLogger.getInstance(this).d("AlarmService", "Ring start: id=$alarmId $timing $power")
+        AlarmLogger.getInstance(this).d("AlarmService", "Ring start: id=$alarmId pid=${Process.myPid()} $timing $power")
     }
 
     private fun stopAlarm() {
