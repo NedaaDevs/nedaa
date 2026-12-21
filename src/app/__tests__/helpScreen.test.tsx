@@ -36,18 +36,11 @@ describe("Help", () => {
     expect(sky).toHaveLength(1);
   });
 
-  it("heads the screen with its name", async () => {
-    await renderHelp();
-
-    expect(screen.getByRole("header", { name: t("settings.help.title") })).toBeOnTheScreen();
-  });
-
-  // A reader jumps between sections by heading; the title draws upper-cased,
-  // and a reader spells some upper-cased words out letter by letter.
-  it("titles its contact section as a heading, in normal case", async () => {
+  it("uses Contact us as the only heading", async () => {
     await renderHelp();
 
     expect(screen.getByRole("header", { name: t("settings.help.contactUs") })).toBeOnTheScreen();
+    expect(screen.getAllByRole("header")).toHaveLength(1);
   });
 
   it("offers email as a button", async () => {

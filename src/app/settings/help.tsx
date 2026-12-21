@@ -22,7 +22,7 @@ const HelpSettings = () => {
         }}>
         <SkyOccluder column>
           <ScreenHeader
-            title={t("settings.help.title")}
+            title={t("settings.help.contactUs")}
             back={{ fallback: BACK_DESTINATION.SETTINGS_ABOUT }}
           />
         </SkyOccluder>
