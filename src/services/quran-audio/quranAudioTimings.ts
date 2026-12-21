@@ -14,9 +14,12 @@ const inflight = new Map<string, Promise<AyahSegmentMap | null>>();
 const isValidSegment = (s: unknown): s is WordSegment =>
   Array.isArray(s) &&
   s.length >= 3 &&
-  typeof s[0] === "number" &&
-  typeof s[1] === "number" &&
-  typeof s[2] === "number";
+  Number.isInteger(s[0]) &&
+  s[0] > 0 &&
+  Number.isFinite(s[1]) &&
+  Number.isFinite(s[2]) &&
+  s[1] >= 0 &&
+  s[2] >= s[1];
 
 // Whether every segment ends exactly where the next begins. The aligner behind
 // most ayahs leaves gaps at the reciter's pauses; a gap-free ayah comes from a
@@ -33,7 +36,7 @@ type ParsedTimings = {
 
 // Accept the stripped artifact shape (`{"s:a": [[...]]}`) or the raw QUL shape
 // (`{"s:a": { segments: [[...]] }}`), keeping only well-formed `[idx, start, end]`
-// triples so malformed upstream data can't feed wrong comparisons into wordAt().
+// triples so malformed upstream data can't feed invalid positions into the timeline.
 const parse = (raw: unknown): ParsedTimings => {
   const out: AyahSegmentMap = {};
   let usable = false;
@@ -41,38 +44,28 @@ const parse = (raw: unknown): ParsedTimings => {
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
     const segs = Array.isArray(v) ? v : (v as { segments?: unknown })?.segments;
     if (!Array.isArray(segs)) continue;
-    const valid = segs.filter(isValidSegment);
-    // Keep well-formed triples whose word index strictly increases. A few ayahs
-    // carry a backward index reset upstream (e.g. …11,12,13,11,12,13,14…); dropping
-    // the reset segments stops wordAt() from jumping the highlight back mid-ayah —
-    // the last good word simply holds through the bad span.
-    const monotonic: WordSegment[] = [];
-    let maxIndex = 0;
-    for (const seg of valid) {
-      if (seg[0] > maxIndex) {
-        monotonic.push(seg);
-        maxIndex = seg[0];
-      }
-    }
-    if (isGapless(valid)) {
-      usable ||= monotonic.length === valid.length;
+    const timeline = segs.filter(isValidSegment).sort((a, b) => a[1] - b[1]);
+    if (timeline.length === 0) continue;
+    // A word index identifies ink on the page. The same ink can have several
+    // occurrences, and their order is determined by the audio timestamps.
+    if (isGapless(timeline)) {
+      usable ||= !timeline.some((seg, i) => i > 0 && seg[0] <= timeline[i - 1][0]);
       continue;
     }
-    if (monotonic.length === 0) continue;
     usable = true;
     // Aligner tail repair: ~16% of ayahs end with a degenerate final segment (a
     // few-ms sliver at EOF after a >1s gap) because the aligner mis-bounds the
     // final madd word. Pull its start back to the previous segment's end so the
     // last word lights while it's actually recited; at worst it lights early.
     // A tiny final after a small gap is left alone — that's a legit short word.
-    if (monotonic.length >= 2) {
-      const last = monotonic[monotonic.length - 1];
-      const prev = monotonic[monotonic.length - 2];
+    if (timeline.length >= 2) {
+      const last = timeline[timeline.length - 1];
+      const prev = timeline[timeline.length - 2];
       if (last[2] - last[1] < 200 && last[1] - prev[2] > 1000) {
-        monotonic[monotonic.length - 1] = [last[0], prev[2], last[2]];
+        timeline[timeline.length - 1] = [last[0], prev[2], last[2]];
       }
     }
-    out[k] = monotonic;
+    out[k] = timeline;
   }
   return { map: out, usable };
 };
@@ -119,73 +112,52 @@ const load = async (recitation: QuranRecitation): Promise<AyahSegmentMap | null>
   return p;
 };
 
-// The 1-based word index recited at `positionMs` within (surah, ayah), or null if
-// timings aren't loaded or playback hasn't reached the first word. In a gap between
-// words the previous word stays lit. Order-independent (picks the latest word whose
-// start has passed) so an out-of-order segment can't truncate the search.
-const wordAt = (
+export type WordOccurrence = { index: number; word: number };
+
+const timelineFor = (recitationId: string, surah: number, ayah: number) =>
+  cache.get(recitationId)?.[ayahKey(surah, ayah)];
+
+// Upper bound on start time. The same boundary drives selection and wake-ups.
+const firstStartAfter = (timeline: readonly WordSegment[], positionMs: number): number => {
+  let lo = 0;
+  let hi = timeline.length;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (timeline[mid][1] <= positionMs) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+};
+
+// Hold the last started occurrence through a breath. A newer start also wins
+// when the aligner gives two occurrences overlapping time ranges.
+const occurrenceAt = (
   recitationId: string,
   surah: number,
   ayah: number,
   positionMs: number
-): number | null => {
-  const segs = cache.get(recitationId)?.[ayahKey(surah, ayah)];
-  if (!segs || segs.length === 0) return null;
-  let bestWord: number | null = null;
-  let bestStart = -1;
-  for (const [wordIndex, start, end] of segs) {
-    if (positionMs >= start && positionMs < end) return wordIndex; // inside this word
-    if (start <= positionMs && start > bestStart) {
-      bestStart = start;
-      bestWord = wordIndex;
-    }
-  }
-  return bestWord;
+): WordOccurrence | null => {
+  const timeline = timelineFor(recitationId, surah, ayah);
+  if (!timeline) return null;
+  const index = firstStartAfter(timeline, positionMs) - 1;
+  return index < 0 ? null : { index, word: timeline[index][0] };
 };
 
-// The next word-start boundary after `positionMs` within (surah, ayah), or null
-// when no later word begins (past the last word). Lets the read-along driver
-// schedule a precise wake-up at the boundary instead of polling.
 const nextWordStartAfter = (
   recitationId: string,
   surah: number,
   ayah: number,
   positionMs: number
 ): number | null => {
-  const segs = cache.get(recitationId)?.[ayahKey(surah, ayah)];
-  if (!segs || segs.length === 0) return null;
-  let best: number | null = null;
-  for (const [, start] of segs) {
-    if (start > positionMs && (best === null || start < best)) best = start;
-  }
-  return best;
+  const timeline = timelineFor(recitationId, surah, ayah);
+  return timeline ? (timeline[firstStartAfter(timeline, positionMs)]?.[1] ?? null) : null;
 };
 
-// The first word after `word` in (surah, ayah) whose start `positionMs` has
-// passed, or null: a word the audio reached that the reader has not lit.
-const startedWordAfter = (
-  recitationId: string,
-  surah: number,
-  ayah: number,
-  word: number,
-  positionMs: number
-): number | null => {
-  const segs = cache.get(recitationId)?.[ayahKey(surah, ayah)];
-  if (!segs) return null;
-  let best: number | null = null;
-  for (const [wordIndex, start] of segs) {
-    if (wordIndex > word && start <= positionMs && (best === null || wordIndex < best)) {
-      best = wordIndex;
-    }
-  }
-  return best;
-};
+const wordAtOccurrenceIndex = (recitationId: string, surah: number, ayah: number, index: number) =>
+  timelineFor(recitationId, surah, ayah)?.[index]?.[0];
 
-// Number of word segments the loaded timings hold for (surah, ayah); 0 when the
-// recitation's timings aren't loaded or the ayah carries none. Used by the reader
-// to detect a QUL-vs-mushaf word-count divergence and degrade to ayah highlight.
-const ayahWordCount = (recitationId: string, surah: number, ayah: number): number =>
-  cache.get(recitationId)?.[ayahKey(surah, ayah)]?.length ?? 0;
+const hasTimeline = (recitationId: string, surah: number, ayah: number): boolean =>
+  timelineFor(recitationId, surah, ayah) !== undefined;
 
 // Whether the recitation's timings map is loaded, so the reader can tell "still
 // loading" (show nothing) from "loaded but this ayah has no words" (verse fallback).
@@ -193,10 +165,10 @@ const isLoaded = (recitationId: string): boolean => cache.has(recitationId);
 
 export const quranAudioTimings = {
   load,
-  wordAt,
+  occurrenceAt,
   nextWordStartAfter,
-  startedWordAfter,
-  ayahWordCount,
+  wordAtOccurrenceIndex,
+  hasTimeline,
   isLoaded,
 };
 

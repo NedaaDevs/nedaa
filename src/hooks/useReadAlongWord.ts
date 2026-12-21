@@ -126,13 +126,15 @@ export const useReadAlongWord = () => {
     setReadAlongVerse(false);
     verseRef.current = false;
     loggedRef.current.clear();
-    const track = createReadAlongTrack({
-      recitationId: recitation.id,
-      surah: currentSurah,
-      ayah: currentAyah,
-      startedAt: Date.now(),
-      crossed: READ_ALONG_CROSSED.SKIP,
-    });
+    const makeTrack = (startedAt: number) =>
+      createReadAlongTrack({
+        recitationId: recitation.id,
+        surah: currentSurah,
+        ayah: currentAyah,
+        startedAt,
+        crossed: READ_ALONG_CROSSED.SKIP,
+      });
+    let track = makeTrack(Date.now());
     trackRef.current = track;
     const words = {
       get last() {
@@ -233,7 +235,6 @@ export const useReadAlongWord = () => {
     };
 
     resolve();
-    if (playerState !== QURAN_PLAYER_STATE.PLAYING) return; // idle while paused/loading
 
     // Wake exactly at the next word boundary; fall back to a coarse tick while no
     // boundary is known. Each player progress event re-anchors the schedule, so a
@@ -243,12 +244,21 @@ export const useReadAlongWord = () => {
       const pos = resolve();
       timer = setTimeout(loop, track.wakeAfter(pos, useQuranAudioStore.getState().positionRate));
     };
-    loop();
+    if (playerState === QURAN_PLAYER_STATE.PLAYING) loop();
     const unsubscribe = useQuranAudioStore.subscribe((now, prev) => {
-      if (now.positionUpdatedAt !== prev.positionUpdatedAt) {
+      if (now.currentSurah !== currentSurah || now.currentAyah !== currentAyah) {
         if (timer) clearTimeout(timer);
-        loop();
+        return;
       }
+      const seeked = now.seekVersion !== prev.seekVersion;
+      if (!seeked && now.positionUpdatedAt === prev.positionUpdatedAt) return;
+      if (seeked) {
+        track = makeTrack(now.positionUpdatedAt);
+        trackRef.current = track;
+      }
+      if (timer) clearTimeout(timer);
+      if (playerState === QURAN_PLAYER_STATE.PLAYING) loop();
+      else if (seeked) resolve();
     });
     return () => {
       if (timer) clearTimeout(timer);

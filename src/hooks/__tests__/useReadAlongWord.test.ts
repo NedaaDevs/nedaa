@@ -43,11 +43,9 @@ jest.mock("@/services/quran-audio/quranAudioTimings", () => ({
   quranAudioTimings: {
     load: jest.fn(),
     isLoaded: jest.fn(() => true),
-    ayahWordCount: jest.fn(() => 4),
-    wordAt: jest.fn(() => 2),
+    hasTimeline: jest.fn(() => true),
+    occurrenceAt: jest.fn(() => ({ index: 1, word: 2 })),
     nextWordStartAfter: jest.fn(() => null),
-    // The mocked lookup jumps between words; none counts as crossed.
-    startedWordAfter: jest.fn(() => null),
   },
 }));
 jest.mock("@/services/quran-content-db", () => ({
@@ -80,11 +78,11 @@ const START = 100_000;
 // The highlight leads the audio by this much clock time; see the track.
 const LEAD_MS = HIGHLIGHT_LEAD_MS;
 
-const wordAt = jest.mocked(quranAudioTimings.wordAt);
+const occurrenceAt = jest.mocked(quranAudioTimings.occurrenceAt);
 const nextWordStartAfter = jest.mocked(quranAudioTimings.nextWordStartAfter);
 
 // The audio position, in milliseconds, the hook last looked a word up at.
-const lastLookup = (): number => wordAt.mock.calls.at(-1)?.[3] ?? NaN;
+const lastLookup = (): number => occurrenceAt.mock.calls.at(-1)?.[3] ?? NaN;
 
 const settle = async () => {
   for (let i = 0; i < 5; i++) await act(async () => {});
@@ -94,7 +92,7 @@ const settle = async () => {
 const report = (seconds: number, rate: number) =>
   act(() => useQuranAudioStore.getState().setProgress(seconds, 60, Date.now(), rate));
 
-const ayahWordCount = jest.mocked(quranAudioTimings.ayahWordCount);
+const hasTimeline = jest.mocked(quranAudioTimings.hasTimeline);
 const isLoaded = jest.mocked(quranAudioTimings.isLoaded);
 // The word numbers the hook published, in order.
 const published = () =>
@@ -105,8 +103,8 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockGlyphWords = [1, 2, 3, 4];
   nextWordStartAfter.mockImplementation(() => null);
-  wordAt.mockImplementation(() => 2);
-  ayahWordCount.mockImplementation(() => 4);
+  occurrenceAt.mockImplementation(() => ({ index: 1, word: 2 }));
+  hasTimeline.mockImplementation(() => true);
   isLoaded.mockImplementation(() => true);
   useQuranAudioStore.setState({
     currentSurah: 18,
@@ -140,17 +138,17 @@ describe("useReadAlongWord at a speed", () => {
     // The next word starts 600 ms of audio after the lookup.
     nextWordStartAfter.mockImplementation((_id, _surah, _ayah, pos) => pos + 600);
     await report(10, rate);
-    const asked = wordAt.mock.calls.length;
+    const asked = occurrenceAt.mock.calls.length;
 
     await act(async () => {
       jest.advanceTimersByTime(600 / rate - 20);
     });
-    expect(wordAt.mock.calls.length).toBe(asked);
+    expect(occurrenceAt.mock.calls.length).toBe(asked);
 
     await act(async () => {
       jest.advanceTimersByTime(40);
     });
-    expect(wordAt.mock.calls.length).toBe(asked + 1);
+    expect(occurrenceAt.mock.calls.length).toBe(asked + 1);
   });
 
   it("keeps a late report's correction across a speed change", async () => {
@@ -196,15 +194,32 @@ describe("useReadAlongWord at a speed", () => {
 describe("useReadAlongWord publishing", () => {
   // Answers each lookup with the word recited at that audio position.
   const recite = (words: [fromMs: number, word: number][]) =>
-    wordAt.mockImplementation(
-      (_id, _surah, _ayah, pos) => words.findLast(([from]) => pos >= from)?.[1] ?? null
-    );
+    occurrenceAt.mockImplementation((_id, _surah, _ayah, pos) => {
+      const index = words.findLastIndex(([from]) => pos >= from);
+      return index < 0 ? null : { index, word: words[index][1] };
+    });
   const reportLater = async (seconds: number) => {
     await act(async () => {
       jest.advanceTimersByTime(100);
     });
     await report(seconds, 1);
   };
+
+  it("follows an explicit backward seek within a playing ayah", async () => {
+    recite([
+      [0, 1],
+      [3000, 2],
+      [6000, 3],
+    ]);
+    await renderHook(() => useReadAlongWord());
+    await settle();
+    await report(6.5, 1);
+    await act(async () => {
+      useQuranAudioStore.getState().setProgress(3.5, 60, Date.now(), 1, true);
+    });
+
+    expect(published().slice(-2)).toEqual([3, 2]);
+  });
 
   it("publishes each new word's glyph once", async () => {
     recite([
@@ -282,7 +297,7 @@ describe("useReadAlongWord publishing", () => {
   });
 
   it("tints the verse where loaded timings hold no words", async () => {
-    ayahWordCount.mockImplementation(() => 0);
+    hasTimeline.mockImplementation(() => false);
     await renderHook(() => useReadAlongWord());
     await settle();
     await report(1, 1);
@@ -292,7 +307,7 @@ describe("useReadAlongWord publishing", () => {
   });
 
   it("tints nothing while the timings load", async () => {
-    ayahWordCount.mockImplementation(() => 0);
+    hasTimeline.mockImplementation(() => false);
     isLoaded.mockImplementation(() => false);
     await renderHook(() => useReadAlongWord());
     await settle();
@@ -336,11 +351,10 @@ describe("useReadAlongWord on loaded timings", () => {
     await real.load(timedRecitation("read-along-fixture"));
   });
   beforeEach(() => {
-    wordAt.mockImplementation(real.wordAt);
+    occurrenceAt.mockImplementation(real.occurrenceAt);
     nextWordStartAfter.mockImplementation(real.nextWordStartAfter);
-    ayahWordCount.mockImplementation(real.ayahWordCount);
+    hasTimeline.mockImplementation(real.hasTimeline);
     isLoaded.mockImplementation(real.isLoaded);
-    jest.mocked(quranAudioTimings.startedWordAfter).mockImplementation(real.startedWordAfter);
   });
 
   it("goes straight to the word a late report lands in", async () => {
@@ -363,12 +377,12 @@ describe("useReadAlongWord on loaded timings", () => {
     await renderHook(() => useReadAlongWord());
     await settle();
     await report(0.1, 1);
-    const asked = wordAt.mock.calls.length;
+    const asked = occurrenceAt.mock.calls.length;
 
     // The lead-in ends 240 ms of audio after the led position; word 2 starts at 1 s.
     await act(async () => {
       jest.advanceTimersByTime(700);
     });
-    expect(wordAt.mock.calls.length).toBe(asked);
+    expect(occurrenceAt.mock.calls.length).toBe(asked);
   });
 });

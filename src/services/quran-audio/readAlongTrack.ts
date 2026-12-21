@@ -27,7 +27,7 @@ export const HIGHLIGHT_LEAD_MS = 40;
 // so word 1 lights only once playback passes this mark.
 export const FIRST_WORD_LEAD_IN_MS = 450;
 
-// A word-index drop this close to the track start is a repeat replay; a later
+// A backward occurrence jump this close to the track start is a repeat replay; a later
 // drop is interpolation jitter.
 export const REPLAY_WINDOW_MS = 2000;
 
@@ -103,6 +103,7 @@ export const createReadAlongTrack = (of: TrackOf) => {
   // The first native report can correct a synthetic resume anchor.
   let provisional = false;
   let lastWord = -1;
+  let lastOccurrence = -1;
   // A walk lights every word the audio crossed, from the ayah's start or once
   // a word has lit; until then the word at the position lights directly.
   let walking = of.crossed === READ_ALONG_CROSSED.WALK && of.fromStart;
@@ -146,16 +147,15 @@ export const createReadAlongTrack = (of: TrackOf) => {
     return pos - timingsAhead + HIGHLIGHT_LEAD_MS * progress.positionRate;
   };
 
-  // The first word after the lit one that the audio crossed before `due` and
-  // the caller can light.
-  const crossedBefore = (due: number, pos: number, words: ReadAlongWords): number | null => {
-    const after = (word: number) =>
-      quranAudioTimings.startedWordAfter(recitationId, surah, ayah, word, pos);
-    let next = after(lastWord);
-    while (next != null && next < due && (next > words.last || !words.has(next))) {
-      next = after(next);
+  // Catch up in audio order, even when two occurrences name the same word.
+  const crossedBefore = (due: number, words: ReadAlongWords) => {
+    for (let index = lastOccurrence + 1; index < due; index++) {
+      const word = quranAudioTimings.wordAtOccurrenceIndex(recitationId, surah, ayah, index);
+      if (word != null && word !== lastWord && word <= words.last && words.has(word)) {
+        return { index, word };
+      }
     }
-    return next != null && next < due ? next : null;
+    return null;
   };
 
   // The word to light at `pos`. Held words: before word 1, word 1 in its
@@ -163,7 +163,7 @@ export const createReadAlongTrack = (of: TrackOf) => {
   // walked word's frames. While the audio stops, the walk lights the due word.
   const wordAt = (pos: number, words: ReadAlongWords, look: ReadAlongLook): ReadAlongResult => {
     lookedAt = look.now;
-    if (quranAudioTimings.ayahWordCount(recitationId, surah, ayah) === 0) {
+    if (!quranAudioTimings.hasTimeline(recitationId, surah, ayah)) {
       return {
         step: quranAudioTimings.isLoaded(recitationId)
           ? READ_ALONG_STEP.VERSE
@@ -171,37 +171,41 @@ export const createReadAlongTrack = (of: TrackOf) => {
         restarted: false,
       };
     }
-    const word = quranAudioTimings.wordAt(recitationId, surah, ayah, pos);
+    const due = quranAudioTimings.occurrenceAt(recitationId, surah, ayah, pos);
     const hold = (reason: ReadAlongHold, restarted = false): ReadAlongResult => ({
       step: READ_ALONG_STEP.HOLD,
       reason,
       word: lastWord,
-      timed: word,
+      timed: due?.word ?? null,
       restarted,
     });
     if (look.playing && steppedAt != null && look.now - steppedAt < CROSSED_WORD_MS) {
       return hold(READ_ALONG_HOLD.WALK_STEP);
     }
     steppedAt = null;
-    if (word == null) return hold(READ_ALONG_HOLD.BEFORE_FIRST);
+    if (due == null) return hold(READ_ALONG_HOLD.BEFORE_FIRST);
+    const { index, word } = due;
     if (word === 1 && lastWord === -1 && pos < leadInEnd) {
       return hold(READ_ALONG_HOLD.LEAD_IN);
     }
     let restarted = false;
-    if (word < lastWord) {
+    if (index < lastOccurrence) {
       // A stopped position is the last report, which can trail the lit word.
       if (pos >= REPLAY_WINDOW_MS || (walks && !look.playing)) {
         return hold(READ_ALONG_HOLD.JITTER);
       }
       lastWord = -1;
+      lastOccurrence = -1;
       restarted = true;
     }
-    const crossed = walking && look.playing ? crossedBefore(word, pos, words) : null;
+    const crossed = walking && look.playing ? crossedBefore(index, words) : null;
     if (crossed != null) {
-      lastWord = crossed;
+      lastWord = crossed.word;
+      lastOccurrence = crossed.index;
       steppedAt = look.now;
-      return { step: READ_ALONG_STEP.WORD, word: crossed, restarted };
+      return { step: READ_ALONG_STEP.WORD, word: crossed.word, restarted };
     }
+    lastOccurrence = index;
     if (word > words.last) return hold(READ_ALONG_HOLD.TAIL, restarted);
     if (!words.has(word)) return hold(READ_ALONG_HOLD.NO_WORD, restarted);
     if (word === lastWord) return hold(READ_ALONG_HOLD.SAME, restarted);
@@ -226,6 +230,7 @@ export const createReadAlongTrack = (of: TrackOf) => {
   // The next word lights even if it is the one lit now, without walking to it.
   const forget = () => {
     lastWord = -1;
+    lastOccurrence = -1;
     walking = false;
     steppedAt = null;
   };

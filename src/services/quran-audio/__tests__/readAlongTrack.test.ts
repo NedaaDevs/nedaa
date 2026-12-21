@@ -73,8 +73,19 @@ const report = (over: Partial<ReadAlongProgress>): ReadAlongProgress => ({
   ...over,
 });
 
+// Minshawi Murattal 2:61, verified against QUL and Nedaa's CDN mirror.
+const MINSHAWI_2_61_REPEAT: WordSegment[] = [
+  [10, 9000, 9720],
+  [11, 10050, 10150],
+  [12, 10840, 11160],
+  [10, 12520, 13080],
+  [11, 13370, 13470],
+  [12, 14120, 14400],
+  [13, 14600, 15320],
+];
+
 beforeAll(async () => {
-  answerTimingsFetch({ "1:1": AYAH, "1:2": LATE_START });
+  answerTimingsFetch({ "1:1": AYAH, "1:2": LATE_START, "2:61": MINSHAWI_2_61_REPEAT });
   await quranAudioTimings.load(timedRecitation(RECITATION));
 });
 
@@ -168,6 +179,33 @@ describe("createReadAlongTrack wordAt", () => {
     });
     expect(track.wordAt(1200, ALL_WORDS, playing())).toMatchObject({ word: 2, restarted: false });
   });
+
+  it.each([READ_ALONG_CROSSED.SKIP, READ_ALONG_CROSSED.WALK])(
+    "follows Minshawi's repeated words in 2:61 with %s",
+    (crossed) => {
+      const track = createReadAlongTrack({
+        recitationId: RECITATION,
+        surah: 2,
+        ayah: 61,
+        startedAt: START,
+        ...(crossed === READ_ALONG_CROSSED.WALK ? { crossed, fromStart: true } : { crossed }),
+      });
+      const words = { last: 13, has: () => true };
+      const lit = MINSHAWI_2_61_REPEAT.map(([, start], i) =>
+        track.wordAt(start, words, playing(i * 250))
+      );
+      expect(lit.map(({ step }) => step)).toEqual(Array(7).fill(READ_ALONG_STEP.WORD));
+      expect(lit.map((result) => "word" in result && result.word)).toEqual([
+        10, 11, 12, 10, 11, 12, 13,
+      ]);
+      expect(lit.every(({ restarted }) => !restarted)).toBe(true);
+      expect(track.wordAt(12520, words, playing(2000))).toMatchObject({
+        step: READ_ALONG_STEP.HOLD,
+        reason: READ_ALONG_HOLD.JITTER,
+        word: 13,
+      });
+    }
+  );
 
   it("lights the lit word again once forgotten", () => {
     const track = trackOf();

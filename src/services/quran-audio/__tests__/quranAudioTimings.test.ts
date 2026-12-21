@@ -27,29 +27,38 @@ describe("quranAudioTimings parse", () => {
     expect(map["2:1"]).toBeUndefined();
   });
 
-  // Regression: a few ayahs carry a backward index reset upstream
-  // (…11,12,13,11,12,13,14…). The reset segments must be dropped so the
-  // highlight can't jump back mid-ayah; indices must stay strictly increasing.
-  it("drops backward-reset duplicates, keeping strictly-increasing indices", () => {
+  it("orders occurrences by timestamp and keeps repeated word indices", () => {
     const map = _parseTimings({
       "2:237": [
-        [1, 0, 90],
-        [2, 100, 200],
-        [3, 200, 300],
-        [1, 300, 400], // reset — dropped
-        [2, 400, 500], // reset — dropped
-        [3, 500, 600], // reset — dropped
-        [4, 600, 700],
+        [2, 100, 180],
+        [1, 300, 380],
+        [1, 0, 80],
+        [2, 400, 480],
+        [3, 200, 280],
+        [3, 500, 580],
       ],
     });
-    expect(map["2:237"].map((s) => s[0])).toEqual([1, 2, 3, 4]);
-    // the kept segments retain their original (earlier) timings
-    expect(map["2:237"]).toEqual([
-      [1, 0, 90],
-      [2, 100, 200],
-      [3, 200, 300],
-      [4, 600, 700],
+    expect(map["2:237"].map(([word, start]) => [word, start])).toEqual([
+      [1, 0],
+      [2, 100],
+      [3, 200],
+      [1, 300],
+      [2, 400],
+      [3, 500],
     ]);
+  });
+
+  // A gap-free ayah comes from the coarse aligner, repeats or not.
+  it("leaves a gap-free ayah with a repeat to the verse mark", () => {
+    const map = _parseTimings({
+      "2:237": [
+        [1, 0, 100],
+        [2, 100, 200],
+        [1, 200, 300],
+        [2, 300, 400],
+      ],
+    });
+    expect(map["2:237"]).toBeUndefined();
   });
 
   // Regression (2:58-class): the aligner leaves ~16% of ayahs with a degenerate
