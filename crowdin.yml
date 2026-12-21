@@ -2,3 +2,5 @@ files:
   - source: /src/localization/locales/en.json
     translation: /%original_path%/%two_letters_code%.json
     type: i18next_json
+    excluded_target_languages:
+      - ar
