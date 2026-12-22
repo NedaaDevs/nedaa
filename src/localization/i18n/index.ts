@@ -10,6 +10,7 @@ import translationMS from "@/localization/locales/ms.json";
 import translationUR from "@/localization/locales/ur.json";
 // Enums
 import { AppLocale } from "@/enums/app";
+import { translatedOnly } from "@/localization/i18n/translatedOnly";
 import { numeralPostProcessor } from "@/localization/numerals";
 
 /** The one namespace every locale file loads into. */
@@ -18,8 +19,8 @@ export const I18N_NAMESPACE = "translation";
 const resources = {
   ar: { [I18N_NAMESPACE]: translationAR },
   en: { [I18N_NAMESPACE]: translationEN },
-  ms: { [I18N_NAMESPACE]: translationMS },
-  ur: { [I18N_NAMESPACE]: translationUR },
+  ms: { [I18N_NAMESPACE]: translatedOnly(translationMS) },
+  ur: { [I18N_NAMESPACE]: translatedOnly(translationUR) },
 };
 
 const initI18n = () => {

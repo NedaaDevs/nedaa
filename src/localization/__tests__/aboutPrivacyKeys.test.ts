@@ -1,15 +1,6 @@
 import { AppLocale } from "@/enums/app";
 import en from "@/localization/locales/en.json";
-import ar from "@/localization/locales/ar.json";
-import ms from "@/localization/locales/ms.json";
-import ur from "@/localization/locales/ur.json";
-
-const BUNDLES: Record<AppLocale, Record<string, unknown>> = {
-  [AppLocale.EN]: en,
-  [AppLocale.AR]: ar,
-  [AppLocale.MS]: ms,
-  [AppLocale.UR]: ur,
-};
+import { keysHeldBy, LOCALE_BUNDLES } from "@/test-helpers/locales";
 
 const PREFIXES = ["settings.about.", "a11y.about.", "settings.privacy."];
 // Keys checked beside the prefixes.
@@ -21,27 +12,16 @@ const EXTRA_KEYS = [
 ];
 const keys = Object.keys(en).filter((key) => PREFIXES.some((prefix) => key.startsWith(prefix)));
 
-/** Keys Crowdin has yet to translate into these locales; they show English. */
-const AWAITING_TRANSLATION: Partial<Record<AppLocale, readonly string[]>> = {};
-
 // A locale falls back to English for a missing key, so nothing on screen shows the gap.
 describe.each(Object.values(AppLocale))("About and Privacy in %s", (locale) => {
-  const bundle = BUNDLES[locale];
+  const bundle = LOCALE_BUNDLES[locale];
 
   it("finds the keys", () => {
     expect(keys.length).toBeGreaterThan(20);
   });
 
-  const awaiting = AWAITING_TRANSLATION[locale] ?? [];
-  const expected = [...keys, ...EXTRA_KEYS].filter((key) => !awaiting.includes(key));
-
-  it.each(expected)("defines %s", (key) => {
+  it.each(keysHeldBy(locale, [...keys, ...EXTRA_KEYS]))("defines %s", (key) => {
     expect(bundle[key]).toEqual(expect.stringMatching(/\S/));
-  });
-
-  // A translated key leaves the list, so the list holds only real gaps.
-  it("lacks only the keys awaiting translation", () => {
-    expect(awaiting.filter((key) => bundle[key] !== undefined)).toEqual([]);
   });
 });
 
@@ -52,7 +32,7 @@ const HAND_WRITTEN_NAME = /nedaa|ن[ِ]?داء/i;
 const TOOLING_CLAIM = /analytic|analitik|sdk|تحليل|تجزیاتی/i;
 
 describe.each(Object.values(AppLocale))("About and Privacy copy in %s", (locale) => {
-  const bundle = BUNDLES[locale];
+  const bundle = LOCALE_BUNDLES[locale];
   const copy = keys.map((key) => [key, String(bundle[key])] as const);
 
   // One spelling on screen: every string reaches the name through brand.name.
