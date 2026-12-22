@@ -1,7 +1,7 @@
 package dev.nedaa.android.widgets.hijri
 
 import android.content.Context
-import android.icu.text.DateFormat
+import android.icu.text.DateFormatSymbols
 import android.icu.util.IslamicCalendar
 import android.util.Log
 import androidx.glance.GlanceId
@@ -62,14 +62,20 @@ internal fun pickHijriLabel(
     return onDevice()
 }
 
+/** The Islamic name of [calendar]'s month in [locale]. */
+// Load symbols by calendar: on ICU 63 and older a "MMMM" pattern instance takes
+// them from the locale's default calendar, which gives Gregorian names.
+private fun hijriMonthName(calendar: IslamicCalendar, locale: Locale): String =
+    DateFormatSymbols(calendar, locale)
+        .getMonths(DateFormatSymbols.FORMAT, DateFormatSymbols.WIDE)[calendar.get(IslamicCalendar.MONTH)]
+
 /** "14 Rabi I 1448" with ICU's month name in [locale]. */
 private fun hijriLabelFromParts(day: Int, month: Int, year: Int, locale: Locale): String {
     val calendar = IslamicCalendar().apply {
         calculationType = IslamicCalendar.CalculationType.ISLAMIC_UMALQURA
         set(year, month - 1, 1)
     }
-    val monthName = DateFormat.getPatternInstance(calendar, "MMMM", locale).format(calendar.time)
-    return "$day $monthName $year"
+    return "$day ${hijriMonthName(calendar, locale)} $year"
 }
 
 /**
@@ -89,9 +95,7 @@ private fun computeHijriLabelFallback(locale: Locale, zone: TimeZone, daysOffset
     }
     val day = calendar.get(IslamicCalendar.DAY_OF_MONTH)
     val year = calendar.get(IslamicCalendar.YEAR)
-    val monthName = DateFormat.getPatternInstance(calendar, "MMMM", locale)
-        .format(calendar.time)
-    return "$day $monthName $year"
+    return "$day ${hijriMonthName(calendar, locale)} $year"
 }
 
 /** The civil date of [at] in [zone], as yyyymmdd. */
