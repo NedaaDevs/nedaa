@@ -5,7 +5,7 @@ import { Vibration } from "react-native";
 import * as ExpoAlarm from "expo-alarm";
 import { router } from "expo-router";
 
-import { VIBRATION_PATTERN } from "@/constants/Alarm";
+import { ALARM_SCREEN_PATH, VIBRATION_PATTERN } from "@/constants/Alarm";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { EMERGENCY_QUIET_MS } from "@/constants/EmergencyQuiet";
 import { ScheduledAlarmType } from "@/enums/alarm";
@@ -142,6 +142,11 @@ const holdSoundStart = () => {
   return () => finish();
 };
 
+const COMPLETION = {
+  pathname: ALARM_SCREEN_PATH.COMPLETE,
+  params: { alarmId: ALARM_ID, alarmType: ScheduledAlarmType.FAJR },
+};
+
 const mount = (alarmType: string = ScheduledAlarmType.FAJR, alarmId = ALARM_ID) =>
   renderHook(() => useAlarmScreen(alarmId, alarmType));
 
@@ -233,8 +238,7 @@ describe("useAlarmScreen", () => {
     });
   });
 
-  // The solved panel stays until its Close.
-  it("completes a solved alarm and stays on the screen", async () => {
+  it("completes a solved alarm and opens its completion page", async () => {
     const { result } = await mount();
 
     await act(async () => {
@@ -245,6 +249,54 @@ describe("useAlarmScreen", () => {
       outcome: ExpoAlarm.ALARM_OUTCOME.SOLVED,
     });
     expect(result.current.isDismissed).toBe(true);
+    expect(router.replace).toHaveBeenCalledTimes(1);
+    expect(router.replace).toHaveBeenCalledWith(COMPLETION);
+  });
+
+  // A Close pressed while the ending waits has left already.
+  it("keeps a person who closed the solved panel on Today", async () => {
+    let finish = () => {};
+    mockCompleteAndReschedule.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      })
+    );
+    const { result } = await mount();
+
+    let solving: Promise<void> = Promise.resolve();
+    await act(async () => {
+      solving = result.current.handleChallengeComplete();
+    });
+    await act(async () => result.current.handleClose());
+    await act(async () => {
+      finish();
+      await solving;
+    });
+
+    expect(router.replace).toHaveBeenCalledTimes(1);
+    expect(router.replace).toHaveBeenCalledWith(BACK_DESTINATION.HOME.href);
+  });
+
+  // A ringing screen that has gone opens no page over what replaced it.
+  it("opens no completion page once the screen has gone", async () => {
+    let finish = () => {};
+    mockCompleteAndReschedule.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      })
+    );
+    const { result, unmount } = await mount();
+
+    let solving: Promise<void> = Promise.resolve();
+    await act(async () => {
+      solving = result.current.handleChallengeComplete();
+    });
+    await unmount();
+    await act(async () => {
+      finish();
+      await solving;
+    });
+
     expect(router.replace).not.toHaveBeenCalled();
   });
 
@@ -265,7 +317,7 @@ describe("useAlarmScreen", () => {
     beforeEach(() => jest.useFakeTimers({ now: new Date(2026, 10, 21, 5) }));
     afterEach(() => jest.useRealTimers());
 
-    it("stays snoozed past the snooze's end, and stays on screen", async () => {
+    it("stays snoozed past the snooze's end, and never rings again", async () => {
       mockSnoozeAlarm.mockResolvedValue({
         snoozeId: SNOOZE_ID,
         snoozeEndTime: new Date(Date.now() + SNOOZE_MS),
@@ -284,20 +336,9 @@ describe("useAlarmScreen", () => {
       await act(async () => jest.advanceTimersByTime(SNOOZE_MS + 2000));
 
       expect(result.current.isSnoozed).toBe(true);
-      expect(router.replace).not.toHaveBeenCalled();
+      expect(router.replace).toHaveBeenCalledTimes(1);
       expect(mockStartAlarmSound).not.toHaveBeenCalled();
     });
-  });
-
-  it("closes a stopped alarm to Today", async () => {
-    const { result } = await mount();
-
-    await act(async () => {
-      await result.current.handleChallengeComplete();
-    });
-    await act(async () => result.current.handleClose());
-
-    expect(router.replace).toHaveBeenCalledWith(BACK_DESTINATION.HOME.href);
   });
 
   it("stops an alarm with no task as solved and goes to Today", async () => {

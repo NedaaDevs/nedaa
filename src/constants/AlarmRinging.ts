@@ -35,6 +35,7 @@ export const RINGING_PART = {
   HALO: "ringing-halo",
   SNOOZE_OFF: "ringing-snooze-off",
   SOLVED: "alarm-solved",
+  SUNRISE: "alarm-sunrise",
 } as const;
 
 /** What the big time on the ringing screen shows. */

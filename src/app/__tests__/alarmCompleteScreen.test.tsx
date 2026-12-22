@@ -113,6 +113,85 @@ describe.each([AppLocale.EN, AppLocale.AR])("AlarmCompleteScreen in %s", (locale
     expect(screen.getByText(t("alarm.complete.morningDhikr.translation"))).toBeVisible();
   });
 
+  it.each(ALL_TYPES.filter((type) => type !== ScheduledAlarmType.JUMMAH))(
+    "keeps the Friday reminder off the %s alarm",
+    async (type) => {
+      mockParams.alarmType = type;
+      await renderWithTheme(<AlarmCompleteScreen />);
+
+      expect(screen.queryByText(t("alarm.complete.friday.subtitle"))).toBeNull();
+    }
+  );
+
+  it.each([
+    [ScheduledAlarmType.FAJR, "alarm.complete.fajr.title", "alarm.complete.fajr.subtitle"],
+    [ScheduledAlarmType.JUMMAH, "alarm.complete.friday.title", "alarm.complete.friday.subtitle"],
+  ])("greets after the %s alarm, inside the solved panel", async (type, title, subtitle) => {
+    mockParams.alarmType = type;
+    await renderWithTheme(<AlarmCompleteScreen />);
+
+    const panel = within(screen.getByTestId(RINGING_PART.SOLVED));
+    expect(panel.getByText(t(title))).toBeVisible();
+    expect(panel.getByText(t(subtitle))).toBeVisible();
+  });
+
+  it("greets nobody after a custom alarm", async () => {
+    mockParams.alarmType = ScheduledAlarmType.CUSTOM;
+    await renderWithTheme(<AlarmCompleteScreen />);
+
+    expect(screen.queryByText(t("alarm.complete.custom.title"))).toBeNull();
+    expect(screen.queryByText(t("alarm.complete.custom.subtitle"))).toBeNull();
+  });
+
+  it.each(ALL_TYPES)("encourages after the %s alarm", async (type) => {
+    mockParams.alarmType = type;
+    await renderWithTheme(<AlarmCompleteScreen />);
+
+    expect(screen.getByText(t("alarm.complete.encouragement"))).toBeVisible();
+  });
+
+  it("says how long until sunrise after the Fajr alarm", async () => {
+    await renderWithTheme(<AlarmCompleteScreen />);
+
+    expect(screen.getByTestId(RINGING_PART.SUNRISE)).toHaveTextContent(
+      t("alarm.complete.sunriseIn", { count: 70 })
+    );
+  });
+
+  it("counts the last seconds before sunrise as one minute", async () => {
+    jest.mocked(Date.now).mockReturnValue(new Date("2026-09-25T05:49:40.000Z").getTime());
+    await renderWithTheme(<AlarmCompleteScreen />);
+
+    expect(screen.getByText(t("alarm.complete.sunriseIn", { count: 1 }))).toBeVisible();
+  });
+
+  it("says how long until sunrise once the day's times load", async () => {
+    usePrayerTimesStore.setState({ todayTimings: null });
+    await renderWithTheme(<AlarmCompleteScreen />);
+    expect(screen.queryByTestId(RINGING_PART.SUNRISE)).toBeNull();
+
+    await act(async () => usePrayerTimesStore.setState({ todayTimings: DAY }));
+
+    expect(screen.getByText(t("alarm.complete.sunriseIn", { count: 70 }))).toBeVisible();
+  });
+
+  it("says nothing of a sunrise that has passed", async () => {
+    jest.mocked(Date.now).mockReturnValue(new Date("2026-09-25T06:00:00.000Z").getTime());
+    await renderWithTheme(<AlarmCompleteScreen />);
+
+    expect(screen.queryByTestId(RINGING_PART.SUNRISE)).toBeNull();
+  });
+
+  it.each(ALL_TYPES.filter((type) => type !== ScheduledAlarmType.FAJR))(
+    "keeps the sunrise off the %s alarm",
+    async (type) => {
+      mockParams.alarmType = type;
+      await renderWithTheme(<AlarmCompleteScreen />);
+
+      expect(screen.queryByTestId(RINGING_PART.SUNRISE)).toBeNull();
+    }
+  );
+
   it.each(ALL_TYPES.filter((type) => type !== ScheduledAlarmType.FAJR))(
     "keeps the morning dhikr off the %s alarm",
     async (type) => {
