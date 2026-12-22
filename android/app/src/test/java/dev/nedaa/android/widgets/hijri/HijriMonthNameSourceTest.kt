@@ -17,6 +17,10 @@ class HijriMonthNameSourceTest {
     @Test
     fun `month names are loaded by the Islamic calendar`() {
         assertTrue("DateFormatSymbols(calendar, locale)" in source)
+        // The name is the calendar's own month, not a fixed index.
+        assertTrue(
+            ".getMonths(DateFormatSymbols.FORMAT, DateFormatSymbols.WIDE)[calendar.get(IslamicCalendar.MONTH)]" in source
+        )
         // The helper's declaration and both labels.
         assertEquals(3, Regex("""hijriMonthName\(calendar""").findAll(source).count())
     }
