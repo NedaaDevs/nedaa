@@ -1,4 +1,4 @@
-import { Pressable } from "react-native";
+import { Pressable, StyleSheet } from "react-native";
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
 import { withSpring, withTiming } from "react-native-reanimated";
 
@@ -10,9 +10,10 @@ import {
   Rolling,
   reelStep,
 } from "@/components/ui/countdown";
+import { sizeValuesOf } from "@/components/ui/text/sizing";
 import { DaySimulator } from "@/components/today/DaySimulator";
 import { HIDDEN_FROM_READER } from "@/constants/Accessibility";
-import { SPIN } from "@/constants/Countdown";
+import { NARROW_SLOT_RATIO, SPIN } from "@/constants/Countdown";
 import { DAY_RUN_KIND } from "@/constants/DayRun";
 import { useDayRun } from "@/contexts/DayRunContext";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
@@ -132,6 +133,51 @@ describe("Countdown", () => {
     );
     expect(sizers.length).toBeGreaterThan(0);
     sizers.forEach((digits) => expect(digits).toBe(set));
+  });
+
+  const sizerSizes = () =>
+    part(COUNTDOWN_PART.SIZER).map(
+      (node) => StyleSheet.flatten(within(node).getAllByText(/./, hidden)[0].props.style).fontSize
+    );
+  const fontSize = 40;
+
+  // Arabic-script digits differ in width, so a slot of the widest looks loose.
+  it.each([
+    ["Arabic-Indic", "١:١٨"],
+    ["Eastern Arabic-Indic", "۱:۱۸"],
+  ])("narrows every %s slot by the same share", async (_, value) => {
+    await renderWithTheme(figure(value, { reserve: value, fontSize }));
+
+    const sizes = sizerSizes();
+    expect(sizes).toHaveLength(6);
+    sizes.forEach((size) => expect(size).toBeCloseTo(fontSize * NARROW_SLOT_RATIO));
+  });
+
+  it("narrows a slot sized by a named size", async () => {
+    await renderWithTheme(figure("١", { reserve: "١", size: "figure" }));
+
+    const full = sizeValuesOf("figure").fontSize;
+    sizerSizes().forEach((size) => expect(size).toBeCloseTo(full * NARROW_SLOT_RATIO));
+  });
+
+  // The widest digit is wider than its narrowed slot.
+  it("lets an Arabic digit spill evenly past both sides of its slot", async () => {
+    await renderWithTheme(figure("٣:٣٣", { reserve: "٣:٣٣" }));
+
+    const spills = part(COUNTDOWN_PART.SPILL);
+    expect(spills).toHaveLength(6);
+    for (const spill of spills) {
+      expect(spill).toHaveStyle({ position: "absolute", start: "-50%", end: "-50%" });
+      expect(spill.parent).not.toHaveStyle({ overflow: "hidden" });
+    }
+  });
+
+  it("leaves Latin slots at the full width of their digits", async () => {
+    await renderWithTheme(figure("1:18", { reserve: "1:18", fontSize }));
+
+    expect(sizerSizes()).toEqual(Array(6).fill(fontSize));
+    expect(part(COUNTDOWN_PART.SPILL)).toHaveLength(0);
+    expect(part(COUNTDOWN_PART.REEL)[0].parent).toHaveStyle({ overflow: "hidden" });
   });
 
   // The figure is drawing; the label of the screen that shows it speaks for it.

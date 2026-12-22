@@ -10,7 +10,8 @@ import Animated, {
 } from "react-native-reanimated";
 
 import {
-  DigitSizer,
+  DIGIT_SPILL_TEST_ID,
+  DigitBox,
   DigitSlot,
   digitsOf,
   type DigitTextProps,
@@ -30,6 +31,7 @@ export const COUNTDOWN_PART = {
   SHAPE: "countdown-shape",
   REEL: "countdown-reel",
   GLYPH: "countdown-glyph",
+  SPILL: DIGIT_SPILL_TEST_ID,
 } as const;
 
 /** Which way a figure's reels turn on a tick. */
@@ -108,8 +110,7 @@ const Reel = ({ digit, digits, textProps, direction, openKey, switchKey }: ReelP
   });
 
   return (
-    <View style={styles.slot}>
-      <DigitSizer digits={digits} textProps={textProps} testID={COUNTDOWN_PART.SIZER} />
+    <DigitBox digits={digits} textProps={textProps} sizerTestID={COUNTDOWN_PART.SIZER}>
       <View
         testID={COUNTDOWN_PART.SHAPE}
         {...HIDDEN_FROM_READER}
@@ -127,7 +128,7 @@ const Reel = ({ digit, digits, textProps, direction, openKey, switchKey }: ReelP
           </Text>
         ))}
       </Animated.View>
-    </View>
+    </DigitBox>
   );
 };
 
