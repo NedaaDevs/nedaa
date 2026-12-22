@@ -1,7 +1,13 @@
 // jest mock of @quran.ws/qvp-react-native: the view renders a plain View that
 // records its props and reports a page load; the page API is jest.fn()s a
 // suite sets with qvpApi.
-import { forwardRef, useEffect, useImperativeHandle, type ForwardedRef } from "react";
+import {
+  forwardRef,
+  useEffect,
+  useEffectEvent,
+  useImperativeHandle,
+  type ForwardedRef,
+} from "react";
 import { View } from "react-native";
 
 const IDENTITY_FIT = { fitScale: 1, fitX: 0, fitY: 0 };
@@ -46,8 +52,53 @@ export const resetQvpApi = (): void => {
   qvpApi.text.mockReset().mockResolvedValue("");
 };
 
+/** A printed line in page units, as a passage's layout states it. */
+const PRINTED_LINE = 30;
+
+type MockPassage = {
+  height: number;
+  rows: { y0: number; y1: number }[];
+  words?: { ayah: number; x0: number; x1: number }[];
+};
+
+// The passage view's answer: what it lays out for a line height and a run of
+// ayahs, or null for a passage that fails to draw.
+export const qvpPassage = {
+  layout: jest.fn(
+    (_lineHeight: number, _run: { from: number; to: number }): MockPassage | null => null
+  ),
+};
+
+type MockPassageProps = {
+  lineHeight?: number;
+  from?: number;
+  to?: number;
+  onPassageLayout?: (e: unknown) => void;
+  onError?: (e: { message: string }) => void;
+  [prop: string]: unknown;
+};
+
+export const QvpPassageView = (props: MockPassageProps) => {
+  const { lineHeight = 0, from = 0, to = from, onPassageLayout, onError } = props;
+  const report = useEffectEvent(() => {
+    const laid = qvpPassage.layout(lineHeight, { from, to });
+    if (laid)
+      onPassageLayout?.({
+        words: [],
+        ...laid,
+        scale: lineHeight / PRINTED_LINE,
+        printedLineSpacing: PRINTED_LINE,
+      });
+    else onError?.({ message: "no passage" });
+  });
+  useEffect(() => report(), [lineHeight, from, to]);
+  return <View testID="qvp-passage-view" {...props} />;
+};
+
 type MockViewProps = {
   pageUri?: string;
+  dress?: unknown;
+  onDressChanged?: (e: { info: unknown }) => void;
   onPageLoad?: (e: { page: number; width: number; height: number; loadMs: number }) => void;
   [prop: string]: unknown;
 };
@@ -70,6 +121,11 @@ const MockPageView = (props: MockViewProps, ref: ForwardedRef<unknown>) => {
   useEffect(() => {
     onPageLoad?.({ page: pageOf(pageUri), width: 345, height: 550, loadMs: 1 });
   }, [onPageLoad, pageUri]);
+  const { dress, onDressChanged } = props;
+  const reportDress = useEffectEvent(() => onDressChanged?.({ info: null }));
+  useEffect(() => {
+    if (dress) reportDress();
+  }, [dress]);
   return <View testID="qvp-page-view" {...props} />;
 };
 export const QvpPageView = forwardRef(MockPageView);

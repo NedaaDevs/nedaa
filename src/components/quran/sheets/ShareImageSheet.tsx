@@ -1,14 +1,27 @@
 import { useRef, useState } from "react";
-import { PixelRatio, ScrollView, View, useWindowDimensions, type ViewInstance } from "react-native";
+import {
+  PixelRatio,
+  ScrollView,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+  type ScrollViewInstance,
+  type ViewInstance,
+} from "react-native";
 import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { XStack, YStack } from "tamagui";
+import { Theme, XStack, YStack } from "tamagui";
 import { useTranslation } from "react-i18next";
-import { Image as ImageIcon, Type, Share2, type LucideIcon } from "lucide-react-native";
+import { Image as ImageIcon, Share2, Sparkles, Type, type LucideIcon } from "lucide-react-native";
 
+import { ErrorLine } from "@/components/ui/error-line";
+import { Stepper } from "@/components/ui/stepper";
+import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Text } from "@/components/ui/text";
+import { AppMode } from "@/enums/app";
 import {
+  DownloadStatus,
   MushafVersion,
   QuranThemeType,
   ShareCardStyle,
@@ -16,21 +29,43 @@ import {
   type ShareLookType,
   type ShareSizeType,
 } from "@/enums/quran";
-import { QURAN_THEME_COLORS } from "@/constants/Quran";
-import { SHARE_CANVAS, SHARE_LOOKS, SHARE_LOOK_ORDER } from "@/constants/ShareCard";
+import { QURAN_THEME_COLORS, isDarkPaper } from "@/constants/Quran";
+import {
+  ORNATE_BAND_DEBUG_LABEL,
+  SHARE_CANVAS,
+  SHARE_CONTRAST,
+  SHARE_INK,
+  SHARE_LOOKS,
+  SHARE_LOOK_ORDER,
+} from "@/constants/ShareCard";
+import { useRTL } from "@/contexts/RTLContext";
+import { useDelayedFlag } from "@/hooks/useDelayedFlag";
+import { useEngineInstall } from "@/hooks/useEngineData";
+import { useEngineOrnaments } from "@/hooks/useEngineOrnaments";
+import { getEngineAyahsIn, getEnginePageIndex } from "@/services/quran-engine/engineAtlas";
+import { canRunEngine } from "@/services/quran-engine/engineSupport";
+import { useDebugModeStore } from "@/stores/debugMode";
 import { useQuranStore } from "@/stores/quran";
 import ReaderBottomSheet from "@/components/quran/sheets/ReaderBottomSheet";
 import { ReaderSheetSize } from "@/enums/quranReader";
 import AyahShareCard from "@/components/quran/AyahShareCard";
-import { VerseShareCard, sharePaintStyle } from "@/components/quran/VerseShareCard";
+import { OrnateShareCard } from "@/components/quran/OrnateShareCard";
+import { sharePaintStyle } from "@/components/quran/ShareCardFrame";
+import { VerseShareCard } from "@/components/quran/VerseShareCard";
 import {
   captureAndShare,
   defaultShareLook,
   fitFlowingText,
+  inkOverBand,
   shareCounter,
   shareReferenceParams,
+  shareRunParams,
   verseWithMarker,
 } from "@/utils/shareCard";
+import { MADINAH_KABIR, bandDesigns } from "@/utils/engineDress";
+import { runEndMax, runPages, type AyahSpan } from "@/utils/ornateShareCard";
+import { readableInk } from "@/utils/colourContrast";
+import { logQuranDrawError, QuranDrawError } from "@/utils/quranLogging";
 import { isArabicScript } from "@/utils/surahName";
 import { formatNumberToLocale } from "@/utils/number";
 
@@ -48,9 +83,16 @@ interface ShareImageSheetProps {
   onClose: () => void;
 }
 
-/** The largest box the text card's preview scales into, in points. */
+/** The largest box a card's preview scales into, in points. */
 const PREVIEW_MAX_W = 300;
 const PREVIEW_MAX_H = 340;
+/** The preview's outline, which the shared image leaves out. */
+export const SHARE_PREVIEW_EDGE = "share-preview-edge";
+export const SHARE_LOOK_ROW = "share-look-row";
+/** The spinner over a card that is slow to draw. */
+export const SHARE_PREVIEW_WAIT = "share-preview-wait";
+/** A card drawn sooner than this shows no spinner. */
+const WAIT_SHOWS_MS = 400;
 const SWATCH = 44;
 const SWATCH_RING = 3;
 
@@ -69,12 +111,19 @@ const ShareImageSheet = ({
   onClose,
 }: ShareImageSheetProps) => {
   const { t } = useTranslation();
+  const { isRTL } = useRTL();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   // The sheet stops at a side inset, such as a camera column; the cards fit what is left.
   const room = width - insets.left - insets.right;
   const c = QURAN_THEME_COLORS[quranTheme];
   const ink = c.textTint ?? c.headerColor;
+  // The words on a filled chip and on the share button.
+  const onFill = readableInk(
+    c.frameColor,
+    [c.background, ink, SHARE_INK.light],
+    SHARE_CONTRAST.reference
+  );
   const arabicScript = isArabicScript();
 
   const storedStyle = useQuranStore((s) => s.shareStyle);
@@ -82,18 +131,50 @@ const ShareImageSheet = ({
   const includeLogo = useQuranStore((s) => s.shareIncludeLogo);
   const setIncludeLogo = useQuranStore((s) => s.setShareIncludeLogo);
 
-  // No edition image for this page → force the text card.
-  const style = imageAvailable ? storedStyle : ShareCardStyle.TEXT;
-  const asText = style === ShareCardStyle.TEXT;
+  const [runEnd, setRunEnd] = useState(ayah);
+  const { status } = useEngineInstall().state;
+  const engineReady = canRunEngine() && status === DownloadStatus.COMPLETE;
+  const pageIndex = engineReady ? getEnginePageIndex() : null;
+  const lastRunEnd = runEndMax(surah, ayah, engineReady ? getEngineAyahsIn() : null);
+  const pagesOfRun = pageIndex && runPages(pageIndex, surah, ayah, runEnd);
+  const bandPage = pageIndex?.pageOf(surah, 1) ?? null;
+  const ornatePages = pagesOfRun && bandPage !== null ? { band: bandPage, run: pagesOfRun } : null;
+
+  const styleChoices: Choice<ShareCardStyle>[] = [
+    ...(imageAvailable
+      ? [{ value: ShareCardStyle.IMAGE, label: t("quran.share.styleImage"), icon: ImageIcon }]
+      : []),
+    { value: ShareCardStyle.TEXT, label: t("quran.share.styleText"), icon: Type },
+    ...(ornatePages
+      ? [{ value: ShareCardStyle.ORNATE, label: t("quran.share.styleOrnate"), icon: Sparkles }]
+      : []),
+  ];
+  // The text card stands in for a stored style this ayah cannot take.
+  const style = styleChoices.some(({ value }) => value === storedStyle)
+    ? storedStyle
+    : ShareCardStyle.TEXT;
+  const ornate = style === ShareCardStyle.ORNATE ? ornatePages : null;
+  // The cards with a background, a size and more than one part.
+  const onCanvas = style !== ShareCardStyle.IMAGE;
+  const isRun = ornate !== null && runEnd > ayah;
+
+  const ornaments = useEngineOrnaments(ornate !== null);
+  const debug = useDebugModeStore((s) => s.isEnabled);
+  const [chosenDesign, setChosenDesign] = useState(MADINAH_KABIR);
+  const design = debug ? chosenDesign : MADINAH_KABIR;
 
   const [look, setLook] = useState<ShareLookType>(() => defaultShareLook(quranTheme));
   const [size, setSize] = useState<ShareSizeType>(ShareSize.SQUARE);
   const [cardIndex, setCardIndex] = useState(0);
 
   const cardRef = useRef<ViewInstance>(null);
+  const looksRef = useRef<ScrollViewInstance>(null);
   const [busy, setBusy] = useState(false);
 
-  // The text card is laid out at its image size in points, so the capture
+  // The ayahs on each of the ornate run's cards: null while it draws, none when it could not.
+  const [drawnCards, setDrawnCards] = useState<AyahSpan[] | null>(null);
+
+  // A canvas card is laid out at its image size in points, so the capture
   // comes out at the image's pixels; the preview shows it scaled down.
   const canvas = SHARE_CANVAS[size];
   const canvasPt = {
@@ -106,32 +187,58 @@ const ShareImageSheet = ({
     (room - 32) / canvasPt.width
   );
   const fit = fitFlowingText(verseWithMarker(text, ayah), canvas.box);
-  const cardCount = fit.cards.length;
+  const drawing = ornate !== null && drawnCards === null;
+  const drawFailed = ornate !== null && drawnCards?.length === 0;
+  const cardCount = ornate ? drawnCards?.length || 1 : fit.cards.length;
   const shownIndex = cardIndex % cardCount;
   const card = fit.cards[shownIndex];
+  const blocked = busy || drawing || drawFailed;
+  const slow = useDelayedFlag(drawing, WAIT_SHOWS_MS);
 
-  const changeSize = (next: ShareSizeType) => {
-    setSize(next);
+  const startOver = () => {
     setCardIndex(0);
+    setDrawnCards(null);
+  };
+  // A choice already made keeps its card, which would not draw again.
+  const changeSize = (next: ShareSizeType) => {
+    if (next === size) return;
+    setSize(next);
+    startOver();
+  };
+  const changeStyle = (next: ShareCardStyle) => {
+    if (next === style) return;
+    setShareStyle(next);
+    startOver();
+  };
+  const changeRunEnd = (next: number) => {
+    setRunEnd(next);
+    startOver();
   };
 
+  // An image is shared on its own, so it names only the ayahs it shows.
+  const span = (ornate && drawnCards?.[shownIndex]) || { from: ayah, to: isRun ? runEnd : ayah };
+  const reference =
+    span.to > span.from
+      ? t("quran.share.referenceRun", shareRunParams({ surahName, surah, ...span, arabicScript }))
+      : t(
+          "quran.share.reference",
+          shareReferenceParams({ surahName, surah, ayah: span.from, arabicScript })
+        );
+
   const onShare = async () => {
-    if (busy) return;
+    if (blocked) return;
     setBusy(true);
-    const part = asText && cardCount > 1 ? `-${shownIndex + 1}` : "";
+    const ayahs = span.to > span.from ? `${span.from}-${span.to}` : `${span.from}`;
+    const part = onCanvas && cardCount > 1 ? `-${shownIndex + 1}` : "";
     const shared = await captureAndShare({
       ref: cardRef,
-      fileName: `nedaa-${surah}-${ayah}${part}`,
-      dialogTitle: `${surahName} ${ayahRef}`,
+      fileName: `nedaa-${surah}-${ayahs}${part}`,
+      dialogTitle: isRun ? reference : `${surahName} ${ayahRef}`,
     });
-    if (shared && asText) setCardIndex(shownIndex + 1);
+    if (shared && onCanvas) setCardIndex(shownIndex + 1);
     setBusy(false);
   };
 
-  const styleChoices: Choice<ShareCardStyle>[] = [
-    { value: ShareCardStyle.IMAGE, label: t("quran.share.styleImage"), icon: ImageIcon },
-    { value: ShareCardStyle.TEXT, label: t("quran.share.styleText"), icon: Type },
-  ];
   const sizeChoices: Choice<ShareSizeType>[] = [
     { value: ShareSize.SQUARE, label: t("quran.share.sizeSquare") },
     { value: ShareSize.STORY, label: t("quran.share.sizeStory") },
@@ -146,7 +253,7 @@ const ShareImageSheet = ({
     <XStack gap="$2" flexWrap="wrap" justifyContent="center">
       {choices.map(({ value: option, label, icon: Icon }) => {
         const on = option === value;
-        const fg = on ? c.background : ink;
+        const fg = on ? onFill : ink;
         return (
           <XStack
             key={option}
@@ -180,24 +287,35 @@ const ShareImageSheet = ({
         {label}
       </Text>
       {trailing ? (
-        <Text fontSize={13} color={c.pageNumberColor}>
+        <Text fontSize={13} color={ink}>
           {trailing}
         </Text>
       ) : null}
     </XStack>
   );
 
-  const reference = t(
-    "quran.share.reference",
-    shareReferenceParams({ surahName, surah, ayah, arabicScript })
-  );
   const shareLabel =
-    asText && cardCount > 1
+    onCanvas && cardCount > 1
       ? t("quran.share.shareImageOf", {
           n: formatNumberToLocale(String(shownIndex + 1)),
           total: formatNumberToLocale(String(cardCount)),
         })
       : t("quran.share.button");
+
+  const cardFrame = {
+    look,
+    size,
+    brand: includeLogo,
+    reference,
+    tagline: t("quran.share.tagline"),
+    counter: cardCount > 1 ? shareCounter(shownIndex, cardCount, arabicScript) : null,
+    arabicScript,
+    width: canvasPt.width,
+  };
+  const runEndText = t("quran.ayahSheet.title", {
+    surah: surahName,
+    ayah: formatNumberToLocale(String(runEnd)),
+  });
 
   return (
     <ReaderBottomSheet
@@ -216,11 +334,13 @@ const ShareImageSheet = ({
 
           {/* Live preview = the capture target (RN View: view-shot needs
               collapsable=false on Android) */}
-          {asText ? (
+          {onCanvas ? (
             <View
               accessible
               accessibilityRole="image"
-              accessibilityLabel={t("a11y.join", { first: reference, second: text })}
+              accessibilityLabel={
+                isRun ? reference : t("a11y.join", { first: reference, second: text })
+              }
               style={{
                 width: canvasPt.width * previewScale,
                 height: canvasPt.height * previewScale,
@@ -234,23 +354,60 @@ const ShareImageSheet = ({
                   transform: [{ scale: previewScale }],
                 }}>
                 <View ref={cardRef} collapsable={false}>
-                  <VerseShareCard
-                    look={look}
-                    size={size}
-                    brand={includeLogo}
-                    text={card.text}
-                    fontSize={fit.fontSize}
-                    lines={card.lines}
-                    reference={reference}
-                    tagline={t("quran.share.tagline")}
-                    counter={
-                      cardCount > 1 ? shareCounter(shownIndex, cardCount, arabicScript) : null
-                    }
-                    arabicScript={arabicScript}
-                    width={canvasPt.width}
-                  />
+                  {ornate ? (
+                    <OrnateShareCard
+                      key={`${size}|${runEnd}`}
+                      {...cardFrame}
+                      run={{ surah, from: ayah, to: runEnd }}
+                      pages={ornate}
+                      ornaments={ornaments}
+                      design={design}
+                      cardIndex={shownIndex}
+                      onDrawn={setDrawnCards}
+                      onFailed={() => {
+                        setDrawnCards([]);
+                        logQuranDrawError(QuranDrawError.ENGINE, ornate.run[0], { surah, ayah });
+                      }}
+                    />
+                  ) : (
+                    <VerseShareCard
+                      {...cardFrame}
+                      text={card.text}
+                      fontSize={fit.fontSize}
+                      lines={card.lines}
+                    />
+                  )}
                 </View>
               </View>
+              {/* A card in the sheet's own colour still shows where it ends. */}
+              <View
+                testID={SHARE_PREVIEW_EDGE}
+                pointerEvents="none"
+                style={{
+                  ...StyleSheet.absoluteFill,
+                  borderWidth: 1,
+                  borderColor: c.frameColor,
+                }}
+              />
+              {slow ? (
+                <View
+                  testID={SHARE_PREVIEW_WAIT}
+                  pointerEvents="none"
+                  style={{
+                    ...StyleSheet.absoluteFill,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}>
+                  <Spinner
+                    color={
+                      inkOverBand(look, canvas, {
+                        top: canvas.box.y,
+                        bottom: canvas.box.y + canvas.box.h,
+                      }).verse
+                    }
+                  />
+                </View>
+              ) : null}
             </View>
           ) : (
             <View ref={cardRef} collapsable={false} style={{ backgroundColor: c.background }}>
@@ -269,12 +426,53 @@ const ShareImageSheet = ({
             </View>
           )}
 
-          {imageAvailable ? choiceRow(styleChoices, style, setShareStyle) : null}
+          {styleChoices.length > 1 ? choiceRow(styleChoices, style, changeStyle) : null}
 
-          {asText ? (
+          <Theme name={isDarkPaper(quranTheme) ? AppMode.DARK : AppMode.LIGHT}>
+            {drawFailed ? <ErrorLine message={t("quran.share.drawFailed")} announce /> : null}
+            {ornate && lastRunEnd > ayah ? (
+              <YStack alignSelf="stretch" gap="$2">
+                {sectionLabel(t("quran.share.upTo"))}
+                <Stepper
+                  value={runEnd}
+                  onChange={changeRunEnd}
+                  min={ayah}
+                  max={lastRunEnd}
+                  accessibilityLabel={t("quran.share.upTo")}
+                  valueText={runEndText}>
+                  <Text fontSize={15} color={ink} textAlign="center" numberOfLines={2}>
+                    {runEndText}
+                  </Text>
+                </Stepper>
+              </YStack>
+            ) : null}
+          </Theme>
+
+          {debug && ornate && ornaments ? (
+            <YStack alignSelf="stretch" gap="$2">
+              {sectionLabel(ORNATE_BAND_DEBUG_LABEL)}
+              {choiceRow(
+                bandDesigns(ornaments).map(({ style: value, name }) => ({ value, label: name })),
+                design,
+                setChosenDesign
+              )}
+            </YStack>
+          ) : null}
+
+          {onCanvas ? (
             <YStack alignSelf="stretch" gap="$2">
               {sectionLabel(t("quran.share.background"), t(`quran.share.look.${look}`))}
-              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              {/* iOS reuses closed scroll views, and a reused one opens a right-to-left
+                  row at its far end. Scroll offsets count from the left in either
+                  direction, so the reading start is the end. */}
+              <ScrollView
+                ref={looksRef}
+                testID={SHARE_LOOK_ROW}
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                onContentSizeChange={() => {
+                  if (isRTL) looksRef.current?.scrollToEnd({ animated: false });
+                }}>
                 <XStack gap="$2" paddingVertical={SWATCH_RING}>
                   {SHARE_LOOK_ORDER.map((option) => {
                     const on = option === look;
@@ -312,7 +510,7 @@ const ShareImageSheet = ({
             </YStack>
           ) : null}
 
-          {asText ? (
+          {onCanvas ? (
             <YStack alignSelf="stretch" gap="$2">
               {sectionLabel(t("quran.share.size"))}
               {choiceRow(sizeChoices, size, changeSize)}
@@ -347,30 +545,30 @@ const ShareImageSheet = ({
             </Text>
           </YStack>
 
-          {asText && cardCount > 1 ? (
+          {onCanvas && cardCount > 1 ? (
             <Text fontSize={13} color={ink} textAlign="center">
-              {t("quran.share.splitText", { count: cardCount })}
+              {t(isRun ? "quran.share.splitRun" : "quran.share.splitText", { count: cardCount })}
             </Text>
           ) : null}
 
           {/* Share */}
           <XStack
-            onPress={busy ? undefined : onShare}
+            onPress={blocked ? undefined : onShare}
             pressStyle={{ opacity: 0.85 }}
             accessible
             accessibilityRole="button"
             accessibilityLabel={shareLabel}
-            accessibilityState={{ disabled: busy }}
+            accessibilityState={{ disabled: blocked, busy: busy || drawing }}
             alignSelf="stretch"
             alignItems="center"
             justifyContent="center"
             gap="$2"
             minHeight={50}
             borderRadius={14}
-            opacity={busy ? 0.6 : 1}
+            opacity={blocked ? 0.6 : 1}
             backgroundColor={c.frameColor}>
-            <Share2 size={18} color={c.background} />
-            <Text fontSize={15} fontWeight="700" color={c.background}>
+            <Share2 size={18} color={onFill} />
+            <Text fontSize={15} fontWeight="700" color={onFill}>
               {busy ? t("quran.share.sharing") : shareLabel}
             </Text>
           </XStack>

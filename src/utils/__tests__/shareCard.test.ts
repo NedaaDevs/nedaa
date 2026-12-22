@@ -13,6 +13,7 @@ import { QuranTheme, ShareLook, ShareLookFamily, ShareSize } from "@/enums/quran
 import { contrast, mix } from "@/utils/colourContrast";
 import {
   cardInk,
+  shareRunParams,
   defaultShareLook,
   fitFlowingText,
   paintSamples,
@@ -274,6 +275,32 @@ describe("shareReferenceParams", () => {
 describe("shareCounter", () => {
   it("prints the card's place in its digits", () => {
     expect(shareCounter(0, 2, false)).toBe("1/2");
-    expect(shareCounter(1, 3, true)).toBe("٢/٣");
+  });
+
+  it("keeps the card's own number first where the text runs from the right", () => {
+    // The mark stops the bidi algorithm from joining the digits into one left-to-right number.
+    expect(shareCounter(1, 3, true)).toBe("٢\u200F/٣");
+  });
+});
+
+describe("shareRunParams", () => {
+  const run = { surahName: "S", surah: 2, from: 255, to: 257 };
+
+  it("counts the ayahs and names both ends", () => {
+    expect(shareRunParams({ ...run, arabicScript: false })).toEqual({
+      surah: "S",
+      number: "2",
+      from: "255",
+      to: "257",
+      count: 3,
+    });
+  });
+
+  it("writes the Mushaf's digits for Arabic script", () => {
+    expect(shareRunParams({ ...run, arabicScript: true })).toMatchObject({
+      number: "٢",
+      from: "٢٥٥",
+      to: "٢٥٧",
+    });
   });
 });

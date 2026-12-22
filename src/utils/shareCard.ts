@@ -207,17 +207,24 @@ export const quietInk = (quiet: string, ink: string, ground: string) => {
   return ink;
 };
 
-// A look's inks for one card. The verse and the foot are measured together,
-// since one scrim runs under both.
+/** A look's inks for a card of text at a fitted size. */
 export const cardInk = (
   look: ShareLookType,
   canvas: ShareCanvas,
   fontSize: number,
   lines: number
+) => inkOverBand(look, canvas, verseBand(canvas, fontSize, lines));
+
+// A look's inks for a verse block that runs from `top` to `bottom`, in image
+// pixels. The verse and the foot are measured together, since one scrim runs
+// under both.
+export const inkOverBand = (
+  look: ShareLookType,
+  canvas: ShareCanvas,
+  band: { top: number; bottom: number }
 ): CardInk => {
   const spec = SHARE_LOOKS[look];
   const { h, foot } = canvas;
-  const band = verseBand(canvas, fontSize, lines);
   const footSamples = paintSamples(
     spec.paint,
     (h - foot.bottom - foot.logo) / h,
@@ -271,6 +278,32 @@ export const shareReferenceParams = ({
   ayah: digitsFor(ayah, arabicScript),
 });
 
+/** The reference line's values for a run of ayahs, as shareReferenceParams writes one. */
+export const shareRunParams = ({
+  surahName,
+  surah,
+  from,
+  to,
+  arabicScript,
+}: {
+  surahName: string;
+  surah: number;
+  from: number;
+  to: number;
+  arabicScript: boolean;
+}) => ({
+  surah: surahName,
+  number: digitsFor(surah, arabicScript),
+  from: digitsFor(from, arabicScript),
+  to: digitsFor(to, arabicScript),
+  count: to - from + 1,
+});
+
+/** Keeps Arabic digits on both sides of a slash in right-to-left order. */
+const RIGHT_TO_LEFT_MARK = "\u200F";
+
 /** A card's place among the cards, such as "1/2". */
-export const shareCounter = (index: number, total: number, arabicScript: boolean) =>
-  `${digitsFor(index + 1, arabicScript)}/${digitsFor(total, arabicScript)}`;
+export const shareCounter = (index: number, total: number, arabicScript: boolean) => {
+  const slash = arabicScript ? `${RIGHT_TO_LEFT_MARK}/` : "/";
+  return `${digitsFor(index + 1, arabicScript)}${slash}${digitsFor(total, arabicScript)}`;
+};
