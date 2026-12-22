@@ -835,6 +835,10 @@ export const PAGE_HEAD_LINE_GLYPH = 15;
 /** Test id of the Quran screen's root, which paints behind the page. */
 export const QURAN_SCREEN_ID = "quran-screen";
 
+/** How far the hizb plaque's lower part reaches below the number band: into
+ *  the bottom inset, or into a band the page keeps for it. Points. */
+export const HIZB_MAX_DROP = 24;
+
 /** Test ids for the page holder's art. */
 export const PAGE_NUMBER_PART = {
   CARTOUCHE: "page-number-cartouche",

@@ -2,7 +2,7 @@ import { act, fireEvent, screen, userEvent, within } from "@testing-library/reac
 import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import { createRef, useEffect, type ReactElement, type ReactNode } from "react";
-import { Pressable, StyleSheet, type ViewInstance } from "react-native";
+import { Platform, Pressable, StyleSheet, type ViewInstance } from "react-native";
 import { getTokenValue } from "tamagui";
 
 import FullChrome, {
@@ -13,7 +13,8 @@ import { HIDE_PILL_GUARD_MS, HIDE_PILL_PART } from "@/components/quran/engine/ch
 import { TRAY_PART } from "@/components/quran/engine/chrome/Tray";
 import { ENGINE_SLIDER } from "@/components/quran/engine/chrome/EnginePageSlider";
 import { AutoScrollSpeed, MushafVersion, QuranTheme } from "@/enums/quran";
-import { QURAN_THEME_COLORS } from "@/constants/Quran";
+import { HIZB_MAX_DROP, QURAN_THEME_COLORS } from "@/constants/Quran";
+import { PlatformType } from "@/enums/app";
 import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
 import { TrayItem } from "@/enums/quranReader";
 import { useHingeShift } from "@/hooks/useHingeShift";
@@ -746,6 +747,19 @@ describe("FullChrome bars", () => {
     expect(row.height).toBe(getTokenValue("$target", "size"));
     expect(surface).toMatchObject({ top: 0, height: HIDE_PILL.HEIGHT });
     mockInsets.bottom = 0;
+  });
+
+  // The page's number stands above the band, and the pill draws over it.
+  it("lifts the pill over the band Android keeps for the hizb plaque", async () => {
+    const os = jest.replaceProperty(Platform, "OS", PlatformType.ANDROID);
+    mockInsets.bottom = PHONE_INSET;
+    const mode = <Pressable accessibilityRole="button" accessibilityLabel="mode" />;
+    await renderChrome({ mode, hiding: true, inkBottom: INK_BOTTOM - HIZB_MAX_DROP });
+    await layOutPill();
+    const row = StyleSheet.flatten(screen.getByTestId(HIDE_PILL_PART.ROW).props.style);
+    expect(row.top).toBe(mockWindow.height - PHONE_INSET - HIZB_MAX_DROP - HIDE_PILL.HEIGHT);
+    mockInsets.bottom = 0;
+    os.restore();
   });
 
   it.each([

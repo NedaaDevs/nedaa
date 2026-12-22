@@ -80,6 +80,8 @@ type EnginePageProps = {
   // Off where the reader draws the header itself, above a scrolling page.
   head?: boolean;
   footerInset?: number;
+  // Room kept above that inset for the hizb plaque.
+  plaqueBand?: number;
   side: PageSide;
   // The spacing that fills this box, measured on an ordinary page.
   onFillSpacing?: (spacing: number) => void;
@@ -137,6 +139,7 @@ const EnginePage = ({
   shown = box,
   head = true,
   footerInset,
+  plaqueBand,
   side,
   onFillSpacing,
   onSwipe,
@@ -468,6 +471,7 @@ const EnginePage = ({
               side={side}
               onLowestInk={reportLowestInk}
               bottomInset={footerInset}
+              plaqueBand={plaqueBand}
             />
           </View>
         </EnginePageMarginTap>

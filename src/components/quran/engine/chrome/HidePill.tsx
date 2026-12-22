@@ -10,6 +10,7 @@ import { sizeValue, spaceValue } from "@/components/ui/media";
 import { VStack } from "@/components/ui/vstack";
 import { useRTL } from "@/contexts/RTLContext";
 import type { MushafVersion, QuranThemeType } from "@/enums/quran";
+import { enginePlaqueBand } from "@/utils/enginePageBox";
 import { hidePillFoot, hidePillPlace } from "@/utils/hidePill";
 import { measureInWindow } from "@/utils/measureInWindow";
 
@@ -72,7 +73,8 @@ const HidePill = ({
 
   // A phone without a home bar still keeps the row off the screen's edge.
   const edge = spaceValue("$inline");
-  const insetHeight = Math.max(insets.bottom, edge);
+  // The page's number stands above the plaque's band, and the row covers it.
+  const insetHeight = Math.max(insets.bottom + enginePlaqueBand(), edge);
   const touch = sizeValue("$target");
   const place = frame
     ? hidePillPlace(

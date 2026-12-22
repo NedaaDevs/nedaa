@@ -1,4 +1,7 @@
-import { LINES_PER_PAGE, PAGE_HEAD_LINE } from "@/constants/Quran";
+import { Platform } from "react-native";
+
+import { HIZB_MAX_DROP, LINES_PER_PAGE, PAGE_HEAD_LINE } from "@/constants/Quran";
+import { PlatformType } from "@/enums/app";
 import { EnginePageSize, PageSide } from "@/enums/quranReader";
 import { ReaderLayoutMode, SPREAD_TOP_PAD, pagesOfSpread } from "@/utils/readerSpread";
 
@@ -14,6 +17,13 @@ export const ENGINE_SPREAD_GUTTER = 32;
 
 // The page-number band: 8 pt padding over PageNumber's 24 pt holder.
 export const ENGINE_PAGE_FOOTER = 32;
+
+// Room a page keeps above the bottom inset for the hizb plaque's lower part.
+// Android's inset is its navigation bar, which would cover the plaque; on iOS
+// the plaque hangs into the home indicator's room. Every page keeps it, so
+// the text is one size from page to page.
+export const enginePlaqueBand = (): number =>
+  Platform.OS === PlatformType.ANDROID ? HIZB_MAX_DROP : 0;
 
 export type EnginePageBox = { w: number; h: number };
 
@@ -44,7 +54,8 @@ export type EnginePageFrame = {
 export type PagePlace = { mode: ReaderLayoutMode; slotWidth: number; availHeight: number };
 
 // One page's place in the reader's own box: the whole width, or half of it
-// less the gutter in a spread, under a large screen's top padding.
+// less the gutter in a spread, under a large screen's top padding and above
+// the plaque's band.
 export const enginePagePlace = (a: {
   mode: ReaderLayoutMode;
   isLarge: boolean;
@@ -54,7 +65,8 @@ export const enginePagePlace = (a: {
   mode: a.mode,
   slotWidth:
     a.mode === ReaderLayoutMode.SPREAD ? (a.frame.width - ENGINE_SPREAD_GUTTER) / 2 : a.frame.width,
-  availHeight: a.frame.height - (a.isLarge ? SPREAD_TOP_PAD : 0) - a.bottomInset,
+  availHeight:
+    a.frame.height - (a.isLarge ? SPREAD_TOP_PAD : 0) - a.bottomInset - enginePlaqueBand(),
 });
 
 // The engine scales a printed page as one piece, so a page wider than the

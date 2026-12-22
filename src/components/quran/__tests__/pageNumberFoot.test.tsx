@@ -1,7 +1,7 @@
 import { screen } from "@testing-library/react-native";
 
 import PageNumber from "@/components/quran/PageNumber";
-import { HIZB_MEDALLION_PART, PAGE_NUMBER_PART } from "@/constants/Quran";
+import { HIZB_MAX_DROP, HIZB_MEDALLION_PART, PAGE_NUMBER_PART } from "@/constants/Quran";
 import { MushafVersion, QuranTheme } from "@/enums/quran";
 import i18n from "@/localization/i18n";
 import { renderWithTheme } from "@/test-helpers/theme";
@@ -16,7 +16,7 @@ const styleOf = (testID: string) => screen.getByTestId(testID, hidden).props.sty
 const numberDrop = () =>
   screen.getByLabelText(i18n.t("a11y.quran.page", { page: 5 })).props.style.transform[0].translateY;
 
-const foot = (rub: number | null, hangRoom?: number) =>
+const foot = (rub: number | null, plaqueBand?: number) =>
   renderWithTheme(
     <PageNumber
       page={5}
@@ -24,32 +24,33 @@ const foot = (rub: number | null, hangRoom?: number) =>
       version={MushafVersion.V4}
       rub={rub}
       bottomInset={FOOT}
-      hangRoom={hangRoom}
+      plaqueBand={plaqueBand}
     />
   );
 
 describe("PageNumber's foot", () => {
-  it("keeps the plaque and the number above a bar it may not hang into", async () => {
-    await foot(1, 0);
+  it("keeps the plaque and the number above a bar when a band is kept for it", async () => {
+    await foot(1, HIZB_MAX_DROP);
     expect(styleOf(PAGE_NUMBER_PART.PLAQUE)).toMatchObject({ bottom: FOOT });
-    expect(numberDrop()).toBe(0);
+    expect(numberDrop()).toBeLessThanOrEqual(HIZB_MAX_DROP);
   });
 
   it("leaves the number where a page without a plaque has it", async () => {
-    await foot(null, 0);
+    await foot(null, HIZB_MAX_DROP);
     expect(numberDrop()).toBe(0);
   });
 
-  it("lets the plaque grow only upward when it may not hang", async () => {
-    await foot(1, 0);
-    const kept = styleOf(HIZB_MEDALLION_PART.ART).height;
+  it("draws the plaque as tall in the band as hanging into the foot's room", async () => {
     await foot(1);
-    expect(styleOf(HIZB_MEDALLION_PART.ART).height).toBeGreaterThan(kept);
+    const hung = styleOf(HIZB_MEDALLION_PART.ART).height;
+    await screen.unmount();
+    await foot(1, HIZB_MAX_DROP);
+    expect(styleOf(HIZB_MEDALLION_PART.ART).height).toBe(hung);
   });
 
   it("hangs into the foot's own room by default, as the Classic reader draws it", async () => {
     await foot(1);
-    expect(styleOf(PAGE_NUMBER_PART.PLAQUE).bottom).toBeLessThan(FOOT);
+    expect(styleOf(PAGE_NUMBER_PART.PLAQUE).bottom).toBe(FOOT - HIZB_MAX_DROP);
     expect(numberDrop()).toBeGreaterThanOrEqual(0);
   });
 });

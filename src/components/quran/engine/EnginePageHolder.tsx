@@ -1,17 +1,11 @@
 import type { Division, Line, PageApi, QvpPageViewHandle } from "@quran.ws/qvp-react-native";
 import { useEffect, useEffectEvent, useState, type RefObject } from "react";
-import { Platform } from "react-native";
 
 import PageNumber from "@/components/quran/PageNumber";
-import { PlatformType } from "@/enums/app";
 import type { MushafVersion, QuranThemeType } from "@/enums/quran";
 import { EngineDivision, isEngineDivision } from "@/enums/quranReader";
 import type { PageSide } from "@/enums/quranReader";
 import { outerSideOf } from "@/utils/enginePageBox";
-
-// Android's bottom inset is its navigation bar, which the plaque must not
-// hang under; iOS's home indicator band leaves the plaque readable.
-const plaqueHang = () => (Platform.OS === PlatformType.ANDROID ? 0 : undefined);
 
 type PageFacts = { rub: number | null; lowestInk: number | null };
 // The facts and the page they were read for.
@@ -48,6 +42,8 @@ type EnginePageHolderProps = {
   // Hears the last line's lowest ink in view px after each read.
   onLowestInk?: (lowestInk: number | null) => void;
   bottomInset?: number;
+  // Room the page keeps above that inset for the hizb plaque.
+  plaqueBand?: number;
 };
 
 // The page-number cartouche and hizb plaque under an engine page. The
@@ -64,6 +60,7 @@ const EnginePageHolder = ({
   side,
   onLowestInk,
   bottomInset,
+  plaqueBand,
 }: EnginePageHolderProps) => {
   const [facts, setFacts] = useState<ReadFacts>({ rub: null, lowestInk: null, page: null });
   const read = useEffectEvent((next: PageFacts) => {
@@ -100,7 +97,7 @@ const EnginePageHolder = ({
       holds={facts.page !== page}
       clearance={clearance}
       bottomInset={bottomInset}
-      hangRoom={plaqueHang()}
+      plaqueBand={plaqueBand}
     />
   );
 };

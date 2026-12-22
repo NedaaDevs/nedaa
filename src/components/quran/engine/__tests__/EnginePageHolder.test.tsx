@@ -1,13 +1,11 @@
 import { render, screen, waitFor } from "@testing-library/react-native";
-import { Platform } from "react-native";
 
 import EnginePageHolder from "@/components/quran/engine/EnginePageHolder";
-import { PlatformType } from "@/enums/app";
 import { MushafVersion, QuranTheme } from "@/enums/quran";
 import { PageSide } from "@/enums/quranReader";
 
 const mockClearance = jest.fn();
-const mockHangRoom = jest.fn();
+const mockBand = jest.fn();
 const mockPlace = jest.fn();
 jest.mock("@/components/quran/PageNumber", () => ({
   __esModule: true,
@@ -15,10 +13,10 @@ jest.mock("@/components/quran/PageNumber", () => ({
     clearance: number | null;
     outer?: string;
     holds?: boolean;
-    hangRoom?: number;
+    plaqueBand?: number;
   }) => {
     mockClearance(props.clearance);
-    mockHangRoom(props.hangRoom);
+    mockBand(props.plaqueBand);
     mockPlace({ outer: props.outer, holds: props.holds });
     return null;
   },
@@ -35,6 +33,7 @@ const pageApi = () => {
   return { api: { current: api as never }, moveInk: (y: number) => (inkY = y) };
 };
 
+const BAND = 24;
 const holder = (
   api: { current: never },
   viewHeight: number,
@@ -52,6 +51,7 @@ const holder = (
     quranTheme={QuranTheme.NEDAA_LIGHT}
     side="single"
     onLowestInk={onLowestInk}
+    plaqueBand={BAND}
   />
 );
 
@@ -92,15 +92,10 @@ describe("EnginePageHolder", () => {
     await waitFor(() => expect(onLowestInk).toHaveBeenLastCalledWith(550));
   });
 
-  // Android's bottom inset is its navigation bar; iOS's is the home indicator.
-  it.each([
-    [PlatformType.ANDROID, 0],
-    [PlatformType.IOS, undefined],
-  ] as const)("on %s lets the plaque hang %s into the foot's room", async (os, hang) => {
-    jest.replaceProperty(Platform, "OS", os);
+  it("hands the page number the band its page keeps for the plaque", async () => {
     const { api } = pageApi();
     await render(holder(api, 800, 1));
-    expect(mockHangRoom).toHaveBeenLastCalledWith(hang);
+    expect(mockBand).toHaveBeenLastCalledWith(BAND);
   });
 
   // The hizb fact comes after the page loads; the number waits for it.

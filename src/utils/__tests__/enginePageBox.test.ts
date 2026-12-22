@@ -1,4 +1,7 @@
-import { TOTAL_PAGES } from "@/constants/Quran";
+import { Platform } from "react-native";
+
+import { HIZB_MAX_DROP, TOTAL_PAGES } from "@/constants/Quran";
+import { PlatformType } from "@/enums/app";
 import { EnginePageSize, PageSide } from "@/enums/quranReader";
 import { engineReaderLayout } from "@/hooks/useEngineReaderLayout";
 import {
@@ -11,6 +14,7 @@ import {
   enginePageFrame,
   enginePageSizeApplies,
   enginePagePlace,
+  enginePlaqueBand,
   isOpeningPage,
   ordinaryFillSpacing,
   spacingSourcePage,
@@ -49,6 +53,8 @@ const boxFor = (d: (typeof DEVICES)[number]) => {
   });
   return { ...place, box: enginePageBox(place) };
 };
+
+afterEach(() => jest.restoreAllMocks());
 
 describe("enginePageBox", () => {
   it.each(DEVICES)("leaves the page the height between the two bands: $name", (d) => {
@@ -194,6 +200,19 @@ describe("enginePagePlace", () => {
     expect(
       enginePagePlace({ mode: ReaderLayoutMode.PHONE, isLarge: false, frame, bottomInset: 34 })
     ).toEqual({ mode: ReaderLayoutMode.PHONE, slotWidth: 430, availHeight: 805 });
+  });
+
+  it.each([
+    [PlatformType.IOS, 0, 791],
+    [PlatformType.ANDROID, HIZB_MAX_DROP, 767],
+  ] as const)("on %s keeps %s pt for the hizb plaque above the foot", (os, band, availHeight) => {
+    jest.replaceProperty(Platform, "OS", os);
+    const frame = { width: 430, height: 839 };
+    expect(enginePlaqueBand()).toBe(band);
+    expect(
+      enginePagePlace({ mode: ReaderLayoutMode.PHONE, isLarge: false, frame, bottomInset: 48 })
+        .availHeight
+    ).toBe(availHeight);
   });
 });
 

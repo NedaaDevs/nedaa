@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Text } from "@/components/ui/text";
 import { MushafVersion, OrnamentAsset, OrnamentCategory, QuranThemeType } from "@/enums/quran";
 import {
+  HIZB_MAX_DROP,
   PAGE_NUMBER_PART,
   BUNDLED_ORNAMENT_META,
   ORNAMENT_INKS,
@@ -38,8 +39,9 @@ interface PageNumberProps {
   // Drawn inside another surface, such as the Hide ayahs pill: no footer room.
   bare?: boolean;
   bottomInset?: number;
-  // How far the plaque may hang into that room; all of it when absent.
-  hangRoom?: number;
+  // Room kept above the inset for the plaque's lower part. Without it, the
+  // plaque hangs into the inset.
+  plaqueBand?: number;
 }
 
 // Height of the footer cartouche; the digits sit centered inside its open panel.
@@ -54,10 +56,8 @@ const HIZB_TOP_MIN = 30;
 const HIZB_TOP_MAX = 52;
 // Used until a page reports its clearance; clears even the deepest last lines.
 const HIZB_TOP_FALLBACK = 38;
-// The rest of the height comes from hanging into the bottom inset.
-const HIZB_MAX_DROP = 24;
-// Steps in from the edge as far as it hangs below, so the display's rounded
-// corner never clips it.
+// A plaque that hangs into the bottom inset steps in from the edge as far as it
+// hangs, so the display's rounded corner never clips it.
 const HIZB_EDGE_INSET = 20;
 
 // Soft wash inside the holder's inner panel (fractions of the holder box).
@@ -89,7 +89,7 @@ const PageNumber = ({
   clearance,
   bare = false,
   bottomInset,
-  hangRoom,
+  plaqueBand = 0,
 }: PageNumberProps) => {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -118,8 +118,9 @@ const PageNumber = ({
   // own side, and a single page the right.
   const hizbEdge =
     outer ?? (side === PageSide.LEFT || side === PageSide.RIGHT ? side : PageSide.RIGHT);
-  const hizbDrop = Math.min(hangRoom ?? footRoom, footRoom, HIZB_MAX_DROP);
-  const hizbInset = HIZB_EDGE_INSET + hizbDrop;
+  const hizbHang = plaqueBand > 0 ? 0 : Math.min(footRoom, HIZB_MAX_DROP);
+  const hizbDrop = plaqueBand + hizbHang;
+  const hizbInset = HIZB_EDGE_INSET + hizbHang;
   // With no sign the number takes the outer side, as far in as the sign sits.
   const numberAtEdge = outer !== undefined && rub == null;
   const edgePlace: ViewStyle | null = !numberAtEdge
@@ -137,7 +138,7 @@ const PageNumber = ({
         );
   const hizbPanelCenter = ((hizbAssetMeta?.panel?.t ?? 0) + (hizbAssetMeta?.panel?.b ?? 1)) / 2;
   // On hizb pages, align the cartouche with the plaque's usable inner panel,
-  // while keeping the downward shift inside the available safe-area space.
+  // while keeping the downward shift inside the plaque's own drop.
   const pageNumberDrop =
     rub == null
       ? 0
@@ -152,14 +153,14 @@ const PageNumber = ({
       paddingTop={bare ? 0 : FOOTER_PAD_TOP}
       // direction ltr pins the plaque's physical side under RTL locales, where
       // RN otherwise resolves left/right against the writing direction.
-      style={{ paddingBottom: bare ? 0 : footRoom, direction: "ltr" }}>
+      style={{ paddingBottom: bare ? 0 : footRoom + plaqueBand, direction: "ltr" }}>
       {rub != null ? (
         <View
           testID={PAGE_NUMBER_PART.PLAQUE}
           pointerEvents="none"
           style={{
             position: "absolute",
-            bottom: footRoom - hizbDrop,
+            bottom: footRoom - hizbHang,
             ...(hizbEdge === PageSide.RIGHT ? { right: hizbInset } : { left: hizbInset }),
           }}>
           <HizbPageMarker

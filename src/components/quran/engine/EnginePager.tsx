@@ -22,6 +22,7 @@ import {
   enginePageFrame,
   enginePagePlace,
   enginePageScrolls,
+  enginePlaqueBand,
   isOpeningPage,
   ordinaryFillSpacing,
   spacingSourcePage,
@@ -189,6 +190,7 @@ const EnginePager = ({
             active={current}
             recitedWord={wordOn(p)}
             footerInset={insets.bottom}
+            plaqueBand={enginePlaqueBand()}
             onPageLoad={onPageLoad}
             onDressChanged={p === page ? onDressChanged : undefined}
             onZoomed={handleZoomed}
