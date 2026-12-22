@@ -128,3 +128,6 @@ export const SHARE_LOOKS: Record<ShareLookType, ShareLookSpec> = {
 
 /** The swatch row's order: paper, colour, sky. */
 export const SHARE_LOOK_ORDER = Object.values(ShareLook);
+
+/** Names the band designs, which only debug mode shows. */
+export const ORNATE_BAND_DEBUG_LABEL = "Band design (debug)";

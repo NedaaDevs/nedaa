@@ -1,6 +1,6 @@
 import type { Ornament, QvpOrnaments } from "@quran.ws/qvp-react-native";
 
-import { MADINAH_KABIR, readerDress } from "@/utils/engineDress";
+import { MADINAH_KABIR, bandDesigns, bandDress, readerDress } from "@/utils/engineDress";
 
 const ornament = (
   index: number,
@@ -51,5 +51,25 @@ describe("readerDress", () => {
       [1, 1, "#8B6914"],
       [1, 2, "#8B6914"],
     ]);
+  });
+});
+
+describe("bandDress", () => {
+  it("dresses only the band, every part in one ink", () => {
+    const dress = bandDress(SET, MADINAH_KABIR, "#FFFFFF");
+    expect(dress.surahHeader).toBe(MADINAH_KABIR);
+    expect(dress.ayahMark).toBeNull();
+    expect(dress.pageFrame).toBeNull();
+    expect(dress.colors).toEqual([
+      [1, 0, "#FFFFFF"],
+      [1, 1, "#FFFFFF"],
+      [1, 2, "#FFFFFF"],
+    ]);
+  });
+});
+
+describe("bandDesigns", () => {
+  it("names each style that has a band", () => {
+    expect(bandDesigns(SET)).toEqual([{ style: MADINAH_KABIR, name: "hafs" }]);
   });
 });

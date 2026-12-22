@@ -13,6 +13,15 @@ export const contrast = (a: string, b: string) => {
   return (hi + 0.05) / (lo + 0.05);
 };
 
+/** The first of `inks` that reads at `ratio` on `ground`, or the strongest when none does. */
+export const readableInk = <T extends string>(
+  ground: string,
+  inks: readonly [T, ...T[]],
+  ratio: number
+): T =>
+  inks.find((ink) => contrast(ink, ground) >= ratio) ??
+  inks.reduce((best, ink) => (contrast(ink, ground) > contrast(best, ground) ? ink : best));
+
 const channel = (hex: string, i: number) => parseInt(hex.slice(i, i + 2), 16);
 
 const toHex = (channels: number[]) =>

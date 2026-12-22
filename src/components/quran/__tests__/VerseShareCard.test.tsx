@@ -1,7 +1,8 @@
 import { StyleSheet, processColor } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 
-import { VERSE_SHARE_PART, VerseShareCard } from "@/components/quran/VerseShareCard";
+import { VERSE_SHARE_PART } from "@/components/quran/ShareCardFrame";
+import { VerseShareCard } from "@/components/quran/VerseShareCard";
 import { FLOW_TYPE, SHARE_CANVAS, SHARE_INK } from "@/constants/ShareCard";
 import { ShareLook, ShareSize } from "@/enums/quran";
 

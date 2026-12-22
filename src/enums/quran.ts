@@ -98,10 +98,11 @@ export const BundleOutcome = {
 // eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
 export type BundleOutcome = (typeof BundleOutcome)[keyof typeof BundleOutcome];
 
-// Shareable ayah card: the verse as its actual-edition Mushaf image, or as
-// styled Hafs text on themed paper.
+// Shareable ayah card: the verse as its actual-edition Mushaf image, as its
+// printed words under its surah's band, or as styled Hafs text on themed paper.
 export const ShareCardStyle = {
   IMAGE: "image",
+  ORNATE: "ornate",
   TEXT: "text",
 } as const;
 // eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
