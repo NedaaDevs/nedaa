@@ -88,6 +88,8 @@ const LegacyControls = () => <ReaderControlsSection chrome={useQuranChromeColors
 const classicSwitch = () =>
   screen.getByRole("switch", { name: new RegExp(t("quran.settings.classicReader")) });
 const sizeSwitch = () => screen.getByRole("switch", { name: t("quran.settings.largeControls") });
+const statusBarSwitch = () =>
+  screen.getByRole("switch", { name: new RegExp(`^${t("quran.settings.hideStatusBar")}`) });
 const allSettings = () => screen.getByRole("button", { name: t("quran.settings.allSettings") });
 const rows = () => {
   const header = screen.getByRole("header", { name: t("quran.settings.title") });
@@ -106,7 +108,7 @@ beforeEach(() => {
   mockTwoPagesFit = false;
   mockEngine.status = DownloadStatus.COMPLETE;
   mockData.tajweed = true;
-  useQuranReaderStore.setState({ pageTone: null, view: ReaderView.FULL });
+  useQuranReaderStore.setState({ pageTone: null, view: ReaderView.FULL, hideStatusBar: true });
   usePreferencesStore.setState({ largeControls: false });
   useQuranStore.setState({
     quranTheme: QuranTheme.NEDAA_LIGHT,
@@ -148,7 +150,7 @@ describe("EngineSettingsSheet", () => {
     const tajweed = screen.getByRole("switch", { name: t("quran.guide.category.tajweed") });
     const allName = t("quran.settings.allSettings");
     const all = screen.getByRole("button", { name: allName, expanded: false });
-    expect(rows()).toEqual([...screen.getAllByRole("header"), tajweed, all]);
+    expect(rows()).toEqual([...screen.getAllByRole("header"), tajweed, statusBarSwitch(), all]);
     expect(screen.getAllByRole("header").map((header) => header.children.join(""))).toEqual([
       t("quran.settings.title"),
       t("quran.reader.view.title"),
@@ -160,8 +162,9 @@ describe("EngineSettingsSheet", () => {
 
     const back = screen.getByRole("button", { name: t("a11y.back"), expanded: true });
     expect(back).toBe(all);
-    expect(rows().slice(4, 8)).toEqual([
+    expect(rows().slice(4, 9)).toEqual([
       tajweed,
+      statusBarSwitch(),
       back,
       screen.getByRole("switch", { name: t("quran.settings.showMutashabihatMarkers") }),
       screen.getByRole("switch", { name: t("quran.settings.largeControls") }),
@@ -173,7 +176,7 @@ describe("EngineSettingsSheet", () => {
     await user.press(back);
 
     expect(screen.getByRole("button", { name: allName, expanded: false })).toBe(all);
-    expect(screen.getAllByRole("switch")).toEqual([tajweed]);
+    expect(screen.getAllByRole("switch")).toEqual([tajweed, statusBarSwitch()]);
   });
 
   // Developer builds list their tools after these.
@@ -183,6 +186,7 @@ describe("EngineSettingsSheet", () => {
     const expected = [
       ...headers,
       screen.getByRole("switch", { name: t("quran.guide.category.tajweed") }),
+      statusBarSwitch(),
       screen.getByRole("switch", { name: t("quran.settings.showMutashabihatMarkers") }),
       sizeSwitch(),
       classicSwitch(),
@@ -195,6 +199,21 @@ describe("EngineSettingsSheet", () => {
       t("quran.display.reading"),
     ]);
   });
+
+  it.each([ReaderView.SIMPLE, ReaderView.FULL])(
+    "hides the status bar in the %s view until turned off",
+    async (view) => {
+      useQuranReaderStore.setState({ view });
+      await renderSheet();
+      expect(statusBarSwitch()).toBeChecked();
+      expect(screen.getByText(t("quran.settings.hideStatusBarSummary"))).toBeOnTheScreen();
+
+      await userEvent.setup().press(statusBarSwitch());
+
+      expect(useQuranReaderStore.getState().hideStatusBar).toBe(false);
+      expect(statusBarSwitch()).not.toBeChecked();
+    }
+  );
 
   it("resets the expanded list when switching views", async () => {
     useQuranReaderStore.setState({ view: ReaderView.SIMPLE });
@@ -402,7 +421,7 @@ describe("EngineSettingsSheet", () => {
       useQuranReaderStore.setState({ twoPages: true, view: ReaderView.SIMPLE });
       await renderSheet();
       const tajweed = screen.getByRole("switch", { name: t("quran.guide.category.tajweed") });
-      expect(rows().slice(-3)).toEqual([twoPages(), tajweed, allSettings()]);
+      expect(rows().slice(-4)).toEqual([twoPages(), tajweed, statusBarSwitch(), allSettings()]);
       expect(twoPages()?.props.accessibilityState?.checked).toBe(true);
       expect(screen.getByText(t("quran.settings.twoPagesSummary"))).toBeOnTheScreen();
 

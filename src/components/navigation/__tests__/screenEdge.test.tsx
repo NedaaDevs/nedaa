@@ -4,11 +4,16 @@ import {
   screenTopEdgeId,
   tabScreenLayout,
 } from "@/components/navigation/screen-edge";
-import { use, useEffect } from "react";
+import { use, useEffect, useState } from "react";
 import { Platform, StyleSheet, Text } from "react-native";
 import { Stack } from "expo-router";
 import { Tabs } from "expo-router/js-tabs";
-import { renderRouter, screen } from "expo-router/testing-library";
+import { act, renderRouter, screen } from "expo-router/testing-library";
+import {
+  SafeAreaFrameContext,
+  SafeAreaInsetsContext,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 
 import { ALARM_SCREEN_PATH } from "@/constants/Alarm";
 import { DEBUG_SCREEN } from "@/constants/DebugScreens";
@@ -20,17 +25,39 @@ import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
 import { PlatformType, type PlatformTypeValue } from "@/enums/app";
 import { QuranTheme } from "@/enums/quran";
 import { useQuranStore } from "@/stores/quran";
+import { useQuranReaderStore } from "@/stores/quranReader";
 import { ThemeProvider } from "@/test-helpers/theme";
 import { engineColorsFor } from "@/utils/engineTheme";
 import config from "../../../../tamagui.config";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 
-const mockInsets = { top: 59, right: 84, bottom: 0, left: 0 };
-jest.mock("react-native-safe-area-context", () => ({
-  ...jest.requireActual("react-native-safe-area-context"),
-  useSafeAreaInsets: () => mockInsets,
+// A phone the new reader's engine runs on.
+jest.mock("expo-device", () => ({
+  ...jest.requireActual("expo-device"),
+  supportedCpuArchitectures: [jest.requireActual("@/enums/quranReader").ANDROID_ABI.ARM64],
 }));
+
+const INSETS = { top: 59, right: 84, bottom: 0, left: 0 };
+const WINDOW = { x: 0, y: 0, width: 402, height: 874 };
+type Area = { insets: typeof INSETS; frame: typeof WINDOW };
+let setArea: (area: Area) => void = () => {};
+/** The device's safe area, which a test can change. */
+const RootLayout = () => {
+  const [area, set] = useState<Area>({ insets: INSETS, frame: WINDOW });
+  useEffect(() => {
+    setArea = set;
+  }, []);
+  return (
+    <SafeAreaFrameContext value={area.frame}>
+      <SafeAreaInsetsContext value={area.insets}>
+        <Stack screenOptions={{ headerShown: false }} screenLayout={rootScreenLayout} />
+      </SafeAreaInsetsContext>
+    </SafeAreaFrameContext>
+  );
+};
+const areaBecomes = (top: number, frame = WINDOW) =>
+  act(async () => setArea({ insets: { ...INSETS, top }, frame }));
 
 const LAYOUT = "_layout";
 // A root route's name is its path without the leading slash.
@@ -53,10 +80,12 @@ const RingStandIn = () => {
 
 const UNDER_STATUS_BAR = "under-status-bar";
 const SIDE_ROOM = "side-room";
+const INSET_TOP = "inset-top";
 /** Shows the status bar its edge leaves it to draw under, if any. */
 const ScreenStandIn = () => (
   <>
     <Text testID={UNDER_STATUS_BAR}>{String(use(UnderStatusBarContext))}</Text>
+    <Text testID={INSET_TOP}>{useSafeAreaInsets().top}</Text>
     <Text testID={SIDE_ROOM}>{JSON.stringify(use(SideTabsRoomContext))}</Text>
   </>
 );
@@ -74,9 +103,7 @@ const tabName = (route: string) => route.slice(`${TAB_GROUP}/`.length);
 const renderApp = (initialUrl: string) =>
   renderRouter(
     {
-      [LAYOUT]: () => (
-        <Stack screenOptions={{ headerShown: false }} screenLayout={rootScreenLayout} />
-      ),
+      [LAYOUT]: RootLayout,
       [`${TAB_GROUP}/${LAYOUT}`]: () => (
         <Tabs
           tabBar={() => null}
@@ -106,11 +133,14 @@ const edgeOf = (route: string) => {
   return { paddingTop, paddingEnd, backgroundColor };
 };
 
+const underStatusBar = () => Number(screen.getByTestId(UNDER_STATUS_BAR).props.children);
+const readerInsetTop = () => Number(screen.getByTestId(INSET_TOP).props.children);
+
 /** The screen's own ground fills the window. */
 const OPEN = { paddingTop: 0, paddingEnd: 0 };
 const padded = (band: string) => ({
-  paddingTop: mockInsets.top,
-  paddingEnd: mockInsets.right,
+  paddingTop: INSETS.top,
+  paddingEnd: INSETS.right,
   backgroundColor: band,
 });
 
@@ -122,6 +152,7 @@ describe("screen top edge", () => {
       quranTheme: QuranTheme.SEPIA,
       quranThemeOverride: true,
     });
+    useQuranReaderStore.setState(useQuranReaderStore.getInitialState());
   });
 
   afterEach(() => setPlatform(originalOS));
@@ -153,7 +184,7 @@ describe("screen top edge", () => {
     async ({ href }) => {
       await renderApp(href);
 
-      expect(screen.getByTestId(UNDER_STATUS_BAR)).toHaveTextContent(String(mockInsets.top));
+      expect(screen.getByTestId(UNDER_STATUS_BAR)).toHaveTextContent(String(INSETS.top));
     }
   );
 
@@ -171,7 +202,7 @@ describe("screen top edge", () => {
     await renderApp(BACK_DESTINATION.HOME.href);
 
     expect(screen.getByTestId(SIDE_ROOM)).toHaveTextContent(
-      JSON.stringify({ paddingStart: 0, paddingEnd: mockInsets.right })
+      JSON.stringify({ paddingStart: 0, paddingEnd: INSETS.right })
     );
   });
 
@@ -228,6 +259,54 @@ describe("screen top edge", () => {
         ...padded(SEPIA_PAPER),
         paddingTop: 0,
       });
+    });
+
+    // Android, and an iPhone with a Home button, drop the inset with the bar.
+    it.each([
+      { os: PlatformType.ANDROID, topOf: () => underStatusBar() },
+      { os: PlatformType.IOS, topOf: () => edgeOf(BACK_DESTINATION.QURAN.route).paddingTop },
+    ])("keeps the reader's top as the status bar hides and shows on $os", async (row) => {
+      setPlatform(row.os);
+      useQuranStore.setState({ readerActive: true });
+      await renderApp(BACK_DESTINATION.QURAN.href);
+      expect(row.topOf()).toBe(INSETS.top);
+
+      await areaBecomes(0);
+      expect(row.topOf()).toBe(INSETS.top);
+      expect(readerInsetTop()).toBe(INSETS.top);
+
+      await areaBecomes(INSETS.top);
+      expect(row.topOf()).toBe(INSETS.top);
+    });
+
+    // Kept showing, the status bar has the page below it, on every platform.
+    it("pads the Android reader while its status bar stays", async () => {
+      setPlatform(PlatformType.ANDROID);
+      useQuranStore.setState({ readerActive: true });
+      useQuranReaderStore.setState({ engineEnabled: true, hideStatusBar: false });
+      await renderApp(BACK_DESTINATION.QURAN.href);
+
+      expect(edgeOf(BACK_DESTINATION.QURAN.route)).toEqual(padded(SEPIA_PAPER));
+      expect(screen.getByTestId(UNDER_STATUS_BAR)).toHaveTextContent("null");
+    });
+
+    it("leaves the Classic reader's top open whatever the new reader's choice", async () => {
+      setPlatform(PlatformType.ANDROID);
+      useQuranStore.setState({ readerActive: true });
+      useQuranReaderStore.setState({ engineEnabled: false, hideStatusBar: false });
+      await renderApp(BACK_DESTINATION.QURAN.href);
+
+      expect(underStatusBar()).toBe(INSETS.top);
+    });
+
+    it("takes the new top when the window changes size", async () => {
+      setPlatform(PlatformType.ANDROID);
+      useQuranStore.setState({ readerActive: true });
+      await renderApp(BACK_DESTINATION.QURAN.href);
+
+      await areaBecomes(24, { ...WINDOW, width: 840 });
+
+      expect(underStatusBar()).toBe(24);
     });
 
     it("pads the iOS reader in the page's paper", async () => {

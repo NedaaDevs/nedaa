@@ -35,6 +35,9 @@ type QuranReaderState = {
   // Two facing pages wherever two fit at full size; off keeps one page.
   twoPages: boolean;
   setTwoPages: (on: boolean) => void;
+  // The status bar leaves with the reader's bars; off keeps it showing.
+  hideStatusBar: boolean;
+  setHideStatusBar: (on: boolean) => void;
   // The light page colour the reader picked; null derives it from 2.x values.
   pageTone: PageTone | null;
   setPageTone: (tone: PageTone) => void;
@@ -70,6 +73,7 @@ type Persisted = Pick<
   | "enginePagesDue"
   | "pageSize"
   | "twoPages"
+  | "hideStatusBar"
   | "pageTone"
   | "view"
   | "tajweedColours"
@@ -115,6 +119,8 @@ export const useQuranReaderStore = create<QuranReaderState>()(
       setPageSize: (size) => set({ pageSize: size }),
       twoPages: true,
       setTwoPages: (on) => set({ twoPages: on }),
+      hideStatusBar: true,
+      setHideStatusBar: (on) => set({ hideStatusBar: on }),
       pageTone: null,
       setPageTone: (tone) => set({ pageTone: tone }),
       view: null,
@@ -144,6 +150,7 @@ export const useQuranReaderStore = create<QuranReaderState>()(
         enginePagesDue: state.enginePagesDue,
         pageSize: state.pageSize,
         twoPages: state.twoPages,
+        hideStatusBar: state.hideStatusBar,
         pageTone: state.pageTone,
         view: state.view,
         tajweedColours: state.tajweedColours,

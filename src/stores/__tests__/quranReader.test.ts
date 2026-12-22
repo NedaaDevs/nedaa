@@ -439,6 +439,36 @@ describe("quran-reader store with unreadable stored settings", () => {
   });
 });
 
+describe("hiding the status bar while reading", () => {
+  beforeEach(() => store.setState(store.getInitialState()));
+
+  it("starts on", () => {
+    expect(store.getInitialState().hideStatusBar).toBe(true);
+  });
+
+  it("keeps a choice to leave it showing", async () => {
+    store.getState().setHideStatusBar(false);
+    expect(JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY) ?? "null")).toMatchObject({
+      state: { hideStatusBar: false },
+    });
+
+    const saved = memoryKv.get(QURAN_READER_STORE_KEY)!;
+    store.setState(store.getInitialState());
+    memoryKv.set(QURAN_READER_STORE_KEY, saved);
+    await store.persist.rehydrate();
+    expect(store.getState().hideStatusBar).toBe(false);
+  });
+
+  it.each([3, 4])("reads version %i settings saved without the choice as on", async (version) => {
+    memoryKv.set(
+      QURAN_READER_STORE_KEY,
+      JSON.stringify({ state: { engineEnabled: true, view: ReaderView.SIMPLE }, version })
+    );
+    await store.persist.rehydrate();
+    expect(store.getState()).toMatchObject({ view: ReaderView.SIMPLE, hideStatusBar: true });
+  });
+});
+
 describe("two pages on a screen where they fit", () => {
   it("starts on", () => {
     expect(store.getInitialState().twoPages).toBe(true);

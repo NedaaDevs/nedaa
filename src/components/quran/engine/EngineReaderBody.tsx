@@ -625,6 +625,7 @@ const EngineReaderBody = ({
     ) : simple ? (
       <SimpleChrome
         page={barsPage}
+        spread={spread}
         quranTheme={quranTheme}
         onGoTo={goToJump}
         actions={forChrome(actions)}
