@@ -21,18 +21,8 @@ const EXTRA_KEYS = [
 ];
 const keys = Object.keys(en).filter((key) => PREFIXES.some((prefix) => key.startsWith(prefix)));
 
-const AWAITING = [
-  "settings.privacy.city.bodyFromList",
-  "settings.acknowledgements.cities.bodyNamesYourCity",
-  "settings.acknowledgements.terrain.title",
-  "settings.acknowledgements.terrain.body",
-];
-
 /** Keys Crowdin has yet to translate into these locales; they show English. */
-const AWAITING_TRANSLATION: Partial<Record<AppLocale, readonly string[]>> = {
-  [AppLocale.MS]: AWAITING,
-  [AppLocale.UR]: AWAITING,
-};
+const AWAITING_TRANSLATION: Partial<Record<AppLocale, readonly string[]>> = {};
 
 // A locale falls back to English for a missing key, so nothing on screen shows the gap.
 describe.each(Object.values(AppLocale))("About and Privacy in %s", (locale) => {

@@ -46,7 +46,13 @@ describe.each(Object.values(AppLocale))("%s", (locale) => {
     });
   });
 
-  it.each(READ_KEYS)("has %s", (key) => {
+  // A counted key is read only in the forms the locale's plural rules name.
+  const readKeys = READ_KEYS.filter((key) => {
+    const form = /_(one|other)$/.exec(key)?.[1];
+    return form === undefined || categories.some((category) => category === form);
+  });
+
+  it.each(readKeys)("has %s", (key) => {
     expect(typeof BUNDLES[locale][key]).toBe("string");
     expect(BUNDLES[locale][key]).not.toBe("");
   });
