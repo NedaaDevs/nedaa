@@ -274,6 +274,11 @@ describe("the ornate card", () => {
   const passage = () => screen.getByTestId("qvp-passage-view", HIDDEN).props;
   const shareButton = () => screen.getByRole("button", { name: /^Share/ });
   const more = () => screen.getByTestId(STEPPER_PART.INCREMENT, HIDDEN);
+  // The stepper repeats while held, so a tap ends at once and counts one step.
+  const tapMore = async () => {
+    await act(async () => fireEvent(more(), "pressIn"));
+    await act(async () => fireEvent(more(), "pressOut"));
+  };
 
   beforeEach(() => {
     mockInstall = DownloadStatus.COMPLETE;
@@ -320,8 +325,8 @@ describe("the ornate card", () => {
     await open();
     expect(screen.getByText("Al-Baqarah 2:255", HIDDEN)).toBeTruthy();
     const user = userEvent.setup();
-    await user.press(more());
-    await user.press(more());
+    await tapMore();
+    await tapMore();
     await act(async () => {});
     expect(passage()).toMatchObject({ from: 255, to: 257 });
     expect(screen.getByText("Al-Baqarah 2:255–257", HIDDEN)).toBeTruthy();
@@ -339,7 +344,7 @@ describe("the ornate card", () => {
     }));
     await open();
     const user = userEvent.setup();
-    await user.press(more());
+    await tapMore();
     await act(async () => {});
     expect(screen.getByText("Al-Baqarah 2:255", HIDDEN)).toBeTruthy();
     expect(screen.getByRole("image", { name: "Al-Baqarah 2:255" })).toBeTruthy();
