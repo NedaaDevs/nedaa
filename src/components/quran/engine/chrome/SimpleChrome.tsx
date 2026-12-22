@@ -1,4 +1,4 @@
-import { use, useEffect, useEffectEvent, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -16,12 +16,12 @@ import {
   TrayButton,
 } from "@/components/quran/engine/chrome/Tray";
 import { useGoToSheet } from "@/components/quran/engine/chrome/useGoToSheet";
+import { useReaderEdge } from "@/components/quran/engine/chrome/useReaderEdge";
 import { BARS_FADE_MS, useTapBars } from "@/components/quran/engine/chrome/useTapBars";
 import EnginePageSizeControl from "@/components/quran/engine/EnginePageSizeControl";
 import { HStack } from "@/components/ui/hstack";
 import { Material, MATERIAL } from "@/components/ui/material";
 import { VStack } from "@/components/ui/vstack";
-import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
 import type { QuranThemeType } from "@/enums/quran";
 import type { EnginePageSize, TrayItem } from "@/enums/quranReader";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
@@ -31,6 +31,7 @@ export const SIMPLE_CHROME_PART = {
   TOP: "reader-simple-top-layer",
   TOP_BAR: "reader-simple-top",
   TITLE: "reader-simple-title",
+  PAGE: "reader-simple-page",
   FOOT: "reader-simple-foot",
   BOTTOM_MOTION: "reader-simple-bottom-layer",
   BOTTOM_BAR: "reader-simple-bottom",
@@ -46,6 +47,8 @@ export type SizeChoice = {
 type SimpleChromeProps = {
   /** The page in view: an engine page, or a stored one in the text view. */
   page: number;
+  /** Two facing pages show. */
+  spread?: boolean;
   quranTheme: QuranThemeType;
   /** Jumps to a stored page chosen in Go to, on its engine page if given. */
   onGoTo: (page: number, enginePage?: number) => void;
@@ -64,6 +67,7 @@ type SimpleChromeProps = {
  */
 const SimpleChrome = ({
   page,
+  spread = false,
   quranTheme,
   onGoTo,
   actions,
@@ -73,8 +77,6 @@ const SimpleChrome = ({
   sizeChoice,
 }: SimpleChromeProps) => {
   const insets = useSafeAreaInsets();
-  // The screen pads its top unless it draws under the status bar.
-  const underStatusBar = use(UnderStatusBarContext) ?? 0;
   const reduceMotion = useReducedMotion();
   const goTo = useGoToSheet(quranTheme, onGoTo);
   const [playerOpen, setPlayerOpen] = useState(false);
@@ -88,12 +90,13 @@ const SimpleChrome = ({
     opensShown: true,
   });
 
-  // The status bar stays while Simple shows, so it reports shown throughout.
-  const report = useEffectEvent((value: boolean | null) => actions.onShownChange?.(value));
-  useEffect(() => {
-    report(true);
-    return () => report(null);
-  }, []);
+  const { barTop, pageStyle } = useReaderEdge({
+    shown,
+    beside: held,
+    scrolls: Boolean(autoScroll),
+    spread,
+    onShownChange: actions.onShownChange,
+  });
 
   const fadeIn = reduceMotion ? undefined : FadeIn.duration(BARS_FADE_MS);
   const fadeOut = reduceMotion ? undefined : FadeOut.duration(BARS_FADE_MS);
@@ -137,7 +140,7 @@ const SimpleChrome = ({
               material={MATERIAL.BAR}
               radius="$0"
               testID={SIMPLE_CHROME_PART.TOP_BAR}
-              style={{ paddingTop: underStatusBar }}>
+              style={{ paddingTop: barTop }}>
               <VStack paddingHorizontal="$screen" paddingVertical="$tight">
                 <TopBarRow
                   page={page}
@@ -153,8 +156,7 @@ const SimpleChrome = ({
             </Material>
           </Animated.View>
         )}
-        {/* Under floating bars the status bar stays, so the page starts below it. */}
-        <View style={[styles.fill, { paddingTop: held ? 0 : underStatusBar }]}>
+        <View testID={SIMPLE_CHROME_PART.PAGE} style={[styles.fill, pageStyle]}>
           <SafeAreaInsetsContext value={pageInsets}>
             <BarsArrivingContext value={arrival.meantForBars}>
               {children(onTap)}

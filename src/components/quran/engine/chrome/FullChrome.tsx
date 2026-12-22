@@ -1,4 +1,4 @@
-import { use, useEffect, useEffectEvent, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useState, type ReactNode, type RefObject } from "react";
 import { StyleSheet, View, type ViewInstance } from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -13,7 +13,6 @@ import type { ReaderListening } from "@/components/quran/engine/chrome/ReaderLis
 import { BarsArrivingContext } from "@/components/quran/engine/chrome/barsArriving";
 import HidePill from "@/components/quran/engine/chrome/HidePill";
 import TopBar from "@/components/quran/engine/chrome/TopBar";
-import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
 import Tray, {
   TRAY_KEEPS_BARS,
   TRAY_ORDER,
@@ -21,12 +20,12 @@ import Tray, {
   type TrayOpeners,
 } from "@/components/quran/engine/chrome/Tray";
 import { useGoToSheet } from "@/components/quran/engine/chrome/useGoToSheet";
+import { useReaderEdge } from "@/components/quran/engine/chrome/useReaderEdge";
 import { BARS_FADE_MS, useTapBars } from "@/components/quran/engine/chrome/useTapBars";
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import type { MushafVersion, QuranThemeType } from "@/enums/quran";
 import { TrayItem } from "@/enums/quranReader";
 import { DEVICE_CLASS, useDeviceClass } from "@/hooks/useDeviceClass";
-import { useHingeShift } from "@/hooks/useHingeShift";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useScreenLive } from "@/hooks/useScreenLive";
 import { useToastFloorStore } from "@/stores/toastFloor";
@@ -127,8 +126,6 @@ const FullChrome = ({
   autoScroll,
 }: FullChromeProps) => {
   const insets = useSafeAreaInsets();
-  // The screen pads its top unless it draws under the status bar.
-  const underStatusBar = use(UnderStatusBarContext) ?? 0;
   const reduceMotion = useReducedMotion();
   const goTo = useGoToSheet(quranTheme, onGoTo);
   const goToOpen = goTo.open;
@@ -163,12 +160,12 @@ const FullChrome = ({
   }, [setToastFloor, footHolds, footHeight]);
   useEffect(() => () => setToastFloor(0), [setToastFloor]);
 
-  // The screen owns the status bar and the controls that ride with the bars.
-  const report = useEffectEvent((value: boolean | null) => actions.onShownChange?.(value));
-  useEffect(() => {
-    report(shown);
-  }, [shown]);
-  useEffect(() => () => report(null), []);
+  const { barTop, pageStyle } = useReaderEdge({
+    shown,
+    scrolls: Boolean(autoScroll),
+    spread,
+    onShownChange: actions.onShownChange,
+  });
 
   // A beside panel gives the bars a fresh hide timer.
   const opening =
@@ -209,10 +206,6 @@ const FullChrome = ({
   const fadeOut = reduceMotion ? undefined : FadeOut.duration(BARS_FADE_MS);
   const slide = reduceMotion ? undefined : LinearTransition.duration(BARS_FADE_MS);
 
-  // Apple's side column takes width only while the status bar shows; the
-  // bars must not move two pages off the hinge.
-  const hingeShift = useHingeShift(spread);
-
   const dockPlayer = useDeviceClass() === DEVICE_CLASS.EXPANDED;
 
   return aroundPlayer(
@@ -226,7 +219,7 @@ const FullChrome = ({
             entering={fadeIn}
             exiting={fadeOut}
             onLayout={arrival.land}
-            style={[styles.top, { paddingTop: underStatusBar }]}>
+            style={[styles.top, { paddingTop: barTop }]}>
             <View
               testID={FULL_CHROME_PART.TOP_VEIL}
               pointerEvents="none"
@@ -258,13 +251,7 @@ const FullChrome = ({
             </VStack>
           </Animated.View>
         )}
-        <View
-          testID={FULL_CHROME_PART.PAGE}
-          style={[
-            styles.fill,
-            autoScroll && { paddingTop: underStatusBar },
-            { transform: [{ translateX: hingeShift }] },
-          ]}>
+        <View testID={FULL_CHROME_PART.PAGE} style={[styles.fill, pageStyle]}>
           <BarsArrivingContext value={arrival.meantForBars}>{children(onTap)}</BarsArrivingContext>
         </View>
         {/* One foot stack: the notice stays mounted and slides with the tray.

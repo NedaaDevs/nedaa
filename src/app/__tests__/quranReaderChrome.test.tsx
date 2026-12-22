@@ -83,6 +83,7 @@ jest.mock("react-native-reanimated", () => {
 });
 jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
 let mockRealPanels = false;
+let mockSimpleView = false;
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
 jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers/qvpMock"));
 
@@ -272,6 +273,9 @@ jest.mock("@/components/quran/engine/EngineReader", () => {
   const { default: MockFullChrome } = jest.requireActual(
     "@/components/quran/engine/chrome/FullChrome"
   );
+  const { default: MockSimpleChrome } = jest.requireActual(
+    "@/components/quran/engine/chrome/SimpleChrome"
+  );
   return {
     __esModule: true,
     default: (props: MockEngineProps) => {
@@ -281,10 +285,11 @@ jest.mock("@/components/quran/engine/EngineReader", () => {
         return <Actual {...props} />;
       }
       mockEngineProps = props;
+      const MockChrome = mockSimpleView ? MockSimpleChrome : MockFullChrome;
       return (
         <>
           <MockReport chrome={props.chrome} />
-          <MockFullChrome
+          <MockChrome
             page={props.currentPage}
             quranTheme="light"
             onTurn={props.onPageChange}
@@ -293,7 +298,7 @@ jest.mock("@/components/quran/engine/EngineReader", () => {
             {(onTap: () => void) => (
               <MockPressable testID="engine-page" accessibilityRole="button" onPress={onTap} />
             )}
-          </MockFullChrome>
+          </MockChrome>
         </>
       );
     },
@@ -493,10 +498,11 @@ beforeEach(() => {
   mockEngineProps = null;
   mockClassicProps = null;
   mockFallsBack = false;
+  mockSimpleView = false;
   mockEngineText = false;
   mockRuns.engine = true;
   // The line about counting has its own tests below; elsewhere it was shown.
-  useQuranReaderStore.setState({ usageNoteSeen: true });
+  useQuranReaderStore.setState({ usageNoteSeen: true, hideStatusBar: true });
   mockEnginePaper = QuranTheme.NEDAA_DARK;
   usePreferencesStore.setState({ largeControls: false });
   jest.clearAllMocks();
@@ -629,6 +635,41 @@ describe("the reader's bars", () => {
 
     expect(screen.getAllByTestId("status-bar")).toHaveLength(1);
     expect(statusBar()).toHaveTextContent("shown");
+  });
+
+  // Simple opens with its bars up.
+  it("hides and shows the status bar with the Simple view's bars", async () => {
+    mockSimpleView = true;
+    holdClock();
+    await openReader(true);
+    expect(statusBar()).toHaveTextContent("shown");
+
+    await tapEnginePage();
+    expect(statusBar()).toHaveTextContent("hidden");
+
+    jest.mocked(Date.now).mockReturnValue(3 * TAP_SETTLE_MS);
+    await fireEvent.press(screen.getByTestId("engine-page"));
+    expect(statusBar()).toHaveTextContent("shown");
+  });
+
+  it.each([
+    { view: "Simple", simple: true },
+    { view: "Full", simple: false },
+  ])("keeps the status bar in the $view view with hiding off", async ({ simple }) => {
+    useQuranReaderStore.setState({ hideStatusBar: false });
+    mockSimpleView = simple;
+    holdClock();
+    await openReader(true);
+    expect(statusBar()).toHaveTextContent("shown");
+
+    await tapEnginePage();
+    expect(statusBar()).toHaveTextContent("shown");
+  });
+
+  it("hides the Classic reader's status bar whatever the new reader's choice", async () => {
+    useQuranReaderStore.setState({ hideStatusBar: false });
+    await openReader(false);
+    expect(statusBar()).toHaveTextContent("hidden");
   });
 
   it("puts the classic audio control in the expanded bottom bar", async () => {

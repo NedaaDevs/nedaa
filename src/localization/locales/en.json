@@ -2382,6 +2382,8 @@
   "quran.settings.display": "Display",
   "quran.settings.downloadMore": "Download another version",
   "quran.settings.fontSize": "Font size",
+  "quran.settings.hideStatusBar": "Hide the time and battery while reading",
+  "quran.settings.hideStatusBarSummary": "Tap the page to show them with the controls.",
   "quran.settings.highlightAyah": "Whole verse",
   "quran.settings.highlightWord": "Word by word",
   "quran.settings.largeControls": "Larger playback and auto-scroll buttons",

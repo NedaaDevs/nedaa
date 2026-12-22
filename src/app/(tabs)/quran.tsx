@@ -29,6 +29,7 @@ import { openAtAyah } from "@/services/quran-engine/ayahJump";
 import { localizedSurahName } from "@/utils/surahName";
 import { useRTL } from "@/contexts/RTLContext";
 import { useReaderPage } from "@/hooks/useReaderPage";
+import { useReaderStatusBarHides } from "@/hooks/useReaderStatusBarHides";
 import { useResolvedQuranTheme, usePrefersDarkReader } from "@/hooks/useResolvedQuranTheme";
 import {
   QURAN_LIBRARY_TAB,
@@ -167,6 +168,7 @@ const QuranBody = () => {
   // The engine's bars while they are up; null when today's reader has the page.
   const [chromeShown, setChromeShown] = useState<boolean | null>(null);
   const barsShown = chromeShown ?? showOverlay;
+  const statusBarHides = useReaderStatusBarHides();
   const todayBarsShown = chromeShown === null && showOverlay;
   const [showSettings, setShowSettings] = useState(false);
   const [showEngineSettings, setShowEngineSettings] = useState(false);
@@ -526,7 +528,7 @@ const QuranBody = () => {
           finalFocus={searchOpener}
           pageFocus={pageFocus}>
           <ScreenStatusBar
-            hidden={!barsShown}
+            hidden={statusBarHides && !barsShown}
             style={isDarkPaper(pageTheme) ? BRIGHTNESS.LIGHT : BRIGHTNESS.DARK}
           />
           <EngineReader
@@ -692,10 +694,12 @@ const QuranBody = () => {
                 right={0}
                 zIndex={15}
                 gap="$2"
-                // iOS keeps the SafeAreaView top edge (it already applies insets.top),
-                // so only Android — which drops that edge for the immersive reader —
-                // adds the inset here. Avoids a double top inset on iOS.
-                paddingTop={(Platform.OS === PlatformType.ANDROID ? insets.top : 0) + 6}
+                // The screen edge already pads insets.top on iOS, and on Android while
+                // the status bar stays; only Android's immersive reader, which drops
+                // that edge, adds the inset here.
+                paddingTop={
+                  (statusBarHides && Platform.OS === PlatformType.ANDROID ? insets.top : 0) + 6
+                }
                 paddingBottom="$2.5"
                 paddingHorizontal="$3"
                 backgroundColor={`${themeColors.background}F0`}

@@ -2,7 +2,7 @@ import { use, type ComponentProps, type ReactElement } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import type { Stack } from "expo-router";
 import type { Tabs } from "expo-router/js-tabs";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { PaneRoute } from "@/components/navigation/PaneRoute";
 import { StatusBarOwner } from "@/components/ui/screen-status-bar";
@@ -15,6 +15,8 @@ import { SideTabsRoomContext } from "@/contexts/SideTabsRoomContext";
 import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
 import { PlatformType } from "@/enums/app";
 import { useResolvedQuranTheme } from "@/hooks/useResolvedQuranTheme";
+import { useReaderStatusBarHides } from "@/hooks/useReaderStatusBarHides";
+import { useSteadyTopInsets } from "@/hooks/useSteadyTopInsets";
 import { useQuranStore } from "@/stores/quran";
 import { isSkyRoute, sidePadding } from "@/utils/safeArea";
 
@@ -66,18 +68,23 @@ const TopEdge = ({ route, open, fills = false, band, children }: EdgeProps) => {
   );
 };
 
-// Android's reader is full-bleed so hiding the bars never reflows the page;
-// iOS keeps the inset, which stays whether the bar shows or not.
+// Android's reader is full-bleed while its status bar can hide; otherwise, as on
+// iOS, the edge pads the inset. Either way the reader and its edge read a top
+// that stays as the status bar hides, so no page moves.
 const ReaderTopEdge = ({ children }: { children: ReactElement }) => {
   const readerActive = useQuranStore((s) => s.readerActive);
   const quranTheme = useResolvedQuranTheme();
+  const insets = useSteadyTopInsets();
+  const barHides = useReaderStatusBarHides();
   return (
-    <TopEdge
-      route={BACK_DESTINATION.QURAN.route}
-      open={readerActive && Platform.OS === PlatformType.ANDROID}
-      band={readerActive ? QURAN_THEME_COLORS[quranTheme].background : undefined}>
-      {children}
-    </TopEdge>
+    <SafeAreaInsetsContext value={insets}>
+      <TopEdge
+        route={BACK_DESTINATION.QURAN.route}
+        open={readerActive && barHides && Platform.OS === PlatformType.ANDROID}
+        band={readerActive ? QURAN_THEME_COLORS[quranTheme].background : undefined}>
+        {children}
+      </TopEdge>
+    </SafeAreaInsetsContext>
   );
 };
 

@@ -2872,6 +2872,8 @@
   "quran.settings.display": "العرض",
   "quran.settings.downloadMore": "تنزيل طبعة أخرى",
   "quran.settings.fontSize": "حجم الخط",
+  "quran.settings.hideStatusBar": "إخفاء الساعة والبطارية أثناء القراءة",
+  "quran.settings.hideStatusBarSummary": "الضغط على الصفحة يُظهرهما مع أزرار التحكم.",
   "quran.settings.highlightAyah": "الآية كاملة",
   "quran.settings.highlightWord": "كلمة بكلمة",
   "quran.settings.largeControls": "تكبير أزرار التلاوة والتمرير التلقائي",

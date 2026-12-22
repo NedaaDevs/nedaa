@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, userEvent } from "@testing-library/react-native";
-import { createRef, type ReactNode } from "react";
+import { cloneElement, createRef, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, type ViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -12,8 +12,9 @@ import {
 } from "@/components/quran/engine/chrome/Tray";
 import SimpleChrome, { SIMPLE_CHROME_PART } from "@/components/quran/engine/chrome/SimpleChrome";
 import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
-import { QuranTheme } from "@/enums/quran";
+import { AutoScrollSpeed, QuranTheme } from "@/enums/quran";
 import { EnginePageSize, TrayItem } from "@/enums/quranReader";
+import { useHingeShift } from "@/hooks/useHingeShift";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useScreenReader } from "@/hooks/useScreenReader";
 import { DYNAMIC_ISLAND_INSETS } from "@/test-helpers/safeAreaInsets";
@@ -38,6 +39,7 @@ jest.mock("react-native-safe-area-context", () => {
   };
 });
 jest.mock("@/hooks/useScreenReader", () => ({ useScreenReader: jest.fn(() => false) }));
+jest.mock("@/hooks/useHingeShift", () => ({ useHingeShift: jest.fn(() => 0) }));
 jest.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: jest.fn(() => false) }));
 jest.mock("@/services/quran-engine/engineAtlas", () =>
   jest.requireActual("@/test-helpers/engineAtlasMock")
@@ -278,12 +280,24 @@ describe("SimpleChrome", () => {
     }
   });
 
-  it("keeps telling the screen its bars show, so the status bar stays", async () => {
+  it("tells the screen when its bars show and when they leave", async () => {
+    const chromeActions = actions();
+    await renderAtRest(chromeWith(chromeActions));
+    expect(chromeActions.onShownChange).toHaveBeenLastCalledWith(false);
+
+    await tapPage();
+    expect(chromeActions.onShownChange).toHaveBeenLastCalledWith(true);
+
+    await wait(CHROME_HIDE_AFTER_MS);
+    expect(chromeActions.onShownChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it("tells the screen its bars show for as long as a screen reader holds them", async () => {
+    jest.mocked(useScreenReader).mockReturnValue(true);
     const chromeActions = actions();
     await renderAtRest(chromeWith(chromeActions));
 
-    expect(barsShown()).toBe(false);
-    expect(chromeActions.onShownChange).toHaveBeenLastCalledWith(true);
+    expect(jest.mocked(chromeActions.onShownChange!).mock.calls).toEqual([[true]]);
   });
 
   it("puts the bars away as Index opens", async () => {
@@ -458,5 +472,49 @@ describe("SimpleChrome", () => {
 
     const style = StyleSheet.flatten(screen.getByTestId(SIMPLE_CHROME_PART.TOP_BAR).props.style);
     expect(style.paddingTop).toBe(padding);
+  });
+
+  const autoScroll = {
+    playing: false,
+    onPlayingChange: jest.fn(),
+    disabled: false,
+    pace: AutoScrollSpeed.SLOW,
+    onPaceChange: jest.fn(),
+  };
+  const pageStyle = () =>
+    StyleSheet.flatten(screen.getByTestId(SIMPLE_CHROME_PART.PAGE).props.style);
+
+  it.each([
+    { name: "runs its pages from the window's top", scrolls: false, held: false, top: 0 },
+    {
+      name: "starts its scroll below the status bar",
+      scrolls: true,
+      held: false,
+      top: STATUS_BAR_HEIGHT,
+    },
+    { name: "starts its page at held bars", scrolls: true, held: true, top: 0 },
+  ])("$name, bars shown or hidden", async ({ scrolls, held, top }) => {
+    jest.mocked(useScreenReader).mockReturnValue(held);
+    await renderWithTheme(
+      <UnderStatusBarContext value={STATUS_BAR_HEIGHT}>
+        {cloneElement(chromeWith(), { autoScroll: scrolls ? autoScroll : undefined })}
+      </UnderStatusBarContext>
+    );
+    expect(barsShown()).toBe(true);
+    expect(pageStyle().paddingTop).toBe(top);
+
+    await wait(CHROME_HIDE_AFTER_MS);
+
+    expect(barsShown()).toBe(held);
+    expect(pageStyle().paddingTop).toBe(top);
+  });
+
+  it("keeps two pages on the hinge", async () => {
+    jest.mocked(useHingeShift).mockReturnValue(42);
+    await renderWithTheme(cloneElement(chromeWith(), { spread: true }));
+
+    expect(useHingeShift).toHaveBeenLastCalledWith(true);
+    expect(pageStyle().transform).toEqual([{ translateX: 42 }]);
+    jest.mocked(useHingeShift).mockReturnValue(0);
   });
 });
