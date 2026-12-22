@@ -49,9 +49,19 @@ jobs:
         with:
           bun-version: 1.4.4
 
-      # GHSA-fc5q-39xc-vjpf (picomatch) has no patched release; remove the ignore when one ships.
+      # Each ignore names a package whose fix is a major version above what its parent accepts.
+      # Remove one when the parent's range reaches the patched release.
+      # GHSA-fc5q-39xc-vjpf (picomatch): no patched release.
+      # GHSA-wp8c-jm64-5g84 (parse5 < 8.1.1): jsdom 26, the Jest environment, takes parse5 ^7; tests only.
+      # GHSA-rwwr-mcmf-whxp (plist < 5.0.1): simple-plist takes plist ^3; reads the project's own plists at build time.
+      # GHSA-42h4-gpjh-8xhf (domutils <= 4.0.2): react-native-svg takes css-select ^5; the app imports no SVG CSS or XML parser.
       - name: Audit app lockfile
-        run: bun audit --audit-level=high --ignore=GHSA-fc5q-39xc-vjpf
+        run: >-
+          bun audit --audit-level=high
+          --ignore=GHSA-fc5q-39xc-vjpf
+          --ignore=GHSA-wp8c-jm64-5g84
+          --ignore=GHSA-rwwr-mcmf-whxp
+          --ignore=GHSA-42h4-gpjh-8xhf
 
       - name: Audit screenshot tool lockfile
         run: bun audit --audit-level=high --cwd scripts/screenshots
