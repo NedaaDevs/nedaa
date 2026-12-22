@@ -1,2 +1,7 @@
 # Icon Composer bundles stay byte-equal to the logo source.
 *.icon/
+
+# Crowdin writes these; its array layout differs from the formatter.
+src/localization/locales/ja.json
+src/localization/locales/ms.json
+src/localization/locales/ur.json
