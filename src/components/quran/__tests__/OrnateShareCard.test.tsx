@@ -1,8 +1,8 @@
 import { act, render, screen } from "@testing-library/react-native";
 import type { QvpOrnaments } from "@quran.ws/qvp-react-native";
 
-import { OrnateShareCard, ORNATE_PART } from "@/components/quran/OrnateShareCard";
-import { SHARE_CANVAS } from "@/constants/ShareCard";
+import { OrnateShareCard } from "@/components/quran/OrnateShareCard";
+import { ORNATE_PART, SHARE_CANVAS } from "@/constants/ShareCard";
 import { ShareLook, ShareSize } from "@/enums/quran";
 import { qvpApi, qvpPassage, resetQvpApi } from "@/test-helpers/qvpMock";
 import { styleOf } from "@/test-helpers/text";
@@ -193,5 +193,16 @@ describe("OrnateShareCard", () => {
     await act(async () => jest.advanceTimersByTime(10_000));
     expect(onFailed).toHaveBeenCalledTimes(1);
     jest.useRealTimers();
+  });
+
+  it("stays failed when the card draws after the wait", async () => {
+    jest.useFakeTimers();
+    await render(card({ ornaments: null }));
+    await act(async () => jest.advanceTimersByTime(10_000));
+    jest.useRealTimers();
+    await screen.rerender(card());
+    await settle();
+    expect(onFailed).toHaveBeenCalledTimes(1);
+    expect(onDrawn).not.toHaveBeenCalled();
   });
 });

@@ -37,6 +37,9 @@ import {
   SHARE_INK,
   SHARE_LOOKS,
   SHARE_LOOK_ORDER,
+  SHARE_LOOK_ROW,
+  SHARE_PREVIEW_EDGE,
+  SHARE_PREVIEW_WAIT,
 } from "@/constants/ShareCard";
 import { useRTL } from "@/contexts/RTLContext";
 import { useDelayedFlag } from "@/hooks/useDelayedFlag";
@@ -86,11 +89,6 @@ interface ShareImageSheetProps {
 /** The largest box a card's preview scales into, in points. */
 const PREVIEW_MAX_W = 300;
 const PREVIEW_MAX_H = 340;
-/** The preview's outline, which the shared image leaves out. */
-export const SHARE_PREVIEW_EDGE = "share-preview-edge";
-export const SHARE_LOOK_ROW = "share-look-row";
-/** The spinner over a card that is slow to draw. */
-export const SHARE_PREVIEW_WAIT = "share-preview-wait";
 /** A card drawn sooner than this shows no spinner. */
 const WAIT_SHOWS_MS = 400;
 const SWATCH = 44;

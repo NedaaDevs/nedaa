@@ -9,7 +9,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 
 import { ShareCardFrame, type ShareCardFrameProps } from "@/components/quran/ShareCardFrame";
-import { SHARE_CANVAS } from "@/constants/ShareCard";
+import { ORNATE_PART, SHARE_CANVAS } from "@/constants/ShareCard";
 import { EngineData } from "@/services/quran-engine/engineData";
 import { bandDress } from "@/utils/engineDress";
 import { ENGINE_PAGE_ASPECT } from "@/utils/enginePageBox";
@@ -24,12 +24,6 @@ import {
   type RunPart,
 } from "@/utils/ornateShareCard";
 import { inkOverBand } from "@/utils/shareCard";
-
-export const ORNATE_PART = {
-  BLOCK: "ornate-share-block",
-  BAND: "ornate-share-band",
-  PASSAGE: "ornate-share-passage",
-} as const;
 
 /** The space between the band and the ayah, in image pixels. */
 const BAND_GAP = 36;
@@ -127,6 +121,8 @@ export const OrnateShareCard = ({
       rows: rows.map(({ y0, y1 }) => ({ y0: y0 / u, y1: y1 / u })),
       words,
     };
+    // A card that failed stays failed; its sheet has already said so.
+    if (failed.current) return;
     setLayout((known) => advanceRun(known, part, laid, room));
   };
 
@@ -135,7 +131,7 @@ export const OrnateShareCard = ({
   );
   const cardCount = cards.length;
   useEffect(() => {
-    if (cardCount > 0) drawn();
+    if (cardCount > 0 && !failed.current) drawn();
   }, [cardCount]);
 
   const giveUp = useEffectEvent(fail);

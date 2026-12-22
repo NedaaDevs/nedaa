@@ -2,11 +2,7 @@ import React from "react";
 import { ScrollView, StyleSheet } from "react-native";
 import { act, fireEvent, render, screen, userEvent } from "@testing-library/react-native";
 
-import ShareImageSheet, {
-  SHARE_LOOK_ROW,
-  SHARE_PREVIEW_EDGE,
-  SHARE_PREVIEW_WAIT,
-} from "@/components/quran/sheets/ShareImageSheet";
+import ShareImageSheet from "@/components/quran/sheets/ShareImageSheet";
 import {
   DownloadStatus,
   MushafVersion,
@@ -27,7 +23,12 @@ import { STEPPER_PART } from "@/components/ui/stepper";
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import { contrast } from "@/utils/colourContrast";
 import { MADINAH_KABIR } from "@/utils/engineDress";
-import { ORNATE_BAND_DEBUG_LABEL } from "@/constants/ShareCard";
+import {
+  ORNATE_BAND_DEBUG_LABEL,
+  SHARE_LOOK_ROW,
+  SHARE_PREVIEW_EDGE,
+  SHARE_PREVIEW_WAIT,
+} from "@/constants/ShareCard";
 import { PHONE, WINDOWS, setWindow } from "@/test-helpers/window";
 import { SHARE_VERSES } from "@/utils/__tests__/fixtures/shareVerses";
 

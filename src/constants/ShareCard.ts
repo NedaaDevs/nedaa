@@ -131,3 +131,16 @@ export const SHARE_LOOK_ORDER = Object.values(ShareLook);
 
 /** Names the band designs, which only debug mode shows. */
 export const ORNATE_BAND_DEBUG_LABEL = "Band design (debug)";
+
+/** The parts of the ornate card that tests and the capture find by id. */
+export const ORNATE_PART = {
+  BLOCK: "ornate-share-block",
+  BAND: "ornate-share-band",
+  PASSAGE: "ornate-share-passage",
+} as const;
+
+/** The preview's outline, which the shared image leaves out. */
+export const SHARE_PREVIEW_EDGE = "share-preview-edge";
+export const SHARE_LOOK_ROW = "share-look-row";
+/** The spinner over a card that is slow to draw. */
+export const SHARE_PREVIEW_WAIT = "share-preview-wait";
