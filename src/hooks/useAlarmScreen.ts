@@ -16,7 +16,12 @@ import {
   setAlarmScreenActive,
 } from "@/hooks/useAlarmDeepLink";
 import { VIBRATION_PATTERNS, DEFAULT_ALARM_TYPE_SETTINGS } from "@/types/alarm";
-import { ALARM_END_WAIT_MS, ALARM_HYDRATION_TIMEOUT_MS, ALARM_TYPE } from "@/constants/Alarm";
+import {
+  ALARM_END_WAIT_MS,
+  ALARM_HYDRATION_TIMEOUT_MS,
+  ALARM_SCREEN_PATH,
+  ALARM_TYPE,
+} from "@/constants/Alarm";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { PlatformType } from "@/enums/app";
 import { snoozeLeft, snoozeOpen } from "@/utils/alarmRinging";
@@ -216,6 +221,14 @@ export function useAlarmScreen(alarmId: string, alarmType: string) {
   // The one ending; a second press shares it and reaches native no second time.
   const endingRef = useRef<Promise<void> | null>(null);
   const leftRef = useRef(false);
+  // A late ending must not navigate from a screen that has gone.
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   /** Silences the alarm for good and records how it ended, once. */
   const endAlarm = useCallback(
@@ -264,16 +277,23 @@ export function useAlarmScreen(alarmId: string, alarmType: string) {
     [endAlarm]
   );
 
-  // The solved panel stays until its Close; another alarm may open over it.
+  // The solved panel shows while the ending waits; its Close leaves first.
   const handleChallengeComplete = useCallback(async () => {
     const ending = endAlarm(ExpoAlarm.ALARM_OUTCOME.SOLVED).catch((error: unknown) =>
       alarmLog.e("AlarmScreen", `ending failed: ${String(error)}`)
     );
     await withTimeout(ending, ALARM_END_WAIT_MS, undefined);
     setEndWaitOver(true);
+    if (mountedRef.current && !leftRef.current) {
+      leftRef.current = true;
+      router.replace({
+        pathname: ALARM_SCREEN_PATH.COMPLETE,
+        params: { alarmId: activeAlarmId, alarmType },
+      });
+    }
     await ending;
     clearAlarmScreenActive(activeAlarmId);
-  }, [endAlarm, activeAlarmId]);
+  }, [endAlarm, activeAlarmId, alarmType]);
 
   /** An alarm with no task stops at its one press. */
   const handlePlainStop = useCallback(
@@ -281,7 +301,10 @@ export function useAlarmScreen(alarmId: string, alarmType: string) {
     [endAndLeave]
   );
 
-  const handleClose = useCallback(() => router.replace(BACK_DESTINATION.HOME.href), []);
+  const handleClose = useCallback(() => {
+    leftRef.current = true;
+    router.replace(BACK_DESTINATION.HOME.href);
+  }, []);
 
   const handleStop = useCallback(() => endAndLeave(ExpoAlarm.ALARM_OUTCOME.STOPPED), [endAndLeave]);
 
