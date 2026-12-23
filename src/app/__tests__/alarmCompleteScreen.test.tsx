@@ -14,12 +14,13 @@ import { useAppStore } from "@/stores/app";
 import { useDebugModeStore } from "@/stores/debugMode";
 import { usePreferencesStore } from "@/stores/preferences";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
+import { prayerMomentParam } from "@/utils/alarmRinging";
 import { controlProblems } from "@/test-helpers/controls";
 import { styleOf } from "@/test-helpers/text";
 import { renderWithTheme } from "@/test-helpers/theme";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 
-const mockParams: { alarmType?: string; alarmId?: string } = {};
+const mockParams: { alarmType?: string; alarmId?: string; prayerMoment?: string } = {};
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("react-native-safe-area-context", () =>
   jest.requireActual("@/test-helpers/safeAreaMock")
@@ -63,6 +64,7 @@ describe.each([AppLocale.EN, AppLocale.AR])("AlarmCompleteScreen in %s", (locale
     jest.spyOn(Date, "now").mockReturnValue(mockNow.getTime());
     mockParams.alarmType = ScheduledAlarmType.FAJR;
     delete mockParams.alarmId;
+    delete mockParams.prayerMoment;
     useAppStore.setState({ locale });
     usePreferencesStore.setState({ use24HourTime: true, useWesternNumerals: true });
     usePrayerTimesStore.setState({ todayTimings: DAY, tomorrowTimings: null });
@@ -84,6 +86,39 @@ describe.each([AppLocale.EN, AppLocale.AR])("AlarmCompleteScreen in %s", (locale
       panel.getByText(t("alarm.solved.began", { prayer: t("prayerTimes.fajr"), time: "04:30" }))
     ).toBeVisible();
   });
+
+  it("shows the prayer moment its link carried", async () => {
+    mockParams.prayerMoment = prayerMomentParam({
+      at: new Date("2026-09-25T04:31:00.000Z").getTime(),
+      timezone: "UTC",
+    });
+    await renderWithTheme(<AlarmCompleteScreen />);
+
+    expect(
+      screen.getByText(t("alarm.solved.began", { prayer: t("prayerTimes.fajr"), time: "04:31" }))
+    ).toBeVisible();
+  });
+
+  it("names no prayer time after an alarm that rang with none", async () => {
+    mockParams.prayerMoment = prayerMomentParam(null);
+    await renderWithTheme(<AlarmCompleteScreen />);
+
+    expect(
+      screen.queryByText(t("alarm.solved.began", { prayer: t("prayerTimes.fajr"), time: "04:30" }))
+    ).toBeNull();
+  });
+
+  it.each(["", "{", "[]", '{"at":"x","timezone":"UTC"}', '{"at":1}'])(
+    "works out the prayer moment when its link carried %j",
+    async (param) => {
+      mockParams.prayerMoment = param;
+      await renderWithTheme(<AlarmCompleteScreen />);
+
+      expect(
+        screen.getByText(t("alarm.solved.began", { prayer: t("prayerTimes.fajr"), time: "04:30" }))
+      ).toBeVisible();
+    }
+  );
 
   it.each(ALL_TYPES)("has one way out after the %s alarm, and it goes home", async (type) => {
     mockParams.alarmType = type;
@@ -173,6 +208,27 @@ describe.each([AppLocale.EN, AppLocale.AR])("AlarmCompleteScreen in %s", (locale
     await act(async () => usePrayerTimesStore.setState({ todayTimings: DAY }));
 
     expect(screen.getByText(t("alarm.complete.sunriseIn", { count: 70 }))).toBeVisible();
+  });
+
+  it("keeps the opening day's sunrise when the next day's times load", async () => {
+    await renderWithTheme(<AlarmCompleteScreen />);
+
+    await act(async () =>
+      usePrayerTimesStore.setState({
+        todayTimings: {
+          ...DAY,
+          date: 20260926,
+          otherTimings: {
+            ...DAY.otherTimings,
+            [OTHER_TIMING.SUNRISE]: "2026-09-26T05:51:00.000Z",
+          },
+        },
+      })
+    );
+
+    expect(screen.getByTestId(RINGING_PART.SUNRISE)).toHaveTextContent(
+      t("alarm.complete.sunriseIn", { count: 70 })
+    );
   });
 
   it("says nothing of a sunrise that has passed", async () => {

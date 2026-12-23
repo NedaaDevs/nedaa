@@ -15,6 +15,7 @@ import { DEFAULT_VIBRATION_CONFIG, type VibrationPattern } from "@/types/alarm";
 import { DEFAULT_WAKE_TASKS } from "@/constants/WakeTask";
 import { generateDeterministicUUID, getQuietKey } from "@/utils/alarmId";
 
+import { prayerMomentParam } from "@/utils/alarmRinging";
 const mockStartAlarmSound = jest.fn((_name: string) => Promise.resolve(true));
 const mockCompleteAndReschedule = jest.fn((_id: string, _ending: object) => Promise.resolve());
 const mockSnoozeAlarm = jest.fn();
@@ -252,6 +253,24 @@ describe("useAlarmScreen", () => {
     expect(router.replace).toHaveBeenCalledTimes(1);
     expect(router.replace).toHaveBeenCalledWith(COMPLETION);
   });
+
+  // The ending deletes the record, so the page gets the moment the ringing screen showed.
+  it.each([[null], [{ at: Date.UTC(2026, 8, 25, 4, 30), timezone: "UTC" }]])(
+    "carries the alarm's prayer moment %j to the completion page",
+    async (prayerMoment) => {
+      mockAlarms[ALARM_ID] = { alarmId: ALARM_ID, snoozeCount: 0, prayerMoment };
+      const { result } = await mount();
+
+      await act(async () => {
+        await result.current.handleChallengeComplete();
+      });
+
+      expect(router.replace).toHaveBeenCalledWith({
+        ...COMPLETION,
+        params: { ...COMPLETION.params, prayerMoment: prayerMomentParam(prayerMoment) },
+      });
+    }
+  );
 
   // A Close pressed while the ending waits has left already.
   it("keeps a person who closed the solved panel on Today", async () => {

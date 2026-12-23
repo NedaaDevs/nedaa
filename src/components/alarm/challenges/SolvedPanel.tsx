@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { View, type ViewInstance } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
+import type { PrayerMomentParams } from "expo-alarm";
 import { useTranslation } from "react-i18next";
 import { Check } from "lucide-react-native";
 
@@ -24,16 +25,18 @@ type Props = {
   alarmId: string;
   alarmType: ScheduledAlarmType;
   onClose: () => void;
+  /** The prayer moment a route carried, for an alarm whose record is gone. */
+  carriedMoment?: PrayerMomentParams | null;
   /** Drawn, and read aloud, after the message and before Close. */
   children?: ReactNode;
 };
 
 /** After the last task: the alarm has stopped, and when its prayer began. */
-const SolvedPanel = ({ alarmId, alarmType, onClose, children }: Props) => {
+const SolvedPanel = ({ alarmId, alarmType, onClose, carriedMoment, children }: Props) => {
   const { t } = useTranslation();
   const reduceMotion = useReducedMotion();
   const clockTime = useClockTime();
-  const { prayer, moment } = useAlarmPrayer(alarmId, alarmType);
+  const { prayer, moment } = useAlarmPrayer(alarmId, alarmType, carriedMoment);
   // An alarm can ring before its prayer, so the sentence reads from the solve.
   const [solvedAt] = useState(Date.now);
   const title = useRef<ViewInstance>(null);
