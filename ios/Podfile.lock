@@ -320,7 +320,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - qvp-react-native (0.11.0):
+  - qvp-react-native (0.12.0):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -3112,7 +3112,7 @@ SPEC CHECKSUMS:
   HijriNative: 77457b3ecd19e2fb825ac9e6dd9bf6a27aaf7a16
   NitroModules: d1a3980efe32437a7a4147a740d445e5a2b69b95
   NitroPlayer: 1acbc06648a961c914392507c51a6a9ae9e5901e
-  qvp-react-native: 745dc62947af92e3899179f715176a166db330d4
+  qvp-react-native: 6dff69a5f85258baffa92af4429e11c8fa8e7e99
   RCT-Folly: 82921e585c0400eda46fac1068297aa9dfb035e4
   RCTDeprecation: 02160dc7c1a1aef6efe0b5b218033a59c779f751
   RCTRequired: acc9dd2d0c0be70c367a56f1dd2c539516edeb6e
