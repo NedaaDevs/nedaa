@@ -2126,6 +2126,8 @@
   "quran.settings.display": "",
   "quran.settings.downloadMore": "",
   "quran.settings.fontSize": "",
+  "quran.settings.hideStatusBar": "",
+  "quran.settings.hideStatusBarSummary": "",
   "quran.settings.highlightAyah": "",
   "quran.settings.highlightWord": "",
   "quran.settings.largeControls": "",
