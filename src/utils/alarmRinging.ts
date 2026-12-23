@@ -1,4 +1,5 @@
 import { parseISO } from "date-fns";
+import type { PrayerMomentParams } from "expo-alarm";
 
 import {
   RINGING_TIME,
@@ -120,3 +121,26 @@ export const snoozeLeft = ({ enabled, count, max }: SnoozeUse): number =>
 /** Snooze, or one line in its place, so the main button keeps its place. */
 export const snoozePlace = (open: boolean, enabled: boolean): SnoozePlace =>
   open ? SNOOZE_PLACE.BUTTON : enabled ? SNOOZE_PLACE.USED_UP : SNOOZE_PLACE.OFF;
+
+/** A prayer moment as a route param; null, the clock, travels too. */
+export const prayerMomentParam = (moment: PrayerMomentParams | null): string =>
+  JSON.stringify(moment);
+
+/** The moment a route carried; undefined when it carried none it can read. */
+export const carriedPrayerMoment = (
+  param: string | undefined
+): PrayerMomentParams | null | undefined => {
+  if (!param) return undefined;
+  let value: unknown;
+  try {
+    value = JSON.parse(param);
+  } catch {
+    return undefined;
+  }
+  if (value === null) return null;
+  if (typeof value !== "object" || !("at" in value) || !("timezone" in value)) return undefined;
+  const { at, timezone } = value;
+  return typeof at === "number" && Number.isFinite(at) && typeof timezone === "string"
+    ? { at, timezone }
+    : undefined;
+};

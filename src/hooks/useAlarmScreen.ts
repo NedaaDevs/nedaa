@@ -24,7 +24,7 @@ import {
 } from "@/constants/Alarm";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { PlatformType } from "@/enums/app";
-import { snoozeLeft, snoozeOpen } from "@/utils/alarmRinging";
+import { prayerMomentParam, snoozeLeft, snoozeOpen } from "@/utils/alarmRinging";
 import { isScheduledAlarmType, toSettingsAlarmType } from "@/utils/alarmTypes";
 import { useAlarmWorkFirst } from "@/utils/alarmWorkFirst";
 import { AppLogger } from "@/utils/appLogger";
@@ -80,6 +80,7 @@ export function useAlarmScreen(alarmId: string, alarmType: string) {
   const quietAlarm = useAlarmStore((state) => state.quietAlarm);
   // Selected so the snooze count on screen follows the store.
   const alarm = useAlarmStore((state) => state.scheduledAlarms[activeAlarmId]);
+  const sentMoment = alarm?.prayerMoment;
 
   // A custom or unknown alarm rings with the Fajr settings.
   const settingsType =
@@ -288,12 +289,17 @@ export function useAlarmScreen(alarmId: string, alarmType: string) {
       leftRef.current = true;
       router.replace({
         pathname: ALARM_SCREEN_PATH.COMPLETE,
-        params: { alarmId: activeAlarmId, alarmType },
+        params: {
+          alarmId: activeAlarmId,
+          alarmType,
+          // The ending deletes the record; the page shows the moment this screen showed.
+          ...(sentMoment !== undefined && { prayerMoment: prayerMomentParam(sentMoment) }),
+        },
       });
     }
     await ending;
     clearAlarmScreenActive(activeAlarmId);
-  }, [endAlarm, activeAlarmId, alarmType]);
+  }, [endAlarm, activeAlarmId, alarmType, sentMoment]);
 
   /** An alarm with no task stops at its one press. */
   const handlePlainStop = useCallback(

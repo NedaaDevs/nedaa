@@ -18,7 +18,7 @@ import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
 import { ScheduledAlarmType } from "@/enums/alarm";
 import { AppLocale } from "@/enums/app";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
-import { ringingTypeOf } from "@/utils/alarmRinging";
+import { carriedPrayerMoment, ringingTypeOf } from "@/utils/alarmRinging";
 
 /** A dhikr from the hadith: said in Arabic in every locale, with its meaning below. */
 const MORNING_DHIKR_AR = "اللهم بك أصبحنا وبك أمسينا وبك نحيا وبك نموت وإليك النشور";
@@ -75,9 +75,12 @@ const AfterAlarm = ({ type }: { type: ScheduledAlarmType }) => {
   const isFajr = type === ScheduledAlarmType.FAJR;
   // The line is a note of the moment the page opened; the day's times may load after it.
   const [openedAt] = useState(() => Date.now());
-  const sunrise = usePrayerTimesStore(
+  const loaded = usePrayerTimesStore(
     (state) => state.todayTimings?.otherTimings?.[OTHER_TIMING.SUNRISE]
   );
+  // The first sunrise to load is the opening day's; a later day's does not replace it.
+  const [sunrise, setSunrise] = useState(loaded);
+  if (!sunrise && loaded) setSunrise(loaded);
   const sunriseMinutes = isFajr ? minutesUntil(sunrise, openedAt) : null;
 
   return (
@@ -111,9 +114,14 @@ const goHome = () => router.replace(BACK_DESTINATION.HOME.href);
 
 export default function AlarmCompleteScreen() {
   // A link can come without either param.
-  const { alarmId = "", alarmType = "" } = useLocalSearchParams<{
+  const {
+    alarmId = "",
+    alarmType = "",
+    prayerMoment,
+  } = useLocalSearchParams<{
     alarmId?: string;
     alarmType?: string;
+    prayerMoment?: string;
   }>();
   const type = ringingTypeOf(alarmType);
   const { top } = useSafeAreaInsets();
@@ -134,7 +142,11 @@ export default function AlarmCompleteScreen() {
           <ScrollView contentContainerStyle={{ flexGrow: 1 }} showsVerticalScrollIndicator={false}>
             <RingingColumn>
               <VStack flex={1} justifyContent="center" paddingVertical="$section">
-                <SolvedPanel alarmId={alarmId} alarmType={type} onClose={goHome}>
+                <SolvedPanel
+                  alarmId={alarmId}
+                  alarmType={type}
+                  onClose={goHome}
+                  carriedMoment={carriedPrayerMoment(prayerMoment)}>
                   <AfterAlarm type={type} />
                 </SolvedPanel>
               </VStack>
