@@ -1,9 +1,14 @@
+import type { ReactElement } from "react";
 import { screen } from "@testing-library/react-native";
 
-import { Text, TEXT_END_ROOM } from "@/components/ui/text";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Fab, FabLabel } from "@/components/ui/fab";
+import { Text } from "@/components/ui/text";
+import { styleOf } from "@/test-helpers/text";
 import { renderWithTheme } from "@/test-helpers/theme";
 
-// The primitive reads the platform once, at load; this file runs as Android.
+// The primitives read the platform once, at load; this file runs as Android.
 jest.mock("react-native", () => {
   const native = jest.requireActual("react-native");
   const { PlatformType } = jest.requireActual("@/enums/app");
@@ -11,19 +16,26 @@ jest.mock("react-native", () => {
   return native;
 });
 
-describe("Text on Android", () => {
-  // Android measures Arabic words short, so running text gets room at its end.
-  it("gives running text room at its end", async () => {
-    await renderWithTheme(<Text>العصر</Text>);
+const LABEL = "العصر";
 
-    expect(TEXT_END_ROOM).toBeGreaterThan(0);
-    expect(screen.getByText("العصر")).toHaveStyle({ paddingEnd: TEXT_END_ROOM });
-  });
+describe("text on Android", () => {
+  // Padding at one end alone pushes a centred label off its centre.
+  it.each<[string, ReactElement]>([
+    ["Text", <Text key="text">{LABEL}</Text>],
+    ["Button.Text", <Button.Text key="button">{LABEL}</Button.Text>],
+    ["Badge.Text", <Badge.Text key="badge">{LABEL}</Badge.Text>],
+    [
+      "FabLabel",
+      <Fab key="fab">
+        <FabLabel>{LABEL}</FabLabel>
+      </Fab>,
+    ],
+  ])("adds no padding around %s", async (_, label) => {
+    await renderWithTheme(label);
+    const { paddingStart, paddingEnd, paddingLeft, paddingRight } = styleOf(
+      screen.getByText(LABEL)
+    );
 
-  // A lone digit or separator is measured right; the room would space it apart.
-  it("sets a glyph exactly, with no room added", async () => {
-    await renderWithTheme(<Text glyph>7</Text>);
-
-    expect(screen.getByText("7")).not.toHaveStyle({ paddingEnd: TEXT_END_ROOM });
+    expect([paddingStart, paddingEnd, paddingLeft, paddingRight].every((room) => !room)).toBe(true);
   });
 });

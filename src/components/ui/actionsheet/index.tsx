@@ -920,7 +920,6 @@ const ActionsheetItemTextFrame = styled(TamaguiText, {
   name: "ActionsheetItemText",
   fontFamily: "$body",
   color: "$fg",
-  ...(Platform.OS === PlatformType.ANDROID && { paddingEnd: 4 }),
 });
 
 // Item copy is 14px ($3) chrome; the app text-scale multiplies it and the OS

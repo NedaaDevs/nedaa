@@ -162,10 +162,7 @@ const ButtonTextFrame = styled(TamaguiText, {
   context: ButtonContext,
   fontFamily: "$body",
   fontWeight: "600",
-  ...(Platform.OS === PlatformType.ANDROID && {
-    paddingEnd: "$inline",
-    textBreakStrategy: "simple",
-  }),
+  ...(Platform.OS === PlatformType.ANDROID && { textBreakStrategy: "simple" }),
 
   variants: {
     intent: {

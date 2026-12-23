@@ -1,5 +1,4 @@
 import React from "react";
-import { Platform } from "react-native";
 import {
   styled,
   XStack,
@@ -10,7 +9,6 @@ import {
 import { useTheme } from "@/components/ui/theme-color";
 import type { GetProps } from "tamagui";
 import { resolveIconSize, type IconSize } from "@/components/ui/icon";
-import { PlatformType } from "@/enums/app";
 import { BADGE_ACTION_COLORS, badgeToken, type BadgeAction } from "@/components/ui/badge/colors";
 import { useTextScale } from "@/hooks/useTextScale";
 
@@ -65,7 +63,6 @@ const BadgeTextFrame = styled(TamaguiText, {
   context: BadgeContext,
   fontFamily: "$body",
   fontWeight: "600",
-  ...(Platform.OS === PlatformType.ANDROID && { paddingEnd: "$tight" }),
 
   variants: {
     action: {

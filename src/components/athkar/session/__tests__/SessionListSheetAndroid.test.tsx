@@ -2,10 +2,10 @@ import { screen, within } from "@testing-library/react-native";
 
 import { SESSION_LIST_PART } from "@/components/athkar/session/SessionList";
 import { SessionListSheet } from "@/components/athkar/session/SessionListSheet";
-import { TEXT_END_ROOM } from "@/components/ui/text";
 import { AppLocale } from "@/enums/app";
 import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
+import { endRoomOf } from "@/test-helpers/text";
 import { renderWithTheme } from "@/test-helpers/theme";
 import type { SessionItem } from "@/utils/athkarSession";
 import { DEFAULT_ATHKAR_GROUP_ORDER } from "@/constants/Athkar";
@@ -56,6 +56,6 @@ describe("SessionListSheet on Android", () => {
       />
     );
     const row = screen.getAllByTestId(SESSION_LIST_PART.ROW, hidden)[ROWS - 1];
-    expect(within(row).getByText(`${ROWS}`)).not.toHaveStyle({ paddingEnd: TEXT_END_ROOM });
+    expect(endRoomOf(within(row).getByText(`${ROWS}`))).toBe(0);
   });
 });

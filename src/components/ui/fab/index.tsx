@@ -1,5 +1,5 @@
 import React from "react";
-import { Platform, StyleSheet } from "react-native";
+import { StyleSheet } from "react-native";
 import {
   styled,
   View,
@@ -12,7 +12,6 @@ import type { GetProps } from "tamagui";
 import { resolveIconSize, type IconSize } from "@/components/ui/icon";
 import { Material, MATERIAL } from "@/components/ui/material";
 import { usePressScale } from "@/components/ui/pressable/pressScale";
-import { PlatformType } from "@/enums/app";
 import { useTextScale } from "@/hooks/useTextScale";
 
 /** Test ids for the parts a test reaches. */
@@ -91,7 +90,6 @@ const FabLabelFrame = styled(TamaguiText, {
   fontFamily: "$body",
   fontWeight: "600",
   color: "$fg",
-  ...(Platform.OS === PlatformType.ANDROID && { paddingEnd: "$tight" }),
 
   // Sizes carry no styles: FabLabel computes the fontSize from the size
   // context so the app text-scale can multiply it.
