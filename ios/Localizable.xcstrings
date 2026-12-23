@@ -1,6 +1,24 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%1$@ today is at %2$@.": {
+      "comment": "Siri's answer to when a prayer is today: the prayer, then its time",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "موعد صلاة %1$@ اليوم الساعة %2$@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ today is at %2$@."
+          }
+        }
+      }
+    },
     "%lld": {},
     "%lld%%": {},
     "%lld%% %@": {
@@ -560,6 +578,150 @@
         }
       }
     },
+    "Which screen?": {
+      "comment": "Siri asks this when no screen was named",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أي شاشة؟"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Which screen?"
+          }
+        }
+      }
+    },
+    "Which prayer?": {
+      "comment": "Siri asks this when no prayer was named",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أي صلاة؟"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Which prayer?"
+          }
+        }
+      }
+    },
+    "The next prayer is %1$@, tomorrow at %2$@.": {
+      "comment": "Siri's answer after today's last prayer: the next prayer, then its time tomorrow",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الصلاة القادمة هي %1$@ غدًا، الساعة %2$@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The next prayer is %1$@, tomorrow at %2$@."
+          }
+        }
+      }
+    },
+    "The next prayer is %1$@, at %2$@.": {
+      "comment": "Siri's answer: the next prayer, then its time today",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الصلاة القادمة هي %1$@، الساعة %2$@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The next prayer is %1$@, at %2$@."
+          }
+        }
+      }
+    },
+    "%1$@ left until %2$@.": {
+      "comment": "Siri's answer to how long is left: a duration, such as 1 hour, 20 minutes, then the next prayer",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بقي على صلاة %2$@ %1$@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ left until %2$@."
+          }
+        }
+      }
+    },
+    "Time to next prayer": {
+      "comment": "The Siri shortcut that says how long is left until the next prayer",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الوقت المتبقي للصلاة"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time to next prayer"
+          }
+        }
+      }
+    },
+    "Prayer time today": {
+      "comment": "The Siri shortcut that says today's time of a chosen prayer",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "موعد صلاة اليوم"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prayer time today"
+          }
+        }
+      }
+    },
+    "Nedaa has no up-to-date prayer times. Do you want to open it to update them?": {
+      "comment": "Siri's answer when the stored prayer times are missing or old; yes opens the app",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا توجد في التطبيق أوقات صلاة محدّثة. هل تريد فتحه لتحديثها؟"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nedaa has no up-to-date prayer times. Do you want to open it to update them?"
+          }
+        }
+      }
+    },
     "•": {},
     "+%lld": {},
     "afternoon_prayer": {
@@ -831,6 +993,24 @@
         }
       }
     },
+    "Athkar": {
+      "comment": "The screen name a person says to Siri, or taps in Shortcuts, to open Athkar",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الأذكار"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Athkar"
+          }
+        }
+      }
+    },
     "control_athkar": {
       "comment": "The name of the control that opens Athkar at the session due now, in Control Center and on the Lock Screen",
       "extractionState": "manual",
@@ -849,6 +1029,24 @@
         }
       }
     },
+    "Prayer times": {
+      "comment": "The screen name a person says to Siri, or taps in Shortcuts, to open the prayer times",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أوقات الصلاة"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prayer times"
+          }
+        }
+      }
+    },
     "control_prayer_times": {
       "comment": "The name of the control that opens Today with the prayer times, in Control Center and on the Lock Screen",
       "extractionState": "manual",
@@ -863,6 +1061,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "Prayer times"
+          }
+        }
+      }
+    },
+    "Qibla": {
+      "comment": "The screen name a person says to Siri, or taps in Shortcuts, to open Qibla",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "القبلة"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qibla"
           }
         }
       }

@@ -78,8 +78,10 @@ class DatabaseService {
     
     /// Gets prayer times for a specific date with retry mechanism
     /// - Parameter dateInt: Date in YYYYMMDD format
+    /// - Parameter strict: nil for a day with an unreadable time, rather than
+    ///   the current time in its place
     /// - Returns: Array of PrayerData objects if successful, nil otherwise
-    func getDayPrayerTimes(dateInt: Int) -> [PrayerData]? {
+    func getDayPrayerTimes(dateInt: Int, strict: Bool = false) -> [PrayerData]? {
         var attempt = 0
         var result: PrayerTimingsResult? = nil
         
@@ -113,7 +115,8 @@ class DatabaseService {
             return prayerTimes
         } catch {
             Logger.database("Error converting prayer times: \(error.localizedDescription)", level: .error)
-            
+            if strict { return nil }
+
             // Fallback to returning with default dates on error
             let prayerTimes = [
                 PrayerData(name: "fajr", date: safeParseDate(prayerTimings.fajr)),

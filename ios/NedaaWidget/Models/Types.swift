@@ -21,6 +21,11 @@ struct PrayerData: Decodable, Hashable, Identifiable {
         guard let other = other else { return false }
         return self.name == other.name && self.date == other.date
     }
+
+    /// The first prayer after `date`, today's before tomorrow's.
+    static func next(at date: Date, today: [PrayerData], tomorrow: [PrayerData]?) -> PrayerData? {
+        today.first { $0.date > date } ?? tomorrow?.first { $0.date > date }
+    }
 }
 
 /// Prayer timings structure for database storage
@@ -216,12 +221,17 @@ class DateUtils {
         dateToInt(date, in: TimeZone(identifier: zoneID) ?? .current)
     }
 
+    /// Gregorian in `timeZone`: every prayer day is counted in it.
+    static func calendar(in timeZone: TimeZone) -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return calendar
+    }
+
     /// Converts a date to YYYYMMDD integer format, Gregorian always:
     /// the app writes Gregorian keys whatever the phone's calendar.
     static func dateToInt(_ date: Date, in timeZone: TimeZone) -> Int {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
-        let components = calendar.dateComponents([.year, .month, .day], from: date)
+        let components = calendar(in: timeZone).dateComponents([.year, .month, .day], from: date)
         return (components.year ?? 0) * 10000 + (components.month ?? 0) * 100
             + (components.day ?? 0)
     }

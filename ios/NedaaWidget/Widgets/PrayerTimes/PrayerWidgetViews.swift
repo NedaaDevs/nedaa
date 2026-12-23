@@ -5,40 +5,7 @@ import WidgetKit
 // MARK: - Text for the widget's language
 
 @available(iOS 16.0, *)
-/// Times, dates and digits in the widget's language, with the app's numerals.
-struct WidgetClock {
-    let locale: Locale
-    let timeZone: TimeZone
-
-    init(westernNumerals: Bool, timeZone: TimeZone) {
-        var parts = Locale.Components(locale: .current)
-        if westernNumerals { parts.numberingSystem = "latn" }
-        self.locale = Locale(components: parts)
-        self.timeZone = timeZone
-    }
-
-    var calendar: Calendar { PrayerTimelineUtils.calendar(in: timeZone) }
-
-    /// "2:54" and "PM", or "14:54" and nil on a 24-hour phone.
-    func parts(_ date: Date) -> (time: String, meridiem: String?) {
-        let template = DateFormatter.dateFormat(fromTemplate: "jmm", options: 0, locale: locale) ?? "h:mm a"
-        let twelve = template.contains("a")
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.timeZone = timeZone
-        formatter.dateFormat = twelve ? "h:mm" : "HH:mm"
-        let time = formatter.string(from: date)
-        guard twelve else { return (time, nil) }
-        formatter.dateFormat = "a"
-        return (time, formatter.string(from: date))
-    }
-
-    /// "2:54 PM" as one string, for lines that join it with other text.
-    func text(_ date: Date) -> String {
-        let p = parts(date)
-        return p.meridiem.map { "\(p.time)\u{2009}\($0)" } ?? p.time
-    }
-
+extension WidgetClock {
     /// The Umm al-Qura date with the app's offset: "1 Rajab 1448".
     func hijri(_ date: Date, offsetDays: Int, format: String = "d MMMM yyyy") -> String {
         var calendar = Calendar(identifier: .islamicUmmAlQura)
@@ -73,36 +40,6 @@ struct WidgetClock {
     func occasionLine(_ occasion: ImportantDayItem, from date: Date) -> String? {
         occasionWhen(occasion, from: date).map {
             "\(NSLocalizedString("occasion.\(occasion.id)", comment: "")) \($0)"
-        }
-    }
-}
-
-@available(iOS 17.0, *)
-extension WidgetClock {
-    /// A time for VoiceOver. Arabic speech rewrites clock digits with its own
-    /// period, so Arabic hears the hour in words, as the app's labels do.
-    func spoken(_ date: Date, sunset: Date?) -> String {
-        guard Bundle.main.preferredLocalizations.first?.hasPrefix("ar") == true else { return text(date) }
-        let hour = calendar.component(.hour, from: date)
-        let minute = calendar.component(.minute, from: date)
-        let hourWord = NSLocalizedString("a11y_time_hour_\(hour % 12 == 0 ? 12 : hour % 12)", comment: "")
-        let period = NSLocalizedString("a11y_time_period_\(Self.period(hour: hour, pastSunset: sunset.map { date >= $0 } ?? false))", comment: "")
-        guard minute > 0 else {
-            return String(format: NSLocalizedString("a11y_time_on_the_hour", comment: ""), hourWord, period)
-        }
-        let minutes = String.localizedStringWithFormat(NSLocalizedString("a11y_time_minutes", comment: ""), minute)
-        return String(format: NSLocalizedString("a11y_time_in_words", comment: ""), hourWord, minutes, period)
-    }
-
-    /// Arabic's part of the day; an afternoon past sunset is evening.
-    private static func period(hour: Int, pastSunset: Bool) -> String {
-        if hour >= 12 && pastSunset { return "evening" }
-        switch hour {
-        case 0..<4: return "night"
-        case 4..<12: return "morning"
-        case 12..<15: return "noon"
-        case 15..<18: return "afternoon"
-        default: return "evening"
         }
     }
 }
