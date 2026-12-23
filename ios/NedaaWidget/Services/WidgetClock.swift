@@ -11,6 +11,11 @@ struct SpokenLanguage {
 
     var isArabic: Bool { code.hasPrefix("ar") }
 
+    /// Whether `locale` is in this language, whatever its region.
+    func speaks(_ locale: Locale) -> Bool {
+        locale.language.languageCode.map { code.hasPrefix($0.identifier) } ?? false
+    }
+
     func text(_ key: String) -> String {
         strings.localizedString(forKey: key, value: nil, table: nil)
     }
