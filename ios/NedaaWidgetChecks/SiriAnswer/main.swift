@@ -84,6 +84,9 @@ func clock(_ code: String, _ locale: String) -> WidgetClock {
 }
 let en = clock("en", "en_US")
 let ar = clock("ar", "ar_SA")
+check(en.language.speaks(Locale(identifier: "en_GB")), "a language is spoken in each of its regions")
+check(!en.language.speaks(Locale(identifier: "ar_SA")), "another language is not spoken")
+check(!en.language.speaks(Locale(identifier: "")), "a locale with no language is not spoken")
 /// Plain spaces, for the thin and narrow ones a clock time carries.
 func plain(_ text: String?) -> String? {
     text?.replacingOccurrences(of: "[\\u2009\\u202F\\u00A0]", with: " ", options: .regularExpression)

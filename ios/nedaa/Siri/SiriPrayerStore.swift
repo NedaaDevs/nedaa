@@ -35,13 +35,13 @@ struct SiriPrayerStore {
 
     /// Times in the city's zone, in the language Siri speaks.
     func clock(for context: IntentSystemContext) -> WidgetClock {
-        let zone = timeZone ?? .current
-        guard let locale = context.spokenLocale, let language = SpokenLanguage.of(locale) else {
-            return WidgetClock(westernNumerals: config.useWesternNumerals, timeZone: zone)
-        }
+        let spoken = context.spokenLocale
+        let other = spoken.flatMap(SpokenLanguage.of)
+        // Siri's region formats the clock only where the strings are in its language.
+        let locale = spoken.flatMap { other != nil || SpokenLanguage.app.speaks($0) ? $0 : nil }
         return WidgetClock(
-            westernNumerals: config.useWesternNumerals, timeZone: zone,
-            language: language, locale: locale)
+            westernNumerals: config.useWesternNumerals, timeZone: timeZone ?? .current,
+            language: other ?? .app, locale: locale ?? .current)
     }
 
     private func day(_ date: Date, in timeZone: TimeZone) -> [PrayerData]? {
@@ -61,7 +61,7 @@ private extension SpokenLanguage {
     /// The app's strings for `locale`; nil when they are the ones the app already
     /// runs in, or it has none.
     static func of(_ locale: Locale) -> SpokenLanguage? {
-        guard let code = locale.language.languageCode?.identifier, !app.code.hasPrefix(code),
+        guard !app.speaks(locale), let code = locale.language.languageCode?.identifier,
               let path = Bundle.main.path(forResource: code, ofType: "lproj"),
               let strings = Bundle(path: path) else { return nil }
         return SpokenLanguage(code: code, strings: strings)
