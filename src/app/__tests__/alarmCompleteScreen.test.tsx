@@ -108,17 +108,22 @@ describe.each([AppLocale.EN, AppLocale.AR])("AlarmCompleteScreen in %s", (locale
     ).toBeNull();
   });
 
-  it.each(["", "{", "[]", '{"at":"x","timezone":"UTC"}', '{"at":1}'])(
-    "works out the prayer moment when its link carried %j",
-    async (param) => {
-      mockParams.prayerMoment = param;
-      await renderWithTheme(<AlarmCompleteScreen />);
+  it.each([
+    "",
+    "{",
+    "[]",
+    '{"at":"x","timezone":"UTC"}',
+    '{"at":1}',
+    '{"at":1e300,"timezone":"UTC"}',
+    '{"at":1790224200000,"timezone":"No/Such_Zone"}',
+  ])("works out the prayer moment when its link carried %j", async (param) => {
+    mockParams.prayerMoment = param;
+    await renderWithTheme(<AlarmCompleteScreen />);
 
-      expect(
-        screen.getByText(t("alarm.solved.began", { prayer: t("prayerTimes.fajr"), time: "04:30" }))
-      ).toBeVisible();
-    }
-  );
+    expect(
+      screen.getByText(t("alarm.solved.began", { prayer: t("prayerTimes.fajr"), time: "04:30" }))
+    ).toBeVisible();
+  });
 
   it.each(ALL_TYPES)("has one way out after the %s alarm, and it goes home", async (type) => {
     mockParams.alarmType = type;

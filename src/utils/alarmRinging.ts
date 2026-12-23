@@ -140,7 +140,12 @@ export const carriedPrayerMoment = (
   if (value === null) return null;
   if (typeof value !== "object" || !("at" in value) || !("timezone" in value)) return undefined;
   const { at, timezone } = value;
-  return typeof at === "number" && Number.isFinite(at) && typeof timezone === "string"
-    ? { at, timezone }
-    : undefined;
+  if (typeof at !== "number" || typeof timezone !== "string") return undefined;
+  // A link is outside input: only a time and a zone the clock can format pass.
+  try {
+    new Intl.DateTimeFormat(undefined, { timeZone: timezone }).format(new Date(at));
+  } catch {
+    return undefined;
+  }
+  return { at, timezone };
 };
