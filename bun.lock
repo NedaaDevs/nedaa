@@ -11,7 +11,7 @@
         "@expo/vector-icons": "^15.1.1",
         "@gorhom/bottom-sheet": "^5.2.14",
         "@nedaa/design-system": "github:NedaaDevs/design-system#b9c6c8ed596a0f207b14b776148e5d5a9f80e82d",
-        "@quran.ws/qvp-react-native": "0.11.0",
+        "@quran.ws/qvp-react-native": "0.12.0",
         "@react-native-community/datetimepicker": "9.2.1",
         "@react-native-masked-view/masked-view": "0.3.2",
         "@tamagui/animations-moti": "^2.7.7",
@@ -113,8 +113,8 @@
     },
   },
   "patchedDependencies": {
-    "@quran.ws/qvp-react-native@0.11.0": "patches/@quran.ws%2Fqvp-react-native@0.11.0.patch",
     "react-native-nitro-player@1.11.1": "patches/react-native-nitro-player@1.11.1.patch",
+    "@quran.ws/qvp-react-native@0.12.0": "patches/@quran.ws%2Fqvp-react-native@0.12.0.patch",
     "@tamagui/web@2.7.7": "patches/@tamagui%2Fweb@2.7.7.patch",
     "@react-native-masked-view/masked-view@0.3.2": "patches/@react-native-masked-view%2Fmasked-view@0.3.2.patch",
     "react-native@0.88.2": "patches/react-native@0.88.2.patch",
@@ -670,7 +670,7 @@
 
     "@pkgr/core": ["@pkgr/core@0.3.6", "", {}, "sha512-SEeaJLb3qBNF/OaXnaR1NmmBbFYk1zC0ZH/52fATcRPLFg/p791YrcyFFy44Bo9sLaGuSuLp5Q6axbb/O+v/RA=="],
 
-    "@quran.ws/qvp-react-native": ["@quran.ws/qvp-react-native@0.11.0", "", { "peerDependencies": { "react": "*", "react-native": "*" } }, "sha512-t1rExA/ZwSf5TUvnVWir63pw/QwV1KDS9kucSDno9CczEjFpemW1+3YcBiCbZfrdAFf2/asVHtpPgOCMWKjUSw=="],
+    "@quran.ws/qvp-react-native": ["@quran.ws/qvp-react-native@0.12.0", "", { "peerDependencies": { "react": "*", "react-native": "*" } }, "sha512-KkkbLPmqCYH/06W1WcCKnMkkHOuhA9zr/rw3t8ROTPwDD8xaUr/rVsKKh4QE3hNlDrINI23SXoXPcKhrWkR+sA=="],
 
     "@radix-ui/primitive": ["@radix-ui/primitive@1.1.4", "", {}, "sha512-7AdCK9PQyiljKoBDbN8OuctCbd/esdwZPQ8RtOE3SsyQtUpiPb+ND75q0jEhC1m1ecBI0MFNeLJvwIh9iKHRcQ=="],
 

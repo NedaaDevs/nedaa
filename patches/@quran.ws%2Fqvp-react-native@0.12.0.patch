@@ -1,5 +1,5 @@
 diff --git a/ios/vendor/QvpKit/QvpPageView.swift b/ios/vendor/QvpKit/QvpPageView.swift
-index dcb46e3..357e74f 100644
+index dcb46e3853e8b099796111c9adf31b427b192d76..44c7bc348164632e5aa139d36b3fa6140fd564c9 100644
 --- a/ios/vendor/QvpKit/QvpPageView.swift
 +++ b/ios/vendor/QvpKit/QvpPageView.swift
 @@ -209,6 +209,9 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
