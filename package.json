@@ -49,7 +49,7 @@
     "@expo/vector-icons": "^15.1.1",
     "@gorhom/bottom-sheet": "^5.2.14",
     "@nedaa/design-system": "github:NedaaDevs/design-system#b9c6c8ed596a0f207b14b776148e5d5a9f80e82d",
-    "@quran.ws/qvp-react-native": "0.11.0",
+    "@quran.ws/qvp-react-native": "0.12.0",
     "@react-native-community/datetimepicker": "9.2.1",
     "@react-native-masked-view/masked-view": "0.3.2",
     "@tamagui/animations-moti": "^2.7.7",
@@ -157,8 +157,8 @@
     "@react-native-masked-view/masked-view@0.3.2": "patches/@react-native-masked-view%2Fmasked-view@0.3.2.patch",
     "@gorhom/bottom-sheet@5.2.14": "patches/@gorhom%2Fbottom-sheet@5.2.14.patch",
     "react-native-nitro-player@1.11.1": "patches/react-native-nitro-player@1.11.1.patch",
-    "@quran.ws/qvp-react-native@0.11.0": "patches/@quran.ws%2Fqvp-react-native@0.11.0.patch",
-    "expo-file-system@58.0.18": "patches/expo-file-system@58.0.18.patch"
+    "expo-file-system@58.0.18": "patches/expo-file-system@58.0.18.patch",
+    "@quran.ws/qvp-react-native@0.12.0": "patches/@quran.ws%2Fqvp-react-native@0.12.0.patch"
   },
   "expo": {
     "autolinking": {
