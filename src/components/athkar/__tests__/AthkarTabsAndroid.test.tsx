@@ -1,8 +1,8 @@
 import { screen } from "@testing-library/react-native";
 
 import AthkarTabs from "@/components/athkar/AthkarTabs";
-import { TEXT_END_ROOM } from "@/components/ui/text";
 import i18n from "@/localization/i18n";
+import { endRoomOf } from "@/test-helpers/text";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { PLAYER_STATE } from "@/types/athkar-audio";
 
@@ -50,8 +50,7 @@ describe("AthkarTabs on Android", () => {
     async (key) => {
       await renderWithTheme(<AthkarTabs />);
 
-      expect(TEXT_END_ROOM).toBeGreaterThan(0);
-      expect(screen.getByText(i18n.t(key))).not.toHaveStyle({ paddingEnd: TEXT_END_ROOM });
+      expect(endRoomOf(screen.getByText(i18n.t(key)))).toBe(0);
     }
   );
 });

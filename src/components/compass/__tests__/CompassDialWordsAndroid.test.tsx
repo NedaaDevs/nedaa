@@ -2,7 +2,6 @@ import { StyleSheet } from "react-native";
 import { act, screen } from "@testing-library/react-native";
 
 import { CARDINAL, CARDINALS, CompassDial, LETTER_SIZE } from "@/components/compass/CompassDial";
-import { TEXT_END_ROOM } from "@/components/ui/text";
 import { sizeValuesOf } from "@/components/ui/text/sizing";
 import { TEXT_SIZE_MULTIPLIERS } from "@/constants/TextSize";
 import { TextSize, type TextSizeValue } from "@/enums/app";
@@ -64,7 +63,7 @@ describe("CompassDial words on Android", () => {
   it("centres each word on its place, with no end room", async () => {
     await renderDial("ar", QIBLA_DIAL_MAX_SIZE.COMPACT);
     for (const word of wordsOf("ar")) {
-      expect(styleOf(word).paddingEnd ?? 0).not.toBe(TEXT_END_ROOM);
+      expect(styleOf(word).paddingEnd ?? 0).toBe(0);
     }
   });
 

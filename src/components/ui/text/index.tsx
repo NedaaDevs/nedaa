@@ -45,8 +45,7 @@ type TextProps = TamaguiTextProps & {
   size?: TextSize;
   /** Tabular figures, so digits keep a fixed advance width in aligned columns. */
   numeric?: boolean;
-  /** Measured exactly, with none of the end room: a lone character, or a piece
-   *  of a row that adds the room itself. */
+  /** A lone character, or a piece of a row: keeps Android's own line breaking. */
   glyph?: boolean;
   /** Line box as a ratio of the font size. Not `role`, which is accessibility. */
   typography?: TextRole;
@@ -65,9 +64,6 @@ const resolveFontWeight = (
 };
 
 const IS_ANDROID = Platform.OS === PlatformType.ANDROID;
-
-/** The room a running Text gets at its end; Android measures Arabic short. */
-export const TEXT_END_ROOM = IS_ANDROID ? 8 : 0;
 
 const Text = React.forwardRef<React.ComponentRef<typeof TamaguiText>, TextProps>(
   (
@@ -114,9 +110,9 @@ const Text = React.forwardRef<React.ComponentRef<typeof TamaguiText>, TextProps>
         fontSize={sized.fontSize}
         lineHeight={sized.lineHeight}
         allowFontScaling={false}
-        // "simple" changes where Android breaks lines, not the measured width;
-        // the end room pads Arabic's short measure.
-        {...(IS_ANDROID && !glyph && { textBreakStrategy: "simple", paddingEnd: TEXT_END_ROOM })}
+        // "simple" changes where Android breaks lines, not the measured width.
+        // No padding here: room at one end pushes centred text off its centre.
+        {...(IS_ANDROID && !glyph && { textBreakStrategy: "simple" })}
         style={[
           !IS_ANDROID && { writingDirection },
           underline && { textDecorationLine: "underline" as const },
