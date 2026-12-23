@@ -2126,6 +2126,8 @@
   "quran.settings.display": "Paparan",
   "quran.settings.downloadMore": "Muat turun versi lain",
   "quran.settings.fontSize": "Saiz fon",
+  "quran.settings.hideStatusBar": "",
+  "quran.settings.hideStatusBarSummary": "",
   "quran.settings.highlightAyah": "Seluruh ayat",
   "quran.settings.highlightWord": "Perkataan demi perkataan",
   "quran.settings.largeControls": "Butang main dan tatal automatik lebih besar",
