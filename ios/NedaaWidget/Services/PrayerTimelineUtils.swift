@@ -97,10 +97,7 @@ enum PrayerTimelineUtils {
         todayPrayers: [PrayerData],
         tomorrowPrayers: [PrayerData]?
     ) -> PrayerData? {
-        if let next = todayPrayers.first(where: { $0.date > date }) {
-            return next
-        }
-        return tomorrowPrayers?.first(where: { $0.date > date })
+        PrayerData.next(at: date, today: todayPrayers, tomorrow: tomorrowPrayers)
     }
 
     /// Find previous prayer relative to a given date (not Date()).
@@ -130,9 +127,7 @@ enum PrayerTimelineUtils {
 
     /// Gregorian in `timeZone`: every widget day is counted in it.
     static func calendar(in timeZone: TimeZone) -> Calendar {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
-        return calendar
+        DateUtils.calendar(in: timeZone)
     }
 
     /// One entry of a prayer timeline, with the prayers around it.

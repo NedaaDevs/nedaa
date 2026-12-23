@@ -11,6 +11,11 @@
 		A1C0DE0000000000000000A1 /* NedaaControlIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE0000000000000000F1 /* NedaaControlIntents.swift */; };
 		A1C0DE0000000000000000A2 /* NedaaControlIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE0000000000000000F1 /* NedaaControlIntents.swift */; };
 		A1C0DE0000000000000000A3 /* NedaaRouteOpener.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE0000000000000000F2 /* NedaaRouteOpener.swift */; };
+		A1C0DE000000000000005A01 /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = A1C0DE000000000000005F01 /* AppShortcuts.strings */; };
+		A1C0DE000000000000005A02 /* NedaaSiriIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE000000000000005F02 /* NedaaSiriIntents.swift */; };
+		A1C0DE000000000000005A03 /* NedaaShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE000000000000005F03 /* NedaaShortcuts.swift */; };
+		A1C0DE000000000000005A04 /* SiriPrayerAnswer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE000000000000005F04 /* SiriPrayerAnswer.swift */; };
+		A1C0DE000000000000005A05 /* SiriPrayerStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE000000000000005F05 /* SiriPrayerStore.swift */; };
 		0E19C01AB3F13A692D593841 /* iOS-Radar.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 91E34239ACEE55C0A86C2022 /* iOS-Radar.m4a */; };
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
 		276EF93FB225DA4D8E9A7F64 /* iOS-Ascending.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A1FD51ECE3939C235F869824 /* iOS-Ascending.m4a */; };
@@ -128,6 +133,11 @@
 		F5C32969FBFD662649E72631 /* OpenNedaaAlarmIntent.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = nedaa/OpenNedaaAlarmIntent.swift; sourceTree = "<group>"; };
 		A1C0DE0000000000000000F1 /* NedaaControlIntents.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = nedaa/NedaaControlIntents.swift; sourceTree = "<group>"; };
 		A1C0DE0000000000000000F2 /* NedaaRouteOpener.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = nedaa/NedaaRouteOpener.swift; sourceTree = "<group>"; };
+		A1C0DE000000000000005F02 /* NedaaSiriIntents.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = nedaa/Siri/NedaaSiriIntents.swift; sourceTree = "<group>"; };
+		A1C0DE000000000000005F03 /* NedaaShortcuts.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = nedaa/Siri/NedaaShortcuts.swift; sourceTree = "<group>"; };
+		A1C0DE000000000000005F04 /* SiriPrayerAnswer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = nedaa/Siri/SiriPrayerAnswer.swift; sourceTree = "<group>"; };
+		A1C0DE000000000000005F05 /* SiriPrayerStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = nedaa/Siri/SiriPrayerStore.swift; sourceTree = "<group>"; };
+		A1C0DE000000000000005F06 /* ar */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = ar; path = nedaa/Siri/ar.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
 		F88D710F7E37760508B8F741 /* iOS-Daybreak-EncoreInfinitum.m4a */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; path = "iOS-Daybreak-EncoreInfinitum.m4a"; sourceTree = "<group>"; };
 		FDE52688DF5F5110C0D947CA /* Pods-nedaa.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-nedaa.debug.xcconfig"; path = "Target Support Files/Pods-nedaa/Pods-nedaa.debug.xcconfig"; sourceTree = "<group>"; };
 		069D6EE84B0444E99808D2F6 /* Nedaa.icon */ = {isa = PBXFileReference; name = "Nedaa.icon"; path = "nedaa/Nedaa.icon"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
@@ -141,6 +151,18 @@
 			);
 			target = 35F778B32E05B032009C55CF /* NedaaWidgetExtension */;
 		};
+		A1C0DE000000000000005E01 /* Exceptions for "NedaaWidget" folder in "nedaa" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Models/Types.swift,
+				Services/AppGroup.swift,
+				Services/Database/DatabaseService.swift,
+				Services/Database/WidgetConfigService.swift,
+				Services/Logger.swift,
+				Services/WidgetClock.swift,
+			);
+			target = 13B07F861A680F5B00A75B9A /* nedaa */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -148,6 +170,7 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				35F778C92E05B033009C55CF /* Exceptions for "NedaaWidget" folder in "NedaaWidgetExtension" target */,
+				A1C0DE000000000000005E01 /* Exceptions for "NedaaWidget" folder in "nedaa" target */,
 			);
 			path = NedaaWidget;
 			sourceTree = "<group>";
@@ -232,6 +255,11 @@
 				F5C32969FBFD662649E72631 /* OpenNedaaAlarmIntent.swift */,
 				A1C0DE0000000000000000F1 /* NedaaControlIntents.swift */,
 				A1C0DE0000000000000000F2 /* NedaaRouteOpener.swift */,
+				A1C0DE000000000000005F01 /* AppShortcuts.strings */,
+				A1C0DE000000000000005F02 /* NedaaSiriIntents.swift */,
+				A1C0DE000000000000005F03 /* NedaaShortcuts.swift */,
+				A1C0DE000000000000005F04 /* SiriPrayerAnswer.swift */,
+				A1C0DE000000000000005F05 /* SiriPrayerStore.swift */,
 				069D6EE84B0444E99808D2F6 /* Nedaa.icon */,
 			);
 			name = nedaa;
@@ -418,6 +446,7 @@
 				35A2022C2DFE495800E8FCE5 /* yasser_aldosari.caf in Resources */,
 				BB2F792D24A3F905000567C9 /* Expo.plist in Resources */,
 				357DB6DB2DF7FE290040763A /* Localizable.xcstrings in Resources */,
+				A1C0DE000000000000005A01 /* AppShortcuts.strings in Resources */,
 				35C11B392E03326600EC4249 /* iqama1.caf in Resources */,
 				35C11B3A2E03326600EC4249 /* takbir.caf in Resources */,
 				35C11B3B2E03326600EC4249 /* athan3.caf in Resources */,
@@ -585,6 +614,10 @@
 				0479CE96E4A47ECBDB66E316 /* OpenNedaaAlarmIntent.swift in Sources */,
 				A1C0DE0000000000000000A1 /* NedaaControlIntents.swift in Sources */,
 				A1C0DE0000000000000000A3 /* NedaaRouteOpener.swift in Sources */,
+				A1C0DE000000000000005A02 /* NedaaSiriIntents.swift in Sources */,
+				A1C0DE000000000000005A03 /* NedaaShortcuts.swift in Sources */,
+				A1C0DE000000000000005A04 /* SiriPrayerAnswer.swift in Sources */,
+				A1C0DE000000000000005A05 /* SiriPrayerStore.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -606,6 +639,17 @@
 			targetProxy = 35F778C32E05B033009C55CF /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
+
+/* Begin PBXVariantGroup section */
+		A1C0DE000000000000005F01 /* AppShortcuts.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				A1C0DE000000000000005F06 /* ar */,
+			);
+			name = AppShortcuts.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
 		13B07F941A680F5B00A75B9A /* Debug */ = {

@@ -1,0 +1,27 @@
+/* Siri's phrases in Arabic, keyed by the phrases in NedaaShortcuts.swift.
+   Every phrase must keep ${applicationName}. Some are in Gulf dialect, as people
+   there speak to Siri. */
+
+/* Next prayer */
+"When is the next prayer in ${applicationName}" = "متى الصلاة القادمة في ${applicationName}";
+"What is the next prayer in ${applicationName}" = "ما الصلاة القادمة في ${applicationName}";
+"Next prayer in ${applicationName}" = "الصلاة القادمة في ${applicationName}";
+"What prayer is next in ${applicationName}" = "وش الصلاة الجاية في ${applicationName}";
+"Which prayer is next in ${applicationName}" = "شنو الصلاة الجاية في ${applicationName}";
+"When is the prayer in ${applicationName}" = "متى الصلاة الجاية في ${applicationName}";
+
+/* The time left until the next prayer */
+"How long until the next prayer in ${applicationName}" = "كم بقي على الصلاة القادمة في ${applicationName}";
+"How long until the prayer in ${applicationName}" = "كم باقي على الصلاة في ${applicationName}";
+"How much time until the next prayer in ${applicationName}" = "كم باقي على الصلاة الجاية في ${applicationName}";
+"Time left until the next prayer in ${applicationName}" = "الوقت المتبقي للصلاة القادمة في ${applicationName}";
+
+/* One prayer's time today; ${prayer} is Fajr, Dhuhr, Asr, Maghrib or Isha */
+"When is ${prayer} in ${applicationName}" = "متى ${prayer} في ${applicationName}";
+"What time is ${prayer} in ${applicationName}" = "متى صلاة ${prayer} في ${applicationName}";
+"Ask ${applicationName} for a prayer time" = "اسأل ${applicationName} عن موعد صلاة";
+"When is the athan for ${prayer} in ${applicationName}" = "متى يأذن ${prayer} في ${applicationName}";
+
+/* Open a screen; ${target} is Prayer times, Qibla or Athkar */
+"Open ${target} in ${applicationName}" = "افتح ${target} في ${applicationName}";
+"Show ${target} in ${applicationName}" = "اعرض ${target} في ${applicationName}";
