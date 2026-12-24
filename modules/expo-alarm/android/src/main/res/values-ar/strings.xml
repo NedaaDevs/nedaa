@@ -189,7 +189,7 @@
     <string name="overlay_sentences">%1$s. %2$s</string>
     <string name="overlay_list_separator">"، "</string>
 
-    <!-- Overlay - Ringing screen and solved panel -->
+    <!-- Overlay - Ringing screen and solved page -->
     <string name="overlay_ringing_prayer_alarm">منبّه الصلاة</string>
     <string name="overlay_ringing_jumuah">الجمعة</string>
     <string name="overlay_ringing_fajr_alarm">منبّه الفجر</string>
@@ -203,7 +203,13 @@
     <string name="overlay_ringing_snooze_used_up">لم تبقَ غفوات لهذا المنبّه.</string>
     <string name="overlay_join">%1$s، %2$s</string>
     <string name="overlay_solved_title">توقّف المنبّه</string>
-    <string name="overlay_close">إغلاق</string>
+    <string name="overlay_done">تم</string>
+    <string name="overlay_greeting_fajr">صباح الخير!</string>
+    <string name="overlay_greeting_fajr_line">استيقظت لصلاة الفجر</string>
+    <string name="overlay_greeting_friday">حان وقت صلاة الجمعة</string>
+    <string name="overlay_greeting_friday_line">لا تنسَ قراءة سورة الكهف</string>
+    <string name="overlay_dhikr_fajr">من أذكار الصباح المأثورة</string>
+    <string name="overlay_dhikr_friday">أكثر من الصلاة على النبي ﷺ اليوم</string>
     <plurals name="overlay_ringing_snooze">
         <item quantity="zero">غفوة</item>
         <item quantity="one">غفوة دقيقة واحدة</item>

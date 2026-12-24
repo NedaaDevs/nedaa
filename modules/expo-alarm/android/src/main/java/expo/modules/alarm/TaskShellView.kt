@@ -1,6 +1,5 @@
 package expo.modules.alarm
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -10,7 +9,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.View
 import android.view.accessibility.AccessibilityManager
 import android.widget.FrameLayout
@@ -90,16 +88,7 @@ class TaskShellView(
         setPadding(0, context.dp(12), 0, context.dp(16))
     }
 
-    // A done board stays in sight, takes no touch and is hidden from the reader.
-    private var boardDone = false
-
-    private val boardHost = object : FrameLayout(context) {
-        override fun onInterceptTouchEvent(event: MotionEvent): Boolean =
-            boardDone || super.onInterceptTouchEvent(event)
-
-        @SuppressLint("ClickableViewAccessibility")
-        override fun onTouchEvent(event: MotionEvent): Boolean = boardDone || super.onTouchEvent(event)
-    }.apply { layoutParams = matchWidth() }
+    private val boardHost = FrameLayout(context).apply { layoutParams = matchWidth() }
 
     private val handoverPosition = overlayText(context, 17f, COLOR_TEXT_MUTED)
 
@@ -235,11 +224,6 @@ class TaskShellView(
         render(run, now)
     }
 
-    // The solved panel takes the quiet strip's place, as JS TaskShell's done state.
-    fun showSolved(panel: View) {
-        taskPanel.addView(panel, taskPanel.indexOfChild(quietRow))
-    }
-
     // As JS describeStart: the title, and the tasks under it for one or two.
     private fun startGate(): View {
         val start = TaskRun.start(tasks)
@@ -336,15 +320,7 @@ class TaskShellView(
         val result = run.solved(now, quietMs()) ?: return
         when (val advance = result.advance) {
             TaskRun.Advance.Done -> {
-                // As JS: a done run shows no Back, no quiet strip and no way out.
-                backButton.visibility = View.GONE
                 release()
-                boardDone = true
-                boardHost.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-                listOf(quietRow, quietState, quietHelp, wayOut, bannerSlot, offerSlot).forEach {
-                    it.visibility = View.GONE
-                }
-                listOf(quietSpoken, progressSpoken, wayOutSpoken).forEach { it.say(null) }
                 listener.onSolved()
                 return
             }

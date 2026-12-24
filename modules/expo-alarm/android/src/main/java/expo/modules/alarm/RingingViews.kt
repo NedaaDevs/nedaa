@@ -9,9 +9,11 @@ import android.graphics.Path
 import android.graphics.Typeface
 import android.os.Build
 import android.text.Editable
+import android.text.SpannableString
 import android.text.TextPaint
 import android.text.TextWatcher
 import android.text.format.DateFormat
+import android.text.style.LocaleSpan
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -19,9 +21,11 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextClock
 import android.widget.TextView
 import java.util.Date
+import java.util.Locale
 import kotlin.math.ceil
 
 // The ringing figures, as JS RINGING_TYPE, RINGING_HALO and TASK_ENTER_MS.
@@ -34,6 +38,7 @@ internal object RingingLook {
     const val LINE_SP = 18f
     const val HALO_SIZE_DP = 316
     const val HALO_RING_DP = 1.5f
+    const val HALO_INSET_DP = 12
     const val HALO_BREATH_MS = 2400L
     const val HALO_SCALE = 1.06f
     const val HALO_REST_OPACITY = 0.3f
@@ -43,11 +48,32 @@ internal object RingingLook {
     const val EDGE_DP = 1.5f
     const val CONTROL_RADIUS_DP = 12f
     const val CARD_RADIUS_DP = 16f
-    const val MARK_DP = 40
-    const val MARK_EDGE_DP = 2f
+    const val MARK_DP = 72
+    const val MARK_EDGE_DP = 3f
+    const val GREETING_SP = 38f
+    const val DONE_MIN_DP = 80
     const val FIGURE_12_HOUR = "h:mm"
     const val FIGURE_24_HOUR = "HH:mm"
     const val PERIOD = "a"
+}
+
+// The ringing column: the room it is given, at most the JS column's width.
+internal class RingingColumn(context: Context) : LinearLayout(context) {
+
+    init {
+        orientation = VERTICAL
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        // Measured on every layout, so an unfold or a turn keeps the cap.
+        if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            return
+        }
+        // Read now: an unfold can move the column to a screen of another density.
+        val width = RingingCard.widthPx(MeasureSpec.getSize(widthMeasureSpec), resources.displayMetrics.density)
+        super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), heightMeasureSpec)
+    }
 }
 
 internal fun accessibilityHeading(view: View) {
@@ -99,9 +125,10 @@ internal class RingingHalo(context: Context) : View(context) {
     }
 
     // The ring keeps its size where it fits, and room for its breath where not.
+    val diameter: Float
+        get() = minOf(minOf(width, height) / RingingLook.HALO_SCALE, context.dpf(RingingLook.HALO_SIZE_DP.toFloat()))
+
     override fun onDraw(canvas: Canvas) {
-        val room = minOf(width, height) / RingingLook.HALO_SCALE
-        val diameter = minOf(room, context.dpf(RingingLook.HALO_SIZE_DP.toFloat()))
         canvas.drawCircle(width / 2f, height / 2f, (diameter - paint.strokeWidth) / 2f, paint)
     }
 
@@ -137,6 +164,7 @@ internal class RingingHeaderView(
     private val context: Context,
     type: RingingScreen.Type,
     moment: RingingScreen.Moment?,
+    sideRoom: Int,
 ) {
 
     private val header = RingingScreen.header(type, hasMoment = moment != null)
@@ -214,10 +242,11 @@ internal class RingingHeaderView(
     val view: View = FrameLayout(context).apply {
         layoutParams = matchWidth()
         minimumHeight = context.dp(RingingLook.HALO_SIZE_DP)
+        // The ring may pass the column's edges, as in JS, so a narrow phone keeps its size.
         addView(halo, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT,
-        ))
+        ).apply { setMargins(-sideRoom, 0, -sideRoom, 0) })
         addView(heading)
     }
 
@@ -233,25 +262,38 @@ internal class RingingHeaderView(
         describe()
     }
 
-    // As JS adjustsFontSizeToFit: the figure shrinks to the room the period leaves.
+    // As JS adjustsFontSizeToFit: the figure shrinks to the room the ring and the period leave.
     private fun fitFigure() {
         // Measured, not read: a figure that fills the row leaves the period no width.
         val periodRoom = if (period.visibility == View.GONE) 0 else {
             ceil(period.paint.measureText(period.text.toString())).toInt() +
                 period.paddingLeft + period.paddingRight + context.dp(RingingLook.PERIOD_GAP_DP)
         }
-        val room = timeRow.width - timeRow.paddingLeft - timeRow.paddingRight - periodRoom
-        if (room <= 0) return
+        val row = timeRow.width - periodRoom
+        if (row <= 0) return
         val paint = TextPaint(figure.paint)
         val text = figure.text.toString()
         val metrics = context.resources.displayMetrics
         val sp = TextFit.sp(RingingLook.TIME_SP, RingingLook.TIME_MIN_SP) { size ->
             paint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size, metrics)
-            paint.measureText(text) <= room
+            val scale = paint.textSize / figure.textSize
+            paint.measureText(text) <= minOf(row.toFloat(), ringWidthAt(digitsBottom(scale)) - periodRoom)
         }
         val px = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, metrics)
         if (figure.textSize != px) figure.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
     }
+
+    // How far below the ring's centre the digits end, with the figure scaled.
+    private fun digitsBottom(scale: Float): Float {
+        val line = figure.height * scale
+        val row = maxOf(line, period.height.toFloat())
+        val baseline = (row - line) / 2 + figure.baseline * scale
+        val headingHeight = heading.height - timeRow.height + row
+        return timeRow.top + baseline - headingHeight / 2
+    }
+
+    private fun ringWidthAt(offset: Float): Float =
+        TextFit.chord(halo.diameter - 2 * context.dpf(RingingLook.HALO_INSET_DP.toFloat()), offset)
 
     // A TextClock ticks; the prayer's moment is drawn once with the same pattern and formatter.
     private fun timeText(format12: String, format24: String): TextView = shownMoment?.let { fixed ->
@@ -357,7 +399,7 @@ private class SolvedMark(context: Context) : View(context) {
         strokeWidth = context.dpf(RingingLook.MARK_EDGE_DP)
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
-        color = Color.parseColor(COLOR_TEXT)
+        color = Color.parseColor(COLOR_PRIMARY)
     }
 
     private val check = Path()
@@ -378,49 +420,88 @@ private class SolvedMark(context: Context) : View(context) {
     }
 }
 
-// After the last task: the alarm has stopped, and a way out, as JS SolvedPanel.
-internal class SolvedPanelView(private val context: Context, onClose: () -> Unit) {
+// After the last task: the alarm has stopped, the greeting JS AfterAlarm gives, and one large way out.
+internal class SolvedPageView(private val context: Context, type: RingingScreen.Type, onClose: () -> Unit) {
 
-    private val title = overlayText(context, RingingLook.PERIOD_SP, COLOR_TEXT).apply {
+    private val greeting = RingingStrings.greetingOf(type)
+
+    // The page's title, or a line over the greeting where there is one.
+    private val stopped = overlayText(
+        context,
+        if (greeting == null) RingingLook.GREETING_SP else RingingLook.LINE_SP,
+        if (greeting == null) COLOR_TEXT else COLOR_TEXT_MUTED,
+    ).apply {
         text = context.getString(R.string.overlay_solved_title)
-        gravity = Gravity.START or Gravity.CENTER_VERTICAL
         setTypeface(typeface, Typeface.BOLD)
         isFocusable = true
         accessibilityHeading(this)
-        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-            marginStart = context.dp(16)
+    }
+
+    private val message = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        setPadding(0, context.dp(24), 0, context.dp(24))
+        val mark = context.dp(RingingLook.MARK_DP)
+        addView(SolvedMark(context), LinearLayout.LayoutParams(mark, mark).apply { bottomMargin = context.dp(12) })
+        addView(stopped)
+        greeting?.let {
+            addView(below(28, RingingLook.GREETING_SP, COLOR_TEXT, it.title).apply {
+                setTypeface(typeface, Typeface.BOLD)
+                accessibilityHeading(this)
+            })
+            addView(below(4, 20f, COLOR_TEXT_MUTED, it.line))
+            addView(dhikrCard(it))
         }
     }
 
-    val view: View = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(context.dp(20), context.dp(20), context.dp(20), context.dp(20))
-        background = cardFill(context, COLOR_SURFACE, COLOR_HAIRLINE, RingingLook.EDGE_DP, dashed = false).apply {
-            cornerRadius = context.dpf(RingingLook.CARD_RADIUS_DP)
-        }
-        layoutParams = matchWidth().apply { topMargin = context.dp(16) }
-        addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = matchWidth()
-            addView(SolvedMark(context), LinearLayout.LayoutParams(context.dp(RingingLook.MARK_DP), context.dp(RingingLook.MARK_DP)))
-            addView(title)
-        })
+    val view: View = RingingColumn(context).apply {
+        layoutParams = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            Gravity.CENTER_HORIZONTAL,
+        )
+        setPadding(context.dp(24), context.dp(8), context.dp(24), context.dp(32))
+        // Only the message scrolls, so the way out stays in sight.
+        addView(ScrollView(context).apply {
+            isFillViewport = true
+            addView(message)
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         addView(overlayButton(
             context,
-            context.getString(R.string.overlay_close),
+            context.getString(R.string.overlay_done),
             COLOR_PRIMARY,
             COLOR_TEXT_ON_ACCENT,
         ).apply {
-            layoutParams = matchWidth().apply { topMargin = context.dp(16) }
+            textSize = 24f
+            setTypeface(typeface, Typeface.BOLD)
+            minHeight = context.dp(RingingLook.DONE_MIN_DP)
             stateListAnimator = pressScale(this)
             setOnClickListener { onClose() }
         })
     }
 
+    private fun below(gapDp: Int, sizeSp: Float, color: String, line: Int): TextView =
+        overlayText(context, sizeSp, color).apply {
+            text = context.getString(line)
+            layoutParams = matchWidth().apply { topMargin = context.dp(gapDp) }
+        }
+
+    private fun dhikrCard(greeting: RingingStrings.Greeting): View = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(context.dp(20), context.dp(20), context.dp(20), context.dp(20))
+        background = cardFill(context, COLOR_SURFACE, COLOR_HAIRLINE, RingingLook.EDGE_DP, dashed = false)
+        layoutParams = matchWidth().apply { topMargin = context.dp(32) }
+        addView(overlayText(context, 24f, COLOR_TEXT).apply {
+            // TalkBack picks its voice from the span, whatever the phone's language.
+            text = SpannableString(greeting.dhikr).apply { setSpan(LocaleSpan(Locale("ar")), 0, length, 0) }
+            setLineSpacing(0f, 1.2f)
+        })
+        addView(below(12, 15f, COLOR_TEXT_MUTED, greeting.meaning))
+    }
+
     // The solved board held the reader's focus, so focus moves to the title.
     fun shown() {
         fadeIn(view, RingingLook.ENTER_MS)
-        focusForReader(title)
+        focusForReader(stopped)
     }
 }

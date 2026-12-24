@@ -1,6 +1,7 @@
 package expo.modules.alarm
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 // Each ringing rule's locale key draws the resource ringing-strings.tsv names.
@@ -19,5 +20,21 @@ class RingingStringsTest {
             RingingScreen.SnoozePlace.entries.mapNotNull { place -> RingingStrings.of(place)?.let { place.key to it } }
         assertEquals(byKey.keys, drawn.map { it.first }.toSet())
         for ((key, id) in drawn) assertEquals(key, stringNamed(byKey.getValue(key)), id)
+    }
+
+    @Test
+    fun eachAlarmEndsOnTheGreetingItsRowNames() {
+        val rows = sharedTable("alarm-greeting.tsv")
+        assertEquals(RingingScreen.Type.entries.map { it.id }.toSet(), rows.map { it.first() }.toSet())
+        for ((type, title, line, meaning, dhikr) in rows) {
+            val greeting = RingingStrings.greetingOf(RingingScreen.typeOf(type))
+            if (title == FIXTURE_NONE) {
+                assertNull(type, greeting)
+                continue
+            }
+            checkNotNull(greeting) { type }
+            assertEquals(type, listOf(title, line, meaning).map(::stringNamed), listOf(greeting.title, greeting.line, greeting.meaning))
+            assertEquals(type, dhikr, greeting.dhikr)
+        }
     }
 }

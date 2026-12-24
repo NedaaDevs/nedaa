@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { ALARM_GREETING } from "@/constants/AlarmRinging";
+import { ScheduledAlarmType } from "@/enums/alarm";
 import {
   OVERLAY_BUNDLES,
   androidPlurals,
@@ -9,6 +11,7 @@ import {
   localeValue,
   pluralAsI18next,
 } from "@/test-helpers/overlayStrings";
+import { ringingTypeOf } from "@/utils/alarmRinging";
 
 // Each overlay string's RN key, and the names its %N$ arguments carry in order.
 const OVERLAY_TO_LOCALE: Record<string, { key: string; names: readonly string[] }> = {
@@ -31,7 +34,13 @@ const OVERLAY_TO_LOCALE: Record<string, { key: string; names: readonly string[] 
   overlay_ringing_snooze_used_up: { key: "alarm.ringing.snoozeUsedUp", names: [] },
   overlay_join: { key: "a11y.join", names: ["first", "second"] },
   overlay_solved_title: { key: "alarm.solved.title", names: [] },
-  overlay_close: { key: "common.close", names: [] },
+  overlay_done: { key: "alarm.guide.done", names: [] },
+  overlay_greeting_fajr: { key: "alarm.complete.fajr.title", names: [] },
+  overlay_greeting_fajr_line: { key: "alarm.complete.fajr.subtitle", names: [] },
+  overlay_greeting_friday: { key: "alarm.complete.friday.title", names: [] },
+  overlay_greeting_friday_line: { key: "alarm.complete.friday.subtitle", names: [] },
+  overlay_dhikr_fajr: { key: "alarm.complete.morningDhikr.translation", names: [] },
+  overlay_dhikr_friday: { key: "alarm.complete.fridayDhikr.translation", names: [] },
   overlay_quiet_button: { key: "alarm.quiet.button", names: [] },
   overlay_quiet_hint: { key: "a11y.alarm.quiet.buttonHint", names: [] },
   overlay_quiet_confirm_title: { key: "alarm.quiet.confirm.title", names: [] },
@@ -94,26 +103,42 @@ it.each(["values", "values-ar", "values-ms", "values-ur"])(
   }
 );
 
-// RingingStringsTest reads the same table: a ringing rule's key to its resource.
-const RINGING_STRINGS = join(
-  __dirname,
-  "..",
-  "..",
-  "..",
-  "modules",
-  "expo-alarm",
-  "fixtures",
-  "ringing-strings.tsv"
-);
+const FIXTURES = join(__dirname, "..", "..", "..", "modules", "expo-alarm", "fixtures");
 
-describe("ringing-strings.tsv", () => {
-  const rows = readFileSync(RINGING_STRINGS, "utf8")
+// RingingStringsTest reads the same tables.
+const table = (name: string): string[][] =>
+  readFileSync(join(FIXTURES, name), "utf8")
     .split("\n")
     .slice(1)
     .filter((line) => line.length > 0)
     .map((line) => line.split("\t"));
 
-  it.each(rows)("%s is drawn by %s, which says what RN says", (key, resource) => {
-    expect(OVERLAY_TO_LOCALE[resource]?.key).toBe(key);
+// A ringing rule's key to its resource.
+describe("ringing-strings.tsv", () => {
+  it.each(table("ringing-strings.tsv"))(
+    "%s is drawn by %s, which says what RN says",
+    (key, resource) => {
+      expect(OVERLAY_TO_LOCALE[resource]?.key).toBe(key);
+    }
+  );
+});
+
+describe("alarm-greeting.tsv", () => {
+  const rows = table("alarm-greeting.tsv");
+
+  it("has a row for each alarm type", () => {
+    expect(rows.map(([type]) => type).sort()).toEqual(Object.values(ScheduledAlarmType).sort());
+  });
+
+  it.each(rows)("the %s alarm ends on the greeting its row names", (type, ...cells) => {
+    const [title, line, meaning, dhikr] = cells;
+    const greeting = ALARM_GREETING[ringingTypeOf(type)];
+    const keyOf = (resource: string) => OVERLAY_TO_LOCALE[resource]?.key;
+
+    expect(greeting).toEqual(
+      title === "-"
+        ? null
+        : { title: keyOf(title), subtitle: keyOf(line), meaning: keyOf(meaning), dhikr }
+    );
   });
 });
