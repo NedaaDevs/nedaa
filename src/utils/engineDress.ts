@@ -57,6 +57,6 @@ export const MADINAH_KABIR_CROWN = 0.17;
  * sides, and how far it reaches above and below the middle of its header's box.
  * The engine draws one size on every page, while the box follows the printed
  * band, which is a third narrower on the first two pages. Measured on all 114
- * bands of engine 0.11.0; measure again when the engine changes.
+ * bands of engine 0.12.0; measure again when the engine changes.
  */
 export const BAND_ART = { page: 345, left: 5.3, right: 339.7, reach: 20.75 } as const;
