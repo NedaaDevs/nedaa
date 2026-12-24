@@ -24,7 +24,13 @@ import RingingGround from "@/components/alarm/RingingGround";
 import SolvedPanel from "@/components/alarm/challenges/SolvedPanel";
 import type { WakeTask } from "@/types/alarm";
 import { PRESENTATION } from "@/constants/Navigation";
-import { RINGING_PART, RINGING_TIME, RINGING_TYPE, SNOOZE_PLACE } from "@/constants/AlarmRinging";
+import {
+  RINGING_HALO,
+  RINGING_PART,
+  RINGING_TIME,
+  RINGING_TYPE,
+  SNOOZE_PLACE,
+} from "@/constants/AlarmRinging";
 import { COUNT_WIDEST } from "@/constants/Countdown";
 import { ScheduledAlarmType } from "@/enums/alarm";
 import { useAlarmStore } from "@/stores/alarm";
@@ -428,7 +434,11 @@ const RingingFace = ({
             textAlign="center">
             {name}
           </Text>
-          <HStack alignItems="baseline" justifyContent="center" gap="$inline">
+          <HStack
+            alignItems="baseline"
+            justifyContent="center"
+            gap="$inline"
+            maxWidth={RINGING_HALO.TIME_WIDTH}>
             <Text
               fontSize={RINGING_TYPE.TIME.fontSize}
               lineHeight={RINGING_TYPE.TIME.lineHeight}

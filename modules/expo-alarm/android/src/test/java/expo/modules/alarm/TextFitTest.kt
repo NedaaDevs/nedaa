@@ -40,4 +40,16 @@ class TextFitTest {
     fun aBoxWithNoHeightYetChecksOnlyTheWidth() {
         assertTrue(TextFit.fitsBox(width = 40f, lineHeight = 120f, roomWidth = 300, roomHeight = 0))
     }
+
+    @Test
+    fun aCircleIsWidestAtItsCentreAndNarrowsAwayFromIt() {
+        assertEquals(100f, TextFit.chord(diameter = 100f, offset = 0f), 0f)
+        assertEquals(80f, TextFit.chord(diameter = 100f, offset = 30f), 0.01f)
+        assertEquals(80f, TextFit.chord(diameter = 100f, offset = -30f), 0.01f)
+    }
+
+    @Test
+    fun aCircleHasNoWidthPastItsEdge() {
+        assertEquals(0f, TextFit.chord(diameter = 100f, offset = 60f), 0f)
+    }
 }

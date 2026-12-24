@@ -52,7 +52,11 @@ const DAY: DayPrayerTimes = {
 };
 
 const t = i18n.t.bind(i18n);
-const DHIKR = /اللهم بك أصبحنا/;
+const DHIKR = {
+  [ScheduledAlarmType.FAJR]: /اللهم بك أصبحنا/,
+  [ScheduledAlarmType.JUMMAH]: /صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا/,
+};
+const ANY_DHIKR = /اللهم بك أصبحنا|صَلِّ وَسَلِّمْ/;
 const STREAK = 12;
 const ALL_TYPES = Object.values(ScheduledAlarmType);
 
@@ -143,14 +147,18 @@ describe.each([AppLocale.EN, AppLocale.AR])("AlarmCompleteScreen in %s", (locale
     expect(screen.queryByText(new RegExp(String(STREAK)))).toBeNull();
   });
 
-  it("reads the morning dhikr itself to a screen reader, in an Arabic voice", async () => {
+  it.each([
+    [ScheduledAlarmType.FAJR, "alarm.complete.morningDhikr.translation"],
+    [ScheduledAlarmType.JUMMAH, "alarm.complete.fridayDhikr.translation"],
+  ] as const)("reads the %s dhikr itself, in an Arabic voice", async (type, meaning) => {
+    mockParams.alarmType = type;
     await renderWithTheme(<AlarmCompleteScreen />);
 
     // A label on a box around the words would replace them.
-    const dhikr = within(screen.getByTestId(RINGING_PART.SOLVED)).getByText(DHIKR);
+    const dhikr = within(screen.getByTestId(RINGING_PART.SOLVED)).getByText(DHIKR[type]);
     expect(dhikr.props.accessibilityLanguage).toBe(AppLocale.AR);
-    expect(screen.queryByLabelText(t("alarm.complete.morningDhikr.translation"))).toBeNull();
-    expect(screen.getByText(t("alarm.complete.morningDhikr.translation"))).toBeVisible();
+    expect(screen.queryByLabelText(t(meaning))).toBeNull();
+    expect(screen.getByText(t(meaning))).toBeVisible();
   });
 
   it.each(ALL_TYPES.filter((type) => type !== ScheduledAlarmType.JUMMAH))(
@@ -181,6 +189,7 @@ describe.each([AppLocale.EN, AppLocale.AR])("AlarmCompleteScreen in %s", (locale
 
     expect(screen.queryByText(t("alarm.complete.custom.title"))).toBeNull();
     expect(screen.queryByText(t("alarm.complete.custom.subtitle"))).toBeNull();
+    expect(screen.queryByText(ANY_DHIKR)).toBeNull();
   });
 
   it.each(ALL_TYPES)("encourages after the %s alarm", async (type) => {
@@ -259,7 +268,7 @@ describe.each([AppLocale.EN, AppLocale.AR])("AlarmCompleteScreen in %s", (locale
       mockParams.alarmType = type;
       await renderWithTheme(<AlarmCompleteScreen />);
 
-      expect(screen.queryByText(DHIKR)).toBeNull();
+      expect(screen.queryByText(DHIKR[ScheduledAlarmType.FAJR])).toBeNull();
     }
   );
 
@@ -268,7 +277,7 @@ describe.each([AppLocale.EN, AppLocale.AR])("AlarmCompleteScreen in %s", (locale
     await renderWithTheme(<AlarmCompleteScreen />);
 
     expect(screen.getByRole("header", { name: t("alarm.solved.title") })).toBeVisible();
-    expect(screen.queryByText(DHIKR)).toBeNull();
+    expect(screen.queryByText(ANY_DHIKR)).toBeNull();
   });
 
   it.each([

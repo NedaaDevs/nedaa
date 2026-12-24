@@ -49,7 +49,7 @@ class AlarmOverlayService : Service() {
         @Volatile
         private var quietRingId: String? = null
 
-        // The solved panel outlives the ring; a stopped ring leaves it up.
+        // The solved page outlives the ring; a stopped ring leaves it up.
         @Volatile
         var solvedShowing = false
             private set
@@ -78,14 +78,14 @@ class AlarmOverlayService : Service() {
             context.stopService(Intent(context, AlarmOverlayService::class.java))
         }
 
-        // The ring's end, which leaves a shown solved panel for its Close.
+        // The ring's end, which leaves a shown solved page for its Done.
         fun stopRinging(context: Context) {
             if (!solvedShowing) stop(context)
         }
     }
 
     private var windowManager: WindowManager? = null
-    private var overlayView: View? = null
+    private var overlayView: FrameLayout? = null
 
     private var alarmId: String = ""
     private var alarmType: String = ""
@@ -173,7 +173,7 @@ class AlarmOverlayService : Service() {
             return START_NOT_STICKY
         }
         lastStartId = startId
-        // A new ring replaces a shown solved panel.
+        // A new ring replaces a shown solved page.
         if (solvedShowing) closeSolved(stopService = false)
         // A second start keeps the shell showing and its progress; the ringing alarm's notice stays.
         if (taskShell != null) {
@@ -304,26 +304,16 @@ class AlarmOverlayService : Service() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding((24 * dp).toInt(), (48 * dp).toInt(), (24 * dp).toInt(), (48 * dp).toInt())
+            clipChildren = false
+            clipToPadding = false
         }
 
         // Card container, held to the JS column's width on a wide or unfolded screen.
-        val card = object : LinearLayout(this@AlarmOverlayService) {
-            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                // Measured on every layout, so an unfold or a turn keeps the cap.
-                if (View.MeasureSpec.getMode(widthMeasureSpec) == View.MeasureSpec.UNSPECIFIED) {
-                    super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-                    return
-                }
-                // Read now: an unfold can move the card to a screen of another density.
-                val density = resources.displayMetrics.density
-                val width = RingingCard.widthPx(View.MeasureSpec.getSize(widthMeasureSpec), density)
-                val exact = View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY)
-                super.onMeasure(exact, heightMeasureSpec)
-            }
-        }.apply {
-            orientation = LinearLayout.VERTICAL
+        val card = RingingColumn(this).apply {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding((28 * dp).toInt(), (32 * dp).toInt(), (28 * dp).toInt(), (32 * dp).toInt())
+            clipChildren = false
+            clipToPadding = false
             val params = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -333,7 +323,8 @@ class AlarmOverlayService : Service() {
 
         // Read from the row, so a snooze, a redelivered start or a restart shows the same time.
         val moment = AlarmDatabase.getInstance(this).getAlarm(alarmId)?.moment
-        header = RingingHeaderView(this, RingingScreen.typeOf(alarmType), moment).also { card.addView(it.view) }
+        val sideRoom = rootLayout.paddingLeft + card.paddingLeft
+        header = RingingHeaderView(this, RingingScreen.typeOf(alarmType), moment, sideRoom).also { card.addView(it.view) }
 
         if (NativeBoards.runsShell(stack)) {
             ringBannerSlot = quietSlot(this).also { card.addView(it) }
@@ -355,13 +346,15 @@ class AlarmOverlayService : Service() {
         // Scrolls when the card is taller than the screen; centred when it fits.
         val scroller = ScrollView(this).apply {
             isFillViewport = true
-            background = RingingGroundDrawable(brightness, dp)
             addView(
                 rootLayout,
                 FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT),
             )
         }
-        overlayView = scroller
+        overlayView = FrameLayout(this).apply {
+            background = RingingGroundDrawable(brightness, dp)
+            addView(scroller)
+        }
 
         val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -508,7 +501,7 @@ class AlarmOverlayService : Service() {
         AlarmScheduler(this).cancelAlarm(alarmId)
 
         val solved = outcome == AlarmDatabase.OUTCOME_SOLVED
-        // Set before the ring stops, so AlarmService leaves the panel up.
+        // Set before the ring stops, so AlarmService leaves the page up.
         if (solved && RingingScreen.solvedShowsPanel(stack)) {
             solvedShowing = true
             isRunning = false
@@ -548,18 +541,18 @@ class AlarmOverlayService : Service() {
         }
     }
 
-    // As JS: the panel stands where the task was, and the screen may sleep.
+    // The page takes the window from the task, and the screen may sleep.
     private fun showSolved() {
-        val panel = SolvedPanelView(this) { closeSolved(stopService = true) }
-        header?.hide()
-        snoozeSlot?.visibility = View.GONE
-        // Only a ring with a task shows the panel, so the shell is there.
-        taskShell?.showSolved(panel.view)
+        val page = SolvedPageView(this, RingingScreen.typeOf(alarmType)) { closeSolved(stopService = true) }
+        overlayView?.apply {
+            removeAllViews()
+            addView(page.view)
+        }
         updateWindow { it.flags = it.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON.inv() }
-        panel.shown()
+        page.shown()
     }
 
-    // Ends the panel; a new ring keeps the service and draws afresh.
+    // Ends the page; a new ring keeps the service and draws afresh.
     private fun closeSolved(stopService: Boolean) {
         solvedShowing = false
         removeOverlay()

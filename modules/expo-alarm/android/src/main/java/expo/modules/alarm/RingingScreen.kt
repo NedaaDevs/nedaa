@@ -104,6 +104,6 @@ object RingingScreen {
         else -> SnoozePlace.OFF
     }
 
-    // As JS, a ring with a task ends on the solved panel; one with none just ends.
+    // As JS, a ring with a task ends on its own page; one with none just ends.
     fun solvedShowsPanel(tasks: List<WakeTasks.Task>): Boolean = tasks.isNotEmpty()
 }

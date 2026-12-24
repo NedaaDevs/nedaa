@@ -169,7 +169,7 @@
     <string name="overlay_sentences">%1$s. %2$s</string>
     <string name="overlay_list_separator">", "</string>
 
-    <!-- Overlay - Ringing screen and solved panel -->
+    <!-- Overlay - Ringing screen and solved page -->
     <string name="overlay_ringing_prayer_alarm">Prayer alarm</string>
     <string name="overlay_ringing_jumuah">Jumu\'ah</string>
     <string name="overlay_ringing_fajr_alarm">Fajr Alarm</string>
@@ -183,7 +183,13 @@
     <string name="overlay_ringing_snooze_used_up">No snoozes left for this alarm.</string>
     <string name="overlay_join">%1$s, %2$s</string>
     <string name="overlay_solved_title">Alarm stopped</string>
-    <string name="overlay_close">Close</string>
+    <string name="overlay_done">Done</string>
+    <string name="overlay_greeting_fajr">Good Morning!</string>
+    <string name="overlay_greeting_fajr_line">You\'re awake for Fajr prayer</string>
+    <string name="overlay_greeting_friday">Time for Jumu\'ah</string>
+    <string name="overlay_greeting_friday_line">Don\'t forget to read Surah Al-Kahf</string>
+    <string name="overlay_dhikr_fajr">O Allah, by You we enter the morning and by You we enter the evening; by You we live and by You we die, and to You is the resurrection.</string>
+    <string name="overlay_dhikr_friday">O Allah, send prayers and peace upon our Prophet Muhammad.</string>
     <plurals name="overlay_ringing_snooze">
         <item quantity="one">Snooze %d minute</item>
         <item quantity="other">Snooze %d minutes</item>

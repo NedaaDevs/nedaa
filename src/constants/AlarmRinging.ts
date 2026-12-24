@@ -1,3 +1,5 @@
+import { ScheduledAlarmType } from "@/enums/alarm";
+
 /** Ringing type at the Default text size; the app text scale multiplies it. */
 export const RINGING_TYPE = {
   NAME: { fontSize: 44, lineHeight: 60 },
@@ -6,9 +8,10 @@ export const RINGING_TYPE = {
   COUNT: { fontSize: 72, lineHeight: 84 },
 } as const;
 
-/** The ring behind the time: its size, line and breath. */
+/** The ring behind the time: its size, the time's room inside it, line and breath. */
 export const RINGING_HALO = {
   SIZE: 316,
+  TIME_WIDTH: 244,
   RING: 1.5,
   BREATH_MS: 2400,
   SCALE: 1.06,
@@ -49,3 +52,29 @@ export const SNOOZE_PLACE = {
   OFF: "alarm.ringing.snoozeOff",
 } as const;
 export type SnoozePlace = (typeof SNOOZE_PLACE)[keyof typeof SNOOZE_PLACE];
+
+export type AlarmGreeting = Readonly<{
+  title: string;
+  subtitle: string;
+  /** Said in Arabic in every locale, with its meaning below. */
+  dhikr: string;
+  meaning: string;
+}>;
+
+// RingingStrings.kt holds this table's twin, pinned by alarm-greeting.tsv.
+/** The greeting after each prayer alarm; a custom alarm has none. */
+export const ALARM_GREETING: Record<ScheduledAlarmType, AlarmGreeting | null> = {
+  [ScheduledAlarmType.FAJR]: {
+    title: "alarm.complete.fajr.title",
+    subtitle: "alarm.complete.fajr.subtitle",
+    dhikr: "اللهم بك أصبحنا وبك أمسينا وبك نحيا وبك نموت وإليك النشور",
+    meaning: "alarm.complete.morningDhikr.translation",
+  },
+  [ScheduledAlarmType.JUMMAH]: {
+    title: "alarm.complete.friday.title",
+    subtitle: "alarm.complete.friday.subtitle",
+    dhikr: "اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ",
+    meaning: "alarm.complete.fridayDhikr.translation",
+  },
+  [ScheduledAlarmType.CUSTOM]: null,
+};

@@ -10,7 +10,7 @@ import { RingingColumn } from "@/components/alarm/RingingColumn";
 import RingingGround from "@/components/alarm/RingingGround";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
-import { RINGING_PART } from "@/constants/AlarmRinging";
+import { ALARM_GREETING, RINGING_PART, type AlarmGreeting } from "@/constants/AlarmRinging";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { PRESENTATION } from "@/constants/Navigation";
 import { OTHER_TIMING } from "@/constants/Prayer";
@@ -20,12 +20,10 @@ import { AppLocale } from "@/enums/app";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { carriedPrayerMoment, ringingTypeOf } from "@/utils/alarmRinging";
 
-/** A dhikr from the hadith: said in Arabic in every locale, with its meaning below. */
-const MORNING_DHIKR_AR = "اللهم بك أصبحنا وبك أمسينا وبك نحيا وبك نموت وإليك النشور";
 const DHIKR_TYPE = { fontSize: 20, lineHeight: 34 };
 
-/** The morning dhikr: one muted block, so the panel keeps one message. */
-const MorningDhikr = () => {
+/** The alarm's dhikr: one muted block, so the panel keeps one message. */
+const AlarmDhikr = ({ dhikr, meaning }: Pick<AlarmGreeting, "dhikr" | "meaning">) => {
   const { t } = useTranslation();
   return (
     <VStack gap="$tight">
@@ -35,28 +33,13 @@ const MorningDhikr = () => {
         fontWeight="400"
         color="$muted"
         textAlign="center">
-        {MORNING_DHIKR_AR}
+        {dhikr}
       </DhikrWord>
       <Text size="sm" color="$muted" textAlign="center">
-        {t("alarm.complete.morningDhikr.translation")}
+        {t(meaning)}
       </Text>
     </VStack>
   );
-};
-
-type Greeting = { title: string; subtitle: string };
-
-/** The greeting after each prayer alarm; a custom alarm has none. */
-const GREETING: Record<ScheduledAlarmType, Greeting | null> = {
-  [ScheduledAlarmType.FAJR]: {
-    title: "alarm.complete.fajr.title",
-    subtitle: "alarm.complete.fajr.subtitle",
-  },
-  [ScheduledAlarmType.JUMMAH]: {
-    title: "alarm.complete.friday.title",
-    subtitle: "alarm.complete.friday.subtitle",
-  },
-  [ScheduledAlarmType.CUSTOM]: null,
 };
 
 const MINUTE_MS = 60_000;
@@ -71,7 +54,7 @@ const minutesUntil = (sunrise: string | undefined, from: number): number | null 
 /** The greeting, then what follows the alarm, in the panel's two voices. */
 const AfterAlarm = ({ type }: { type: ScheduledAlarmType }) => {
   const { t } = useTranslation();
-  const greeting = GREETING[type];
+  const greeting = ALARM_GREETING[type];
   const isFajr = type === ScheduledAlarmType.FAJR;
   // The line is a note of the moment the page opened; the day's times may load after it.
   const [openedAt] = useState(() => Date.now());
@@ -95,7 +78,7 @@ const AfterAlarm = ({ type }: { type: ScheduledAlarmType }) => {
           </Text>
         </VStack>
       ) : null}
-      {isFajr ? <MorningDhikr /> : null}
+      {greeting ? <AlarmDhikr {...greeting} /> : null}
       <VStack gap="$tight">
         {sunriseMinutes !== null ? (
           <Text testID={RINGING_PART.SUNRISE} size="sm" color="$muted" textAlign="center">
