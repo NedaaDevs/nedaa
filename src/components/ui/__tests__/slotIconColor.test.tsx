@@ -3,7 +3,6 @@ import { screen } from "@testing-library/react-native";
 
 import config from "../../../../tamagui.config";
 import { ActionsheetIcon } from "@/components/ui/actionsheet";
-import { FabIcon } from "@/components/ui/fab";
 import { renderWithTheme } from "@/test-helpers/theme";
 
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
@@ -23,16 +22,6 @@ describe("Slot icon colour", () => {
     ["nothing", undefined, LIGHT.typography.val],
   ])("resolves an action sheet icon given %s", async (_, color, expected) => {
     await renderWithTheme(<ActionsheetIcon as={Glyph} color={color} />);
-
-    expect(screen.getByTestId(GLYPH)).toHaveTextContent(expected);
-  });
-
-  it.each([
-    ["a token", "$accentPrimary", LIGHT.accentPrimary.val],
-    ["a raw colour", RAW, RAW],
-    ["nothing", undefined, LIGHT.accent.val],
-  ])("resolves a floating button icon given %s", async (_, color, expected) => {
-    await renderWithTheme(<FabIcon as={Glyph} color={color} />);
 
     expect(screen.getByTestId(GLYPH)).toHaveTextContent(expected);
   });

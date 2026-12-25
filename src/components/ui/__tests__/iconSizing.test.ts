@@ -8,7 +8,6 @@ const source = (name: string) => readFileSync(join(__dirname, `../${name}/index.
 /** Each primitive's icon ramp, as step names rather than pixels. */
 const RAMPS = {
   button: { xs: "xs", sm: "sm", md: "md", lg: "md", xl: "lg" },
-  fab: { sm: "md", md: "lg", lg: "xl" },
   badge: { sm: "2xs", md: "xs", lg: "sm" },
 } as const;
 

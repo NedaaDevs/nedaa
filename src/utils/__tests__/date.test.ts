@@ -3,7 +3,6 @@ import {
   clockPeriod,
   dateToInt,
   formatPrayerTime,
-  getThreeDayDateRange,
   getTimezoneMonth,
   getTimezoneYear,
   timeZonedNow,
@@ -28,7 +27,6 @@ describe("the day the prayer data is read for", () => {
   it("follows the device clock", () => {
     expect(getTimezoneYear(TIMEZONE)).toBe(2026);
     expect(getTimezoneMonth(TIMEZONE)).toBe(9);
-    expect(getThreeDayDateRange(TIMEZONE).today).toBe(20260923);
   });
 
   // The times on screen must belong to the day the screenshot clock shows.
@@ -38,11 +36,6 @@ describe("the day the prayer data is read for", () => {
     expect(dateToInt(timeZonedNow(TIMEZONE))).toBe(20260513);
     expect(getTimezoneYear(TIMEZONE)).toBe(2026);
     expect(getTimezoneMonth(TIMEZONE)).toBe(5);
-    expect(getThreeDayDateRange(TIMEZONE)).toEqual({
-      yesterday: 20260512,
-      today: 20260513,
-      tomorrow: 20260514,
-    });
   });
 });
 

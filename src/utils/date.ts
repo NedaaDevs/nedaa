@@ -1,4 +1,4 @@
-import { addDays, format, parse, parseISO, subDays } from "date-fns";
+import { format, parse, parseISO } from "date-fns";
 import { formatInTimeZone, toZonedTime } from "date-fns-tz";
 import { ar, enUS, ms } from "date-fns/locale";
 
@@ -8,12 +8,6 @@ import { screenshotNow } from "@/screenshot-mode/clock";
 
 export type { HijriDate } from "hijri-native";
 export * as HijriNative from "hijri-native";
-
-type DateRange = {
-  yesterday: number;
-  today: number;
-  tomorrow: number;
-};
 
 /** The device time, or the pinned moment in a screenshot build. */
 export const currentTime = (): Date => screenshotNow() ?? new Date();
@@ -77,19 +71,6 @@ export const dateToInt = (date: string | Date): number => {
   // If it's a string, parse it with appropriate format
   const parsedDate = parse(date, "yyyy-MM-dd", new Date());
   return parseInt(format(parsedDate, "yyyyMMdd"), 10);
-};
-
-/**
- * Get three consecutive days (yesterday, today, tomorrow) as integers in YYYYMMDD format
- */
-export const getThreeDayDateRange = (timezone: string): DateRange => {
-  const now = toZonedTime(currentTime(), timezone);
-
-  return {
-    yesterday: dateToInt(subDays(now, 1)),
-    today: parseInt(format(now, "yyyyMMdd"), 10),
-    tomorrow: dateToInt(addDays(now, 1)),
-  };
 };
 
 /**

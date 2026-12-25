@@ -29,13 +29,6 @@ export const ayahAfter = (ref: AyahRef, ayahsIn: AyahsIn): AyahRef | null => {
   return exists(next, ayahsIn) ? next : null;
 };
 
-/** The ayah before this one in reading order, or null before the first. */
-export const ayahBefore = (ref: AyahRef, ayahsIn: AyahsIn): AyahRef | null => {
-  if (ref.ayah > 1) return { surah: ref.surah, ayah: ref.ayah - 1 };
-  const last = ayahsIn(ref.surah - 1);
-  return last > 0 ? { surah: ref.surah - 1, ayah: last } : null;
-};
-
 /** Whether `a` comes after `b` in reading order. */
 export const isAfter = (a: AyahRef, b: AyahRef): boolean =>
   a.surah > b.surah || (a.surah === b.surah && a.ayah > b.ayah);
