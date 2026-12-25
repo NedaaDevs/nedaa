@@ -6,7 +6,6 @@ import { REPO_ROOT, walkFiles } from "@/test-helpers/routeTree";
 /**
  * A face name written into a component picks a script, not a weight, so Arabic
  * text under a Latin face falls to an OS substitute with no error.
- * `useFontFamily(weight)` resolves the face from the locale instead.
  */
 const FACE_LITERAL = /["'](IBMPlexSans(?:Arabic)?-(?:Regular|Medium|SemiBold|Bold))["']/g;
 
