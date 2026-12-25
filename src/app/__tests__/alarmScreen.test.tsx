@@ -737,7 +737,7 @@ describe("AlarmTriggeredScreen", () => {
       const prayer = t("prayerTimes.jumuah");
       expect(screen.getByText(t("alarm.solved.began", { prayer, time: "١٢:١٠ م" }))).toBeVisible();
 
-      await user.press(screen.getByRole("button", { name: t("common.close") }));
+      await user.press(screen.getByRole("button", { name: t("alarm.guide.done") }));
       expect(mockScreen.handleClose).toHaveBeenCalledTimes(1);
     });
 
