@@ -12,7 +12,6 @@ export const QADA_ENTRY_STATUS = {
   COMPLETED: "completed",
   DELETED: "deleted",
 } as const;
-export type QadaEntryStatus = (typeof QADA_ENTRY_STATUS)[keyof typeof QADA_ENTRY_STATUS];
 
 /** Days a new batch can hold. */
 export const QADA_BATCH_DAYS = { MIN: 1, MAX: 999 } as const;

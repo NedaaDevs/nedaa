@@ -70,15 +70,6 @@ export type ReciterManifest = {
   sessions?: Record<string, SessionFileEntry>;
 };
 
-// Queue item for the player engine — simplified
-export type QueueItem = {
-  athkarId: string;
-  thikrId: string;
-  totalRepeats: number;
-  audioFile: AudioFileEntry | null;
-  localPath: string | null;
-};
-
 // State
 export type AthkarAudioState = {
   // Settings (persisted)

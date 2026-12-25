@@ -151,5 +151,3 @@ export const DHIKR_TASK_ROWS = [
     others: ["سَعَادَةٍ", "مَوَدَّةٍ", "عَافِيَةٍ"],
   },
 ] as const satisfies readonly DhikrTaskRowShape[];
-
-export type DhikrTaskRow = (typeof DHIKR_TASK_ROWS)[number];

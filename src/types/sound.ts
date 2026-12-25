@@ -47,12 +47,6 @@ export type ExtractSoundKeys<
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export type NotificationSoundKey<T extends NotificationType> = string;
 
-export type SoundMapping = Record<string, string>;
-
-export type NotificationSoundMappings = {
-  [K in NotificationType]: SoundMapping;
-};
-
 export type SoundResolver = {
   getNotificationSoundName(soundKey: string): string | null;
   getPlatformExtension(): string;

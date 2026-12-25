@@ -171,4 +171,3 @@ export const Card = withStaticProperties(RestingCard, {
 });
 
 export type CardProps = GetProps<typeof CardFrame>;
-export type CardPressableProps = GetProps<typeof CardPressableFrame>;

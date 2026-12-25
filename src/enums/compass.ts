@@ -65,8 +65,6 @@ export const QiblaGuidanceKind = {
   CLOSE: "close",
 } as const;
 
-export type QiblaGuidanceKindValue = (typeof QiblaGuidanceKind)[keyof typeof QiblaGuidanceKind];
-
 /** A physical side: right is clockwise in every language. */
 export const QiblaTurnSide = {
   LEFT: "left",
@@ -83,8 +81,6 @@ export const QiblaTrustLevel = {
   CALIBRATE: "calibrate",
 } as const;
 
-export type QiblaTrustLevelValue = (typeof QiblaTrustLevel)[keyof typeof QiblaTrustLevel];
-
 /** The hint laid over a dimmed dial while the reading cannot be used. */
 export const CompassOverlayVariant = { CALIBRATE: "calibrate", HOLD_FLAT: "holdFlat" } as const;
 export type CompassOverlayVariantValue =
@@ -92,8 +88,6 @@ export type CompassOverlayVariantValue =
 
 /** What a heading sample plays: a movement tick or the one lock-in pulse. */
 export const QiblaHapticEventKind = { TICK: "tick", LOCK: "lock" } as const;
-export type QiblaHapticEventKindValue =
-  (typeof QiblaHapticEventKind)[keyof typeof QiblaHapticEventKind];
 
 /** How firm a movement tick is: firmer as the heading nears the Qibla. */
 export const QiblaTickLevel = { FAR: "far", NEAR: "near", CLOSE: "close" } as const;

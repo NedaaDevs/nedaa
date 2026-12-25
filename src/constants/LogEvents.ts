@@ -52,7 +52,6 @@ export const LAUNCH_KIND = {
   FOREGROUND: "foreground",
   BACKGROUND: "background",
 } as const;
-export type LaunchKind = (typeof LAUNCH_KIND)[keyof typeof LAUNCH_KIND];
 
 /** How the native reads of a launch's opener ended. */
 export const LAUNCH_READ = {
@@ -90,7 +89,6 @@ export type AppSetupStep = (typeof APP_SETUP_STEP)[keyof typeof APP_SETUP_STEP];
 
 /** Every launch step, the value of `launch.setup_failed`'s `step` field. */
 export const SETUP_STEP = { ...HOOK_SETUP_STEP, ...APP_SETUP_STEP } as const;
-export type SetupStep = (typeof SETUP_STEP)[keyof typeof SETUP_STEP];
 
 export const LOG_EVENT = {
   ...BACKGROUND_TASK_LOG_EVENT,

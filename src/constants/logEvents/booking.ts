@@ -87,7 +87,6 @@ export const LISTENER_STEP = {
   RECEIVE: "receive",
   CLEANUP: "cleanup",
 } as const;
-export type ListenerStep = (typeof LISTENER_STEP)[keyof typeof LISTENER_STEP];
 
 export const BOOKING_LOG_EVENT = {
   /** One per run: `cut` is what the iOS limit left out, `fired` what fired. */

@@ -29,11 +29,6 @@ export type PrayerTimesResponse = {
   applied?: unknown;
 };
 
-export type PrayerTimesParams = {
-  lat: number;
-  lng: number;
-};
-
 export type PrayerName = PrayerId;
 
 export type { OtherTimingName };

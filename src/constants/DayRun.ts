@@ -21,8 +21,6 @@ export const DAY_RUN_PACE = {
   EQUAL_PHASES: "equalPhases",
 } as const;
 
-export type DayRunPace = (typeof DAY_RUN_PACE)[keyof typeof DAY_RUN_PACE];
-
 /** How far before Fajr a run starts. */
 export const DAY_RUN_MARGIN_MS = 30 * 60_000;
 

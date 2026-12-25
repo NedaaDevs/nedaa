@@ -9,7 +9,5 @@ export type FoldAxis = (typeof FOLD_AXIS)[keyof typeof FOLD_AXIS];
  */
 export const FOLD_STATE = { NONE: "none", FLAT: "flat", HALF_OPEN: "halfOpen" } as const;
 
-export type FoldState = (typeof FOLD_STATE)[keyof typeof FOLD_STATE];
-
 /** react-native-reserved-regions' region kinds: a division is a fold, an occlusion a camera or cut-out. */
 export const REGION_KIND = { DIVISION: "division", OCCLUSION: "occlusion" } as const;

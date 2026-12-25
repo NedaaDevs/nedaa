@@ -94,8 +94,6 @@ export const UMRAH_TABLE_ROW = {
   REST: "rest",
 } as const;
 
-export type UmrahTableRow = (typeof UMRAH_TABLE_ROW)[keyof typeof UMRAH_TABLE_ROW];
-
 /** The two times of a rite a correction can move. */
 export const UMRAH_TIME_EDGE = {
   START: "start",

@@ -9,11 +9,7 @@ import type {
 import { IqamaSoundKey, PrayerSoundKey, PreAthanSoundKey, QadaSoundKey } from "@/constants/sounds";
 
 // Enums
-import {
-  type AudioStream,
-  LocalPermissionStatus,
-  type SchedulingSkipReasonValue,
-} from "@/enums/notifications";
+import { type AudioStream, type SchedulingSkipReasonValue } from "@/enums/notifications";
 
 // Types
 import type { NotificationSoundKey } from "@/types/sound";
@@ -36,11 +32,6 @@ export type QadaNotificationConfig = {
   enabled: boolean;
   sound: QadaSoundKey | typeof SYSTEM_SOUND;
   vibration: boolean;
-};
-
-export type NotificationPermissionsState = {
-  status: LocalPermissionStatus;
-  canRequestAgain: boolean;
 };
 
 // `skipReason` marks an expected no-op (nothing to schedule); `error` marks a

@@ -68,19 +68,9 @@ type Schools = AlAdhan["schools"];
 export type AladhanMadhabId = Schools[number]["id"];
 
 /**
- * Full school object containing ID and name information
- */
-export type AladhanSchool = Schools[number];
-
-/**
  * Midnight calculation mode types
  */
 type MidnightModes = AlAdhan["midnightModes"];
-
-/**
- * Midnight calculation mode types
- */
-type Shafaqs = AlAdhan["shafaqs"];
 
 /**
  * ID of the midnight calculation mode
@@ -88,19 +78,6 @@ type Shafaqs = AlAdhan["shafaqs"];
  * - 1: Jafari (mid-point between sunset and Fajr)
  */
 export type AladhanMidnightModeId = MidnightModes[number]["id"];
-
-/**
- * Full midnight mode object containing ID and name information
- */
-export type AladhanMidnightMode = MidnightModes[number];
-
-/**
- * Which Shafaq to use if the 'method' query parameter is 'Moonsighting Commitee Worldwide(15)'. Acceptable options are
- * 'general',
- * 'ahmer',
- * 'abyad'
- */
-export type AladhanShafaq = Shafaqs[number]["id"];
 
 /**
  * Latitude adjustment method types for high latitude locations
@@ -114,11 +91,6 @@ type LatitudeAdjustments = AlAdhan["latitudeAdjustmentMethods"];
  * - 3: Angle-Based - Uses the angle-based method even during the abnormal period
  */
 export type AladhanLatitudeAdjustmentId = LatitudeAdjustments[number]["id"];
-
-/**
- * Full latitude adjustment object containing ID and name information
- */
-export type AladhanLatitudeAdjustment = LatitudeAdjustments[number];
 
 /**
  * Prayer times that can be tuned
@@ -206,8 +178,3 @@ export type AladhanApiParams = {
   month?: number;
   options?: AladhanApiOptions;
 };
-
-/**
- * Provider defaults
- */
-export type AladhanDefaults = typeof PRAYER_TIME_PROVIDERS.ALADHAN.defaults;
