@@ -520,6 +520,7 @@
   "alarm.report.noSound": "No sound played",
   "alarm.report.other": "Something else",
   "alarm.report.wrongTime": "Rang at the wrong time",
+  "alarm.ringing.fajrCall": "Prayer is better than sleep",
   "alarm.ringing.prayerAlarm": "Prayer alarm",
   "alarm.ringing.snooze_one": "Snooze {{count}} minute",
   "alarm.ringing.snooze_other": "Snooze {{count}} minutes",

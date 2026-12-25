@@ -3,43 +3,22 @@ import { useLocalSearchParams, Stack, router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import DhikrWord from "@/components/alarm/challenges/DhikrWord";
+import ArabicSaying from "@/components/alarm/ArabicSaying";
 import SolvedPanel, { SolvedClose } from "@/components/alarm/challenges/SolvedPanel";
 import { RingingParts } from "@/components/alarm/RingingColumn";
 import RingingGround from "@/components/alarm/RingingGround";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
-import { ALARM_GREETING, RINGING_PART, type AlarmGreeting } from "@/constants/AlarmRinging";
+import { ALARM_GREETING, RINGING_PART } from "@/constants/AlarmRinging";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { PRESENTATION } from "@/constants/Navigation";
 import { OTHER_TIMING } from "@/constants/Prayer";
 import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
 import { ScheduledAlarmType } from "@/enums/alarm";
-import { AppLocale } from "@/enums/app";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { carriedPrayerMoment, ringingTypeOf } from "@/utils/alarmRinging";
 
 const DHIKR_TYPE = { fontSize: 20, lineHeight: 34 };
-
-/** The alarm's dhikr: one muted block, so the panel keeps one message. */
-const AlarmDhikr = ({ dhikr, meaning }: Pick<AlarmGreeting, "dhikr" | "meaning">) => {
-  const { t } = useTranslation();
-  return (
-    <VStack gap="$tight">
-      <DhikrWord
-        type={DHIKR_TYPE}
-        accessibilityLanguage={AppLocale.AR}
-        fontWeight="400"
-        color="$muted"
-        textAlign="center">
-        {dhikr}
-      </DhikrWord>
-      <Text size="sm" color="$muted" textAlign="center">
-        {t(meaning)}
-      </Text>
-    </VStack>
-  );
-};
 
 const MINUTE_MS = 60_000;
 
@@ -77,7 +56,17 @@ const AfterAlarm = ({ type }: { type: ScheduledAlarmType }) => {
           </Text>
         </VStack>
       ) : null}
-      {greeting ? <AlarmDhikr {...greeting} /> : null}
+      {/* One muted block, so the panel keeps one message. */}
+      {greeting ? (
+        <ArabicSaying
+          words={greeting.dhikr}
+          meaning={greeting.meaning}
+          type={DHIKR_TYPE}
+          meaningSize="sm"
+          color="$muted"
+          fontWeight="400"
+        />
+      ) : null}
       <VStack gap="$tight">
         {sunriseMinutes !== null ? (
           <Text testID={RINGING_PART.SUNRISE} size="sm" color="$muted" textAlign="center">

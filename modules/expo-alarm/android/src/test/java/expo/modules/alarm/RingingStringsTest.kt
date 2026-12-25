@@ -23,6 +23,22 @@ class RingingStringsTest {
     }
 
     @Test
+    fun eachAlarmRingsWithTheCallItsRowNames() {
+        val rows = sharedTable("ringing-call.tsv")
+        assertEquals(RingingScreen.Type.entries.map { it.id }.toSet(), rows.map { it.first() }.toSet())
+        for ((type, words, meaning) in rows) {
+            val call = RingingStrings.callOf(RingingScreen.typeOf(type))
+            if (words == FIXTURE_NONE) {
+                assertNull(type, call)
+                continue
+            }
+            checkNotNull(call) { type }
+            assertEquals(type, words, call.words)
+            assertEquals(type, stringNamed(meaning), call.meaning)
+        }
+    }
+
+    @Test
     fun eachAlarmEndsOnTheGreetingItsRowNames() {
         val rows = sharedTable("alarm-greeting.tsv")
         assertEquals(RingingScreen.Type.entries.map { it.id }.toSet(), rows.map { it.first() }.toSet())

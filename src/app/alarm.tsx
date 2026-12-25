@@ -15,6 +15,7 @@ import { useAlarmPrayer } from "@/hooks/useAlarmPrayer";
 import { useClockTime } from "@/hooks/useClockTime";
 import { useMinuteClock } from "@/hooks/useMinuteClock";
 import { useQuietOffer } from "@/hooks/useQuietOffer";
+import ArabicSaying from "@/components/alarm/ArabicSaying";
 import { TaskShell, TaskStart } from "@/components/alarm/challenges";
 import EmergencyQuiet from "@/components/alarm/challenges/EmergencyQuiet";
 import QuietBanner, { QuietStatus } from "@/components/alarm/challenges/QuietBanner";
@@ -25,6 +26,7 @@ import SolvedPanel from "@/components/alarm/challenges/SolvedPanel";
 import type { WakeTask } from "@/types/alarm";
 import { PRESENTATION } from "@/constants/Navigation";
 import {
+  RINGING_CALL,
   RINGING_HALO,
   RINGING_PART,
   RINGING_TIME,
@@ -53,6 +55,9 @@ import { wayOutShown } from "@/utils/taskClock";
 import { isNonEmpty, type TaskRunSnapshot } from "@/utils/taskRun";
 
 const SECONDS_PER_MINUTE = 60;
+
+/** The ring's height at its fullest breath. */
+const RING_ROOM = RINGING_HALO.SIZE * RINGING_HALO.SCALE;
 
 /** Snoozes left when the button starts to show the count; the label always says it. */
 const LAST_SNOOZE = 1;
@@ -393,7 +398,7 @@ const TaskRingingFace = ({
   return <RingingFace {...alarmPrayer} alarmType={alarmType} breathing={false} />;
 };
 
-/** The alarm's name and its time, over the ring. */
+/** The alarm's name and its time over the ring, and Fajr's call under it. */
 const RingingFace = ({
   alarm,
   prayer,
@@ -415,10 +420,13 @@ const RingingFace = ({
       : clockTime(now, deviceTimeZone());
   const name = t(header.nameKey);
   const heading = t(header.headingKey, { alarm, time: time.spoken });
+  const call = RINGING_CALL[alarmType];
+  // In a short window the ring would cross the call, so it is left out.
+  const [ringFits, setRingFits] = useState(true);
 
-  return (
-    <VStack flex={1} alignItems="center" justifyContent="center" paddingVertical="$section">
-      <RingingHalo breathing={breathing} />
+  const ringed = (
+    <>
+      {ringFits ? <RingingHalo breathing={breathing} /> : null}
       <View accessible accessibilityRole="header" accessibilityLabel={heading}>
         <VStack alignItems="center" gap="$tight">
           {prayer ? (
@@ -459,6 +467,39 @@ const RingingFace = ({
           </HStack>
         </VStack>
       </View>
+    </>
+  );
+
+  return (
+    <VStack flex={1} alignItems="center" justifyContent="center" paddingVertical="$section">
+      {call ? (
+        <>
+          {/* Up to the ring's height, so the call stands clear of it. */}
+          <VStack
+            testID={RINGING_PART.RING_ROOM}
+            onLayout={({ nativeEvent }) =>
+              setRingFits(nativeEvent.layout.height >= RINGING_HALO.SIZE)
+            }
+            flexGrow={1}
+            maxHeight={RING_ROOM}
+            alignSelf="stretch"
+            alignItems="center"
+            justifyContent="center">
+            {ringed}
+          </VStack>
+          <VStack testID={RINGING_PART.CALL} paddingTop="$stack">
+            <ArabicSaying
+              {...call}
+              type={RINGING_TYPE.CALL}
+              meaningSize="md"
+              color="$fg"
+              fontWeight="600"
+            />
+          </VStack>
+        </>
+      ) : (
+        ringed
+      )}
     </VStack>
   );
 };

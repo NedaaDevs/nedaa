@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.database.SQLException
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -18,6 +19,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
+import android.view.ViewTreeObserver
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
@@ -351,6 +353,7 @@ class AlarmOverlayService : Service() {
                 FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT),
             )
         }
+        fitRing(scroller)
         overlayView = FrameLayout(this).apply {
             background = RingingGroundDrawable(brightness, dp)
             addView(scroller)
@@ -388,6 +391,22 @@ class AlarmOverlayService : Service() {
             // A running service with no view would refuse the banner tap.
             stopSelf()
         }
+    }
+
+    // Settled before the first frame, so the ring never shows and goes.
+    private fun fitRing(scroller: ScrollView) {
+        val ringing = header ?: return
+        val stop = taskShell?.view ?: stopGate ?: return
+        scroller.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                scroller.viewTreeObserver.removeOnPreDrawListener(this)
+                val bounds = Rect(0, 0, stop.width, stop.height)
+                scroller.offsetDescendantRectToMyCoords(stop, bounds)
+                val keeps = RingingScreen.keepsRing(ringing.hasCall, bounds.bottom, scroller.height)
+                if (!keeps) ringing.leaveRingOut()
+                return keeps
+            }
+        })
     }
 
     // As JS TaskStart with no task: one button stops the alarm.

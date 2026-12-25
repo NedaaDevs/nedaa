@@ -192,6 +192,7 @@
     <!-- Overlay - Ringing screen and solved page -->
     <string name="overlay_ringing_prayer_alarm">منبّه الصلاة</string>
     <string name="overlay_ringing_jumuah">الجمعة</string>
+    <string name="overlay_ringing_fajr_call">الصلاة خيرٌ من النوم</string>
     <string name="overlay_ringing_fajr_alarm">منبّه الفجر</string>
     <string name="overlay_ringing_friday_alarm">منبّه الجمعة</string>
     <string name="overlay_ringing_alarm">منبّه</string>

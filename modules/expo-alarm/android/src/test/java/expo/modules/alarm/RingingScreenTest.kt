@@ -67,6 +67,13 @@ class RingingScreenTest {
     }
 
     @Test
+    fun ringGivesWayOnlyToACallThatHidesTheStop() {
+        assertEquals(true, RingingScreen.keepsRing(hasCall = true, stopBottom = 600, windowHeight = 600))
+        assertEquals(false, RingingScreen.keepsRing(hasCall = true, stopBottom = 601, windowHeight = 600))
+        assertEquals(true, RingingScreen.keepsRing(hasCall = false, stopBottom = 601, windowHeight = 600))
+    }
+
+    @Test
     fun everySolvedExitMatchesJs() {
         val rows = sharedTable("solved-exit.tsv")
         check(rows.isNotEmpty())
