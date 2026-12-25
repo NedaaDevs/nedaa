@@ -186,7 +186,7 @@
     <string name="overlay_done">Done</string>
     <string name="overlay_greeting_fajr">Good Morning!</string>
     <string name="overlay_greeting_fajr_line">You\'re awake for Fajr prayer</string>
-    <string name="overlay_greeting_friday">Time for Jumu\'ah</string>
+    <string name="overlay_greeting_friday">Jumu\'ah Mubarak!</string>
     <string name="overlay_greeting_friday_line">Don\'t forget to read Surah Al-Kahf</string>
     <string name="overlay_dhikr_fajr">O Allah, by You we enter the morning and by You we enter the evening; by You we live and by You we die, and to You is the resurrection.</string>
     <string name="overlay_dhikr_friday">O Allah, send prayers and peace upon our Prophet Muhammad.</string>
