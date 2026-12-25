@@ -24,11 +24,25 @@ import { solvedLineKey } from "@/utils/alarmRinging";
 type Props = {
   alarmId: string;
   alarmType: ScheduledAlarmType;
-  onClose: () => void;
+  /** Left out where the screen keeps Close at its foot. */
+  onClose?: () => void;
   /** The prayer moment a route carried, for an alarm whose record is gone. */
   carriedMoment?: PrayerMomentParams | null;
   /** Drawn, and read aloud, after the message and before Close. */
   children?: ReactNode;
+};
+
+/** The way out of a stopped alarm. */
+export const SolvedClose = ({ onClose }: { onClose: () => void }) => {
+  const { t } = useTranslation();
+  const close = t("common.close");
+  return (
+    <Button size="lg" onPress={onClose} accessibilityLabel={close}>
+      <Button.Text size="xl" fontWeight="600">
+        {close}
+      </Button.Text>
+    </Button>
+  );
 };
 
 /** After the last task: the alarm has stopped, and when its prayer began. */
@@ -46,7 +60,6 @@ const SolvedPanel = ({ alarmId, alarmType, onClose, carriedMoment, children }: P
 
   const time = moment && clockTime(moment.time, moment.timezone);
   const key = solvedLineKey(alarmType, moment?.time.getTime() ?? null, solvedAt);
-  const close = t("common.close");
 
   return (
     <Animated.View entering={reduceMotion ? undefined : FadeIn.duration(TASK_ENTER_MS)}>
@@ -88,11 +101,7 @@ const SolvedPanel = ({ alarmId, alarmType, onClose, carriedMoment, children }: P
           </VStack>
         </HStack>
         {children}
-        <Button size="lg" onPress={onClose} accessibilityLabel={close}>
-          <Button.Text size="xl" fontWeight="600">
-            {close}
-          </Button.Text>
-        </Button>
+        {onClose ? <SolvedClose onClose={onClose} /> : null}
       </VStack>
     </Animated.View>
   );

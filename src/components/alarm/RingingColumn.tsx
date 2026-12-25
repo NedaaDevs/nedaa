@@ -33,7 +33,7 @@ type PartsProps = {
 };
 
 /** A ringing column whose body takes what the foot leaves. */
-const RingingParts = ({ body, foot }: PartsProps) => (
+export const RingingParts = ({ body, foot }: PartsProps) => (
   <RingingColumn>
     {/* A nonempty body keeps a scroll viewport when the foot fills the column. */}
     <VStack

@@ -106,6 +106,12 @@ describe("SolvedPanel", () => {
     expect(parts[2]).toBe(screen.getByRole("button", { name: t("common.close") }));
   });
 
+  it("holds no button where the screen keeps Close at its foot", async () => {
+    await renderWithTheme(<SolvedPanel alarmId={ALARM_ID} alarmType={ScheduledAlarmType.JUMMAH} />);
+
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("closes at a press", async () => {
     const { onClose, user } = await setUp(JUMUAH);
 

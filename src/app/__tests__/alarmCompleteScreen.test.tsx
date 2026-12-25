@@ -1,4 +1,5 @@
 import { act, screen, userEvent, within } from "@testing-library/react-native";
+import { View } from "react-native";
 import { router } from "expo-router";
 
 import AlarmCompleteScreen from "@/app/alarm-complete";
@@ -7,7 +8,7 @@ import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { BRIGHTNESS, RINGING_GROUND } from "@/constants/Palette";
 import { OTHER_TIMING, PRAYER_ID } from "@/constants/Prayer";
 import { ScheduledAlarmType } from "@/enums/alarm";
-import { AppLocale, AppMode } from "@/enums/app";
+import { AppDirection, AppLocale, AppMode, TextSize } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { useAlarmStreakStore } from "@/stores/alarmStreak";
 import { useAppStore } from "@/stores/app";
@@ -15,9 +16,11 @@ import { useDebugModeStore } from "@/stores/debugMode";
 import { usePreferencesStore } from "@/stores/preferences";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { prayerMomentParam } from "@/utils/alarmRinging";
-import { controlProblems } from "@/test-helpers/controls";
-import { styleOf } from "@/test-helpers/text";
+import { MIN_TARGET, controlProblems } from "@/test-helpers/controls";
+import { hostNodesIn, styleOf } from "@/test-helpers/text";
 import { renderWithTheme } from "@/test-helpers/theme";
+import { PHONE, setWindow } from "@/test-helpers/window";
+import { YOGA_ERRATA, layOutHostRows } from "@/test-helpers/yogaPlacement";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 
 const mockParams: { alarmType?: string; alarmId?: string; prayerMoment?: string } = {};
@@ -59,6 +62,13 @@ const DHIKR = {
 const ANY_DHIKR = /اللهم بك أصبحنا|صَلِّ وَسَلِّمْ/;
 const STREAK = 12;
 const ALL_TYPES = Object.values(ScheduledAlarmType);
+const WINDOW_ID = "window";
+/** The shortest phones, and a phone turned. */
+const SHORT_WINDOWS = [
+  { width: 320, height: 568 },
+  { width: 375, height: 667 },
+  { width: 667, height: 375 },
+];
 
 describe.each([AppLocale.EN, AppLocale.AR])("AlarmCompleteScreen in %s", (locale) => {
   beforeAll(() => act(() => i18n.changeLanguage(locale)));
@@ -76,7 +86,9 @@ describe.each([AppLocale.EN, AppLocale.AR])("AlarmCompleteScreen in %s", (locale
     useAlarmStreakStore.setState({ streak: STREAK });
     useDebugModeStore.setState({ isEnabled: true });
   });
-  afterEach(() => {
+  afterEach(async () => {
+    usePreferencesStore.setState({ textSize: TextSize.DEFAULT });
+    await setWindow(PHONE);
     jest.mocked(Date.now).mockRestore();
     useDebugModeStore.setState({ isEnabled: false });
   });
@@ -138,6 +150,45 @@ describe.each([AppLocale.EN, AppLocale.AR])("AlarmCompleteScreen in %s", (locale
 
     expect(router.replace).toHaveBeenCalledWith(BACK_DESTINATION.HOME.href);
     expect(controlProblems()).toEqual([]);
+  });
+
+  it.each(SHORT_WINDOWS)(
+    "keeps Close in sight under the scrolling message at the largest text, $width x $height",
+    async ({ width, height }) => {
+      usePreferencesStore.setState({ textSize: TextSize.MAX });
+      await setWindow({ width, height });
+      await renderWithTheme(
+        <View testID={WINDOW_ID} style={{ height }}>
+          <AlarmCompleteScreen />
+        </View>
+      );
+
+      const rows = await layOutHostRows(screen.getByTestId(WINDOW_ID), {
+        width,
+        direction: locale === AppLocale.AR ? AppDirection.RTL : AppDirection.LTR,
+        errata: YOGA_ERRATA.REACT_NATIVE,
+      });
+      const body = rows(screen.getByTestId(RINGING_PART.BODY));
+      const foot = screen.getByTestId(RINGING_PART.FOOT);
+      const close = rows(within(foot).getByRole("button", { name: t("common.close") }));
+
+      // The message sits in the scroll above; Close stands outside it.
+      expect(
+        within(screen.getByTestId(RINGING_PART.BODY)).getByTestId(RINGING_PART.SOLVED)
+      ).toBeVisible();
+      expect(body.height).toBeGreaterThan(0);
+      expect(close.top).toBeGreaterThanOrEqual(body.top + body.height);
+      expect(close.top + close.height).toBeLessThanOrEqual(height);
+      expect(close.height).toBeGreaterThanOrEqual(MIN_TARGET);
+    }
+  );
+
+  it("reads the message before Close", async () => {
+    await renderWithTheme(<AlarmCompleteScreen />);
+
+    const read = hostNodesIn(screen.getByTestId(RINGING_PART.GROUND));
+    const at = (testID: string) => read.indexOf(screen.getByTestId(testID));
+    expect(at(RINGING_PART.SOLVED)).toBeLessThan(at(RINGING_PART.FOOT));
   });
 
   it("draws no streak, however long it is", async () => {
