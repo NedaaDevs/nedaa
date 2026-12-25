@@ -466,7 +466,7 @@ describe("the editor beside the alarm list", () => {
   );
 
   const OPENER = "index";
-  const editorHref = (type: string) => `${SETTINGS_ALARM.href}/${type}`;
+  const editorHref = (type: string) => `${SETTINGS_ALARM.href}/${type}` as const;
 
   /** The app's root stack: an opener, the hub and the editor. */
   const renderApp = (initialUrl: string, isRTL = false) =>

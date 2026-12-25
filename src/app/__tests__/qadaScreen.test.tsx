@@ -725,7 +725,7 @@ describe("Qada home", () => {
       await userEvent.press(
         screen.getByRole("button", { name: opensWith(t("qada.home.owedAndMadeUp")) })
       );
-      await act(() => router.push(`/${ON_TOP}`));
+      await act(() => router.push(`./${ON_TOP}`));
 
       await setWindow(TURNED_DUO);
 
