@@ -1,12 +1,11 @@
 import { use, useState } from "react";
-import { ScrollView } from "react-native";
 import { useLocalSearchParams, Stack, router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import DhikrWord from "@/components/alarm/challenges/DhikrWord";
-import SolvedPanel from "@/components/alarm/challenges/SolvedPanel";
-import { RingingColumn } from "@/components/alarm/RingingColumn";
+import SolvedPanel, { SolvedClose } from "@/components/alarm/challenges/SolvedPanel";
+import { RingingParts } from "@/components/alarm/RingingColumn";
 import RingingGround from "@/components/alarm/RingingGround";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
@@ -122,19 +121,23 @@ export default function AlarmCompleteScreen() {
       {/* The ground runs under the status bar, over the band an edge that pads the top paints. */}
       <VStack flex={1} marginTop={edgePadsTop ? -top : 0}>
         <RingingGround>
-          <ScrollView contentContainerStyle={{ flexGrow: 1 }} showsVerticalScrollIndicator={false}>
-            <RingingColumn>
+          <RingingParts
+            body={
               <VStack flex={1} justifyContent="center" paddingVertical="$section">
                 <SolvedPanel
                   alarmId={alarmId}
                   alarmType={type}
-                  onClose={goHome}
                   carriedMoment={carriedPrayerMoment(prayerMoment)}>
                   <AfterAlarm type={type} />
                 </SolvedPanel>
               </VStack>
-            </RingingColumn>
-          </ScrollView>
+            }
+            foot={
+              <VStack paddingBottom="$section">
+                <SolvedClose onClose={goHome} />
+              </VStack>
+            }
+          />
         </RingingGround>
       </VStack>
     </>
