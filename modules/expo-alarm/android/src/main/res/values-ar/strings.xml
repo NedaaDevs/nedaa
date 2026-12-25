@@ -206,7 +206,7 @@
     <string name="overlay_done">تم</string>
     <string name="overlay_greeting_fajr">صباح الخير!</string>
     <string name="overlay_greeting_fajr_line">استيقظت لصلاة الفجر</string>
-    <string name="overlay_greeting_friday">حان وقت صلاة الجمعة</string>
+    <string name="overlay_greeting_friday">جمعة مباركة!</string>
     <string name="overlay_greeting_friday_line">لا تنسَ قراءة سورة الكهف</string>
     <string name="overlay_dhikr_fajr">من أذكار الصباح المأثورة</string>
     <string name="overlay_dhikr_friday">أكثر من الصلاة على النبي ﷺ اليوم</string>
