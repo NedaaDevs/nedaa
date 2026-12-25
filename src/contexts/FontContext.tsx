@@ -1,4 +1,4 @@
-import React, { createContext, use } from "react";
+import React, { createContext } from "react";
 
 // Enums
 import { AppLocale } from "@/enums/app";
@@ -52,16 +52,6 @@ export const FontProvider: React.FC<FontProviderProps> = ({ children }) => {
       {children}
     </FontContext>
   );
-};
-
-/**
- * Hook to access the current font family based on weight
- */
-export const useFontFamily = (weight: FontWeight = "regular"): string => {
-  const { getFontFamily } = use(FontContext);
-
-  // Return the font family for the specified weight
-  return getFontFamily(weight);
 };
 
 export default FontProvider;
