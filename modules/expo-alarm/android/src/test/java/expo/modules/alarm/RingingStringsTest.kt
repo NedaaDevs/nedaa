@@ -49,8 +49,9 @@ class RingingStringsTest {
                 continue
             }
             checkNotNull(greeting) { type }
-            assertEquals(type, listOf(title, line, meaning).map(::stringNamed), listOf(greeting.title, greeting.line, greeting.meaning))
-            assertEquals(type, dhikr, greeting.dhikr)
+            assertEquals(type, listOf(title, line).map(::stringNamed), listOf(greeting.title, greeting.line))
+            assertEquals(type, dhikr.takeIf { it != FIXTURE_NONE }, greeting.dhikr?.words)
+            assertEquals(type, meaning.takeIf { it != FIXTURE_NONE }?.let(::stringNamed), greeting.dhikr?.meaning)
         }
     }
 }

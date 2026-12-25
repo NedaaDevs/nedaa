@@ -53,22 +53,22 @@ internal object RingingStrings {
         Type.JUMMAH, Type.CUSTOM -> null
     }
 
-    // A dhikr is said in Arabic in every locale; its meaning is a string.
-    class Greeting(val title: Int, val line: Int, val dhikr: String, val meaning: Int)
+    class Greeting(val title: Int, val line: Int, val dhikr: Saying?)
 
     // The solved page's greeting, as JS ALARM_GREETING, pinned by alarm-greeting.tsv.
     fun greetingOf(type: Type): Greeting? = when (type) {
         Type.FAJR -> Greeting(
             title = R.string.overlay_greeting_fajr,
             line = R.string.overlay_greeting_fajr_line,
-            dhikr = "اللهم بك أصبحنا وبك أمسينا وبك نحيا وبك نموت وإليك النشور",
-            meaning = R.string.overlay_dhikr_fajr,
+            dhikr = Saying(
+                words = "اللهم بك أصبحنا وبك أمسينا وبك نحيا وبك نموت وإليك النشور",
+                meaning = R.string.overlay_dhikr_fajr,
+            ),
         )
         Type.JUMMAH -> Greeting(
             title = R.string.overlay_greeting_friday,
             line = R.string.overlay_greeting_friday_line,
-            dhikr = "اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ",
-            meaning = R.string.overlay_dhikr_friday,
+            dhikr = null,
         )
         Type.CUSTOM -> null
     }

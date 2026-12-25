@@ -75,9 +75,8 @@ export const RINGING_CALL: Record<ScheduledAlarmType, AlarmSaying | null> = {
 export type AlarmGreeting = Readonly<{
   title: string;
   subtitle: string;
-  /** Said in Arabic in every locale, with its meaning below. */
-  dhikr: string;
-  meaning: string;
+  /** Null where the alarm has none of its own. */
+  dhikr: AlarmSaying | null;
 }>;
 
 // RingingStrings.kt holds this table's twin, pinned by alarm-greeting.tsv.
@@ -86,14 +85,15 @@ export const ALARM_GREETING: Record<ScheduledAlarmType, AlarmGreeting | null> = 
   [ScheduledAlarmType.FAJR]: {
     title: "alarm.complete.fajr.title",
     subtitle: "alarm.complete.fajr.subtitle",
-    dhikr: "اللهم بك أصبحنا وبك أمسينا وبك نحيا وبك نموت وإليك النشور",
-    meaning: "alarm.complete.morningDhikr.translation",
+    dhikr: {
+      words: "اللهم بك أصبحنا وبك أمسينا وبك نحيا وبك نموت وإليك النشور",
+      meaning: "alarm.complete.morningDhikr.translation",
+    },
   },
   [ScheduledAlarmType.JUMMAH]: {
     title: "alarm.complete.friday.title",
     subtitle: "alarm.complete.friday.subtitle",
-    dhikr: "اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ",
-    meaning: "alarm.complete.fridayDhikr.translation",
+    dhikr: null,
   },
   [ScheduledAlarmType.CUSTOM]: null,
 };

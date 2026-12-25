@@ -57,10 +57,9 @@ const AfterAlarm = ({ type }: { type: ScheduledAlarmType }) => {
         </VStack>
       ) : null}
       {/* One muted block, so the panel keeps one message. */}
-      {greeting ? (
+      {greeting?.dhikr ? (
         <ArabicSaying
-          words={greeting.dhikr}
-          meaning={greeting.meaning}
+          {...greeting.dhikr}
           type={DHIKR_TYPE}
           meaningSize="sm"
           color="$muted"

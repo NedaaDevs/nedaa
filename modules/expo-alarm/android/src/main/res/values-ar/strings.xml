@@ -210,7 +210,6 @@
     <string name="overlay_greeting_friday">جمعة مباركة!</string>
     <string name="overlay_greeting_friday_line">لا تنسَ قراءة سورة الكهف</string>
     <string name="overlay_dhikr_fajr">من أذكار الصباح المأثورة</string>
-    <string name="overlay_dhikr_friday">أكثر من الصلاة على النبي ﷺ اليوم</string>
     <plurals name="overlay_ringing_snooze">
         <item quantity="zero">غفوة</item>
         <item quantity="one">غفوة دقيقة واحدة</item>

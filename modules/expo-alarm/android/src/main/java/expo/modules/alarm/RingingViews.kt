@@ -495,7 +495,7 @@ internal class SolvedPageView(private val context: Context, type: RingingScreen.
                 accessibilityHeading(this)
             })
             addView(below(4, 20f, COLOR_TEXT_MUTED, it.line))
-            addView(dhikrCard(it))
+            it.dhikr?.let { dhikr -> addView(dhikrCard(dhikr)) }
         }
     }
 
@@ -531,16 +531,16 @@ internal class SolvedPageView(private val context: Context, type: RingingScreen.
             layoutParams = matchWidth().apply { topMargin = context.dp(gapDp) }
         }
 
-    private fun dhikrCard(greeting: RingingStrings.Greeting): View = LinearLayout(context).apply {
+    private fun dhikrCard(dhikr: RingingStrings.Saying): View = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(context.dp(20), context.dp(20), context.dp(20), context.dp(20))
         background = cardFill(context, COLOR_SURFACE, COLOR_HAIRLINE, RingingLook.EDGE_DP, dashed = false)
         layoutParams = matchWidth().apply { topMargin = context.dp(32) }
         addView(overlayText(context, 24f, COLOR_TEXT).apply {
-            text = arabicWords(greeting.dhikr)
+            text = arabicWords(dhikr.words)
             setLineSpacing(0f, 1.2f)
         })
-        addView(below(12, 15f, COLOR_TEXT_MUTED, greeting.meaning))
+        addView(below(12, 15f, COLOR_TEXT_MUTED, dhikr.meaning))
     }
 
     // The solved board held the reader's focus, so focus moves to the title.
