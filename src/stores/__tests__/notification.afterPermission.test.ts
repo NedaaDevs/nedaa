@@ -1,6 +1,7 @@
 import { PermissionStatus } from "expo-notifications";
 
 import { BOOKING_REASON } from "@/constants/logEvents/booking";
+import { PRAYER_ID } from "@/constants/Prayer";
 import { useNotificationStore } from "@/stores/notification";
 import { resetMemoryKv } from "@/test-helpers/memoryKvStore";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
@@ -76,11 +77,11 @@ const mockDays = (): DayPrayerTimes[] =>
       date: Number(ymd.replace(/-/g, "")),
       timezone: mockZone(),
       timings: {
-        fajr: `${ymd}T01:40:00Z`,
-        dhuhr: `${ymd}T09:00:00Z`,
-        asr: `${ymd}T12:20:00Z`,
-        maghrib: `${ymd}T14:30:00Z`,
-        isha: `${ymd}T16:00:00Z`,
+        [PRAYER_ID.FAJR]: `${ymd}T01:40:00Z`,
+        [PRAYER_ID.DHUHR]: `${ymd}T09:00:00Z`,
+        [PRAYER_ID.ASR]: `${ymd}T12:20:00Z`,
+        [PRAYER_ID.MAGHRIB]: `${ymd}T14:30:00Z`,
+        [PRAYER_ID.ISHA]: `${ymd}T16:00:00Z`,
       },
       otherTimings: {} as DayPrayerTimes["otherTimings"],
     };
@@ -132,8 +133,13 @@ describe("alerts after notification permission is granted", () => {
     await store().scheduleAllNotifications(BOOKING_REASON.LAUNCH);
     const bookedFirst = alertsBooked();
     expect(bookedFirst).toBeGreaterThan(0);
+    const bookedOn = store().lastScheduledDate;
 
     phoneAllows(false);
+    await store().scheduleAllNotifications(BOOKING_REASON.LAUNCH);
+    expect(alertsBooked()).toBe(bookedFirst);
+    expect(store().lastScheduledDate).toBe(bookedOn);
+
     phoneAllows(true);
     await store().rescheduleIfNeeded(false);
 
