@@ -47,7 +47,6 @@ export const PERMISSION_ANSWER = {
   /** The request threw. */
   FAILED: "failed",
 } as const;
-export type PermissionAnswer = (typeof PERMISSION_ANSWER)[keyof typeof PERMISSION_ANSWER];
 
 /** The location precision the permission allows. */
 export const PERMISSION_PRECISION = {
@@ -78,7 +77,6 @@ export const RESTORED_RECORD = {
   /** First launch, or a record the store could not read. */
   NONE: "none",
 } as const;
-export type RestoredRecord = (typeof RESTORED_RECORD)[keyof typeof RESTORED_RECORD];
 
 /** Why a saved record restored to the default place. */
 export const PLACE_LOST = {
@@ -87,7 +85,6 @@ export const PLACE_LOST = {
   /** The record is in chosen-city mode with no city. */
   NO_CHOSEN_CITY: "no_chosen_city",
 } as const;
-export type PlaceLost = (typeof PLACE_LOST)[keyof typeof PLACE_LOST];
 
 /** Where the prayer times on screen came from after a load. */
 export const TIMES_SOURCE = {
@@ -111,7 +108,6 @@ export const LOCATION_UPDATE_STEP = {
   /** A later read of the device place. */
   UPDATE: "update",
 } as const;
-export type LocationUpdateStep = (typeof LOCATION_UPDATE_STEP)[keyof typeof LOCATION_UPDATE_STEP];
 
 /** What the user pressed on the city-change offer. */
 export const OFFER_ANSWER = {

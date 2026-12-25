@@ -23,7 +23,6 @@ import { upcomingImportantDays } from "@/utils/importantDays";
 
 /** Where the list is drawn: Today shows the nearest few, the calendar all. */
 export const OCCASIONS_SURFACE = { TODAY: "today", CALENDAR: "calendar" } as const;
-export type OccasionsSurface = (typeof OCCASIONS_SURFACE)[keyof typeof OCCASIONS_SURFACE];
 
 /** Test ids: the row's countdown, today's row, and the link's chevron by the way it points. */
 export const OCCASIONS_PART = {

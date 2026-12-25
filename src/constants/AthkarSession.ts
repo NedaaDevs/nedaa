@@ -38,7 +38,6 @@ export const DHIKR_TEXT = { KEY: "key", RAW: "raw" } as const;
 
 /** What a stretch of a dhikr is: words as written, or a quoted verse. */
 export const DHIKR_PART = { WORDS: "words", VERSE: "verse" } as const;
-export type DhikrPartKind = (typeof DHIKR_PART)[keyof typeof DHIKR_PART];
 
 /** The reader's tap, in points and ms: moving past SLOP makes it a drag. */
 export const READER_TAP = { SLOP: 10, MAX_HOLD_MS: 5000 } as const;

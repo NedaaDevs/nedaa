@@ -115,8 +115,6 @@ export type LocationUpdateSurface =
 
 /** The failure offer's frame: a screen's body, or the city-change card. */
 export const FAILURE_OFFER_VARIANT = { SCREEN: "screen", CARD: "card" } as const;
-export type FailureOfferVariant =
-  (typeof FAILURE_OFFER_VARIANT)[keyof typeof FAILURE_OFFER_VARIANT];
 
 /** The search param naming the city picker's view. */
 export const LOCATION_PICKER = { viewParam: "view" } as const;

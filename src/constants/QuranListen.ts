@@ -74,9 +74,6 @@ export const QURAN_LISTEN_ROW_ACTION = {
   REMOVE: "remove",
 } as const;
 
-export type QuranListenRowAction =
-  (typeof QURAN_LISTEN_ROW_ACTION)[keyof typeof QURAN_LISTEN_ROW_ACTION];
-
 /** Rows the loading list draws before the recitation arrives. */
 export const SKELETON_ROWS = 8;
 
@@ -137,7 +134,6 @@ export const PLACE_STATE = {
   STOPPED: "stopped",
   FINISHED: "finished",
 } as const;
-export type PlaceState = (typeof PLACE_STATE)[keyof typeof PLACE_STATE];
 
 /** The saved record of recently played surahs. */
 export const LISTEN_PLACE_STORE = {

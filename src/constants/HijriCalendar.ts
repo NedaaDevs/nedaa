@@ -65,11 +65,9 @@ export const FAST_TIMES_STATE = {
   STORED: "stored",
   MISSING: "missing",
 } as const;
-export type FastTimesState = (typeof FAST_TIMES_STATE)[keyof typeof FAST_TIMES_STATE];
 
 /** A route param that opens the calendar scrolled to one of its parts. */
 export const HIJRI_CALENDAR_PARAM = { SECTION: "section" } as const;
-export type HijriCalendarParam = (typeof HIJRI_CALENDAR_PARAM)[keyof typeof HIJRI_CALENDAR_PARAM];
 
 /** The parts of the calendar a route can open on. */
 export const HIJRI_CALENDAR_SECTION = {
@@ -77,8 +75,6 @@ export const HIJRI_CALENDAR_SECTION = {
   /** The jump panel, open on a Gregorian date. */
   CONVERTER: "converter",
 } as const;
-export type HijriCalendarSection =
-  (typeof HIJRI_CALENDAR_SECTION)[keyof typeof HIJRI_CALENDAR_SECTION];
 
 /** The calendar the jump panel moves by: a Hijri month, or a Gregorian date. */
 export const JUMP_CALENDAR = { HIJRI: "hijri", GREGORIAN: "gregorian" } as const;

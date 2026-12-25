@@ -16,8 +16,6 @@ export const LIVE_ACTIVITY_STATE = {
   SNOOZED: "snoozed",
 } as const satisfies Record<string, Parameters<typeof updateLiveActivity>[1]>;
 
-export type LiveActivityState = (typeof LIVE_ACTIVITY_STATE)[keyof typeof LIVE_ACTIVITY_STATE];
-
 /** The routes of the ringing alarm and of its completion. */
 export const ALARM_SCREEN_PATH = { RING: "/alarm", COMPLETE: "/alarm-complete" } as const;
 

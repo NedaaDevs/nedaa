@@ -50,8 +50,6 @@ export const FIRST_VERSION_ORIGIN = {
   UNKNOWN: "unknown",
 } as const;
 
-export type FirstVersionOrigin = (typeof FIRST_VERSION_ORIGIN)[keyof typeof FIRST_VERSION_ORIGIN];
-
 /** Where an estimated date comes from. */
 export const ESTIMATE_SOURCE = {
   /** Android's first install time; iOS's Documents folder creation. */

@@ -9,7 +9,6 @@ export const READ_ALONG_STEP = {
   // A new word is recited.
   WORD: "word",
 } as const;
-export type ReadAlongStep = (typeof READ_ALONG_STEP)[keyof typeof READ_ALONG_STEP];
 
 /** Why the lit word stays lit. */
 export const READ_ALONG_HOLD = {
@@ -31,7 +30,6 @@ export const READ_ALONG_CROSSED = {
   // Each crossed word lights in order, a few frames apart.
   WALK: "walk",
 } as const;
-export type ReadAlongCrossed = (typeof READ_ALONG_CROSSED)[keyof typeof READ_ALONG_CROSSED];
 
 /** Recitations whose word timings were measured against their audio. */
 export const MEASURED_RECITATION = {

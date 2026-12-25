@@ -60,8 +60,6 @@ export const MATH_SPOKEN_KEY = {
 /** What a tap on a math card does to the board. */
 export const MATH_TAP = { SOLVED: "solved", WRONG: "wrong", IGNORED: "ignored" } as const;
 
-export type MathTapOutcome = (typeof MATH_TAP)[keyof typeof MATH_TAP];
-
 /** The line under the sum: none, a wrong card held, or a replaced question. */
 export const MATH_LINE = { NONE: "none", WRONG: "wrong", NEW: "new" } as const;
 
@@ -122,8 +120,6 @@ export const PRAYER_TAP = {
   WRONG: "wrong",
   IGNORED: "ignored",
 } as const;
-
-export type PrayerTapOutcome = (typeof PRAYER_TAP)[keyof typeof PRAYER_TAP];
 
 /** What each prayer's place is called, empty and filled. */
 export const PRAYER_PLACE_KEY = {
@@ -303,8 +299,6 @@ export const PATTERN_TIMING = {
 
 /** What a tap on a pad does to the board. */
 export const PATTERN_TAP = { NEXT: "next", DONE: "done", WRONG: "wrong" } as const;
-
-export type PatternTapOutcome = (typeof PATTERN_TAP)[keyof typeof PATTERN_TAP];
 
 /** The order playing, being repeated, a wrong pad held, or repeated. */
 export const PATTERN_PHASE = {

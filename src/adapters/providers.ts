@@ -26,5 +26,3 @@ export const getAdapterByProviderId = (providerId: string) => {
 
   return providerAdapters[providerKey];
 };
-
-export type ProviderAdapter = (typeof providerAdapters)[keyof typeof providerAdapters];

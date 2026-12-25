@@ -9,8 +9,6 @@ export const LocationAccuracy = {
   HIGH: 4,
 } as const;
 
-export type LocationAccuracyValue = (typeof LocationAccuracy)[keyof typeof LocationAccuracy];
-
 /** Whether coordinates come from the device or from a city the user picked. */
 export const LocationMode = {
   DEVICE: "device",

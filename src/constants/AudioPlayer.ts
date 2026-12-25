@@ -106,7 +106,6 @@ export const AUDIO_RATE_WORD: Record<AudioRate, ParseKeys> = {
 
 /** What a timer waits for: a length, the item's end, or a clock time. */
 export const TIMER_KIND = { MINUTES: "minutes", ITEM_END: "itemEnd", CLOCK: "clock" } as const;
-export type TimerKind = (typeof TIMER_KIND)[keyof typeof TIMER_KIND];
 
 /** The item a timer can wait out: a surah, or the athkar. */
 export const TIMER_ITEM = { SURAH: "surah", ATHKAR: "athkar" } as const;

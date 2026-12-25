@@ -11,5 +11,3 @@ export const CUSTOM_SOUND_ERROR = {
 
 /** Test id of the add-sound modal's live region. */
 export const CUSTOM_SOUND_STATUS_ID = "custom-sound-status";
-
-export type CustomSoundError = (typeof CUSTOM_SOUND_ERROR)[keyof typeof CUSTOM_SOUND_ERROR];

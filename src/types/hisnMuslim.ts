@@ -29,15 +29,6 @@ export type MyAthkarItem = {
   sortOrder: number;
 };
 
-export type MyAthkarDisplayItem = MyAthkarItem & {
-  arabicText: string;
-  transliteration: string;
-  translation: string;
-  categoryTitleAr: string;
-  categoryTitleEn: string;
-  audioUrl: string | null;
-};
-
 export type MyAthkarCategoryGroup = {
   categoryId: number;
   titleAr: string;

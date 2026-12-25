@@ -101,4 +101,3 @@ export const PRAYER_TIME_PROVIDERS = {
 
 // Type for the providers constant
 export type ProviderKey = keyof typeof PRAYER_TIME_PROVIDERS;
-export type ProviderDetails = (typeof PRAYER_TIME_PROVIDERS)[ProviderKey];
