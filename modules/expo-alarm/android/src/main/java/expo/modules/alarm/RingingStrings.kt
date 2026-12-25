@@ -44,6 +44,15 @@ internal object RingingStrings {
         SnoozePlace.OFF -> R.string.overlay_ringing_snooze_off
     }
 
+    // Words said in Arabic in every locale; their meaning is a string.
+    class Saying(val words: String, val meaning: Int)
+
+    // The adhan's words while an alarm rings, as JS RINGING_CALL, pinned by ringing-call.tsv.
+    fun callOf(type: Type): Saying? = when (type) {
+        Type.FAJR -> Saying(words = "الصلاة خيرٌ من النوم", meaning = R.string.overlay_ringing_fajr_call)
+        Type.JUMMAH, Type.CUSTOM -> null
+    }
+
     // A dhikr is said in Arabic in every locale; its meaning is a string.
     class Greeting(val title: Int, val line: Int, val dhikr: String, val meaning: Int)
 

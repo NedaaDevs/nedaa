@@ -1,5 +1,5 @@
 import { hostNodesIn, styleOf, type HostElement } from "@/test-helpers/text";
-import { act, screen, userEvent } from "@testing-library/react-native";
+import { act, fireEvent, screen, userEvent } from "@testing-library/react-native";
 import { AccessibilityInfo, View, type ViewStyle } from "react-native";
 import { withRepeat } from "react-native-reanimated";
 import * as ExpoAlarm from "expo-alarm";
@@ -8,7 +8,12 @@ import { Theme } from "tamagui";
 import AlarmTriggeredScreen from "@/app/alarm";
 import { COUNTDOWN_PART } from "@/components/ui/countdown";
 import { PANE_PART } from "@/components/ui/pane-pair";
-import { RINGING_MAX_WIDTH, RINGING_PART } from "@/constants/AlarmRinging";
+import {
+  RINGING_CALL,
+  RINGING_HALO,
+  RINGING_MAX_WIDTH,
+  RINGING_PART,
+} from "@/constants/AlarmRinging";
 import { BRIGHTNESS, NEDAA_DARK, NEDAA_LIGHT, RINGING_GROUND } from "@/constants/Palette";
 import { OTHER_TIMING, PRAYER_ID } from "@/constants/Prayer";
 import {
@@ -398,6 +403,86 @@ describe("AlarmTriggeredScreen", () => {
       );
       announce.mockRestore();
     });
+  });
+
+  describe("the Fajr adhan's words", () => {
+    const CALL = RINGING_CALL[ScheduledAlarmType.FAJR]?.words ?? "";
+    const MEANING = "Prayer is better than sleep";
+    const inLocale = (locale: AppLocale) =>
+      act(async () => {
+        await i18n.changeLanguage(locale);
+        useAppStore.setState({ locale });
+      });
+    beforeEach(() => {
+      mockAlarmType = ScheduledAlarmType.FAJR;
+    });
+    afterEach(() => inLocale(AppLocale.AR));
+
+    it.each([AppLocale.EN, AppLocale.AR])(
+      "are said in an Arabic voice after the time and before the buttons in %s",
+      async (locale) => {
+        await inLocale(locale);
+        await renderWithTheme(<AlarmTriggeredScreen />);
+
+        const call = screen.getByText(CALL);
+        expect(call.props.accessibilityLanguage).toBe(AppLocale.AR);
+        const read = hostNodesIn(screen.getByTestId(RINGING_PART.GROUND));
+        const heading = read.indexOf(screen.getByRole("header"));
+        expect(read.indexOf(call)).toBeGreaterThan(heading);
+        const start = screen.getByRole("button", { name: mockLabel.START });
+        expect(read.indexOf(call)).toBeLessThan(read.indexOf(start));
+      }
+    );
+
+    it("have their meaning below in English, and none in Arabic", async () => {
+      await inLocale(AppLocale.EN);
+      const { unmount } = await renderWithTheme(<AlarmTriggeredScreen />);
+      expect(screen.getByText(MEANING)).toBeVisible();
+      await unmount();
+
+      await inLocale(AppLocale.AR);
+      await renderWithTheme(<AlarmTriggeredScreen />);
+      expect(screen.getAllByText(CALL)).toHaveLength(1);
+      expect(screen.queryByText(MEANING)).toBeNull();
+    });
+
+    it("stand outside the ring, which keeps the time at its centre", async () => {
+      await renderWithTheme(<AlarmTriggeredScreen />);
+
+      const room = hostNodesIn(screen.getByTestId(RINGING_PART.RING_ROOM));
+      expect(room).toContain(screen.getByRole("header"));
+      expect(room).toContain(
+        screen.getByTestId(RINGING_PART.HALO, { includeHiddenElements: true })
+      );
+      expect(room).not.toContain(screen.getByText(CALL));
+    });
+
+    it.each([
+      [RINGING_HALO.SIZE, 1],
+      [RINGING_HALO.SIZE - 1, 0],
+    ])("in a room %i high keep %i rings behind the time", async (height, rings) => {
+      await renderWithTheme(<AlarmTriggeredScreen />);
+
+      await fireEvent(screen.getByTestId(RINGING_PART.RING_ROOM), "layout", {
+        nativeEvent: { layout: { x: 0, y: 0, width: 335, height } },
+      });
+      expect(
+        screen.queryAllByTestId(RINGING_PART.HALO, { includeHiddenElements: true })
+      ).toHaveLength(rings);
+      expect(screen.getByText(CALL)).toBeVisible();
+      expect(screen.getByRole("header")).toBeVisible();
+    });
+
+    it.each([ScheduledAlarmType.JUMMAH, ScheduledAlarmType.CUSTOM])(
+      "stay off the %s alarm",
+      async (type) => {
+        mockAlarmType = type;
+        await renderWithTheme(<AlarmTriggeredScreen />);
+
+        expect(screen.queryByText(CALL)).toBeNull();
+        expect(screen.queryByTestId(RINGING_PART.RING_ROOM)).toBeNull();
+      }
+    );
   });
 
   describe("an alarm with no prayer", () => {

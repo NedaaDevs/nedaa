@@ -36,6 +36,9 @@ internal object RingingLook {
     const val PERIOD_SP = 22f
     const val PERIOD_GAP_DP = 8
     const val LINE_SP = 18f
+    const val CALL_SP = 26f
+    const val CALL_MEANING_SP = 16f
+    const val CALL_GAP_DP = 12
     const val HALO_SIZE_DP = 316
     const val HALO_RING_DP = 1.5f
     const val HALO_INSET_DP = 12
@@ -75,6 +78,10 @@ internal class RingingColumn(context: Context) : LinearLayout(context) {
         super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), heightMeasureSpec)
     }
 }
+
+// TalkBack picks its voice from the span, whatever the phone's language.
+private fun arabicWords(words: String): SpannableString =
+    SpannableString(words).apply { setSpan(LocaleSpan(Locale("ar")), 0, length, 0) }
 
 internal fun accessibilityHeading(view: View) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) view.isAccessibilityHeading = true
@@ -159,7 +166,7 @@ internal class RingingHalo(context: Context) : View(context) {
     }
 }
 
-// The ringing header: the name, the time and the halo, as JS ActiveAlarmView.
+// The ringing header: the name, the time, the halo and Fajr's call, as JS RingingFace.
 internal class RingingHeaderView(
     private val context: Context,
     type: RingingScreen.Type,
@@ -239,7 +246,7 @@ internal class RingingHeaderView(
         addView(announcer)
     }
 
-    val view: View = FrameLayout(context).apply {
+    private val ringed = FrameLayout(context).apply {
         layoutParams = matchWidth()
         minimumHeight = context.dp(RingingLook.HALO_SIZE_DP)
         // The ring may pass the column's edges, as in JS, so a narrow phone keeps its size.
@@ -248,6 +255,24 @@ internal class RingingHeaderView(
             FrameLayout.LayoutParams.MATCH_PARENT,
         ).apply { setMargins(-sideRoom, 0, -sideRoom, 0) })
         addView(heading)
+    }
+
+    // The call stands under the ring, so the name and the time keep its centre.
+    val view: View = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        layoutParams = matchWidth()
+        // The ring passes this column's edges too.
+        clipChildren = false
+        addView(ringed)
+        RingingStrings.callOf(type)?.let { addView(callView(it)) }
+    }
+
+    val hasCall: Boolean = RingingStrings.callOf(type) != null
+
+    // The name, the time and the call keep the room the ring gives up.
+    fun leaveRingOut() {
+        halo.visibility = View.GONE
+        ringed.minimumHeight = 0
     }
 
     init {
@@ -292,8 +317,11 @@ internal class RingingHeaderView(
         return timeRow.top + baseline - headingHeight / 2
     }
 
-    private fun ringWidthAt(offset: Float): Float =
-        TextFit.chord(halo.diameter - 2 * context.dpf(RingingLook.HALO_INSET_DP.toFloat()), offset)
+    // With the ring left out, the row alone bounds the figure.
+    private fun ringWidthAt(offset: Float): Float {
+        if (halo.visibility == View.GONE) return timeRow.width.toFloat()
+        return TextFit.chord(halo.diameter - 2 * context.dpf(RingingLook.HALO_INSET_DP.toFloat()), offset)
+    }
 
     // A TextClock ticks; the prayer's moment is drawn once with the same pattern and formatter.
     private fun timeText(format12: String, format24: String): TextView = shownMoment?.let { fixed ->
@@ -308,6 +336,23 @@ internal class RingingHeaderView(
 
     private fun line(sizeSp: Float, color: String): TextView = overlayText(context, sizeSp, color).apply {
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    private fun callView(call: RingingStrings.Saying): View = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        layoutParams = matchWidth().apply {
+            topMargin = context.dp(RingingLook.CALL_GAP_DP)
+            bottomMargin = context.dp(RingingLook.CALL_GAP_DP)
+        }
+        addView(overlayText(context, RingingLook.CALL_SP, COLOR_TEXT).apply {
+            text = arabicWords(call.words)
+            setTypeface(typeface, Typeface.BOLD)
+        })
+        val meaning = context.getString(call.meaning)
+        // A meaning that is the words themselves, as in Arabic, is not said twice.
+        if (meaning != call.words) {
+            addView(overlayText(context, RingingLook.CALL_MEANING_SP, COLOR_TEXT_MUTED).apply { text = meaning })
+        }
     }
 
     // As JS: a prayer alarm on the clock says the time now; others say the alarm.
@@ -492,8 +537,7 @@ internal class SolvedPageView(private val context: Context, type: RingingScreen.
         background = cardFill(context, COLOR_SURFACE, COLOR_HAIRLINE, RingingLook.EDGE_DP, dashed = false)
         layoutParams = matchWidth().apply { topMargin = context.dp(32) }
         addView(overlayText(context, 24f, COLOR_TEXT).apply {
-            // TalkBack picks its voice from the span, whatever the phone's language.
-            text = SpannableString(greeting.dhikr).apply { setSpan(LocaleSpan(Locale("ar")), 0, length, 0) }
+            text = arabicWords(greeting.dhikr)
             setLineSpacing(0f, 1.2f)
         })
         addView(below(12, 15f, COLOR_TEXT_MUTED, greeting.meaning))

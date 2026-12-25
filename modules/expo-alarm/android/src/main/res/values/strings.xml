@@ -172,6 +172,7 @@
     <!-- Overlay - Ringing screen and solved page -->
     <string name="overlay_ringing_prayer_alarm">Prayer alarm</string>
     <string name="overlay_ringing_jumuah">Jumu\'ah</string>
+    <string name="overlay_ringing_fajr_call">Prayer is better than sleep</string>
     <string name="overlay_ringing_fajr_alarm">Fajr Alarm</string>
     <string name="overlay_ringing_friday_alarm">Friday Alarm</string>
     <string name="overlay_ringing_alarm">Alarm</string>

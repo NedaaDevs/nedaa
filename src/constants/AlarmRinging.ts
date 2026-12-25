@@ -6,6 +6,8 @@ export const RINGING_TYPE = {
   TIME: { fontSize: 104, lineHeight: 120 },
   /** A snooze's minutes and seconds, narrower so five reels fit a phone. */
   COUNT: { fontSize: 72, lineHeight: 84 },
+  /** The adhan's words under the ring; the line box clears the tanween. */
+  CALL: { fontSize: 26, lineHeight: 44 },
 } as const;
 
 /** The ring behind the time: its size, the time's room inside it, line and breath. */
@@ -36,6 +38,9 @@ export const RINGING_PART = {
   /** Stop and what sits with it; it scrolls once it outgrows the column. */
   FOOT: "ringing-foot",
   HALO: "ringing-halo",
+  /** The ring's place over a call, and the call. */
+  RING_ROOM: "ringing-ring-room",
+  CALL: "ringing-call",
   SNOOZE_OFF: "ringing-snooze-off",
   SOLVED: "alarm-solved",
   SUNRISE: "alarm-sunrise",
@@ -52,6 +57,20 @@ export const SNOOZE_PLACE = {
   OFF: "alarm.ringing.snoozeOff",
 } as const;
 export type SnoozePlace = (typeof SNOOZE_PLACE)[keyof typeof SNOOZE_PLACE];
+
+/** Words said in Arabic in every locale, and the locale key of their meaning. */
+export type AlarmSaying = Readonly<{ words: string; meaning: string }>;
+
+// RingingStrings.kt holds this table's twin, pinned by ringing-call.tsv.
+/** The adhan's words shown while an alarm rings; only Fajr's adhan has its own. */
+export const RINGING_CALL: Record<ScheduledAlarmType, AlarmSaying | null> = {
+  [ScheduledAlarmType.FAJR]: {
+    words: "الصلاة خيرٌ من النوم",
+    meaning: "alarm.ringing.fajrCall",
+  },
+  [ScheduledAlarmType.JUMMAH]: null,
+  [ScheduledAlarmType.CUSTOM]: null,
+};
 
 export type AlarmGreeting = Readonly<{
   title: string;

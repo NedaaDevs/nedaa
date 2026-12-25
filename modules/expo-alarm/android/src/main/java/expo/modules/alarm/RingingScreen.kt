@@ -93,6 +93,10 @@ object RingingScreen {
         )
     }
 
+    // Only a call under the ring can push the way to stop the alarm out of a short window.
+    fun keepsRing(hasCall: Boolean, stopBottom: Int, windowHeight: Int): Boolean =
+        !hasCall || stopBottom <= windowHeight
+
     fun snoozeOpen(use: SnoozeUse): Boolean = use.enabled && use.count < use.max
 
     fun snoozeLeft(use: SnoozeUse): Int = if (use.enabled) maxOf(0, use.max - use.count) else 0

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { ALARM_GREETING } from "@/constants/AlarmRinging";
+import { ALARM_GREETING, RINGING_CALL } from "@/constants/AlarmRinging";
 import { ScheduledAlarmType } from "@/enums/alarm";
 import {
   OVERLAY_BUNDLES,
@@ -30,6 +30,7 @@ const OVERLAY_TO_LOCALE: Record<string, { key: string; names: readonly string[] 
   overlay_ringing_at: { key: "a11y.alarm.ringingAt", names: ["alarm", "time"] },
   overlay_ringing_announcement: { key: "a11y.alarm.ringingAnnouncement", names: ["prayer"] },
   overlay_ringing_custom: { key: "a11y.alarm.ringingCustom", names: [] },
+  overlay_ringing_fajr_call: { key: "alarm.ringing.fajrCall", names: [] },
   overlay_ringing_snooze_off: { key: "alarm.ringing.snoozeOff", names: [] },
   overlay_ringing_snooze_used_up: { key: "alarm.ringing.snoozeUsedUp", names: [] },
   overlay_join: { key: "a11y.join", names: ["first", "second"] },
@@ -121,6 +122,20 @@ describe("ringing-strings.tsv", () => {
       expect(OVERLAY_TO_LOCALE[resource]?.key).toBe(key);
     }
   );
+});
+
+describe("ringing-call.tsv", () => {
+  const rows = table("ringing-call.tsv");
+
+  it("has a row for each alarm type", () => {
+    expect(rows.map(([type]) => type).sort()).toEqual(Object.values(ScheduledAlarmType).sort());
+  });
+
+  it.each(rows)("the %s alarm rings with the call its row names", (type, words, meaning) => {
+    expect(RINGING_CALL[ringingTypeOf(type)]).toEqual(
+      words === "-" ? null : { words, meaning: OVERLAY_TO_LOCALE[meaning]?.key }
+    );
+  });
 });
 
 describe("alarm-greeting.tsv", () => {
