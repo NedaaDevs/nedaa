@@ -24,22 +24,22 @@ import { solvedLineKey } from "@/utils/alarmRinging";
 type Props = {
   alarmId: string;
   alarmType: ScheduledAlarmType;
-  /** Left out where the screen keeps Close at its foot. */
+  /** Left out where the screen keeps Done at its foot. */
   onClose?: () => void;
   /** The prayer moment a route carried, for an alarm whose record is gone. */
   carriedMoment?: PrayerMomentParams | null;
-  /** Drawn, and read aloud, after the message and before Close. */
+  /** Drawn, and read aloud, after the message and before Done. */
   children?: ReactNode;
 };
 
 /** The way out of a stopped alarm. */
 export const SolvedClose = ({ onClose }: { onClose: () => void }) => {
   const { t } = useTranslation();
-  const close = t("common.close");
+  const done = t("alarm.guide.done");
   return (
-    <Button size="lg" onPress={onClose} accessibilityLabel={close}>
+    <Button size="lg" onPress={onClose} accessibilityLabel={done}>
       <Button.Text size="xl" fontWeight="600">
-        {close}
+        {done}
       </Button.Text>
     </Button>
   );

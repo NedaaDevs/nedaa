@@ -146,14 +146,14 @@ describe.each([AppLocale.EN, AppLocale.AR])("AlarmCompleteScreen in %s", (locale
     await renderWithTheme(<AlarmCompleteScreen />);
 
     expect(screen.getAllByRole("button")).toHaveLength(1);
-    await userEvent.press(screen.getByRole("button", { name: t("common.close") }));
+    await userEvent.press(screen.getByRole("button", { name: t("alarm.guide.done") }));
 
     expect(router.replace).toHaveBeenCalledWith(BACK_DESTINATION.HOME.href);
     expect(controlProblems()).toEqual([]);
   });
 
   it.each(SHORT_WINDOWS)(
-    "keeps Close in sight under the scrolling message at the largest text, $width x $height",
+    "keeps Done in sight under the scrolling message at the largest text, $width x $height",
     async ({ width, height }) => {
       usePreferencesStore.setState({ textSize: TextSize.MAX });
       await setWindow({ width, height });
@@ -170,20 +170,20 @@ describe.each([AppLocale.EN, AppLocale.AR])("AlarmCompleteScreen in %s", (locale
       });
       const body = rows(screen.getByTestId(RINGING_PART.BODY));
       const foot = screen.getByTestId(RINGING_PART.FOOT);
-      const close = rows(within(foot).getByRole("button", { name: t("common.close") }));
+      const done = rows(within(foot).getByRole("button", { name: t("alarm.guide.done") }));
 
-      // The message sits in the scroll above; Close stands outside it.
+      // The message sits in the scroll above; Done stands outside it.
       expect(
         within(screen.getByTestId(RINGING_PART.BODY)).getByTestId(RINGING_PART.SOLVED)
       ).toBeVisible();
       expect(body.height).toBeGreaterThan(0);
-      expect(close.top).toBeGreaterThanOrEqual(body.top + body.height);
-      expect(close.top + close.height).toBeLessThanOrEqual(height);
-      expect(close.height).toBeGreaterThanOrEqual(MIN_TARGET);
+      expect(done.top).toBeGreaterThanOrEqual(body.top + body.height);
+      expect(done.top + done.height).toBeLessThanOrEqual(height);
+      expect(done.height).toBeGreaterThanOrEqual(MIN_TARGET);
     }
   );
 
-  it("reads the message before Close", async () => {
+  it("reads the message before Done", async () => {
     await renderWithTheme(<AlarmCompleteScreen />);
 
     const read = hostNodesIn(screen.getByTestId(RINGING_PART.GROUND));

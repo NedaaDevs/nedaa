@@ -84,15 +84,15 @@ describe("SolvedPanel", () => {
     expect(screen.queryByText(t("prayerTimes.jumuah"), { exact: false })).toBeNull();
   });
 
-  it("holds only its message and Close when given nothing more", async () => {
+  it("holds only its message and Done when given nothing more", async () => {
     await setUp(JUMUAH);
 
     const parts = hostChildrenOf(screen.getByTestId(RINGING_PART.SOLVED));
     expect(parts).toHaveLength(2);
-    expect(parts[1]).toBe(screen.getByRole("button", { name: t("common.close") }));
+    expect(parts[1]).toBe(screen.getByRole("button", { name: t("alarm.guide.done") }));
   });
 
-  it("reads what it is given after its message and before Close", async () => {
+  it("reads what it is given after its message and before Done", async () => {
     const GIVEN = "given";
     await renderWithTheme(
       <SolvedPanel alarmId={ALARM_ID} alarmType={ScheduledAlarmType.JUMMAH} onClose={jest.fn()}>
@@ -103,10 +103,10 @@ describe("SolvedPanel", () => {
     const parts = hostChildrenOf(screen.getByTestId(RINGING_PART.SOLVED));
     expect(parts).toHaveLength(3);
     expect(parts[1]).toBe(screen.getByTestId(GIVEN));
-    expect(parts[2]).toBe(screen.getByRole("button", { name: t("common.close") }));
+    expect(parts[2]).toBe(screen.getByRole("button", { name: t("alarm.guide.done") }));
   });
 
-  it("holds no button where the screen keeps Close at its foot", async () => {
+  it("holds no button where the screen keeps Done at its foot", async () => {
     await renderWithTheme(<SolvedPanel alarmId={ALARM_ID} alarmType={ScheduledAlarmType.JUMMAH} />);
 
     expect(screen.queryByRole("button")).toBeNull();
@@ -115,7 +115,7 @@ describe("SolvedPanel", () => {
   it("closes at a press", async () => {
     const { onClose, user } = await setUp(JUMUAH);
 
-    await user.press(screen.getByRole("button", { name: t("common.close") }));
+    await user.press(screen.getByRole("button", { name: t("alarm.guide.done") }));
 
     expect(onClose).toHaveBeenCalledTimes(1);
   });

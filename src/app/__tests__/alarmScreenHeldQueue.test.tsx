@@ -785,7 +785,7 @@ describe("the completed-alarm screen while a native call never answers", () => {
     await renderWithTheme(<AlarmCompleteScreen />);
 
     expect(screen.getByTestId(RINGING_PART.SOLVED)).toBeVisible();
-    await press(t("common.close"));
+    await press(t("alarm.guide.done"));
     expect(router.replace).toHaveBeenCalledWith(BACK_DESTINATION.HOME.href);
     expect(queue.asked).toEqual([]);
   });
