@@ -13,7 +13,7 @@ import { PrayerName } from "@/types/prayerTimes";
 import type { CustomSound } from "@/types/customSound";
 
 // Constants
-import { PRAYER_ID, PRAYER_IDS } from "@/constants/Prayer";
+import { PRAYER_ID } from "@/constants/Prayer";
 import {
   NOTIFICATION_CHANNEL_ID,
   NOTIFICATION_TYPE,
@@ -58,13 +58,6 @@ type ChannelConfig = {
   prayerName?: PrayerName;
   notificationType?: NotificationType;
   soundKey?: string;
-};
-
-type ChannelMapping = {
-  channelId: string;
-  prayerName: PrayerName;
-  notificationType: NotificationType;
-  soundKey: string;
 };
 
 /**
@@ -134,9 +127,6 @@ const generateChannelId = (
   const vibrationSuffix = vibration ? "vib" : "novib";
   return `${type}_${prayer}_${sanitizedSoundKey}_v${CHANNEL_VERSION}_${modeSuffix}_${vibrationSuffix}`;
 };
-
-// Splits a current-version generateChannelId id into type, prayer and sound.
-const PRAYER_CHANNEL_ID = new RegExp(`^([^_]+)_([^_]+)_(.+)_v${CHANNEL_VERSION}_[a-z]+_[a-z]+$`);
 
 const CHANNEL_TYPE_NAME: Record<PrayerNotificationType, string> = {
   [NOTIFICATION_TYPE.PRAYER]: "Prayer",
@@ -396,180 +386,3 @@ export const getNotificationChannelId = (
   settings: ChannelSettings,
   silenced: boolean = false
 ): string => generateChannelId(prayer, type, settings, silenced);
-
-/**
- * Check if channels need to be updated based on sound settings
- */
-export const shouldUpdateChannels = async (
-  settings: NotificationSettings,
-  customSounds: CustomSound[] = [],
-  athkarSettings?: {
-    morningNotification: AthkarNotificationSettings;
-    eveningNotification: AthkarNotificationSettings;
-  },
-  fullAthanPlayback: boolean = false,
-  fullIqamaPlayback: boolean = false
-): Promise<boolean> => {
-  if (Platform.OS !== PlatformType.ANDROID) return false;
-
-  try {
-    const existingChannels = await Notifications.getNotificationChannelsAsync();
-    const prayers: PrayerName[] = [
-      PRAYER_ID.FAJR,
-      PRAYER_ID.DHUHR,
-      PRAYER_ID.ASR,
-      PRAYER_ID.MAGHRIB,
-      PRAYER_ID.ISHA,
-    ];
-    const requiredChannels = new Set<string>();
-
-    // Build set of required channel IDs
-    for (const prayer of prayers) {
-      const configs = [
-        {
-          type: NOTIFICATION_TYPE.PRAYER,
-          config: getEffectiveConfig(
-            prayer,
-            NOTIFICATION_TYPE.PRAYER,
-            settings.defaults,
-            settings.overrides
-          ),
-        },
-        {
-          type: NOTIFICATION_TYPE.IQAMA,
-          config: getEffectiveConfig(
-            prayer,
-            NOTIFICATION_TYPE.IQAMA,
-            settings.defaults,
-            settings.overrides
-          ),
-        },
-        {
-          type: NOTIFICATION_TYPE.PRE_ATHAN,
-          config: getEffectiveConfig(
-            prayer,
-            NOTIFICATION_TYPE.PRE_ATHAN,
-            settings.defaults,
-            settings.overrides
-          ),
-        },
-      ];
-
-      for (const { type, config } of configs) {
-        if (config.enabled) {
-          // Compute whether the channel is silenced (foreground service plays audio instead)
-          const isSilenced =
-            (type === NOTIFICATION_TYPE.PRAYER &&
-              fullAthanPlayback &&
-              isAthanSound(config.sound)) ||
-            (type === NOTIFICATION_TYPE.IQAMA &&
-              fullIqamaPlayback &&
-              isIqamaFullSound(config.sound));
-          const channelId = generateChannelId(prayer, type, config, isSilenced);
-          requiredChannels.add(channelId);
-
-          // Check if channel exists with correct sound
-          const existingChannel = existingChannels.find((ch) => ch.id === channelId);
-
-          // For custom sounds, always update to ensure correct URI is used
-          if (isCustomSoundKey(config.sound)) {
-            // Verify custom sound still exists
-            const customSound = customSounds.find((s) => s.id === config.sound);
-            if (!customSound) {
-              channelFailed(CHANNEL_STEP.SOUND_GONE);
-              continue;
-            }
-            // Always recreate custom sound channels to ensure correct URI
-            if (!existingChannel) {
-              return true;
-            }
-            // For custom sounds, we can't easily verify the URI matches, so recreate if needed
-            // The native module will handle updating the channel
-            continue;
-          }
-
-          // For bundled sounds, check if the sound matches.
-          // When foreground playback is ON, athan/iqama full sound channels should be null (AthanService plays audio).
-          // When OFF, channels should have the actual sound.
-          const expectedSound =
-            (type === NOTIFICATION_TYPE.PRAYER &&
-              fullAthanPlayback &&
-              isAthanSound(config.sound)) ||
-            (type === NOTIFICATION_TYPE.IQAMA &&
-              fullIqamaPlayback &&
-              isIqamaFullSound(config.sound))
-              ? null
-              : getNotificationSound(type, config.sound);
-          if (!existingChannel || !channelSoundMatches(existingChannel.sound, expectedSound)) {
-            return true;
-          }
-        }
-      }
-    }
-
-    // Check Athkar channels if settings provided
-    if (athkarSettings) {
-      if (athkarSettings.morningNotification.enabled) {
-        requiredChannels.add(NOTIFICATION_CHANNEL_ID.ATHKAR_MORNING);
-        const existingChannel = existingChannels.find(
-          (ch) => ch.id === NOTIFICATION_CHANNEL_ID.ATHKAR_MORNING
-        );
-        if (!existingChannel || existingChannel.sound !== SYSTEM_SOUND) {
-          return true;
-        }
-      }
-
-      if (athkarSettings.eveningNotification.enabled) {
-        requiredChannels.add(NOTIFICATION_CHANNEL_ID.ATHKAR_EVENING);
-        const existingChannel = existingChannels.find(
-          (ch) => ch.id === NOTIFICATION_CHANNEL_ID.ATHKAR_EVENING
-        );
-        if (!existingChannel || existingChannel.sound !== SYSTEM_SOUND) {
-          return true;
-        }
-      }
-    }
-
-    requiredChannels.add(NOTIFICATION_CHANNEL_ID.OPEN_APP_REMINDER);
-
-    // Check if there are old channels that need cleanup
-    const managedChannels = existingChannels.filter((ch) => isManagedChannel(ch.id));
-
-    for (const channel of managedChannels) {
-      if (!requiredChannels.has(channel.id)) {
-        return true; // Need to cleanup old channels
-      }
-    }
-
-    return false;
-  } catch (error) {
-    channelFailed(CHANNEL_STEP.CHECK, error);
-    return true; // Assume update needed on error
-  }
-};
-
-/**
- * Get all active channel mappings for debugging/monitoring
- */
-export const getActiveChannelMappings = async (): Promise<ChannelMapping[]> => {
-  if (Platform.OS !== PlatformType.ANDROID) return [];
-
-  try {
-    const channels = await Notifications.getNotificationChannelsAsync();
-    const mappings: ChannelMapping[] = [];
-
-    for (const channel of channels) {
-      const [, typePart, prayerPart, soundKey] = channel.id.match(PRAYER_CHANNEL_ID) ?? [];
-      const notificationType = PRAYER_NOTIFICATION_TYPES.find((type) => type === typePart);
-      const prayerName = PRAYER_IDS.find((prayer) => prayer === prayerPart);
-      if (notificationType && prayerName && soundKey) {
-        mappings.push({ channelId: channel.id, prayerName, notificationType, soundKey });
-      }
-    }
-
-    return mappings;
-  } catch (error) {
-    channelFailed(CHANNEL_STEP.INSPECT, error);
-    return [];
-  }
-};

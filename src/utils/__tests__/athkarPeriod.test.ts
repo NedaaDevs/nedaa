@@ -3,7 +3,7 @@ import { PRAYER_ID } from "@/constants/Prayer";
 import {
   athkarPeriodHref,
   currentAthkarDay,
-  currentAthkarPeriod,
+  currentAthkarNow,
   parseOpenedPeriod,
 } from "@/utils/athkarPeriod";
 import { athkarPeriodAt, isAthkarPeriod } from "@/utils/athkarPeriodRule";
@@ -186,7 +186,7 @@ describe("the day a period belongs to", () => {
   });
 });
 
-describe("currentAthkarPeriod", () => {
+describe("currentAthkarNow", () => {
   afterEach(() => jest.useRealTimers());
 
   beforeEach(() =>
@@ -201,7 +201,7 @@ describe("currentAthkarPeriod", () => {
   it("reads the stored prayer times", () => {
     jest.useFakeTimers({ now: at("2026-12-10", "12:30") });
 
-    expect(currentAthkarPeriod()).toBe(ATHKAR_TYPE.MORNING);
+    expect(currentAthkarNow().period).toBe(ATHKAR_TYPE.MORNING);
   });
 
   it("keeps the night under the evening's day", () => {

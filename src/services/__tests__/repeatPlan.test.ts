@@ -4,7 +4,6 @@ import {
   ayahOrdinal,
   mushafAyahCount,
   ayahAfter,
-  ayahBefore,
   nextRound,
   repeatPlan,
   repeatTracks,
@@ -89,14 +88,12 @@ describe("repeatPlan", () => {
   });
 });
 
-describe("ayahAfter and ayahBefore", () => {
-  it("step across a surah's end and back", () => {
+describe("ayahAfter", () => {
+  it("steps across a surah's end", () => {
     expect(ayahAfter({ surah: 2, ayah: 286 }, ayahsIn)).toEqual({ surah: 3, ayah: 1 });
-    expect(ayahBefore({ surah: 3, ayah: 1 }, ayahsIn)).toEqual({ surah: 2, ayah: 286 });
   });
 
-  it("stop at the Mushaf's ends", () => {
-    expect(ayahBefore({ surah: 1, ayah: 1 }, ayahsIn)).toBeNull();
+  it("stops at the Mushaf's end", () => {
     expect(ayahAfter({ surah: 114, ayah: 6 }, ayahsIn)).toBeNull();
   });
 });

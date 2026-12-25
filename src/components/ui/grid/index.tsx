@@ -27,16 +27,6 @@ type SpaceName = Extract<SpaceTokens, `$${string}`>;
 /** The columns for a grid `width` wide with `gap` between cells. */
 export type ColumnRule = (room: { width: number; gap: number }) => number;
 
-/**
- * One row of `count` cells when each keeps `minCell`, else the most equal rows
- * the count allows.
- */
-export const columnsToFit = (
-  count: number,
-  { width, gap }: { width: number; gap: number },
-  minCell: number
-) => ((width - gap * (count - 1)) / count >= minCell ? count : Math.ceil(count / 2));
-
 type GridProps = { columns: number | ColumnRule; gap: SpaceName; children: ReactNode };
 
 /**

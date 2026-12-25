@@ -3,7 +3,6 @@ import { Platform, StyleSheet, type ViewInstance } from "react-native";
 import { screen } from "@testing-library/react-native";
 import { getTokenValue, Theme } from "tamagui";
 
-import { Fab, FAB_PART } from "@/components/ui/fab";
 import { MATERIAL, Material, materialTintId, type MaterialName } from "@/components/ui/material";
 import { chooseMaterialSurface, MATERIAL_SURFACE } from "@/components/ui/material/surface";
 import { BLUR_INTENSITY, GLASS_TINT_ALPHA } from "@/constants/Blur";
@@ -349,15 +348,6 @@ describe("Material on Liquid Glass", () => {
 
     expect(tintLayer().backgroundColor).toBe(NEDAA_LIGHT.surfaceFloat.hex);
     expect(screen.getByTestId("material-highlight")).toBeTruthy();
-  });
-
-  it("keeps a float consumer, the fab, off the glass", async () => {
-    await renderWithTheme(<Fab onPress={jest.fn()} />);
-
-    expect(screen.queryByTestId(GLASS_VIEW)).toBeNull();
-    expect(screen.getByTestId(BLUR_VIEW)).toBeTruthy();
-    const fabTint = screen.getByTestId(materialTintId(FAB_PART.SURFACE)).props.style;
-    expect(StyleSheet.flatten(fabTint).backgroundColor).toBe(NEDAA_LIGHT.surfaceFloat.hex);
   });
 
   it("draws the bar material opaque under Reduce Transparency", async () => {

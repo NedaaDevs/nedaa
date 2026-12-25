@@ -6,14 +6,8 @@ import {
   NOTIFICATION_TYPE,
   RETIRED_CHANNEL_ID,
 } from "@/constants/Notification";
-import { PRAYER_ID } from "@/constants/Prayer";
 import type { NotificationSettings } from "@/types/notification";
-import {
-  createNotificationChannels,
-  getActiveChannelMappings,
-  getNotificationChannelId,
-  shouldUpdateChannels,
-} from "@/utils/notificationChannels";
+import { createNotificationChannels, getNotificationChannelId } from "@/utils/notificationChannels";
 
 jest.mock("expo-notifications", () => ({
   AndroidImportance: { HIGH: 4, DEFAULT: 3 },
@@ -98,48 +92,5 @@ describe("notification channels", () => {
     await createNotificationChannels(settings(true));
 
     expect(created.mock.calls.map(([made]) => made)).not.toContain(id);
-  });
-
-  it.each(Object.values(RETIRED_CHANNEL_ID))(
-    "asks for an update while the retired channel %s is on the device",
-    async (id) => {
-      await createNotificationChannels(settings(true));
-      channels.mockResolvedValue([
-        ...created.mock.calls.map(([made, { sound }]) => ({ id: made, sound })),
-        { id },
-      ]);
-
-      expect(await shouldUpdateChannels(settings(true))).toBe(true);
-    }
-  );
-
-  it("asks for new channels once a vibration setting changes, and only then", async () => {
-    await createNotificationChannels(settings(true));
-    channels.mockResolvedValue(created.mock.calls.map(([id, { sound }]) => ({ id, sound })));
-
-    expect(await shouldUpdateChannels(settings(true))).toBe(false);
-    expect(await shouldUpdateChannels(settings(false))).toBe(true);
-  });
-
-  it("reads each prayer channel back to its type, prayer and sound", async () => {
-    await createNotificationChannels(settings(true));
-    channels.mockResolvedValue(created.mock.calls.map(([id]) => ({ id })));
-
-    const mappings = await getActiveChannelMappings();
-
-    expect(mappings).toContainEqual(
-      expect.objectContaining({
-        prayerName: PRAYER_ID.FAJR,
-        notificationType: NOTIFICATION_TYPE.PRE_ATHAN,
-        soundKey: PRE_ATHAN.sound,
-      })
-    );
-    expect(mappings).toContainEqual(
-      expect.objectContaining({
-        prayerName: PRAYER_ID.FAJR,
-        notificationType: NOTIFICATION_TYPE.PRAYER,
-        soundKey: settings(true).defaults.prayer.sound,
-      })
-    );
   });
 });

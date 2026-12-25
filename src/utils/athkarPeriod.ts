@@ -52,8 +52,6 @@ export const subscribeAthkarTimes = (onChange: () => void): (() => void) => {
 export const samePeriodNow = (a: AthkarPeriodNow, b: AthkarPeriodNow) =>
   a.period === b.period && a.day === b.day && a.next?.at.getTime() === b.next?.at.getTime();
 
-export const currentAthkarPeriod = (): AthkarPeriod => currentAthkarNow().period;
-
 /** The day progress, completion and the streak are kept under now. */
 export const currentAthkarDay = (): number => currentAthkarNow().day;
 

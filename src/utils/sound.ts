@@ -304,29 +304,6 @@ export const soundPreviewManager = SoundPreviewManager.getInstance();
 // Custom Sounds Integration
 // ============================================================================
 
-/**
- * Get available sounds including custom sounds for a notification type
- */
-export const getAvailableSoundsWithCustom = <T extends NotificationType>(
-  type: T,
-  customSounds: CustomSound[]
-): SoundOption[] => {
-  // Get bundled sounds
-  const bundledSounds = getAvailableSounds(type);
-
-  // Get custom sounds for this type
-  const customSoundOptions: SoundOption[] = customSounds
-    .filter((sound) => sound.availableFor.includes(type))
-    .map((sound) => ({
-      value: sound.id,
-      label: sound.name,
-      isPreviewable: true, // Custom sounds are always previewable
-      isCustom: true,
-    }));
-
-  return [...bundledSounds, ...customSoundOptions];
-};
-
 /** The phone's own notification sound, which has no sample to play. */
 export const systemSoundChoice = (t: TFunction): SoundChoice<typeof SYSTEM_SOUND> => ({
   value: SYSTEM_SOUND,

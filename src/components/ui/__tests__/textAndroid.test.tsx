@@ -3,7 +3,6 @@ import { screen } from "@testing-library/react-native";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Fab, FabLabel } from "@/components/ui/fab";
 import { Text } from "@/components/ui/text";
 import { styleOf } from "@/test-helpers/text";
 import { renderWithTheme } from "@/test-helpers/theme";
@@ -24,12 +23,6 @@ describe("text on Android", () => {
     ["Text", <Text key="text">{LABEL}</Text>],
     ["Button.Text", <Button.Text key="button">{LABEL}</Button.Text>],
     ["Badge.Text", <Badge.Text key="badge">{LABEL}</Badge.Text>],
-    [
-      "FabLabel",
-      <Fab key="fab">
-        <FabLabel>{LABEL}</FabLabel>
-      </Fab>,
-    ],
   ])("adds no padding around %s", async (_, label) => {
     await renderWithTheme(label);
     const { paddingStart, paddingEnd, paddingLeft, paddingRight } = styleOf(

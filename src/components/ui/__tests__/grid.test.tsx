@@ -1,7 +1,7 @@
 import { Text } from "react-native";
 import { act, fireEvent, screen } from "@testing-library/react-native";
 
-import { GRID_PART, Grid, columnsToFit } from "@/components/ui/grid";
+import { GRID_PART, Grid } from "@/components/ui/grid";
 import { renderWithTheme } from "@/test-helpers/theme";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
@@ -86,19 +86,5 @@ describe("Grid", () => {
     await renderGrid();
 
     items().forEach((item) => expect(item.props.layout).toBeUndefined());
-  });
-
-  // One row while each cell keeps its room, else the most equal rows.
-  it.each([
-    [3, 320, 2],
-    [3, 560, 3],
-    [4, 560, 4],
-    [4, 400, 2],
-    [5, 560, 3],
-    [5, 700, 5],
-    [6, 560, 3],
-    [6, 900, 6],
-  ])("fits %i cells in %i points: %i columns", (count, width, expected) => {
-    expect(columnsToFit(count, { width, gap: 8 }, 110)).toBe(expected);
   });
 });
