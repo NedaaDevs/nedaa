@@ -41,7 +41,6 @@ const OVERLAY_TO_LOCALE: Record<string, { key: string; names: readonly string[] 
   overlay_greeting_friday: { key: "alarm.complete.friday.title", names: [] },
   overlay_greeting_friday_line: { key: "alarm.complete.friday.subtitle", names: [] },
   overlay_dhikr_fajr: { key: "alarm.complete.morningDhikr.translation", names: [] },
-  overlay_dhikr_friday: { key: "alarm.complete.fridayDhikr.translation", names: [] },
   overlay_quiet_button: { key: "alarm.quiet.button", names: [] },
   overlay_quiet_hint: { key: "a11y.alarm.quiet.buttonHint", names: [] },
   overlay_quiet_confirm_title: { key: "alarm.quiet.confirm.title", names: [] },
@@ -153,7 +152,11 @@ describe("alarm-greeting.tsv", () => {
     expect(greeting).toEqual(
       title === "-"
         ? null
-        : { title: keyOf(title), subtitle: keyOf(line), meaning: keyOf(meaning), dhikr }
+        : {
+            title: keyOf(title),
+            subtitle: keyOf(line),
+            dhikr: dhikr === "-" ? null : { words: dhikr, meaning: keyOf(meaning) },
+          }
     );
   });
 });

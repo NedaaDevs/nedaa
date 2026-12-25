@@ -1,4 +1,4 @@
 type	title	line	meaning	dhikr
 fajr	overlay_greeting_fajr	overlay_greeting_fajr_line	overlay_dhikr_fajr	اللهم بك أصبحنا وبك أمسينا وبك نحيا وبك نموت وإليك النشور
-jummah	overlay_greeting_friday	overlay_greeting_friday_line	overlay_dhikr_friday	اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ
+jummah	overlay_greeting_friday	overlay_greeting_friday_line	-	-
 custom	-	-	-	-

@@ -548,7 +548,6 @@
   "alarm.complete.fajr.title": "صباح الخير!",
   "alarm.complete.friday.subtitle": "لا تنسَ قراءة سورة الكهف",
   "alarm.complete.friday.title": "جمعة مباركة!",
-  "alarm.complete.fridayDhikr.translation": "أكثر من الصلاة على النبي ﷺ اليوم",
   "alarm.complete.goHome": "الذهاب إلى صفحة \"$t(a11y.tab.home)\"",
   "alarm.complete.morningDhikr.translation": "من أذكار الصباح المأثورة",
   "alarm.complete.streak_few": "🌅 سلسلة الفجر: {{count}} أيام",
