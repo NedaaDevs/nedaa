@@ -51,11 +51,6 @@ export type AddCustomSoundResult =
     };
 
 /**
- * Storage key for custom sounds in AsyncStorage/SQLite
- */
-export const CUSTOM_SOUNDS_STORAGE_KEY = "custom_sounds";
-
-/**
  * Supported audio file extensions
  */
 export const SUPPORTED_AUDIO_EXTENSIONS = [".mp3", ".ogg", ".wav", ".m4a", ".aac"] as const;

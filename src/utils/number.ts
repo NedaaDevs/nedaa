@@ -1,7 +1,7 @@
 import type { TFunction } from "i18next";
 import appStore from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
-import { localizeDigits, toWesternDigits } from "@/utils/digits";
+import { localizeDigits } from "@/utils/digits";
 
 export const formatNumberToLocale = (str: string) =>
   localizeDigits(
@@ -19,6 +19,3 @@ export const formatFileSizeLocale = (bytes: number, t: TFunction): string => {
   const value = parseFloat((bytes / Math.pow(k, i)).toFixed(2));
   return `${formatNumberToLocale(String(value))} ${t(`common.units.${units[i]}`)}`;
 };
-
-// Parses digits a reader typed, which may be in either set.
-export const normalizeNumber = toWesternDigits;

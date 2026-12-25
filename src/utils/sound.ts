@@ -406,25 +406,6 @@ export const getAlarmSoundChoices = (
 };
 
 /**
- * Get notification sound including custom sounds
- * Returns the sound identifier for notification channels
- */
-export const getNotificationSoundWithCustom = <T extends NotificationType>(
-  type: T,
-  soundKey: string,
-  customSounds: CustomSound[]
-): string | null => {
-  // Check if it's a custom sound
-  if (isCustomSoundKey(soundKey)) {
-    const customSound = customSounds.find((s) => s.id === soundKey);
-    return customSound?.contentUri ?? null;
-  }
-
-  // Otherwise, get bundled sound
-  return getNotificationSound(type, soundKey);
-};
-
-/**
  * Get custom sound by key
  */
 export const getCustomSound = (
@@ -435,26 +416,4 @@ export const getCustomSound = (
     return null;
   }
   return customSounds.find((s) => s.id === soundKey) ?? null;
-};
-
-/**
- * Check if a sound key is valid (bundled or custom)
- */
-export const isSoundKeyValidWithCustom = <T extends NotificationType>(
-  type: T,
-  soundKey: string,
-  customSounds: CustomSound[]
-): boolean => {
-  // Check bundled sounds
-  if (isSoundKeyValid(type, soundKey)) {
-    return true;
-  }
-
-  // Check custom sounds
-  if (isCustomSoundKey(soundKey)) {
-    const customSound = customSounds.find((s) => s.id === soundKey);
-    return customSound ? customSound.availableFor.includes(type) : false;
-  }
-
-  return false;
 };

@@ -21,7 +21,7 @@ import {
   RETIRED_CHANNEL_ID,
   SYSTEM_SOUND,
 } from "@/constants/Notification";
-import { BUNDLED_SOUNDS, isAthanSound, isIqamaFullSound } from "@/constants/sounds";
+import { isAthanSound, isIqamaFullSound } from "@/constants/sounds";
 
 // Utils
 import { getNotificationSound } from "@/utils/sound";
@@ -571,44 +571,5 @@ export const getActiveChannelMappings = async (): Promise<ChannelMapping[]> => {
   } catch (error) {
     channelFailed(CHANNEL_STEP.INSPECT, error);
     return [];
-  }
-};
-
-/**
- * Debug function to log all channel information
- */
-export const debugChannelInfo = async (): Promise<void> => {
-  if (Platform.OS !== PlatformType.ANDROID) {
-    log.i("Channels", "Inspection skipped outside Android");
-    return;
-  }
-
-  try {
-    const channels = await Notifications.getNotificationChannelsAsync();
-    log.i("Channels", `Found ${channels.length} total channels`);
-
-    const managedChannels = channels.filter((ch) => isManagedChannel(ch.id));
-
-    log.i("Channels", `Found ${managedChannels.length} managed channels`);
-
-    for (const [index, channel] of managedChannels.entries()) {
-      const sound =
-        channel.sound && Object.hasOwn(BUNDLED_SOUNDS, channel.sound) ? channel.sound : undefined;
-      log.i("Channels", `Managed channel ${index + 1}${sound ? `, bundled sound: ${sound}` : ""}`);
-    }
-
-    const mappings = await getActiveChannelMappings();
-    log.i(
-      "Channels",
-      `Active mappings: ${mappings
-        .map(({ prayerName, notificationType, soundKey }) =>
-          Object.hasOwn(BUNDLED_SOUNDS, soundKey)
-            ? `${prayerName}/${notificationType}/${soundKey}`
-            : `${prayerName}/${notificationType}`
-        )
-        .join(", ")}`
-    );
-  } catch (error) {
-    channelFailed(CHANNEL_STEP.INSPECT, error);
   }
 };

@@ -65,13 +65,6 @@ export enum DownloadStatus {
   ERROR = "error",
 }
 
-export enum PageDownloadStatus {
-  PENDING = "pending",
-  DOWNLOADING = "downloading",
-  COMPLETE = "complete",
-  FAILED = "failed",
-}
-
 export enum DownloadPhase {
   DOWNLOADING = "downloading",
   EXTRACTING = "extracting",

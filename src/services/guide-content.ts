@@ -39,16 +39,6 @@ export const SAJDA_AYAHS: { surah: number; ayah: number }[] = [
 export const guideEntriesByCategory = (category: GuideCategory): GuideEntry[] =>
   ALL.filter((e) => e.category === category);
 
-// Tajweed entries keyed by their colour (lowercased hex) — the lookup a tapped
-// word's `bounds.tajweed_color` joins against to list its rules.
-export const tajweedEntryByColor = (() => {
-  const map = new Map<string, GuideEntry>();
-  for (const e of ALL) {
-    if (e.category === GuideCategory.TAJWEED && e.color) map.set(e.color.toLowerCase(), e);
-  }
-  return (hex: string): GuideEntry | undefined => map.get(hex.toLowerCase());
-})();
-
 const BY_ID = new Map(ALL.map((e) => [e.id, e]));
 export const guideEntryById = (id: string): GuideEntry | undefined => BY_ID.get(id);
 
