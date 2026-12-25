@@ -169,8 +169,6 @@ PODS:
     - ExpoModulesCore
   - ExpoLogBox (58.0.16):
     - React-Core
-  - ExpoMailComposer (58.0.4):
-    - ExpoModulesCore
   - ExpoModulesCore (58.2.3):
     - ExpoModulesJSI
     - hermes-engine
@@ -2621,7 +2619,6 @@ DEPENDENCIES:
   - ExpoLocalization (from `../node_modules/expo-localization/ios`)
   - ExpoLocation (from `../node_modules/expo-location/ios`)
   - "ExpoLogBox (from `../node_modules/@expo/log-box`)"
-  - ExpoMailComposer (from `../node_modules/expo-mail-composer/ios`)
   - ExpoModulesCore (from `../node_modules/expo-modules-core/ExpoModulesCore.podspec`)
   - ExpoModulesJSI (from `../node_modules/expo-modules-jsi/apple`)
   - ExpoModulesWorklets (from `../node_modules/expo-modules-core/ExpoModulesWorklets.podspec`)
@@ -2813,8 +2810,6 @@ EXTERNAL SOURCES:
     :path: "../node_modules/expo-location/ios"
   ExpoLogBox:
     :path: "../node_modules/@expo/log-box"
-  ExpoMailComposer:
-    :path: "../node_modules/expo-mail-composer/ios"
   ExpoModulesCore:
     :podspec: "../node_modules/expo-modules-core/ExpoModulesCore.podspec"
   ExpoModulesJSI:
@@ -3090,7 +3085,6 @@ SPEC CHECKSUMS:
   ExpoLocalization: ed930f5d68e7b3c2073a04787358839e1a8e1680
   ExpoLocation: 6167917442602c006084b367eeaf85aa3a875454
   ExpoLogBox: c7e2e4bca00b75284c188d39c6c3b951ea3430c0
-  ExpoMailComposer: d6c8447942c51f4448370f2a007749156c75de83
   ExpoModulesCore: 46390068c51512a7491d3b73005fde136129c885
   ExpoModulesJSI: e773ce22fa7cc9fb677dc70a6d31833e8c7f11c6
   ExpoModulesWorklets: cbf1f681d196eeda8b23f1f3285645433cebfb2f
