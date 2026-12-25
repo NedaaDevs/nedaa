@@ -1,8 +1,5 @@
 const ARABIC_INDIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
 
-export const toWesternDigits = (str: string) =>
-  str.replace(/[٠-٩]/g, (digit) => String(ARABIC_INDIC_DIGITS.indexOf(digit)));
-
 export const toArabicIndicDigits = (str: string) =>
   str.replace(/[0-9]/g, (digit) => ARABIC_INDIC_DIGITS[Number(digit)]);
 

@@ -33,7 +33,6 @@ export const CUSTOM_ATHKAR_DAILY_TABLE = "custom_athkar_daily" as const;
 
 export const QURAN_DB_GATE_DELAY_MS = 300;
 export const QURAN_DB_NAME = "quran.db" as const;
-export const QURAN_BOUNDS_DB_NAME = "bounds.db" as const;
 
 // expo-sqlite's error code and message, on iOS and Android, for a call on a
 // closed connection.

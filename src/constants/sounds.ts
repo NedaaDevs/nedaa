@@ -126,24 +126,6 @@ export const ALARM_SOUND_KEYS = [
   "yasserAldosari",
 ] as const satisfies readonly (keyof typeof SOUND_ASSETS)[];
 
-// Helper function to create sound mappings with proper typing
-const createSoundMapping = <T extends NotificationType>(type: T): Record<string, string> => {
-  const mapping: Record<string, string> = {};
-
-  Object.entries(SOUND_ASSETS).forEach(([key, asset]) => {
-    if ((asset.availableFor as readonly NotificationType[]).includes(type)) {
-      mapping[key] = key;
-    }
-  });
-
-  return mapping;
-};
-
-export const PRAYER_SOUNDS = createSoundMapping(NOTIFICATION_TYPE.PRAYER);
-export const IQAMA_SOUNDS = createSoundMapping(NOTIFICATION_TYPE.IQAMA);
-export const PRE_ATHAN_SOUNDS = createSoundMapping(NOTIFICATION_TYPE.PRE_ATHAN);
-export const QADA_SOUNDS = createSoundMapping(NOTIFICATION_TYPE.QADA);
-
 // Export properly typed sound keys
 export type PrayerSoundKey = ExtractSoundKeys<typeof SOUND_ASSETS, typeof NOTIFICATION_TYPE.PRAYER>;
 export type IqamaSoundKey = ExtractSoundKeys<typeof SOUND_ASSETS, typeof NOTIFICATION_TYPE.IQAMA>;

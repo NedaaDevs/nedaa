@@ -50,13 +50,6 @@ export const FONT_SIZE_MAX = 48;
 export const FONT_SIZE_DEFAULT = 28;
 export const FONT_SIZE_STEP = 2;
 
-// Auto-scroll pace is a continuous points/second value (device-independent). The
-// three presets are anchor values the `−`/`+` buttons then fine-tune between.
-export const AUTO_SCROLL_SPEED_PX: Record<AutoScrollSpeed, number> = {
-  [AutoScrollSpeed.SLOW]: 18,
-  [AutoScrollSpeed.MEDIUM]: 34,
-  [AutoScrollSpeed.FAST]: 60,
-};
 // Reading-pace levels (points/sec), slow → fast. Deliberately gentle — even the
 // slowest lets a careful reader keep up, and the fastest is still a reading pace.
 export const AUTO_SCROLL_SPEED_LEVELS = [4, 6, 9, 13, 18, 25, 34] as const;
@@ -71,7 +64,6 @@ export const LARGE_AUTO_SCROLL_TARGET = "$12";
 export const AUTO_SCROLL_AWAKE_TAG = "quran-auto-scroll";
 export const AUTO_SCROLL_SPEED_MIN = 4;
 export const AUTO_SCROLL_SPEED_MAX = 40;
-export const AUTO_SCROLL_SPEED_STEP = 4;
 export const DEFAULT_AUTO_SCROLL_SPEED = 13;
 
 // Clamp any speed (fine step, preset, or migrated value) into the valid range.
@@ -386,9 +378,6 @@ export const BOOKMARK_COLORS: Record<
 } as const;
 
 export const BOOKMARK_COLOR_ORDER = Object.values(BookmarkColor);
-
-export const bookmarkTint = (color: BookmarkColor, quranTheme: QuranThemeType): string =>
-  isDarkPaper(quranTheme) ? BOOKMARK_COLORS[color].tintDark : BOOKMARK_COLORS[color].tintLight;
 
 // Path segment for a version's images. A colored edition on a dark paper reads
 // the separate dark bundle when downloaded; everything else (and the fallback
@@ -801,11 +790,6 @@ export const SURAH_NAMES_LATIN: readonly string[] = [
   "Al-Falaq",
   "An-Nas",
 ] as const;
-
-export const DOWNLOAD_CONCURRENCY = 6;
-export const MAX_RETRY_ATTEMPTS = 3;
-export const RETRY_DELAYS_MS = [1000, 3000, 10000];
-export const MIN_PAGES_BEFORE_READING = 5;
 
 // Library hub tabs; the drawer shows every tab, the full-screen library a subset.
 export const QURAN_LIBRARY_TAB = {

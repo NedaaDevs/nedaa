@@ -226,23 +226,6 @@ export async function deleteCustomSoundFromMediaStore(contentUri: string): Promi
 }
 
 /**
- * Validate if a custom sound URI is still valid
- */
-export async function validateCustomSoundUri(contentUri: string): Promise<boolean> {
-  if (Platform.OS !== PlatformType.ANDROID) {
-    return false;
-  }
-
-  try {
-    const { default: CustomNotificationSound } = await import("expo-custom-notification-sound");
-    return await CustomNotificationSound.isCustomSoundValid(contentUri);
-  } catch (error) {
-    log.e("CustomSoundManager", "Error validating URI", error);
-    return false;
-  }
-}
-
-/**
  * Get the file extension from a filename
  */
 function getFileExtension(filename: string): string {
@@ -258,25 +241,10 @@ function generateCustomSoundId(): CustomSoundKey {
 }
 
 /**
- * Get custom sound key for use in sound selectors
- * This makes custom sounds compatible with the existing sound system
- */
-export function getCustomSoundKey(customSound: CustomSound): string {
-  return customSound.id;
-}
-
-/**
  * Check if a sound key is a custom sound
  * Re-exported for backward compatibility
  */
 export const isCustomSoundKey = isCustomSoundKeyHelper;
-
-/**
- * Calculate total storage used by custom sounds
- */
-export function calculateTotalStorage(customSounds: CustomSound[]): number {
-  return customSounds.reduce((total, sound) => total + sound.fileSize, 0);
-}
 
 /**
  * Format file size for display
@@ -369,17 +337,6 @@ export const buildUsedSoundsSet = (notificationSettings: NotificationSettings): 
   });
 
   return usedSounds;
-};
-
-/**
- * Check if a custom sound is being used in any notification settings
- */
-export const isCustomSoundInUse = (
-  soundId: string,
-  notificationSettings: NotificationSettings
-): boolean => {
-  const usedSounds = buildUsedSoundsSet(notificationSettings);
-  return usedSounds.has(soundId);
 };
 
 export type CustomSoundUsage = { prayerId?: string; type: CustomSoundUsageType };
