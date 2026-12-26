@@ -5,6 +5,7 @@ import { fireEvent, userEvent } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 
 import { ALARM_ISSUE_LABEL_KEY } from "@/constants/AlarmHub";
+import { SKY_PART } from "@/components/ui/sky-background/parts";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import {
   FEEDBACK_AREA,
@@ -21,6 +22,7 @@ import { resetOffline, setOffline } from "@/test-helpers/offlineMock";
 import { ThemeProvider } from "@/test-helpers/theme";
 import { Attachment, Report, Tier, type OutgoingAttachment } from "@/types/feedback";
 import { ISSUE_CATEGORIES } from "@/utils/alarmReport";
+import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
 import { AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
@@ -62,6 +64,7 @@ const LOG: OutgoingAttachment = {
   bytes: 12,
   body: LOG_TEXT,
 };
+const STATUS_BAR_HEIGHT = 62;
 const RECEIPT = { id: "report-1", tier: Tier.BASIC };
 const { href, route } = BACK_DESTINATION.SETTINGS_FEEDBACK;
 const t = i18n.t.bind(i18n);
@@ -112,6 +115,25 @@ it("asks for a kind before showing the form and preserves text when changing kin
   );
   await user.press(choice(FEEDBACK_KIND.OTHER));
   expect(details()).toHaveDisplayValue("Friday reminder");
+});
+
+it("draws the form whole under its fixed header", async () => {
+  await renderRouter(
+    {
+      [route]: () => (
+        <UnderStatusBarContext value={STATUS_BAR_HEIGHT}>
+          <FeedbackScreen />
+        </UnderStatusBarContext>
+      ),
+    },
+    {
+      initialUrl: `${href}?type=${Report.BUG}`,
+      wrapper: ({ children }) => <ThemeProvider>{children}</ThemeProvider>,
+    }
+  );
+
+  expect(details()).toBeOnTheScreen();
+  expect(screen.queryByTestId(SKY_PART.STATUS_BAR_MASK)).toBeNull();
 });
 
 it("opens a crash preset as a folded bug and asks about alarms only in that area", async () => {
