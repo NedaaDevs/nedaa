@@ -129,6 +129,7 @@ jest.mock("@/hooks/useStopReaderAudioOnLeave", () => ({
 jest.mock("@/screenshot-mode/useScreenshotSeed", () => ({ useScreenshotSeed: () => null }));
 jest.mock("@/services/quran-content-db", () => ({
   QuranContentDB: {
+    getAyahsForPage: async () => [],
     openQuranDb: async () => ({ getAllAsync: async () => [] }),
     getAllSurahs: async () => [],
   },
@@ -342,10 +343,15 @@ jest.mock("@/components/quran/engine/chrome/ReaderReciterChoice", () => {
   const MockChoice = () => <MockText testID="reciter-choice">{useThemeName()}</MockText>;
   return { ReaderReciterChoice: MockChoice };
 });
-jest.mock("@/components/quran/AutoScrollControl", () => ({
-  __esModule: true,
-  default: () => null,
-}));
+jest.mock("@/components/quran/AutoScrollControl", () => {
+  const { Text: MockText } = jest.requireActual("react-native");
+  return {
+    __esModule: true,
+    default: ({ visible }: { visible: boolean }) => (
+      <MockText testID="auto-scroll">{visible ? "shown" : "hidden"}</MockText>
+    ),
+  };
+});
 // The player sheet's reader rows load the player, which needs native modules.
 jest.mock("@/services/quran-audio/quranAudioPlayer", () => ({
   quranAudioPlayer: { canRepeat: async () => false },
@@ -1375,6 +1381,65 @@ describe("reader bar tools beside the page", () => {
       expect(searchInput()).toHaveProp("value", "");
     }
   );
+
+  // Classic's compact sheet shares the page's layers, so controls left up
+  // would draw over it.
+  describe("across a fold with Classic's settings open", () => {
+    // The open sheet is modal, so what it covers counts as hidden.
+    const covered = { includeHiddenElements: true };
+    const barsUp = () =>
+      screen.queryAllByRole("button", { name: i18n.t("quran.settings.title"), ...covered }).length >
+      0;
+    const controls = () => [
+      barsUp() ? "shown" : "hidden",
+      ...["audio", "auto-scroll", MOCK_SIZE_CONTROL.ID].map(
+        (id) => screen.getByTestId(id, covered).props.children
+      ),
+    ];
+    const ALL_SHOWN = Array(4).fill("shown");
+    const ALL_HIDDEN = Array(4).fill("hidden");
+    const settingsTitle = () =>
+      screen.queryByRole("header", { name: i18n.t("quran.settings.title") });
+
+    const openSettingsAt = async (window: { width: number; height: number }) => {
+      await setWindow(window);
+      await openReader(false);
+      // Text on the page brings the size control.
+      await act(() => useQuranStore.setState({ readerMode: ReaderViewMode.TEXT }));
+      await openBars(false);
+      expect(controls()).toEqual(ALL_SHOWN);
+      await fireEvent.press(settingsButton(false));
+      expect(settingsTitle()).toBeVisible();
+    };
+
+    it("hides every control under the sheet once folded, and brings them back unfolded", async () => {
+      await openSettingsAt(FOLD);
+      expect(controls()).toEqual(ALL_SHOWN);
+
+      await setWindow(PHONE);
+      expect(settingsTitle()).toBeVisible();
+      expect(controls()).toEqual(ALL_HIDDEN);
+
+      await setWindow(FOLD);
+      expect(settingsTitle()).toBeVisible();
+      expect(controls()).toEqual(ALL_SHOWN);
+    });
+
+    it("gives the controls back when the sheet closes after the fold", async () => {
+      const back = androidBack();
+      await openSettingsAt(FOLD);
+      await setWindow(PHONE);
+
+      expect(await back()).toBe(true);
+      expect(settingsTitle()).toBeNull();
+      expect(controls()).toEqual(ALL_SHOWN);
+    });
+
+    it("hides every control when the settings open folded", async () => {
+      await openSettingsAt(PHONE);
+      expect(controls()).toEqual(ALL_HIDDEN);
+    });
+  });
 
   it.each([false, true])("keeps compact settings sheets (engine=%s)", async (engine) => {
     await openReader(engine);

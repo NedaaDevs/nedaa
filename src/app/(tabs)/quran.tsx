@@ -167,16 +167,19 @@ const QuranBody = () => {
   const [showOverlay, setShowOverlay] = useState(false);
   // The engine's bars while they are up; null when today's reader has the page.
   const [chromeShown, setChromeShown] = useState<boolean | null>(null);
-  const barsShown = chromeShown ?? showOverlay;
-  const statusBarHides = useReaderStatusBarHides();
-  const todayBarsShown = chromeShown === null && showOverlay;
   const [showSettings, setShowSettings] = useState(false);
   const [showEngineSettings, setShowEngineSettings] = useState(false);
+  const expanded = useDeviceClass() === DEVICE_CLASS.EXPANDED;
+  // A compact settings sheet covers the controls; a panel sits beside them.
+  const underSettings = !expanded && (showSettings || showEngineSettings);
+  const overlayShown = showOverlay && !underSettings;
+  const barsShown = chromeShown ?? overlayShown;
+  const statusBarHides = useReaderStatusBarHides();
+  const todayBarsShown = chromeShown === null && overlayShown;
   const settingsOpener = useRef<ViewInstance>(null);
   const classicSettingsOpener = useRef<ViewInstance>(null);
   const searchOpener = useRef<ViewInstance>(null);
   const pageFocus = useRef<ViewInstance>(null);
-  const expanded = useDeviceClass() === DEVICE_CLASS.EXPANDED;
   // Text coming on screen shows the size rocker briefly, then it follows the chrome.
   const [sizeHintVisible, setSizeHintVisible] = useState(false);
   const [showIntro, setShowIntro] = useState(false);
@@ -637,7 +640,7 @@ const QuranBody = () => {
               {/* Hidden while read-along drives the viewport — one thing scrolls
               at a time. Unmounted rather than faded so the audio control closes
               the gap instead of sitting under dead space. */}
-              {!readAlong && <AutoScrollControl quranTheme={pageTheme} visible={showOverlay} />}
+              {!readAlong && <AutoScrollControl quranTheme={pageTheme} visible={overlayShown} />}
               {!expanded && classicAudio}
             </YStack>
           )}
@@ -678,7 +681,7 @@ const QuranBody = () => {
                 fontSize={fontSize}
                 onFontSizeChange={setFontSize}
                 quranTheme={pageTheme}
-                visible={showOverlay || sizeHintVisible}
+                visible={overlayShown || (sizeHintVisible && !underSettings)}
               />
             </YStack>
           )}
