@@ -33,6 +33,7 @@ import {
 } from "@/constants/TabPlacement";
 import { PaneWidthContext } from "@/contexts/PaneWidthContext";
 import { useRTL } from "@/contexts/RTLContext";
+import { SideTabsRoomContext } from "@/contexts/SideTabsRoomContext";
 import { OpeningTab, PlatformType, type OpeningTabValue } from "@/enums/app";
 import { useBarTabs } from "@/hooks/useBarTabs";
 import { DEVICE_CLASS, resolveDeviceClass } from "@/hooks/useDeviceClass";
@@ -343,7 +344,13 @@ const PageTabs = ({ placement, children }: PageTabsProps) => {
     paddingStart: column && !atEnd ? 0 : paddingStart,
     paddingEnd: column && atEnd ? 0 : paddingEnd,
   };
-  const side = besideTabs(placement) ? (
+  const beside = besideTabs(placement);
+  // A bar's ground stops at side tabs and runs to the window on a free side.
+  const room = {
+    paddingStart: beside && !atEnd ? 0 : sides.paddingStart,
+    paddingEnd: beside && atEnd ? 0 : sides.paddingEnd,
+  };
+  const side = beside ? (
     <SideRail column={column} selectedIndex={selectedIndex}>
       {items}
     </SideRail>
@@ -353,7 +360,9 @@ const PageTabs = ({ placement, children }: PageTabsProps) => {
     <View style={[styles.row, sides]}>
       {atEnd ? null : side}
       <View style={styles.fill}>
-        <BottomTabBarHeightContext value={bar ? height : 0}>{children}</BottomTabBarHeightContext>
+        <BottomTabBarHeightContext value={bar ? height : 0}>
+          <SideTabsRoomContext value={room}>{children}</SideTabsRoomContext>
+        </BottomTabBarHeightContext>
         {bar ? <PageBar items={items} selectedIndex={selectedIndex} onHeight={setHeight} /> : null}
       </View>
       {atEnd ? side : null}

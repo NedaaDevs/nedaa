@@ -12,6 +12,7 @@ import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 import { STICKY_ACTION_STATE, type StickyActionState } from "@/constants/StickyActionBar";
 import { useIosAnnouncement } from "@/hooks/useIosAnnouncement";
+import { useSideBleed } from "@/hooks/useSideBleed";
 
 /** Test ids for the bar and its status line. */
 export const STICKY_ACTION_PART = {
@@ -47,6 +48,7 @@ export const StickyActionBar = ({
   keyboardVisible = false,
 }: Props) => {
   const insets = useSafeAreaInsets();
+  const bleed = useSideBleed();
   const busy = state === STICKY_ACTION_STATE.BUSY;
 
   const disabled = busy || state === STICKY_ACTION_STATE.DISABLED;
@@ -61,7 +63,8 @@ export const StickyActionBar = ({
       testID={STICKY_ACTION_PART.ROOT}
       paddingTop="$2.5"
       paddingBottom={(keyboardVisible ? 0 : insets.bottom) + getTokenValue("$2.5", "space")}
-      backgroundColor="$bar">
+      backgroundColor="$bar"
+      style={bleed}>
       <ActionBarColumn surface={surface} testID={STICKY_ACTION_PART.CONTENT}>
         <LiveRegion testID={STICKY_ACTION_PART.STATUS} message={busy ? busyStatus : null}>
           {busy ? (

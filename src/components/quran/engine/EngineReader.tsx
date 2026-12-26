@@ -1,4 +1,5 @@
 import EngineBoundary from "@/components/quran/engine/EngineBoundary";
+import { PressHost } from "@/components/quran/engine/sheet/pressHost";
 import type { EngineReaderBodyProps } from "@/components/quran/engine/EngineReaderBody";
 
 type EngineReaderProps = EngineReaderBodyProps & {
@@ -12,7 +13,11 @@ type BodyModule = typeof import("@/components/quran/engine/EngineReaderBody");
 const EngineBody = (props: EngineReaderBodyProps) => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { default: Body } = require("@/components/quran/engine/EngineReaderBody") as BodyModule;
-  return <Body {...props} />;
+  return (
+    <PressHost page={props.currentPage}>
+      <Body {...props} />
+    </PressHost>
+  );
 };
 
 // Engine pages when switched on; the Classic reader otherwise, and in their

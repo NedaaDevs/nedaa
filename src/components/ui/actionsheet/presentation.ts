@@ -3,11 +3,17 @@ import { getTokenValue } from "tamagui";
 import { SCREEN_GUTTER } from "@/components/ui/screen-content";
 import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
 import { DEVICE_CLASS, resolveDeviceClass } from "@/hooks/useDeviceClass";
+import { narrowestPane, paneReach } from "@/utils/paneLayout";
 
 /** How a sheet presents: from the bottom edge, or centred over the window. */
 export const SHEET_PRESENTATION = { SHEET: "sheet", DIALOG: "dialog" } as const;
 
 export type SheetPresentation = (typeof SHEET_PRESENTATION)[keyof typeof SHEET_PRESENTATION];
+
+/** Half of the window, by the screen's own left and right. */
+export const DIALOG_HALF = { LEFT: "left", RIGHT: "right" } as const;
+
+export type DialogHalf = (typeof DIALOG_HALF)[keyof typeof DIALOG_HALF];
 
 type Window = { width: number; height: number };
 
@@ -31,6 +37,8 @@ export const dialogInset = (width: number) => {
 export const sideMargins = (left: number, right: number, isRTL: boolean) =>
   isRTL ? { marginStart: right, marginEnd: left } : { marginStart: left, marginEnd: right };
 
+export type SheetMargins = ReturnType<typeof sideMargins>;
+
 type SideInsets = { left: number; right: number };
 
 /** A bottom sheet's side margins: at most a dialog wide, centred between the insets. */
@@ -43,6 +51,36 @@ export const sheetMargins = (width: number, { left, right }: SideInsets, isRTL: 
 export const dialogMargins = (width: number, { left, right }: SideInsets, isRTL: boolean) => {
   const each = dialogInset(width - left - right);
   return sideMargins(left + each, right + each, isRTL);
+};
+
+type HalfRooms = Record<DialogHalf, number>;
+
+/** The width each side of a line, less its reach; the window's middle if unset. */
+export const halfRooms = (width: number, line = width / 2, reach = paneReach()): HalfRooms => ({
+  left: line - reach,
+  right: width - line - reach,
+});
+
+/** Whether a dialog fits in a half, inside the insets and a gutter. */
+export const fitsHalf = (rooms: HalfRooms, insets: SideInsets, half: DialogHalf) =>
+  rooms[half] - insets[half] - getTokenValue(SCREEN_GUTTER, "space") >= narrowestPane();
+
+/** A sheet's side margins in one half, held against the middle. */
+export const halfMargins = (
+  width: number,
+  rooms: HalfRooms,
+  insets: SideInsets,
+  half: DialogHalf,
+  isRTL: boolean
+) => {
+  const inner = width - rooms[half];
+  const outer = Math.max(
+    insets[half] + getTokenValue(SCREEN_GUTTER, "space"),
+    rooms[half] - narrowestPane()
+  );
+  return half === DIALOG_HALF.LEFT
+    ? sideMargins(outer, inner, isRTL)
+    : sideMargins(inner, outer, isRTL);
 };
 
 /** How far a dialog draws above gorhom's position: the lift by `factor`. */

@@ -12,8 +12,8 @@ import { Theme } from "tamagui";
 import RingingGround from "@/components/alarm/RingingGround";
 import { rootScreenLayout, screenTopEdgeId } from "@/components/navigation/screen-edge";
 import MushafPreviewModal from "@/components/quran/MushafPreviewModal";
+import { ALARM_SCREEN_PATH } from "@/constants/Alarm";
 import { RINGING_PART } from "@/constants/AlarmRinging";
-import { PRESENTATION } from "@/constants/Navigation";
 import { BRIGHTNESS, type Brightness } from "@/constants/Palette";
 import { AppDirection, AppMode, PlatformType } from "@/enums/app";
 import { MushafImageType, MushafVersion } from "@/enums/quran";
@@ -44,6 +44,7 @@ const THEME_BAR: Record<TestTheme, Brightness> = {
 };
 
 const ROUTE = "claimant";
+const COMPLETE_ROUTE = ALARM_SCREEN_PATH.COMPLETE.slice(1);
 
 // What iOS shows for the screen's root route: its options' bar.
 let routeOptions: Record<string, unknown> = {};
@@ -51,10 +52,7 @@ const routeBar = () => routeOptions.statusBarStyle;
 
 const WINDOW = { width: 402, height: 874 };
 const WINDOW_ID = "window";
-// The presentation the edge around the screen reads; by default, the screen's own.
-let edgePresentation: { presentation?: typeof PRESENTATION.FULL_SCREEN_MODAL } | null = null;
-
-const renderOnRoute = (theme: TestTheme, screenNode: ReactElement) =>
+const renderOnRoute = (theme: TestTheme, screenNode: ReactElement, route = ROUTE) =>
   renderRouter(
     {
       _layout: () => (
@@ -63,19 +61,18 @@ const renderOnRoute = (theme: TestTheme, screenNode: ReactElement) =>
             screenOptions={{ headerShown: false }}
             screenLayout={(args) => {
               routeOptions = args.options;
-              const options = { ...args.options, ...edgePresentation };
               return (
                 <View testID={WINDOW_ID} style={{ height: WINDOW.height }}>
-                  {rootScreenLayout({ ...args, options })}
+                  {rootScreenLayout(args)}
                 </View>
               );
             }}
           />
         </Theme>
       ),
-      [ROUTE]: () => screenNode,
+      [route]: () => screenNode,
     },
-    { initialUrl: `/${ROUTE}`, wrapper: ThemeProvider }
+    { initialUrl: `/${route}`, wrapper: ThemeProvider }
   );
 
 const ASSET: QuranAsset = { url: "page.webp", bytes: 1, sha256: "0" };
@@ -109,7 +106,6 @@ describe("the bar each screen claims, by what is under it", () => {
   });
   beforeEach(() => {
     routeOptions = {};
-    edgePresentation = null;
     jest.mocked(StatusBar).mockClear();
   });
 
@@ -120,29 +116,22 @@ describe("the bar each screen claims, by what is under it", () => {
     expect(routeBar()).toBe(THEME_BAR[theme]);
   });
 
-  it.each([
-    ["open", PRESENTATION.FULL_SCREEN_MODAL, 0],
-    ["padded", undefined, mockInsets.top],
-  ] as const)(
-    "alarm complete stands under the bar and clears it in an edge that is %s",
-    async (_, presentation, edgeTop) => {
-      edgePresentation = { presentation };
-      await renderOnRoute(AppMode.LIGHT, <AlarmCompleteScreen />);
+  it("alarm complete stands under the bar and clears it on its own route", async () => {
+    await renderOnRoute(AppMode.LIGHT, <AlarmCompleteScreen />, COMPLETE_ROUTE);
 
-      const edge = styleOf(screen.getByTestId(screenTopEdgeId(ROUTE)));
-      expect(edge?.paddingTop ?? 0).toBe(edgeTop);
-      const rows = await layOutHostRows(screen.getByTestId(WINDOW_ID), {
-        width: WINDOW.width,
-        direction: AppDirection.LTR,
-        errata: YOGA_ERRATA.REACT_NATIVE,
-      });
-      expect(rows(screen.getByTestId(RINGING_PART.GROUND))).toEqual({
-        top: 0,
-        height: WINDOW.height,
-      });
-      expect(rows(screen.getByTestId(RINGING_PART.SOLVED)).top).toBeGreaterThan(mockInsets.top);
-    }
-  );
+    const edge = styleOf(screen.getByTestId(screenTopEdgeId(COMPLETE_ROUTE)));
+    expect(edge?.paddingTop ?? 0).toBe(0);
+    const rows = await layOutHostRows(screen.getByTestId(WINDOW_ID), {
+      width: WINDOW.width,
+      direction: AppDirection.LTR,
+      errata: YOGA_ERRATA.REACT_NATIVE,
+    });
+    expect(rows(screen.getByTestId(RINGING_PART.GROUND))).toEqual({
+      top: 0,
+      height: WINDOW.height,
+    });
+    expect(rows(screen.getByTestId(RINGING_PART.SOLVED)).top).toBeGreaterThan(mockInsets.top);
+  });
 
   it.each(THEMES)("the ringing ground takes the theme's bar in the %s theme", async (theme) => {
     await renderOnRoute(

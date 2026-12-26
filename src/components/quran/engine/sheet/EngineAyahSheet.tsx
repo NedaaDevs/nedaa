@@ -1,6 +1,6 @@
 import * as Clipboard from "expo-clipboard";
 import { BookOpen, ListMusic, Palette, Repeat, Repeat2 } from "lucide-react-native";
-import { useEffect, useRef, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Gesture } from "react-native-gesture-handler";
 
@@ -11,6 +11,7 @@ import QuickActions from "@/components/quran/engine/sheet/QuickActions";
 import { RepeatPanel } from "@/components/quran/engine/sheet/RepeatPanel";
 import SimpleActions from "@/components/quran/engine/sheet/SimpleActions";
 import type { AyahJump, AyahPress } from "@/components/quran/engine/sheet/pagePress";
+import { PressedSideContext } from "@/components/quran/engine/sheet/pressHost";
 import { useAyahTajweed } from "@/components/quran/engine/sheet/useAyahTajweed";
 import AyahSubView from "@/components/quran/sheets/AyahSubView";
 import ShareImageSheet from "@/components/quran/sheets/ShareImageSheet";
@@ -21,6 +22,7 @@ import {
   ActionsheetFrame,
   ActionsheetTitle,
 } from "@/components/ui/actionsheet";
+import { DIALOG_HALF } from "@/components/ui/actionsheet/presentation";
 import { ErrorLine } from "@/components/ui/error-line";
 import { ListGroup } from "@/components/ui/list-group";
 import { LIST_ROW_VARIANT, ListRow } from "@/components/ui/list-row";
@@ -32,7 +34,7 @@ import { VStack } from "@/components/ui/vstack";
 import { QURAN_TEXT_FONT } from "@/constants/Quran";
 import { SECTION_KIND } from "@/constants/Section";
 import { AyahSubViewKind, type QuranThemeType } from "@/enums/quran";
-import { ReaderView } from "@/enums/quranReader";
+import { PageSide, ReaderView } from "@/enums/quranReader";
 import { useCanRepeat } from "@/hooks/useCanRepeat";
 import { QuranContentDB } from "@/services/quran-content-db";
 import { getEngineAyahsIn, getEnginePageIndex } from "@/services/quran-engine/engineAtlas";
@@ -48,6 +50,12 @@ import { localizedSurahName } from "@/utils/surahName";
 
 // Half the screen to read the actions; most of it for a sub-view's list.
 const SNAP_POINTS = [50, 90];
+// Over two pages, the half the pressed ayah is not in.
+const HALF_AWAY = {
+  [PageSide.RIGHT]: DIALOG_HALF.LEFT,
+  [PageSide.LEFT]: DIALOG_HALF.RIGHT,
+  [PageSide.SINGLE]: undefined,
+} as const satisfies Record<PageSide, unknown>;
 // The pressed word in the Quran text face, right to left in any language.
 const WORD_FONT = { fontFamily: QURAN_TEXT_FONT, writingDirection: "rtl" } as const;
 // A downward drag past this, or this fast, leaves a sub-view.
@@ -88,6 +96,9 @@ const EngineAyahSheet = ({
 }: Props) => {
   const { t } = useTranslation();
   const { surah, ayah, word } = target;
+  const side = use(PressedSideContext);
+  // A single page spans the fold, so either half would do.
+  const foldHalf = HALF_AWAY[side] ?? DIALOG_HALF.LEFT;
   const version = useQuranStore((s) => s.currentVersion);
   const highlight = useHighlightStore((s) =>
     s.highlights.find((h) => h.surah === surah && h.ayah === ayah)
@@ -397,6 +408,8 @@ const EngineAyahSheet = ({
         isOpen
         onClose={onClose}
         snapPoints={SNAP_POINTS}
+        dialogHalf={HALF_AWAY[side]}
+        foldHalf={foldHalf}
         // A sub-view's header drag goes back, so the sheet takes none here.
         draggable={panel === PANEL.ACTIONS || panel === PANEL.RIBBONS || panel === PANEL.REPEAT}
         letsTouchesThroughWhileClosing>
@@ -414,6 +427,7 @@ const EngineAyahSheet = ({
           quranTheme={quranTheme}
           // The engine keeps no edition page images: Image makes the ayah card.
           imageAvailable={false}
+          foldHalf={foldHalf}
           onClose={() => setSharing(false)}
         />
       ) : null}

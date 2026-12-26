@@ -14,6 +14,8 @@ import { Theme, XStack, YStack } from "tamagui";
 import { useTranslation } from "react-i18next";
 import { Image as ImageIcon, Share2, Sparkles, Type, type LucideIcon } from "lucide-react-native";
 
+import { DIALOG_HALF, type DialogHalf } from "@/components/ui/actionsheet/presentation";
+import { useFoldedSheet } from "@/components/ui/actionsheet/useFoldedSheet";
 import { ErrorLine } from "@/components/ui/error-line";
 import { Stepper } from "@/components/ui/stepper";
 import { Spinner } from "@/components/ui/spinner";
@@ -83,6 +85,8 @@ interface ShareImageSheetProps {
   quranTheme: QuranThemeType;
   // Whether the verse can render as its edition Mushaf image (else text only).
   imageAvailable: boolean;
+  /** The half beside an upright fold. */
+  foldHalf?: DialogHalf;
   onClose: () => void;
 }
 
@@ -107,13 +111,16 @@ const ShareImageSheet = ({
   quranTheme,
   imageAvailable,
   onClose,
+  foldHalf = DIALOG_HALF.LEFT,
 }: ShareImageSheetProps) => {
   const { t } = useTranslation();
   const { isRTL } = useRTL();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  // The sheet stops at a side inset, such as a camera column; the cards fit what is left.
-  const room = width - insets.left - insets.right;
+  const { margins } = useFoldedSheet(foldHalf);
+  // The sheet stops at a side inset or a fold; the cards fit what is left.
+  const room =
+    width - (margins ? margins.marginStart + margins.marginEnd : insets.left + insets.right);
   const c = QURAN_THEME_COLORS[quranTheme];
   const ink = c.textTint ?? c.headerColor;
   // The words on a filled chip and on the share button.
@@ -320,10 +327,12 @@ const ShareImageSheet = ({
       onClose={onClose}
       quranTheme={quranTheme}
       name="share-image"
-      size={ReaderSheetSize.TALL}>
+      size={ReaderSheetSize.TALL}
+      capped
+      foldHalf={foldHalf}>
       <BottomSheetScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
+        contentContainerStyle={{ paddingBottom: 8 }}
         showsVerticalScrollIndicator={false}>
         <YStack gap="$4" alignItems="center">
           <Text fontSize={15} fontWeight="700" color={c.headerColor}>
@@ -548,30 +557,31 @@ const ShareImageSheet = ({
               {t(isRun ? "quran.share.splitRun" : "quran.share.splitText", { count: cardCount })}
             </Text>
           ) : null}
-
-          {/* Share */}
-          <XStack
-            onPress={blocked ? undefined : onShare}
-            pressStyle={{ opacity: 0.85 }}
-            accessible
-            accessibilityRole="button"
-            accessibilityLabel={shareLabel}
-            accessibilityState={{ disabled: blocked, busy: busy || drawing }}
-            alignSelf="stretch"
-            alignItems="center"
-            justifyContent="center"
-            gap="$2"
-            minHeight={50}
-            borderRadius={14}
-            opacity={blocked ? 0.6 : 1}
-            backgroundColor={c.frameColor}>
-            <Share2 size={18} color={onFill} />
-            <Text fontSize={15} fontWeight="700" color={onFill}>
-              {busy ? t("quran.share.sharing") : shareLabel}
-            </Text>
-          </XStack>
         </YStack>
       </BottomSheetScrollView>
+      {/* Below the scroll, so Share shows whole at any height. */}
+      <View style={{ paddingTop: 12, paddingBottom: Math.max(insets.bottom, 16) + 8 }}>
+        <XStack
+          onPress={blocked ? undefined : onShare}
+          pressStyle={{ opacity: 0.85 }}
+          accessible
+          accessibilityRole="button"
+          accessibilityLabel={shareLabel}
+          accessibilityState={{ disabled: blocked, busy: busy || drawing }}
+          alignSelf="stretch"
+          alignItems="center"
+          justifyContent="center"
+          gap="$2"
+          minHeight={50}
+          borderRadius={14}
+          opacity={blocked ? 0.6 : 1}
+          backgroundColor={c.frameColor}>
+          <Share2 size={18} color={onFill} />
+          <Text fontSize={15} fontWeight="700" color={onFill}>
+            {busy ? t("quran.share.sharing") : shareLabel}
+          </Text>
+        </XStack>
+      </View>
     </ReaderBottomSheet>
   );
 };

@@ -1012,7 +1012,9 @@ describe("EngineReader", () => {
       const play = { name: i18n.t("quran.listen.playAyah") };
       expect(await screen.findByRole("button", play)).toBeOnTheScreen();
       await act(() => jest.advanceTimersByTime(CHROME_HIDE_AFTER_MS * 3));
-      expect(barsShown()).toBe(true);
+      // The modal sheet hides the bars under it from a screen reader.
+      const under = { includeHiddenElements: true };
+      expect(screen.getByTestId(FULL_CHROME_PART.TOP_BAR, under)).toBeTruthy();
 
       await act(() => fireEvent.press(screen.getByTestId(ACTIONSHEET_PART.SCRIM)));
       expect(screen.queryByRole("button", play)).toBeNull();
