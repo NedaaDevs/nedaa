@@ -21,11 +21,12 @@ const paintedParts = (
     .flatMap((o) => o.parts.map((part): [number, number, string] => [o.index, part.index, ink]));
 
 // The reader's dress: Madinah kabir medallion and band as line art, every
-// part in the ornament ink, and no page border.
+// part in the ornament ink, and no border round the page or its margin marks.
 export const readerDress = (set: QvpOrnaments, ornamentInk: string): Dress => ({
   ornaments: set,
   style: MADINAH_KABIR,
   pageFrame: null,
+  marginFrame: null,
   lineArt: true,
   colors: paintedParts(set, MADINAH_KABIR, PAINTED_KINDS, ornamentInk),
 });
@@ -36,6 +37,7 @@ export const bandDress = (set: QvpOrnaments, style: string, ink: string): Dress 
   ayahMark: null,
   surahHeader: style,
   pageFrame: null,
+  marginFrame: null,
   lineArt: true,
   colors: paintedParts(set, style, [EngineOrnamentKind.SURAH_HEADER], ink),
 });
@@ -53,10 +55,10 @@ export const bandDesigns = (set: QvpOrnaments): BandDesign[] =>
 export const MADINAH_KABIR_CROWN = 0.17;
 
 /**
- * The surah band as the engine draws it, in units of a page `page` wide: its
- * sides, and how far it reaches above and below the middle of its header's box.
- * The engine draws one size on every page, while the box follows the printed
- * band, which is a third narrower on the first two pages. Measured on all 114
- * bands of engine 0.12.0; measure again when the engine changes.
+ * The surah band as the engine draws it, in units of a page `page` wide: how far
+ * it reaches from the middle of its header's box, to each side and up and down.
+ * The band is as wide as the text column on every page, while the box follows the
+ * printed band, so the box's middle can sit 1.3 units off; `side` has room for it.
+ * Measured on all 114 bands of engine 0.15.0; measure again when the engine changes.
  */
-export const BAND_ART = { page: 345, left: 5.3, right: 339.7, reach: 20.75 } as const;
+export const BAND_ART = { page: 345, side: 163.8, reach: 20.2 } as const;

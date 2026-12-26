@@ -74,8 +74,10 @@ const mockSet = {
     parts: [],
   })),
 };
+let mockOrnaments = true;
 jest.mock("@/hooks/useEngineOrnaments", () => ({
-  useEngineOrnaments: (on: boolean) => (on ? mockSet : null),
+  useOrnamentsInstalled: () => mockOrnaments,
+  useEngineOrnaments: (on: boolean) => (on && mockOrnaments ? mockSet : null),
 }));
 jest.mock("@/services/quran-engine/engineData", () => ({
   EngineData: {
@@ -121,6 +123,7 @@ beforeEach(() => {
   mockInsets = { top: 0, right: 0, bottom: 0, left: 0 };
   mockCanRun = true;
   mockInstall = DownloadStatus.IDLE;
+  mockOrnaments = true;
 });
 afterEach(() => setWindow(PHONE));
 
@@ -314,6 +317,7 @@ describe("the ornate card", () => {
   it.each([
     ["the pages are not on the phone", () => (mockInstall = DownloadStatus.IDLE)],
     ["the phone cannot run the engine", () => (mockCanRun = false)],
+    ["the ornaments are not on the phone", () => (mockOrnaments = false)],
   ])("falls back to the text card when %s", async (_why, arrange) => {
     arrange();
     await open();

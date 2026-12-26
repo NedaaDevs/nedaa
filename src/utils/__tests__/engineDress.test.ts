@@ -13,7 +13,7 @@ const ornament = (
   style,
   lineage: "scan",
   riwayah: "hafs",
-  hasSlices: false,
+  hasPlaques: false,
   licence: { id: "x", status: "ok", redistributable: true, attribution: "" },
   parts: Array.from({ length: parts }, (_, i) => ({
     index: i,
@@ -65,6 +65,16 @@ describe("bandDress", () => {
       [1, 1, "#FFFFFF"],
       [1, 2, "#FFFFFF"],
     ]);
+  });
+});
+
+describe("both dresses", () => {
+  // The style brings its own margin frame unless the dress says none.
+  it.each([
+    ["the reader's", readerDress(SET, "#8B6914")],
+    ["the band's", bandDress(SET, MADINAH_KABIR, "#FFFFFF")],
+  ])("leave %s margins bare", (_, dress) => {
+    expect(dress).toMatchObject({ marginFrame: null });
   });
 });
 

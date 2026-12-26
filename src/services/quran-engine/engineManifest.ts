@@ -1,9 +1,20 @@
 import { isSafeDataVersion } from "@/services/quran-engine/engineDataPlan";
 import { QuranManifestService } from "@/services/quran-manifest";
-import type { QuranAsset, QuranEngineData, QuranEngineFile, QuranEngineZip } from "@/types/quran";
+import type {
+  QuranAsset,
+  QuranEngineData,
+  QuranEngineFile,
+  QuranEngineOrnaments,
+  QuranEnginePages,
+} from "@/types/quran";
 import { AppLogger } from "@/utils/appLogger";
+import { parseJson } from "@/utils/parseJson";
 
 const log = AppLogger.create("quran-engine");
+
+// The manifest's keys for the only formats the bundled engine reads.
+export const ENGINE_PAGE_FORMAT = "qvp1";
+export const ENGINE_ORNAMENT_FORMAT = "qvo2";
 
 const SHA256 = /^[0-9a-f]{64}$/;
 // A relative path inside the install folder: no leading slash, no "..".
@@ -32,29 +43,42 @@ const isFile = (v: unknown): v is QuranEngineFile =>
   typeof v.sha256 === "string" &&
   SHA256.test(v.sha256);
 
-const isZip = (v: unknown): v is QuranEngineZip =>
-  isAsset(v) &&
-  Array.isArray((v as QuranEngineZip).files) &&
-  (v as QuranEngineZip).files.length > 0 &&
-  (v as QuranEngineZip).files.every(isFile);
+const isRelease = (v: unknown): v is QuranEngineOrnaments =>
+  isRecord(v) && isSafeDataVersion(v.version) && isAsset(v);
 
-// The manifest's engine block, or null when it is absent or malformed.
+const isPages = (v: unknown): v is QuranEnginePages =>
+  isRecord(v) && isAsset(v.fileList) && isRelease(v);
+
+const inFormat = (byFormat: unknown, format: string): unknown =>
+  isRecord(byFormat) ? byFormat[format] : undefined;
+
+// The manifest's engine data; a part that is absent, malformed or only in a
+// format this engine cannot read is null.
 export const parseEngineData = (raw: unknown): QuranEngineData | null => {
   if (!isRecord(raw)) return null;
-  if (!isSafeDataVersion(raw.dataVersion)) return null;
-  if (!isZip(raw.pages)) return null;
-  return { dataVersion: raw.dataVersion, pages: raw.pages };
+  const pages = inFormat(raw.pages, ENGINE_PAGE_FORMAT);
+  const ornaments = inFormat(raw.ornaments, ENGINE_ORNAMENT_FORMAT);
+  return {
+    pages: isPages(pages) ? pages : null,
+    ornaments: isRelease(ornaments) ? ornaments : null,
+  };
+};
+
+// The published list of page files, or null when it is not one.
+export const parseFileList = (text: string | null): QuranEngineFile[] | null => {
+  const raw = parseJson(text);
+  return Array.isArray(raw) && raw.length > 0 && raw.every(isFile) ? raw : null;
 };
 
 export type EngineSource = {
   data: QuranEngineData;
-  zipUrl: (zip: QuranAsset) => string;
+  assetUrl: (asset: QuranAsset) => string;
 };
 
 const joinUrl = (base: string, path: string): string =>
   `${base.replace(/\/$/, "")}/${path.replace(/^\//, "")}`;
 
-// Developer builds may read the engine block from a local server instead.
+// Developer builds may read the engine data from a local server instead.
 const devEngineUrl = (): string | undefined =>
   __DEV__ ? process.env.EXPO_PUBLIC_QURAN_ENGINE_URL || undefined : undefined;
 
@@ -65,9 +89,9 @@ const fetchDevSource = async (url: string): Promise<EngineSource | null> => {
     const data = parseEngineData(await response.json());
     if (!data) return null;
     const base = url.slice(0, url.lastIndexOf("/"));
-    return { data, zipUrl: (zip) => joinUrl(base, zip.url) };
+    return { data, assetUrl: (asset) => joinUrl(base, asset.url) };
   } catch (error) {
-    log.e("Manifest", "Local engine block unreachable", error instanceof Error ? error : undefined);
+    log.e("Manifest", "Local engine data unreachable", error instanceof Error ? error : undefined);
     return null;
   }
 };
@@ -77,7 +101,7 @@ export const getEngineSource = async (): Promise<EngineSource | null> => {
   if (devUrl) return fetchDevSource(devUrl);
   const manifest = await QuranManifestService.fetchManifest();
   if (!manifest) return null;
-  const data = parseEngineData(manifest.engine);
+  const data = parseEngineData(manifest.engineData);
   if (!data) return null;
-  return { data, zipUrl: (zip) => joinUrl(manifest.baseUrl, zip.url) };
+  return { data, assetUrl: (asset) => joinUrl(manifest.baseUrl, asset.url) };
 };

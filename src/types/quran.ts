@@ -192,18 +192,22 @@ export type QuranManifest = {
   ornaments?: QuranOrnaments;
   // Recitation audio catalog; absent until at least one reciter is published.
   audio?: QuranAudioManifest;
-  // Vector page data for the engine reader; absent until published.
-  engine?: QuranEngineData;
+  // The engine reader's files, keyed by format; read by parseEngineData.
+  engineData?: unknown;
 };
 
 // One file inside an engine data zip, checked after unzipping.
 export type QuranEngineFile = { name: string; bytes: number; sha256: string };
 
-export type QuranEngineZip = QuranAsset & { files: QuranEngineFile[] };
+// The page data's zip, and the JSON that lists the files the app needs of it.
+export type QuranEnginePages = QuranAsset & { version: string; fileList: QuranAsset };
 
+export type QuranEngineOrnaments = QuranAsset & { version: string };
+
+// What the source publishes in the formats this engine reads.
 export type QuranEngineData = {
-  dataVersion: string;
-  pages: QuranEngineZip;
+  pages: QuranEnginePages | null;
+  ornaments: QuranEngineOrnaments | null;
 };
 
 export type QuranLibraryTab = (typeof QURAN_LIBRARY_TAB)[keyof typeof QURAN_LIBRARY_TAB];

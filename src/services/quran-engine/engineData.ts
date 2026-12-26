@@ -5,20 +5,27 @@ import {
   EngineUpdate,
   isInstalledRelease,
   isSafeDataVersion,
+  holdsListedFiles,
   planEngineInstall,
   type EngineMarker,
 } from "@/services/quran-engine/engineDataPlan";
 import { expoEngineIo } from "@/services/quran-engine/engineIo";
-import { getEngineSource, type EngineSource } from "@/services/quran-engine/engineManifest";
-import type { QuranEngineData, QuranEngineZip } from "@/types/quran";
+import {
+  getEngineSource,
+  parseFileList,
+  type EngineSource,
+} from "@/services/quran-engine/engineManifest";
+import { createEngineOrnaments } from "@/services/quran-engine/engineOrnaments";
+import type { QuranAsset, QuranEngineFile, QuranEnginePages } from "@/types/quran";
 import { LOG_EVENT } from "@/constants/LogEvents";
 import { QuranDownloadAsset, QuranDownloadKind, QuranDownloadStep } from "@/enums/quranLogging";
+import { parseJson } from "@/utils/parseJson";
 import { logQuranDownload } from "@/utils/quranLogging";
 
 type InstallInfo = {
   progress: number;
   dataVersion: string | null;
-  // What the installed version takes on the phone, from its marker.
+  // What the installed files take on the phone, from their records.
   bytes: number | null;
   // The reader paused or deleted the data; nothing starts it but their tap.
   held: boolean;
@@ -105,7 +112,6 @@ const DATA_FILES = {
   letters: (page: number) => `${pad(page)}.qvl`,
   tajweed: (page: number) => `${pad(page)}.tajweed.json`,
   ATLAS_JSON: "atlas.json",
-  ORNAMENTS: "ornaments.qvo",
 } as const;
 
 // The pages whose parsed tajweed entries stay in memory: a spread and its
@@ -120,7 +126,7 @@ const UPDATE_DOWNLOAD_TRIES = 3;
 type ResumeFile = { dataVersion: string; sha256?: string; byReader: boolean; task: string };
 
 // Names one published release: a version may be published again.
-const releaseOf = (data: QuranEngineData) => `${data.dataVersion}@${data.pages.sha256}`;
+const releaseOf = (pages: QuranEnginePages) => `${pages.version}@${pages.sha256}`;
 
 const IDLE_STATE: EngineInstallState = {
   ...incomplete(DownloadStatus.IDLE),
@@ -129,15 +135,6 @@ const IDLE_STATE: EngineInstallState = {
   bytes: null,
   held: false,
   byReader: false,
-};
-
-const parseJson = (text: string | null): unknown => {
-  if (!text) return null;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return null;
-  }
 };
 
 const logEngineFailure = (step: QuranDownloadStep, error?: unknown, version?: string) =>
@@ -164,10 +161,13 @@ export const createEngineData = (
   const stagedUri = `${io.documentDir}/${STATE_FILES.STAGED}`;
   const asideDir = (aside: string, dataVersion: string) => `${root}/${aside}${dataVersion}`;
   const zipUri = (dataVersion: string) => `${io.cacheDir}/engine-pages-${dataVersion}.zip`;
+  const listUri = `${io.cacheDir}/engine-files.json`;
+  const ornaments = createEngineOrnaments(io, getSource);
 
   let state: EngineInstallState = IDLE_STATE;
   const listeners = new Set<() => void>();
   let active: EngineDownload | null = null;
+  let listDownload: EngineDownload | null = null;
   let running: Promise<void> | null = null;
   // Set by a suspend; cleared by the next start the app or reader may make.
   let suspended = false;
@@ -219,7 +219,7 @@ export const createEngineData = (
   const bytesOf = (version: string | null): number | null => {
     const marker = version ? readMarker() : null;
     if (marker?.dataVersion !== version) return null;
-    return marker.files.reduce((sum, f) => sum + f.bytes, 0);
+    return marker.files.reduce((sum, f) => sum + f.bytes, ornaments.bytes());
   };
 
   // The marker changes in two moves; a kill between them leaves a whole new
@@ -246,9 +246,66 @@ export const createEngineData = (
     served !== null && served !== installed && mayShareFolder(version, served);
 
   // The published release, staged to replace the installed folder.
-  const isStaged = (data: QuranEngineData): boolean => {
+  const isStaged = (pages: QuranEnginePages): boolean => {
     const staged = parseMarker(stagedUri);
-    return staged !== null && isInstalledRelease(staged, data.dataVersion, data.pages);
+    return staged !== null && isInstalledRelease(staged, pages);
+  };
+
+  const matches = async (uri: string, asset: QuranAsset): Promise<boolean> =>
+    io.exists(uri) && io.size(uri) === asset.bytes && (await io.digest(uri)) === asset.sha256;
+
+  // A release's file list, read once for everyone who asks. Null when paused.
+  let listRead: { sha256: string; files: Promise<QuranEngineFile[] | null> } | null = null;
+  const downloadList = async (
+    source: EngineSource,
+    { fileList }: QuranEnginePages
+  ): Promise<QuranEngineFile[] | null> => {
+    const download = io.download({
+      url: source.assetUrl(fileList),
+      dest: listUri,
+      resumeState: null,
+      onProgress: () => undefined,
+    });
+    listDownload = download;
+    const paused = (await download.done.finally(() => (listDownload = null))) !== null;
+    if (paused) return null;
+    const files = (await matches(listUri, fileList)) ? parseFileList(io.readText(listUri)) : null;
+    io.remove(listUri);
+    if (!files) throw new Error("File list failed its checksum");
+    return files;
+  };
+  const readList = async (
+    source: EngineSource,
+    pages: QuranEnginePages
+  ): Promise<QuranEngineFile[] | null> => {
+    const { sha256 } = pages.fileList;
+    if (listRead?.sha256 !== sha256) {
+      listRead = { sha256, files: downloadList(source, pages) };
+    }
+    const read = listRead;
+    const files = await read.files.catch((error: unknown) => {
+      if (listRead === read) listRead = null;
+      throw error;
+    });
+    if (!files && listRead === read) listRead = null;
+    return files;
+  };
+
+  // Records the published release on installed files that already hold all it
+  // lists, so nothing downloads again. A list that cannot be read keeps nothing.
+  const adoptRelease = async (
+    installed: EngineMarker,
+    source: EngineSource,
+    pages: QuranEnginePages
+  ): Promise<boolean> => {
+    if (installed.dataVersion !== pages.version || isStaged(pages)) return false;
+    const listed = await readList(source, pages).catch(() => null);
+    if (!listed || !holdsListedFiles(installed.files, listed)) return false;
+    // The data may have been removed or replaced while the list was on its way.
+    if (readMarker()?.installedAt !== installed.installedAt) return false;
+    writeMarker({ ...installed, sha256: pages.sha256 });
+    finishMarker();
+    return true;
   };
 
   // Whether the source publishes a release other than the installed one; the
@@ -257,13 +314,16 @@ export const createEngineData = (
     const source = await getSource().catch(() => null);
     if (running || state.dataVersion !== installed.dataVersion) return;
     if (state.status !== DownloadStatus.COMPLETE) return;
-    const data = source?.data;
+    const pages = source?.data.pages;
     const waiting =
-      data !== undefined &&
-      !isInstalledRelease(installed, data.dataVersion, data.pages) &&
-      releaseOf(data) !== failedUpdate &&
-      !waitsForLaunch(data.dataVersion, installed.dataVersion) &&
-      !isStaged(data);
+      !!source &&
+      !!pages &&
+      !isInstalledRelease(installed, pages) &&
+      releaseOf(pages) !== failedUpdate &&
+      !waitsForLaunch(pages.version, installed.dataVersion) &&
+      !isStaged(pages) &&
+      !(await adoptRelease(installed, source, pages));
+    if (running || state.status !== DownloadStatus.COMPLETE) return;
     set({}, complete(waiting ? EngineUpdate.WAITING : EngineUpdate.NONE));
   };
 
@@ -291,8 +351,8 @@ export const createEngineData = (
     return state;
   };
 
-  const verifyFiles = async (zip: QuranEngineZip, dir: string): Promise<boolean> => {
-    for (const f of zip.files) {
+  const verifyFiles = async (files: QuranEngineFile[], dir: string): Promise<boolean> => {
+    for (const f of files) {
       const uri = `${dir}/${f.name}`;
       if (io.size(uri) !== f.bytes) return false;
       if ((await io.digest(uri)) !== f.sha256) return false;
@@ -428,9 +488,6 @@ export const createEngineData = (
     if (marker && filesPresent(marker)) removeOtherVersions([marker.dataVersion]);
   };
 
-  const zipVerified = async (uri: string, zip: QuranEngineZip): Promise<boolean> =>
-    io.exists(uri) && io.size(uri) === zip.bytes && (await io.digest(uri)) === zip.sha256;
-
   const install = async (): Promise<void> => {
     // Read inside the try, so a failed lookup or check ends as ERROR.
     let marker: EngineMarker | null = null;
@@ -459,20 +516,23 @@ export const createEngineData = (
       marker = readMarker();
       installed = marker && filesPresent(marker) ? marker.dataVersion : null;
       const source = await getSource();
-      if (!source) {
+      const zip = source?.data.pages;
+      if (!source || !zip) {
         report(LOG_EVENT.QURAN_DOWNLOAD_FAILED);
         await status();
         return;
       }
-      const zip = source.data.pages;
-      const version = source.data.dataVersion;
+      const { version } = zip;
       logVersion = version;
       expectedBytes = zip.bytes;
       const zipPath = zipUri(version);
-      release = releaseOf(source.data);
-      if (installed && (waitsForLaunch(version, installed) || isStaged(source.data))) {
+      release = releaseOf(zip);
+      if (installed && (waitsForLaunch(version, installed) || isStaged(zip))) {
         set({ progress: 1, dataVersion: installed }, complete());
         return;
+      }
+      if (marker && installed && !isInstalledRelease(marker, zip)) {
+        if (await adoptRelease(marker, source, zip)) marker = readMarker();
       }
 
       // A pause on another release, or one that names none, starts over.
@@ -487,9 +547,8 @@ export const createEngineData = (
       logStep = QuranDownloadStep.VERIFY;
       const steps = planEngineInstall({
         marker,
-        wanted: version,
-        zip,
-        zipOnDisk: !resume && (await zipVerified(zipPath, zip)),
+        wanted: zip,
+        zipOnDisk: !resume && (await matches(zipPath, zip)),
         filesVerified: installed !== null,
       });
       if (steps[0] === EngineInstallStep.NONE) {
@@ -513,6 +572,19 @@ export const createEngineData = (
       } else {
         set({ progress: 0, byReader: tapped }, incomplete(DownloadStatus.DOWNLOADING));
       }
+      // The list comes first: it is small, and the zip is no use without it.
+      if (suspended && steps[0] === EngineInstallStep.DOWNLOAD) {
+        waitAgain();
+        return;
+      }
+      logStep = QuranDownloadStep.DOWNLOAD;
+      downloading = true;
+      const files = await readList(source, zip);
+      downloading = false;
+      if (!files) {
+        waitAgain();
+        return;
+      }
       for (const step of steps) {
         if (step === EngineInstallStep.DOWNLOAD) {
           // A suspend that came while looking up the source still counts.
@@ -524,7 +596,7 @@ export const createEngineData = (
           report(resume ? LOG_EVENT.QURAN_DOWNLOAD_RESUMED : LOG_EVENT.QURAN_DOWNLOAD_PROGRESS);
           downloading = true;
           active = io.download({
-            url: source.zipUrl(zip),
+            url: source.assetUrl(zip),
             dest: zipPath,
             resumeState: resume?.task ?? null,
             onProgress: (fraction, bytesWritten) => {
@@ -557,7 +629,7 @@ export const createEngineData = (
           }
           logStep = QuranDownloadStep.VERIFY;
           io.remove(resumeUri);
-          if (!(await zipVerified(zipPath, zip))) {
+          if (!(await matches(zipPath, zip))) {
             io.remove(zipPath);
             throw new Error("Downloaded zip failed its checksum");
           }
@@ -572,7 +644,7 @@ export const createEngineData = (
         } else if (step === EngineInstallStep.VERIFY) {
           logStep = QuranDownloadStep.VERIFY;
           report(LOG_EVENT.QURAN_DOWNLOAD_PROGRESS);
-          if (!(await verifyFiles(zip, dir))) {
+          if (!(await verifyFiles(files, dir))) {
             // A bad file means a bad zip: start again from the network.
             io.remove(zipPath);
             throw new Error("Installed file failed its checksum");
@@ -584,7 +656,7 @@ export const createEngineData = (
             dataVersion: version,
             installedAt: Date.now(),
             sha256: zip.sha256,
-            files: zip.files,
+            files,
           };
           if (staging) {
             io.writeText(stagedUri, JSON.stringify(next));
@@ -676,6 +748,7 @@ export const createEngineData = (
   const suspend = () => {
     suspended = true;
     active?.pause();
+    listDownload?.pause();
   };
 
   // The reader's pause: held until their tap.
@@ -685,9 +758,17 @@ export const createEngineData = (
     suspend();
   };
 
+  // The ornaments that go with whole pages; whatever happens to them, the
+  // pages stay as they are.
+  const fetchOrnaments = async (): Promise<void> => {
+    if (state.status !== DownloadStatus.COMPLETE || state.held) return;
+    if (await ornaments.fetch()) set({ dataVersion: state.dataVersion });
+  };
+
   const remove = async () => {
     suspend();
     if (running) await running.catch(() => undefined);
+    await ornaments.remove();
     const resume = readResume();
     const version = state.dataVersion ?? readMarker()?.dataVersion;
     io.remove(root);
@@ -783,6 +864,7 @@ export const createEngineData = (
     suspend,
     pause,
     remove,
+    fetchOrnaments,
     snapshot: () => state,
     subscribe: (listener: () => void) => {
       listeners.add(listener);
@@ -794,7 +876,7 @@ export const createEngineData = (
     hasTajweed,
     tajweedEntries,
     atlasJsonUri: () => fileUri(DATA_FILES.ATLAS_JSON),
-    ornamentsUri: () => fileUri(DATA_FILES.ORNAMENTS),
+    ornamentsUri: ornaments.uri,
   };
 };
 

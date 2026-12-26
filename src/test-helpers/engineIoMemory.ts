@@ -11,7 +11,13 @@ import type {
   createEngineData,
 } from "@/services/quran-engine/engineData";
 import type { EngineSource } from "@/services/quran-engine/engineManifest";
-import type { QuranEngineData, QuranEngineFile } from "@/types/quran";
+import { ENGINE_ORNAMENT_FORMAT } from "@/services/quran-engine/engineManifest";
+import type {
+  QuranEngineData,
+  QuranEngineFile,
+  QuranEngineOrnaments,
+  QuranEnginePages,
+} from "@/types/quran";
 
 export const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 
@@ -33,20 +39,40 @@ export const filesOf = (entries: Record<string, Buffer>): QuranEngineFile[] =>
 export const FILES: QuranEngineFile[] = filesOf(SAMPLE);
 const ZIP = Buffer.from("engine-pages-v0.7.0.zip");
 
+const CDN = "https://cdn.example/quran";
+// What the CDN holds beside the zips: file lists and ornament files, by URL.
+const lists = new Map<string, Buffer>();
+const ornamentFiles = new Map<string, Buffer>();
+
 // A release of a version; a version published again carries another zip.
 export const engineDataFor = (
-  dataVersion: string,
-  pages: Partial<QuranEngineData["pages"]> = {}
-): QuranEngineData => ({
-  dataVersion,
-  pages: {
-    url: `engine/${dataVersion}/pages.zip`,
-    bytes: ZIP.length,
-    sha256: sha(ZIP),
-    files: FILES,
-    ...pages,
-  },
-});
+  version: string,
+  { files = FILES, ...zip }: Partial<QuranEnginePages> & { files?: QuranEngineFile[] } = {},
+  ornaments: QuranEngineOrnaments | null = null
+): QuranEngineData & { pages: QuranEnginePages } => {
+  const list = Buffer.from(JSON.stringify(files));
+  const url = `engine/${version}/${sha(list).slice(0, 8)}.files.json`;
+  lists.set(`${CDN}/${url}`, list);
+  return {
+    pages: {
+      version,
+      url: `engine/${version}/pages.zip`,
+      bytes: ZIP.length,
+      sha256: sha(ZIP),
+      fileList: { url, bytes: list.length, sha256: sha(list) },
+      ...zip,
+    },
+    ornaments,
+  };
+};
+
+// An ornament file of a version, on the CDN.
+export const ornamentsFor = (version: string): QuranEngineOrnaments => {
+  const bytes = Buffer.from(`${ENGINE_ORNAMENT_FORMAT} ornaments ${version}`);
+  const url = `engine/${version}/ornaments.qvo`;
+  ornamentFiles.set(`${CDN}/${url}`, bytes);
+  return { version, url, bytes: bytes.length, sha256: sha(bytes) };
+};
 
 export const DOC = "file:///doc";
 export const CACHE = "file:///cache";
@@ -57,11 +83,20 @@ export const zipOf = (v: string) => `${CACHE}/engine-pages-${v}.zip`;
 export const NEXT_MARKER = `${DOC}/quran-engine-installed.next.json`;
 export const RESUME = `${DOC}/quran-engine-pages-resume.json`;
 export const STAGED = `${DOC}/quran-engine-staged.json`;
+export const ORNAMENTS_MARKER = `${DOC}/quran-engine-ornaments.json`;
+export const ORNAMENTS_DIR = `${DOC}/quran/engine-ornaments`;
 
 // Starts from a copy of a disk when given one, as a new launch over it.
 export const makeEngineIo = (disk?: Map<string, Buffer>) => {
   const files = new Map<string, Buffer>(disk);
-  const calls = { download: 0, resumedFrom: [] as (string | null)[], removed: [] as string[] };
+  const calls = {
+    // Zips only; file lists and ornament files are counted apart.
+    download: 0,
+    lists: 0,
+    ornaments: 0,
+    resumedFrom: [] as (string | null)[],
+    removed: [] as string[],
+  };
   const behaviour = {
     zipEntries: { ...SAMPLE } as Record<string, Buffer>,
     // The bytes a download writes.
@@ -74,6 +109,13 @@ export const makeEngineIo = (disk?: Map<string, Buffer>) => {
     holdNextDownload: false,
     // The next download breaks off, as when the network drops.
     dropNextDownload: false,
+    // The next file lists break off, as when the network drops.
+    dropLists: 0,
+    // The next ornament files break off, or arrive with other bytes.
+    dropOrnaments: 0,
+    damageOrnaments: 0,
+    // The next ornament file runs until something pauses it.
+    holdNextOrnaments: false,
     failNextUnzip: false,
     // The next folder list throws.
     failNextList: false,
@@ -154,7 +196,49 @@ export const makeEngineIo = (disk?: Map<string, Buffer>) => {
       });
       return [...new Set([...names, ...behaviour.listedNames])];
     },
-    download: ({ dest, resumeState }) => {
+    download: ({ url, dest, resumeState }) => {
+      const whole = (bytes: Buffer) => {
+        files.set(dest, bytes);
+        return { done: Promise.resolve(null), pause: () => {} };
+      };
+      const broken = () => {
+        files.set(dest, Buffer.from("part"));
+        return { done: Promise.reject(new Error("network lost")), pause: () => {} };
+      };
+      const held = () => {
+        files.set(dest, Buffer.from("part"));
+        let stop: (state: string) => void = () => {};
+        const done = new Promise<string | null>((resolve) => {
+          stop = resolve;
+        });
+        return { done, pause: () => stop("resume-token") };
+      };
+      const list = lists.get(url);
+      if (list) {
+        calls.lists += 1;
+        if (behaviour.dropLists > 0) {
+          behaviour.dropLists -= 1;
+          return broken();
+        }
+        return whole(list);
+      }
+      const ornaments = ornamentFiles.get(url);
+      if (ornaments) {
+        calls.ornaments += 1;
+        if (behaviour.holdNextOrnaments) {
+          behaviour.holdNextOrnaments = false;
+          return held();
+        }
+        if (behaviour.dropOrnaments > 0) {
+          behaviour.dropOrnaments -= 1;
+          return broken();
+        }
+        if (behaviour.damageOrnaments > 0) {
+          behaviour.damageOrnaments -= 1;
+          return whole(Buffer.alloc(ornaments.length));
+        }
+        return whole(ornaments);
+      }
       calls.download += 1;
       calls.resumedFrom.push(resumeState);
       if (behaviour.pauseNextDownload) {
@@ -164,20 +248,13 @@ export const makeEngineIo = (disk?: Map<string, Buffer>) => {
       }
       if (behaviour.dropNextDownload) {
         behaviour.dropNextDownload = false;
-        files.set(dest, behaviour.zipBytes.subarray(0, 5));
-        return { done: Promise.reject(new Error("network lost")), pause: () => {} };
+        return broken();
       }
       if (behaviour.holdNextDownload) {
         behaviour.holdNextDownload = false;
-        files.set(dest, behaviour.zipBytes.subarray(0, 5));
-        let stop: (state: string) => void = () => {};
-        const done = new Promise<string | null>((resolve) => {
-          stop = resolve;
-        });
-        return { done, pause: () => stop("resume-token") };
+        return held();
       }
-      files.set(dest, behaviour.zipBytes);
-      return { done: Promise.resolve(null), pause: () => {} };
+      return whole(behaviour.zipBytes);
     },
     unzip: async (_zip, dir) => {
       const entries = Object.entries(behaviour.zipEntries);
@@ -194,7 +271,7 @@ export const makeEngineIo = (disk?: Map<string, Buffer>) => {
 };
 
 export const sourceFor = (data: QuranEngineData | null) => async (): Promise<EngineSource | null> =>
-  data && { data, zipUrl: (zip) => `https://cdn.example/quran/${zip.url}` };
+  data && { data, assetUrl: (asset) => `${CDN}/${asset.url}` };
 
 // A phone for hook tests: one memory file system, one engine service built
 // lazily over it, and a network the test moves between Wi-Fi and mobile data.
@@ -205,16 +282,21 @@ export const mockEngineHarness = () => {
   const listeners = new Set<() => void>();
   // The version the source publishes; a test moves it to offer an update.
   let published = "v0.7.0";
-  const source = () => sourceFor(engineDataFor(published))();
+  let ornaments: QuranEngineOrnaments | null = null;
+  const source = () => sourceFor(engineDataFor(published, {}, ornaments))();
   return {
     reset: () => {
       phone = makeEngineIo();
       service = null;
       mobile = false;
       published = "v0.7.0";
+      ornaments = null;
     },
     publish: (version: string) => {
       published = version;
+    },
+    publishOrnaments: (version: string) => {
+      ornaments = ornamentsFor(version);
     },
     service: (create: typeof createEngineData) => (service ??= create(phone.io, source)),
     source,

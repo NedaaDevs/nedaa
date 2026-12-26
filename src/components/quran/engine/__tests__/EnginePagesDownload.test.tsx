@@ -26,6 +26,7 @@ jest.mock("@/utils/appLogger", () => ({
 }));
 jest.mock("@/services/quran-engine/engineIo", () => ({ expoEngineIo: {} }));
 jest.mock("@/services/quran-engine/engineManifest", () => ({
+  ...jest.requireActual("@/services/quran-engine/engineManifest"),
   getEngineSource: () => mockPhone.source(),
 }));
 jest.mock("@/services/quran-engine/engineData", () => {

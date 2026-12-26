@@ -46,7 +46,7 @@ import {
 import { useRTL } from "@/contexts/RTLContext";
 import { useDelayedFlag } from "@/hooks/useDelayedFlag";
 import { useEngineInstall } from "@/hooks/useEngineData";
-import { useEngineOrnaments } from "@/hooks/useEngineOrnaments";
+import { useEngineOrnaments, useOrnamentsInstalled } from "@/hooks/useEngineOrnaments";
 import { getEngineAyahsIn, getEnginePageIndex } from "@/services/quran-engine/engineAtlas";
 import { canRunEngine } from "@/services/quran-engine/engineSupport";
 import { useDebugModeStore } from "@/stores/debugMode";
@@ -143,7 +143,10 @@ const ShareImageSheet = ({
   const lastRunEnd = runEndMax(surah, ayah, engineReady ? getEngineAyahsIn() : null);
   const pagesOfRun = pageIndex && runPages(pageIndex, surah, ayah, runEnd);
   const bandPage = pageIndex?.pageOf(surah, 1) ?? null;
-  const ornatePages = pagesOfRun && bandPage !== null ? { band: bandPage, run: pagesOfRun } : null;
+  // The ornaments come in a file of their own, which can land after the pages.
+  const hasOrnaments = useOrnamentsInstalled();
+  const ornatePages =
+    hasOrnaments && pagesOfRun && bandPage !== null ? { band: bandPage, run: pagesOfRun } : null;
 
   const styleChoices: Choice<ShareCardStyle>[] = [
     ...(imageAvailable

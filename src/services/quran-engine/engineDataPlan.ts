@@ -1,5 +1,5 @@
 import { DownloadStatus } from "@/enums/quran";
-import type { QuranEngineFile, QuranEngineZip } from "@/types/quran";
+import type { QuranEngineFile, QuranEnginePages } from "@/types/quran";
 
 export const EngineInstallStep = {
   DOWNLOAD: "download",
@@ -31,21 +31,29 @@ export type EngineMarker = {
   sha256?: string;
 };
 
-// A version may be published again with other files, so the zip's hash and
-// file count tell its releases apart; a record without a hash differs once.
-export const isInstalledRelease = (
-  marker: EngineMarker,
-  version: string,
-  zip: Pick<QuranEngineZip, "sha256" | "files">
-): boolean =>
-  marker.dataVersion === version &&
-  marker.sha256 === zip.sha256 &&
-  marker.files.length === zip.files.length;
+// A version may be published again with other files, so the zip's hash tells
+// its releases apart.
+export type EngineRelease = Pick<QuranEnginePages, "version" | "sha256">;
+
+export const isInstalledRelease = (marker: EngineMarker, release: EngineRelease): boolean =>
+  marker.dataVersion === release.version && marker.sha256 === release.sha256;
+
+// Whether the installed files hold every file a release lists, so its zip has
+// nothing new to bring.
+export const holdsListedFiles = (
+  installed: QuranEngineFile[],
+  listed: QuranEngineFile[]
+): boolean => {
+  const byName = new Map(installed.map((f) => [f.name, f]));
+  return listed.every((f) => {
+    const own = byName.get(f.name);
+    return own?.bytes === f.bytes && own.sha256 === f.sha256;
+  });
+};
 
 export type EngineInstallInput = {
   marker: EngineMarker | null;
-  wanted: string;
-  zip: Pick<QuranEngineZip, "sha256" | "files">;
+  wanted: EngineRelease;
   // The whole zip is on disk and its SHA-256 matched.
   zipOnDisk: boolean;
   // Every file the marker lists is on disk at its size.
@@ -55,11 +63,10 @@ export type EngineInstallInput = {
 export const planEngineInstall = ({
   marker,
   wanted,
-  zip,
   zipOnDisk,
   filesVerified,
 }: EngineInstallInput): EngineInstallStep[] => {
-  if (marker && isInstalledRelease(marker, wanted, zip) && filesVerified) {
+  if (marker && isInstalledRelease(marker, wanted) && filesVerified) {
     return [EngineInstallStep.NONE];
   }
   const rest = [EngineInstallStep.UNZIP, EngineInstallStep.VERIFY, EngineInstallStep.MARK];
@@ -99,6 +106,16 @@ export const startsByItself = ({
   if (status === DownloadStatus.PAUSED) return !spendsMobileData || byReader;
   return false;
 };
+
+// The ornament file is small and the pages look unfinished without it, so it
+// also downloads by itself on mobile data, once the pages are whole.
+export const ornamentsStartByThemselves = ({
+  status,
+  offline,
+  foreground,
+  held,
+}: Pick<AutoStartInput, "status" | "offline" | "foreground" | "held">): boolean =>
+  status === DownloadStatus.COMPLETE && !offline && foreground && !held;
 
 // A download under way that the reader has not held carries on once online;
 // a hold waits for their tap, a failure for Retry.

@@ -34,6 +34,7 @@ let mockOffline = false;
 let mockStatus: (() => Promise<unknown>) | null = null;
 jest.mock("@/services/quran-engine/engineIo", () => ({ expoEngineIo: {} }));
 jest.mock("@/services/quran-engine/engineManifest", () => ({
+  ...jest.requireActual("@/services/quran-engine/engineManifest"),
   getEngineSource: async () => {
     const source = await mockPhone.source();
     if (mockSize === null || !source) return null;
