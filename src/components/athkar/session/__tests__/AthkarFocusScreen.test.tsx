@@ -1,5 +1,5 @@
 import { AccessibilityInfo } from "react-native";
-import { act, fireEvent, screen, userEvent, within } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, userEvent, within } from "@testing-library/react-native";
 import { createGestureController } from "react-native-gesture-handler/jest-utils";
 
 const mockBack = jest.fn();
@@ -62,6 +62,9 @@ jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/botto
 jest.mock("react-native-safe-area-context", () =>
   jest.requireActual("@/test-helpers/safeAreaMock")
 );
+jest.mock("react-native-reserved-regions", () =>
+  jest.requireActual("@/test-helpers/reservedRegionsMock")
+);
 jest.mock("@/components/athkar/looks/registry", () =>
   jest.requireActual("@/test-helpers/athkarLooks").registryWithTestLook()
 );
@@ -85,6 +88,7 @@ import {
 } from "@/components/athkar/session/AthkarFocusScreen";
 import { SESSION_DONE_ID, SESSION_DONE_PART } from "@/components/athkar/session/SessionDone";
 import { SESSION_LIST_PART } from "@/components/athkar/session/SessionList";
+import { OFF_FOLD_ID } from "@/components/ui/off-fold";
 import { SKY_PART, SkyBackground } from "@/components/ui/sky-background";
 import { ATHKAR_LOOK, type AthkarLookId } from "@/constants/AthkarLook";
 import { A11Y_ACTION } from "@/constants/Accessibility";
@@ -99,7 +103,11 @@ import { AthkarDB } from "@/services/athkar-db";
 import { useAthkarStore } from "@/stores/athkar";
 import { useAthkarAudioStore } from "@/stores/athkar-audio";
 import { TEST_LOOK_ID, TEST_LOOK_PART } from "@/test-helpers/athkarLooks";
+import { reportRegions, resetRegions } from "@/test-helpers/reservedRegionsMock";
+import { styleOf } from "@/test-helpers/text";
 import { renderWithTheme } from "@/test-helpers/theme";
+import { controlProblems } from "@/test-helpers/controls";
+import { DUO_FOLD, FoldingTheme, TURNED_DUO } from "@/test-helpers/wideWindows";
 import { PHONE, WINDOW_ROWS, cappedSpan, setWindow } from "@/test-helpers/window";
 import { YOGA_ERRATA, layOutHost } from "@/test-helpers/yogaPlacement";
 import type { Athkar } from "@/types/athkar";
@@ -267,6 +275,26 @@ describe("AthkarFocusScreen", () => {
     await renderFocus();
     expect(screen.getByText(textOf(1))).toBeOnTheScreen();
     expect(useAthkarStore.getState().currentAthkarIndex).toBe(0);
+  });
+
+  it("keeps a finished session, and its way out, off a fold", async () => {
+    seed({ counts: allDone });
+    await setWindow(TURNED_DUO);
+    await render(
+      <SkyBackground>
+        <AthkarFocusScreen />
+      </SkyBackground>,
+      { wrapper: FoldingTheme }
+    );
+    await reportRegions([DUO_FOLD]);
+    const half = screen.getByTestId(OFF_FOLD_ID);
+
+    expect(styleOf(half)).toMatchObject({ marginStart: 495.5, width: 455.5 });
+    expect(within(half).getByTestId(SESSION_DONE_ID)).toBeOnTheScreen();
+    expect(within(half).getByRole("button", { name: t("a11y.athkar.focus.close") })).toBe(close());
+    expect(controlProblems()).toEqual([]);
+    await act(async () => resetRegions());
+    await setWindow(PHONE);
   });
 
   it("goes back from the close control", async () => {

@@ -6,7 +6,7 @@ import { useRouter, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, ArrowRight, Highlighter, Bookmark, List, BookOpen } from "lucide-react-native";
 
-import { NARROW, PanePair } from "@/components/ui/pane-pair";
+import { ListPanePair } from "@/components/ui/list-pane-pair";
 import { PANES } from "@/constants/Panes";
 import { usePaneLayout } from "@/hooks/usePaneLayout";
 import { ScreenStatusBar } from "@/components/ui/screen-status-bar";
@@ -116,9 +116,8 @@ const QuranLibraryScreen = () => {
   return (
     <YStack flex={1} backgroundColor="$background">
       <ScreenStatusBar />
-      <PanePair
-        narrow={NARROW.END}
-        start={
+      <ListPanePair
+        list={
           <YStack flex={1}>
             <XStack paddingHorizontal="$3" paddingVertical="$2">
               {back}
@@ -128,7 +127,7 @@ const QuranLibraryScreen = () => {
             </ScrollView>
           </YStack>
         }
-        end={
+        page={
           <YStack flex={1} {...centredAt(EXPANDED_WIDTH.COLUMN)}>
             <XStack
               alignItems="center"

@@ -1,8 +1,9 @@
-import { act, screen, userEvent, within } from "@testing-library/react-native";
+import { act, render, screen, userEvent, within } from "@testing-library/react-native";
 import { View } from "react-native";
 import { router } from "expo-router";
 
 import AlarmCompleteScreen from "@/app/alarm-complete";
+import { OFF_FOLD_ID } from "@/components/ui/off-fold";
 import { RINGING_PART } from "@/constants/AlarmRinging";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { BRIGHTNESS, RINGING_GROUND } from "@/constants/Palette";
@@ -17,13 +18,18 @@ import { usePreferencesStore } from "@/stores/preferences";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { prayerMomentParam } from "@/utils/alarmRinging";
 import { MIN_TARGET, controlProblems } from "@/test-helpers/controls";
+import { reportRegions, resetRegions } from "@/test-helpers/reservedRegionsMock";
 import { hostNodesIn, styleOf } from "@/test-helpers/text";
 import { renderWithTheme } from "@/test-helpers/theme";
+import { DUO_FOLD, FoldingTheme, TURNED_DUO } from "@/test-helpers/wideWindows";
 import { PHONE, setWindow } from "@/test-helpers/window";
 import { YOGA_ERRATA, layOutHostRows } from "@/test-helpers/yogaPlacement";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 
 const mockParams: { alarmType?: string; alarmId?: string; prayerMoment?: string } = {};
+jest.mock("react-native-reserved-regions", () =>
+  jest.requireActual("@/test-helpers/reservedRegionsMock")
+);
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("react-native-safe-area-context", () =>
   jest.requireActual("@/test-helpers/safeAreaMock")
@@ -102,6 +108,19 @@ describe.each([AppLocale.EN, AppLocale.AR])("AlarmCompleteScreen in %s", (locale
     expect(
       panel.getByText(t("alarm.solved.began", { prayer: t("prayerTimes.fajr"), time: "04:30" }))
     ).toBeVisible();
+  });
+
+  it("keeps to the half that held Stop on a fold", async () => {
+    await setWindow(TURNED_DUO);
+    await render(<AlarmCompleteScreen />, { wrapper: FoldingTheme });
+    expect(styleOf(screen.getByTestId(OFF_FOLD_ID))?.width).toBeUndefined();
+
+    await reportRegions([DUO_FOLD]);
+    const half = screen.getByTestId(OFF_FOLD_ID);
+    expect(styleOf(half)).toMatchObject({ marginStart: 495.5, width: 455.5 });
+    expect(within(half).getByTestId(RINGING_PART.SOLVED)).toBeVisible();
+    expect(within(half).getByRole("button", { name: t("alarm.guide.done") })).toBeVisible();
+    await act(async () => resetRegions());
   });
 
   it("shows the prayer moment its link carried", async () => {

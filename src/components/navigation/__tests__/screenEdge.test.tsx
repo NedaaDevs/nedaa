@@ -16,6 +16,7 @@ import {
 } from "react-native-safe-area-context";
 
 import { ALARM_SCREEN_PATH } from "@/constants/Alarm";
+import { TASK_TRIAL_PATH } from "@/constants/WakeTaskShell";
 import { DEBUG_SCREEN } from "@/constants/DebugScreens";
 import { BACK_DESTINATION, TAB_GROUP } from "@/constants/BackDestinations";
 import { PRESENTATION } from "@/constants/Navigation";
@@ -62,6 +63,8 @@ const areaBecomes = (top: number, frame = WINDOW) =>
 const LAYOUT = "_layout";
 // A root route's name is its path without the leading slash.
 const RING_ROUTE = ALARM_SCREEN_PATH.RING.slice(1);
+const COMPLETE_ROUTE = ALARM_SCREEN_PATH.COMPLETE.slice(1);
+const TRIAL_ROUTE = TASK_TRIAL_PATH.slice(1);
 const APP_BACKGROUND = config.themes.light.background.val;
 const SEPIA_PAPER = QURAN_THEME_COLORS[QuranTheme.SEPIA].background;
 
@@ -119,6 +122,8 @@ const renderApp = (initialUrl: string) =>
       [BACK_DESTINATION.SETTINGS_PROVIDER.route]: ScreenStandIn,
       [DEBUG_SCREEN.BACKGROUND.route]: ScreenStandIn,
       [RING_ROUTE]: RingStandIn,
+      [COMPLETE_ROUTE]: ScreenStandIn,
+      [TRIAL_ROUTE]: ScreenStandIn,
     },
     { initialUrl, wrapper: ThemeProvider }
   );
@@ -197,16 +202,19 @@ describe("screen top edge", () => {
     }
   );
 
-  // A pane family's page is padded by the tabs around it.
-  it("tells a sky screen the side inset its ground runs under", async () => {
-    await renderApp(BACK_DESTINATION.HOME.href);
+  // The tabs around a pane family's page pad it; its bars still cross the inset.
+  it.each([BACK_DESTINATION.HOME, BACK_DESTINATION.SETTINGS_ABOUT])(
+    "tells $route the side inset its ground runs under",
+    async ({ href }) => {
+      await renderApp(href);
 
-    expect(screen.getByTestId(SIDE_ROOM)).toHaveTextContent(
-      JSON.stringify({ paddingStart: 0, paddingEnd: INSETS.right })
-    );
-  });
+      expect(screen.getByTestId(SIDE_ROOM)).toHaveTextContent(
+        JSON.stringify({ paddingStart: 0, paddingEnd: INSETS.right })
+      );
+    }
+  );
 
-  it.each([DEBUG_SCREEN.BACKGROUND, BACK_DESTINATION.QURAN, BACK_DESTINATION.SETTINGS_ABOUT])(
+  it.each([DEBUG_SCREEN.BACKGROUND, BACK_DESTINATION.QURAN])(
     "leaves no side room to pad twice on $route",
     async ({ href }) => {
       await renderApp(href);
@@ -239,6 +247,22 @@ describe("screen top edge", () => {
     await renderApp(ALARM_SCREEN_PATH.RING);
 
     expect(edgeOf(RING_ROUTE)).toEqual(OPEN);
+  });
+
+  // A phone can draw the edge before, or without, the declared presentation.
+  it.each([
+    [ALARM_SCREEN_PATH.COMPLETE, COMPLETE_ROUTE],
+    [TASK_TRIAL_PATH, TRIAL_ROUTE],
+  ])("lets the ringing ground of %s fill, with its side room inside", async (path, route) => {
+    const insets = { ...INSETS, left: 44, right: 44 };
+    await renderApp(path);
+    await act(async () => setArea({ insets, frame: WINDOW }));
+
+    expect(edgeOf(route)).toEqual(OPEN);
+    expect(screen.getByTestId(SIDE_ROOM)).toHaveTextContent(
+      JSON.stringify({ paddingStart: 44, paddingEnd: 44 })
+    );
+    expect(underStatusBar()).toBe(INSETS.top);
   });
 
   // The presentation arrives after the first frame, from inside the screen.

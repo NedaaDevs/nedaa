@@ -75,11 +75,16 @@ import {
 import {
   dialogLift,
   dialogMargins,
+  fitsHalf,
+  halfMargins,
+  halfRooms,
   SHEET_PRESENTATION,
   sheetMargins,
   sheetPresentation,
+  type DialogHalf,
   type SheetPresentation,
 } from "@/components/ui/actionsheet/presentation";
+import { useFoldedSheet } from "@/components/ui/actionsheet/useFoldedSheet";
 import {
   SheetBackground,
   UNGROUPED_CONTENT,
@@ -284,6 +289,10 @@ type ActionsheetProps = {
   onClose?: () => void;
   /** Each detent as a percentage of the screen's height. */
   snapPoints?: number[];
+  /** The half a dialog that fits it stands in, at its tallest detent. */
+  dialogHalf?: DialogHalf;
+  /** The half beside an upright fold; under a level one it stands below. */
+  foldHalf?: DialogHalf;
   /** Sizes the sheet to its content instead of a detent. */
   fitContent?: boolean;
   /** Gets screen-reader focus back once the sheet closes: its opener. */
@@ -353,6 +362,8 @@ const SheetModal: React.FC<ActionsheetProps> = ({
   isOpen = false,
   onClose,
   snapPoints = [50],
+  dialogHalf,
+  foldHalf,
   fitContent = false,
   finalFocusRef,
   initialFocusRef,
@@ -426,14 +437,26 @@ const SheetModal: React.FC<ActionsheetProps> = ({
   const [held, setHeld] = useState<SheetPresentation | null>(null);
   if (isOpen && held === null) setHeld(live);
   const dialog = (held ?? live) === SHEET_PRESENTATION.DIALOG;
-  // A dialog's frame: the window less its margins above and below.
-  const frame = dialog ? height - topInset - bottomGap : height;
+  const folded = useFoldedSheet(foldHalf);
+  const rooms = halfRooms(width);
+  const flatHalf =
+    dialog && dialogHalf && fitsHalf(rooms, insets, dialogHalf)
+      ? halfMargins(width, rooms, insets, dialogHalf, isRTL)
+      : undefined;
+  const inHalf = folded.margins ?? flatHalf;
+  const tallest = inHalf !== undefined;
+  // A dialog's frame: the window less its margins, or what a fold leaves of it.
+  const frame =
+    Math.min(height - (dialog ? topInset : 0), folded.maxHeight ?? height) -
+    (dialog ? bottomGap : 0);
   // gorhom measures a percentage below the top inset, so it gets points of
-  // the window, its container. A dialog takes only its first snap point.
+  // the window, its container. A dialog takes only one snap point: its first,
+  // or its last in a half.
   const points = useMemo(() => {
     const all = [...new Set(snapPoints.map((n) => Math.min((n * height) / 100, frame)))];
-    return dialog ? all.slice(0, 1) : all;
-  }, [snapPoints, height, frame, dialog]);
+    if (!dialog) return all;
+    return tallest ? all.slice(-1) : all.slice(0, 1);
+  }, [snapPoints, height, frame, dialog, tallest]);
   // The sheet's height at its detent: measured when it fits its content.
   const [measured, setMeasured] = useState(0);
   const sheetHeight = fitContent ? measured : (points[0] ?? 0);
@@ -699,6 +722,7 @@ const SheetModal: React.FC<ActionsheetProps> = ({
     []
   );
 
+  const margins = inHalf ?? (dialog ? dialogMargins : sheetMargins)(width, insets, isRTL);
   return (
     <BottomSheetModal
       ref={ref}
@@ -710,9 +734,7 @@ const SheetModal: React.FC<ActionsheetProps> = ({
       // A blurred keyboard returns a dialog to its detent, centred again.
       keyboardBlurBehavior={dialog ? KEYBOARD_BLUR_BEHAVIOR.restore : undefined}
       gestureEventsHandlersHook={gestures}
-      style={
-        dialog ? [dialogMargins(width, insets, isRTL), lifted] : sheetMargins(width, insets, isRTL)
-      }
+      style={dialog ? [margins, lifted] : margins}
       animatedPosition={position}
       enablePanDownToClose={draggable}
       enableHandlePanningGesture={draggable}

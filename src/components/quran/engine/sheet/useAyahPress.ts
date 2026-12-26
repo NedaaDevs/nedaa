@@ -1,11 +1,12 @@
 import { DECORATION, type Hit, type QvpPageViewHandle } from "@quran.ws/qvp-react-native";
-import { use, useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { use, useCallback, useEffect, useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import type { AccessibilityActionEvent } from "react-native";
 import { useLongPressGesture } from "react-native-gesture-handler";
 
 import { TouchScrolledContext } from "@/components/quran/engine/TouchScrolledContext";
 import { PAGE_PRESS, type PagePress } from "@/components/quran/engine/sheet/pagePress";
+import { usePagePress } from "@/components/quran/engine/sheet/pressHost";
 import { AYAH_ACTION, AYAH_PRESS_MS, ENGINE_WORD_FORM } from "@/constants/QuranEngine";
 import type { QuranThemeType } from "@/enums/quran";
 import { getEnginePageIndex } from "@/services/quran-engine/engineAtlas";
@@ -76,12 +77,7 @@ export const useAyahPress = ({
   arriving?: () => boolean;
 }) => {
   const { t } = useTranslation();
-  // Each press is numbered: a sheet's close clears only the press it opened
-  // for, never one that replaced it while that sheet slid out.
-  const [held, setHeld] = useState<{ n: number; press: PagePress } | null>(null);
-  const pressed = useRef(0);
-  const setPress = useCallback((press: PagePress) => setHeld({ n: ++pressed.current, press }), []);
-  const press = held?.press ?? null;
+  const { press, pressKey, setPress, close } = usePagePress(page);
   const highlights = useHighlightStore((s) => s.highlights);
   const touchScrolled = use(TouchScrolledContext);
   // Hit tests resolve out of order; only the latest press may open.
@@ -149,14 +145,13 @@ export const useAyahPress = ({
     open({ kind: PAGE_PRESS.AYAH, ...ref, word: null });
   };
 
-  const n = held?.n;
   return {
     gesture,
     bands,
     press,
     // Keys the press's sheet, so a new press draws a new sheet.
-    pressKey: n,
-    close: () => setHeld((was) => (was?.n === n ? null : was)),
+    pressKey,
+    close,
     open,
     accessibilityActions,
     accessibilityHint,

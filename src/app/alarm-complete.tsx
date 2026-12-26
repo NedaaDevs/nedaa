@@ -1,19 +1,18 @@
-import { use, useState } from "react";
+import { useState } from "react";
 import { useLocalSearchParams, Stack, router } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import ArabicSaying from "@/components/alarm/ArabicSaying";
 import SolvedPanel, { SolvedClose } from "@/components/alarm/challenges/SolvedPanel";
 import { RingingParts } from "@/components/alarm/RingingColumn";
 import RingingGround from "@/components/alarm/RingingGround";
+import { OffFold } from "@/components/ui/off-fold";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 import { ALARM_GREETING, RINGING_PART } from "@/constants/AlarmRinging";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { PRESENTATION } from "@/constants/Navigation";
 import { OTHER_TIMING } from "@/constants/Prayer";
-import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
 import { ScheduledAlarmType } from "@/enums/alarm";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { carriedPrayerMoment, ringingTypeOf } from "@/utils/alarmRinging";
@@ -94,8 +93,6 @@ export default function AlarmCompleteScreen() {
     prayerMoment?: string;
   }>();
   const type = ringingTypeOf(alarmType);
-  const { top } = useSafeAreaInsets();
-  const edgePadsTop = use(UnderStatusBarContext) === null;
 
   return (
     <>
@@ -106,9 +103,8 @@ export default function AlarmCompleteScreen() {
           presentation: PRESENTATION.FULL_SCREEN_MODAL,
         }}
       />
-      {/* The ground runs under the status bar, over the band an edge that pads the top paints. */}
-      <VStack flex={1} marginTop={edgePadsTop ? -top : 0}>
-        <RingingGround>
+      <RingingGround>
+        <OffFold>
           <RingingParts
             body={
               <VStack flex={1} justifyContent="center" paddingVertical="$section">
@@ -126,8 +122,8 @@ export default function AlarmCompleteScreen() {
               </VStack>
             }
           />
-        </RingingGround>
-      </VStack>
+        </OffFold>
+      </RingingGround>
     </>
   );
 }

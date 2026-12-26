@@ -222,7 +222,7 @@ const AppTabBar = ({ state, tabs, readerActive }: AppTabBarProps) => {
   );
 };
 
-// The page pane's foot beside side tabs: the end pane, or the whole frame.
+// The page pane's foot beside side tabs: the end pane, or the one pane.
 // On a hinge it is the screen's own end pane.
 const useFootPane = (placement: TabPlacement) => {
   const insets = useSafeAreaInsets();
@@ -242,7 +242,7 @@ const useFootPane = (placement: TabPlacement) => {
     (tabsAtEnd(placement) ? 0 : sideTabsWidth(insets, placement));
   return layout.panes === PANES.TWO
     ? { start: lead + layout.lead + layout.start + layout.gap, width: layout.end }
-    : { start: lead, width: frame };
+    : { start: lead + layout.lead, width: layout.width };
 };
 
 type FrameInsetProps = { frame: boolean; children: ReactNode };

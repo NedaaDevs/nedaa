@@ -7,9 +7,11 @@ import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area
 import { PaneRoute } from "@/components/navigation/PaneRoute";
 import { StatusBarOwner } from "@/components/ui/screen-status-bar";
 import { useThemeColor } from "@/components/ui/theme-color";
+import { ALARM_SCREEN_PATH } from "@/constants/Alarm";
 import { BACK_DESTINATION, TAB_GROUP } from "@/constants/BackDestinations";
 import { PRESENTATION } from "@/constants/Navigation";
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
+import { TASK_TRIAL_PATH } from "@/constants/WakeTaskShell";
 import { useRTL } from "@/contexts/RTLContext";
 import { SideTabsRoomContext } from "@/contexts/SideTabsRoomContext";
 import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
@@ -91,10 +93,17 @@ const ReaderTopEdge = ({ children }: { children: ReactElement }) => {
 type RootScreenLayout = NonNullable<ComponentProps<typeof Stack>["screenLayout"]>;
 type TabScreenLayout = NonNullable<ComponentProps<typeof Tabs>["screenLayout"]>;
 
+// Filled by route: the presentation these declare can miss the edge on a phone.
+const RINGING_ROUTES: ReadonlySet<string> = new Set(
+  [...Object.values(ALARM_SCREEN_PATH), TASK_TRIAL_PATH].map((path) => path.slice(1))
+);
+
 /** The root stack's screens; the tabs pad each tab themselves. */
 export const rootScreenLayout: RootScreenLayout = ({ route, navigation, options, children }) => {
   const ownGround =
-    isSkyRoute(route.name) || options.presentation === PRESENTATION.FULL_SCREEN_MODAL;
+    isSkyRoute(route.name) ||
+    RINGING_ROUTES.has(route.name) ||
+    options.presentation === PRESENTATION.FULL_SCREEN_MODAL;
   return (
     <StatusBarOwner navigation={navigation}>
       {route.name === TAB_GROUP ? (

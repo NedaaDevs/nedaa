@@ -8,17 +8,14 @@ import { act, fireEvent, renderRouter, screen, within } from "expo-router/testin
 import { controlProblems } from "@/test-helpers/controls";
 
 import { PLAYBACK_MARK_PART } from "@/components/audio/PlaybackMark";
+import { PANE_PART } from "@/components/ui/pane-pair";
 import { GRID_PART } from "@/components/ui/grid";
-import { screenGutterWidth, spaceWidth } from "@/components/ui/screen-content";
+import { spaceWidth } from "@/components/ui/screen-content";
 import { SKY_PART } from "@/components/ui/sky-background";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
-import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
-import { toolsColumns } from "@/constants/ToolsGrid";
-import { resolveDeviceClass } from "@/hooks/useDeviceClass";
 import { PHONE, setWindow, WINDOWS } from "@/test-helpers/window";
-import { AppLocale, TextSize, type TextSizeValue } from "@/enums/app";
+import { AppLocale, TextSize } from "@/enums/app";
 import i18n from "@/localization/i18n";
-import { TEXT_SIZE_MULTIPLIERS } from "@/constants/TextSize";
 import { PLACE_STATE } from "@/constants/QuranListen";
 import { useContinuePlace } from "@/hooks/useContinuePlace";
 import { useAppStore } from "@/stores/app";
@@ -29,8 +26,18 @@ import { QURAN_PLAYER_STATE } from "@/types/quran-audio";
 import { localizedSurahName } from "@/utils/surahName";
 import { LISTEN_VOICE } from "@/test-helpers/listenPlace";
 import { normalizeRoutePath } from "@/test-helpers/routeTree";
-import { ThemeProvider } from "@/test-helpers/theme";
+import { reportRegions, resetRegions } from "@/test-helpers/reservedRegionsMock";
+import {
+  DUO_FOLD,
+  FoldingTheme,
+  ONE_PANE_WINDOWS,
+  TURNED_DUO,
+  TWO_PANE_WINDOWS,
+} from "@/test-helpers/wideWindows";
 
+jest.mock("react-native-reserved-regions", () =>
+  jest.requireActual("@/test-helpers/reservedRegionsMock")
+);
 jest.mock("@/hooks/useAlarmSupported", () => ({ useAlarmSupported: () => true }));
 jest.mock("@/hooks/useContinuePlace", () => ({ useContinuePlace: jest.fn(() => null) }));
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
@@ -57,7 +64,7 @@ const renderRoute = () =>
     },
     {
       initialUrl: BACK_DESTINATION.TOOLS.href as string,
-      wrapper: ({ children }) => <ThemeProvider>{children}</ThemeProvider>,
+      wrapper: FoldingTheme,
     }
   );
 
@@ -240,32 +247,11 @@ describe("More", () => {
 
   describe("tool columns", () => {
     const GAP = spaceWidth("$2");
-    // Real windows; the grid's columns follow the device class, not the width.
-    const WINDOW_NAMES = [
-      "phone",
-      "duoOuter",
-      "duoInner",
-      "duoInnerKeyboard",
-      "duoInnerTurnedKeyboard",
-      "ipad11",
-      "freeForm",
-    ] as const;
-    // The grid has the content column less both gutters; the column caps at COLUMN.
-    const gridWidth = (window: number) =>
-      Math.min(window, EXPANDED_WIDTH.COLUMN) - 2 * screenGutterWidth();
 
-    const columnsAt = async (
-      window: { width: number; height: number },
-      textSize: TextSizeValue
-    ) => {
-      usePreferencesStore.setState({ textSize });
-      await setWindow(window);
-      await renderMore();
-      const width = gridWidth(window.width);
-      await layOutGrid(width);
+    const columns = () => {
       const cells = screen.getAllByTestId(GRID_PART.ITEM);
       const cap = Object.assign({}, ...[cells[0].props.style].flat(Infinity)).maxWidth;
-      return Math.round((width + GAP) / (cap + GAP));
+      return Math.round((PHONE_GRID_WIDTH + GAP) / (cap + GAP));
     };
 
     afterEach(async () => {
@@ -273,31 +259,17 @@ describe("More", () => {
       await setWindow(PHONE);
     });
 
+    // An even count, so no tile lies where a display folds.
     it.each(
-      WINDOW_NAMES.flatMap((name) =>
-        Object.keys(TEXT_SIZE_MULTIPLIERS).map((size) => [name, size] as const)
+      Object.entries(WINDOWS).flatMap(([name, window]) =>
+        Object.values(TextSize).map((textSize) => ({ name, window, textSize }))
       )
-    )("%s at %s text: the columns of its device class", async (name, size) => {
-      const window = WINDOWS[name];
-      const expected = toolsColumns(resolveDeviceClass(window));
+    )("two on $name at $textSize text", async ({ window, textSize }) => {
+      usePreferencesStore.setState({ textSize });
+      await setWindow(window);
+      await renderMore();
 
-      expect(await columnsAt(window, size as TextSizeValue)).toBe(expected);
-    });
-
-    it("keeps the alarm and listening rows after the tiles on a wide window", async () => {
-      await columnsAt(WINDOWS.ipad11, TextSize.DEFAULT);
-
-      const names = screen.getAllByRole("button").map((node) => node.props.accessibilityLabel);
-      const last = i18n.t(TILE_ORDER[TILE_ORDER.length - 1]);
-      const listen = names.findIndex((name) => name?.startsWith(i18n.t("tools.quranListen.title")));
-      expect(names.indexOf(last)).toBeGreaterThanOrEqual(0);
-      expect(listen).toBeGreaterThan(names.indexOf(last));
-    });
-
-    it("keeps a 44pt target on every control on a wide window", async () => {
-      await columnsAt(WINDOWS.duoInner, TextSize.DEFAULT);
-
-      expect(controlProblems()).toEqual([]);
+      expect(columns()).toBe(2);
     });
   });
 
@@ -305,5 +277,53 @@ describe("More", () => {
     await renderMore();
 
     expect(controlProblems()).toEqual([]);
+  });
+});
+
+describe("More on a wide window", () => {
+  const rows = [
+    new RegExp(`^${i18n.t("tools.alarm.title")}`),
+    new RegExp(`^${i18n.t("settings.title")}, `),
+  ];
+  const namesIn = (pane: string) =>
+    within(screen.getByTestId(pane))
+      .getAllByRole("button")
+      .map(({ props }) => props.accessibilityLabel);
+
+  afterEach(async () => {
+    await act(async () => resetRegions());
+    await setWindow(PHONE);
+  });
+
+  it.each(TWO_PANE_WINDOWS)("holds the rows beside the tiles on $name", async (window) => {
+    await setWindow(window);
+    await renderMore();
+    const end = within(screen.getByTestId(PANE_PART.END));
+
+    expect(namesIn(PANE_PART.START)).toEqual(TILE_ORDER.map((key) => i18n.t(key)));
+    rows.forEach((name) => expect(end.getByRole("button", { name })).toBeTruthy());
+    expect(controlProblems()).toEqual([]);
+  });
+
+  it.each(ONE_PANE_WINDOWS)("keeps the rows after the tiles on $name", async (window) => {
+    await setWindow(window);
+    await renderMore();
+    const names = namesIn(PANE_PART.START);
+
+    expect(screen.queryByTestId(PANE_PART.END)).toBeNull();
+    expect(names.slice(0, TILE_ORDER.length)).toEqual(TILE_ORDER.map((key) => i18n.t(key)));
+    rows.forEach((name) =>
+      expect(names.slice(TILE_ORDER.length).join("\n")).toMatch(new RegExp(name.source, "m"))
+    );
+    expect(controlProblems()).toEqual([]);
+  });
+
+  it("leaves every control on its side when the display half folds", async () => {
+    await setWindow(TURNED_DUO);
+    await renderMore();
+    const open = [namesIn(PANE_PART.START), namesIn(PANE_PART.END)];
+    await reportRegions([DUO_FOLD]);
+
+    expect([namesIn(PANE_PART.START), namesIn(PANE_PART.END)]).toEqual(open);
   });
 });

@@ -14,34 +14,51 @@ export type PaneRoom = {
   fold?: FoldBand;
 };
 
-/** One pane, or two measured in the frame from the side reading starts on. */
+/** One pane or two, measured in the frame from the side reading starts on. */
 export type PaneLayout =
-  | { panes: typeof PANES.ONE }
-  | { panes: typeof PANES.TWO; lead: number; start: number; gap: number; end: number };
+  | { panes: typeof PANES.ONE; lead: number; width: number }
+  | {
+      panes: typeof PANES.TWO;
+      lead: number;
+      start: number;
+      gap: number;
+      end: number;
+      /** The gap lies on a fold, so neither pane may grow or move. */
+      onFold?: true;
+    };
 
-const ONE: PaneLayout = { panes: PANES.ONE };
+/** The narrowest readable pane away from a fold. */
+export const narrowestPane = (textScale = 1) => PANE_WIDTH.MIN * textScale;
+
+/** How far a sheet keeps from the middle of a line; `foldSize` is 0 off a fold. */
+export const paneReach = (foldSize = 0) => Math.max(foldSize / 2, PANE_WIDTH.GAP);
 
 /**
- * Two panes split at a vertical fold, each filling its side, or one where a side is too narrow.
- * A fold narrower than the gap is widened to it around its middle, so the fold stays inside.
+ * Equal panes, each as wide as the fold's narrower side; the spare room stays
+ * outside them. Below the narrowest pane, one keeps to the wider side.
+ * A fold narrower than the gap is widened to it around its middle.
  */
-const onFold = (frame: number, min: number, { start, size }: FoldBand): PaneLayout => {
+const besideFold = (frame: number, { start, size }: FoldBand): PaneLayout => {
   const gap = Math.max(size, PANE_WIDTH.GAP);
   const first = start - (gap - size) / 2;
   const second = frame - first - gap;
-  if (first < min || second < min) return ONE;
-  return { panes: PANES.TWO, lead: 0, start: first, gap, end: second };
+  const pane = Math.min(first, second);
+  if (pane >= PANE_WIDTH.FOLD_MIN)
+    return { panes: PANES.TWO, lead: first - pane, start: pane, gap, end: pane, onFold: true };
+  return first > second
+    ? { panes: PANES.ONE, lead: 0, width: first }
+    : { panes: PANES.ONE, lead: first + gap, width: second };
 };
 
 /** Two panes where both are readable; on a vertical fold, the gap lies on it. */
 export const paneLayout = ({ width, insets, textScale, fold }: PaneRoom): PaneLayout => {
   const frame = width - insets.left - insets.right;
-  const min = PANE_WIDTH.MIN * textScale;
   // A horizontal fold leaves the left and right sides whole.
-  if (fold?.axis === FOLD_AXIS.VERTICAL) return onFold(frame, min, fold);
+  if (fold?.axis === FOLD_AXIS.VERTICAL) return besideFold(frame, fold);
+  const min = narrowestPane(textScale);
   const startMax = Math.min(PANE_WIDTH.START_MAX * textScale, EXPANDED_WIDTH.COLUMN);
 
-  if (frame < 2 * min + PANE_WIDTH.GAP) return ONE;
+  if (frame < 2 * min + PANE_WIDTH.GAP) return { panes: PANES.ONE, lead: 0, width: frame };
   // Equal panes until the start is at its widest; the end takes the odd point.
   const start = Math.min(Math.floor((frame - PANE_WIDTH.GAP) / 2), startMax);
   const end = Math.min(frame - PANE_WIDTH.GAP - start, EXPANDED_WIDTH.COLUMN);

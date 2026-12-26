@@ -16,6 +16,7 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
+  useWindowDimensions,
   View,
   type ViewInstance,
 } from "react-native";
@@ -35,6 +36,8 @@ import {
 
 import { ANDROID_READER_FOCUS_SETTLE_MS, ModalLayer } from "@/components/ui/actionsheet";
 import { useCoverApp } from "@/components/ui/actionsheet/cover";
+import { sheetMargins, type DialogHalf } from "@/components/ui/actionsheet/presentation";
+import { useFoldedSheet } from "@/components/ui/actionsheet/useFoldedSheet";
 import { sheetSideMargins, useSheetTopInset } from "@/components/ui/sheet-chrome";
 import { Pressable } from "@/components/ui/pressable";
 import { VStack } from "@/components/ui/vstack";
@@ -58,6 +61,10 @@ interface ReaderBottomSheetProps {
   quranTheme: QuranThemeType;
   // How the sheet takes its height; a TALL sheet's content scrolls itself.
   size?: ReaderSheetSize;
+  // At most a dialog wide, centred on a wide window; edge to edge otherwise.
+  capped?: boolean;
+  // The half beside an upright fold; under a level one a TALL sheet stands below.
+  foldHalf?: DialogHalf;
   // Identifies the sheet in the diagnostic log (present/settle/dismiss sequence).
   name?: string;
   // Swipe-down-to-close. Off while a sub-view is shown so the sub-view's own
@@ -199,6 +206,8 @@ const ReaderDetentSheet = ({
   onClose,
   quranTheme,
   size = ReaderSheetSize.FIT,
+  capped = false,
+  foldHalf,
   name = "sheet",
   enablePanDownToClose = true,
   modal = false,
@@ -208,8 +217,10 @@ const ReaderDetentSheet = ({
 }: ReaderBottomSheetProps) => {
   const c = QURAN_THEME_COLORS[quranTheme];
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const topInset = useSheetTopInset();
   const rtl = useRTL();
+  const folded = useFoldedSheet(foldHalf);
   const ref = useRef<BottomSheetModal>(null);
 
   // Drive present/dismiss off `open` so both mounting styles work: callers that
@@ -308,7 +319,10 @@ const ReaderDetentSheet = ({
   // One entry per size, so a new size fails the build until it is drawn.
   const sizing: Record<ReaderSheetSize, Partial<BottomSheetModalProps>> = {
     [ReaderSheetSize.FIT]: { enableDynamicSizing: true },
-    [ReaderSheetSize.TALL]: { snapPoints: SCROLL_SNAP_POINTS, enableDynamicSizing: false },
+    [ReaderSheetSize.TALL]: {
+      snapPoints: folded.maxHeight === undefined ? SCROLL_SNAP_POINTS : [folded.maxHeight],
+      enableDynamicSizing: false,
+    },
     [ReaderSheetSize.FIT_THEN_SCROLL]: { enableDynamicSizing: true, topInset },
   };
   const fitPadding = { paddingHorizontal: 16, paddingBottom: Math.max(insets.bottom, 16) + 8 };
@@ -372,7 +386,10 @@ const ReaderDetentSheet = ({
       android_keyboardInputMode="adjustResize"
       backdropComponent={renderBackdrop}
       containerComponent={modal ? renderLayer : undefined}
-      style={sheetSideMargins(insets, rtl.isRTL)}
+      style={
+        folded.margins ??
+        (capped ? sheetMargins(width, insets, rtl.isRTL) : sheetSideMargins(insets, rtl.isRTL))
+      }
       backgroundStyle={{ backgroundColor: c.background }}
       handleIndicatorStyle={{ backgroundColor: c.frameColor }}
       {...sizing[size]}>

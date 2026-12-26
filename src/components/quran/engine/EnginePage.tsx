@@ -5,7 +5,7 @@ import {
   type PageInfo,
   type QvpPageViewHandle,
 } from "@quran.ws/qvp-react-native";
-import { Fragment, use, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { use, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   StyleSheet,
@@ -28,6 +28,7 @@ import { BarsArrivingContext } from "@/components/quran/engine/chrome/barsArrivi
 import { PAGE_SCROLLS, PageInkContext, inkAt } from "@/components/quran/engine/hide/pageInk";
 import { usePageHide } from "@/components/quran/engine/hide/usePageHide";
 import type { PagePress } from "@/components/quran/engine/sheet/pagePress";
+import { PressedSheet } from "@/components/quran/engine/sheet/pressHost";
 import { useAyahPress } from "@/components/quran/engine/sheet/useAyahPress";
 import { useAyahElements } from "@/components/quran/engine/useAyahElements";
 import { useLandingShift } from "@/components/quran/engine/useLandingShift";
@@ -476,10 +477,16 @@ const EnginePage = ({
           </View>
         </EnginePageMarginTap>
       </View>
-      {ayahPress.press ? (
-        <Fragment key={ayahPress.pressKey}>
-          {renderPress?.(ayahPress.press, quranTheme, ayahPress.close)}
-        </Fragment>
+      {ayahPress.press && ayahPress.pressKey !== undefined && renderPress ? (
+        <PressedSheet
+          key={ayahPress.pressKey}
+          n={ayahPress.pressKey}
+          press={ayahPress.press}
+          quranTheme={quranTheme}
+          side={side}
+          onClose={ayahPress.close}
+          render={renderPress}
+        />
       ) : null}
     </VStack>
   );
