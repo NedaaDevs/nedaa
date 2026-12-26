@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Theme, XStack, YStack } from "tamagui";
+import { getTokenValue, Theme, XStack, YStack } from "tamagui";
 import { useTranslation } from "react-i18next";
 import { Image as ImageIcon, Share2, Sparkles, Type, type LucideIcon } from "lucide-react-native";
 
@@ -560,7 +560,12 @@ const ShareImageSheet = ({
         </YStack>
       </BottomSheetScrollView>
       {/* Below the scroll, so Share shows whole at any height. */}
-      <View style={{ paddingTop: 12, paddingBottom: Math.max(insets.bottom, 16) + 8 }}>
+      <View
+        style={{
+          paddingTop: getTokenValue("$3", "space"),
+          paddingBottom:
+            Math.max(insets.bottom, getTokenValue("$4", "space")) + getTokenValue("$2", "space"),
+        }}>
         <XStack
           onPress={blocked ? undefined : onShare}
           pressStyle={{ opacity: 0.85 }}

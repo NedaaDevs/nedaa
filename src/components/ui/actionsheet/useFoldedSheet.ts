@@ -6,6 +6,7 @@ import {
   halfRooms,
   type DialogHalf,
   type SheetMargins,
+  usableHalf,
 } from "@/components/ui/actionsheet/presentation";
 import { FOLD_AXIS, FOLD_STATE } from "@/constants/Fold";
 import { useRTL } from "@/contexts/RTLContext";
@@ -20,7 +21,7 @@ type FoldedSheet = {
   maxHeight?: number;
 };
 
-/** Where a fold leaves a sheet to stand; empty with no fold or no half. */
+/** Where a fold leaves a sheet to stand; empty with no fold, half or room. */
 export const useFoldedSheet = (half?: DialogHalf): FoldedSheet => {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -36,5 +37,6 @@ export const useFoldedSheet = (half?: DialogHalf): FoldedSheet => {
   // The band is measured from the frame's reading start, inside the inset.
   const fromStart = sidePadding(insets, isRTL).paddingStart + middle;
   const rooms = halfRooms(width, isRTL ? width - fromStart : fromStart, reach);
-  return { margins: halfMargins(width, rooms, insets, half, isRTL) };
+  const side = usableHalf(rooms, insets, half);
+  return side ? { margins: halfMargins(width, rooms, insets, side, isRTL) } : {};
 };
