@@ -232,6 +232,32 @@ describe("SessionDone", () => {
       expect(announce).not.toHaveBeenCalled();
     });
 
+    describe("on the page, which folds to the card", () => {
+      const page: SessionDonePage = { read: 3, onDone: jest.fn() };
+      const announce = jest.mocked(AccessibilityInfo.announceForAccessibilityWithOptions);
+      beforeEach(() => {
+        Platform.OS = PlatformType.IOS;
+        announce.mockClear();
+      });
+
+      it("is said once by the card when it lands after the fold", async () => {
+        await renderDone({ announce: true, page, streak: PENDING });
+        await screen.rerender(card({ streak: PENDING }));
+        expect(announce).not.toHaveBeenCalled();
+
+        await screen.rerender(card({ streak: CREDITED }));
+        await screen.rerender(card({ streak: { ...CREDITED }, onUndo }));
+        expect(announce.mock.calls).toEqual([[LINE, { queue: true }]]);
+      });
+
+      it("is not said again by the card when the page said it", async () => {
+        await renderDone({ announce: true, page, streak: PENDING });
+        await screen.rerender(card({ announce: true, page, streak: CREDITED }));
+        await screen.rerender(card({ streak: CREDITED }));
+        expect(announce.mock.calls).toEqual([[LINE, { queue: true }]]);
+      });
+    });
+
     it("is not announced on a card that opens finished", async () => {
       const announce = jest.mocked(AccessibilityInfo.announceForAccessibilityWithOptions);
       announce.mockClear();

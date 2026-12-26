@@ -4,6 +4,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 
 import {
   PROMPT_AUDIENCE,
+  PROMPT_MIN_OPENED_DAYS,
   PROMPT_STATE,
   type PromptAudience,
   type PromptState,
@@ -47,7 +48,8 @@ type SavedPrompts = {
   /** The new-user card on Today. */
   more: PromptState;
   moreShownDays: readonly string[];
-  openedDays: number;
+  /** Different days the app was opened on, up to the few a prompt needs. */
+  openedDates: readonly string[];
   lastOpenedDay: string | null;
   draft: PromptDraft | null;
   wishOrder: readonly Wish[] | null;
@@ -89,7 +91,7 @@ const UNTOUCHED: SavedPrompts = {
   invite: PROMPT_STATE.WAITING,
   more: PROMPT_STATE.WAITING,
   moreShownDays: [],
-  openedDays: 0,
+  openedDates: [],
   lastOpenedDay: null,
   draft: null,
   wishOrder: null,
@@ -123,7 +125,13 @@ export const useFeedbackPromptsStore = create<FeedbackPromptsState>()(
       ...UNTOUCHED,
       countDay: (today) => {
         if (get().lastOpenedDay === today) return;
-        set((state) => ({ openedDays: state.openedDays + 1, lastOpenedDay: today }));
+        set(({ openedDates }) => ({
+          lastOpenedDay: today,
+          openedDates:
+            openedDates.includes(today) || openedDates.length >= PROMPT_MIN_OPENED_DAYS
+              ? openedDates
+              : [...openedDates, today],
+        }));
       },
       presentInvite: () => set({ invite: PROMPT_STATE.CARD }),
       presentMore: () => set({ more: PROMPT_STATE.CARD }),

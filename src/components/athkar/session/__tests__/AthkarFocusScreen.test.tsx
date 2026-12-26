@@ -106,6 +106,7 @@ import { AthkarDB } from "@/services/athkar-db";
 import { useAthkarStore } from "@/stores/athkar";
 import { useDebugModeStore } from "@/stores/debugMode";
 import { useRatingMomentStore } from "@/stores/ratingMoment";
+import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { RATING_MOMENT } from "@/constants/FeedbackPrompts";
 import { useAthkarAudioStore } from "@/stores/athkar-audio";
 import { TEST_LOOK_ID, TEST_LOOK_PART } from "@/test-helpers/athkarLooks";
@@ -571,7 +572,7 @@ describe("AthkarFocusScreen", () => {
       await screen.unmount();
       expect(useRatingMomentStore.getState().pending).toMatchObject({
         moment: RATING_MOMENT.ATHKAR,
-        leaving: "/athkar-focus",
+        leaving: BACK_DESTINATION.ATHKAR_FOCUS.href,
       });
       useDebugModeStore.setState({ isEnabled: false });
     });

@@ -5,6 +5,7 @@ import { FeedbackQuestions } from "@/components/feedback-prompts/FeedbackQuestio
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import {
   HEARD_FROM,
+  OPINION,
   PROMPT_AUDIENCE,
   PROMPT_ENTRY,
   PROMPT_STATE,
@@ -74,6 +75,10 @@ beforeEach(() => {
 });
 afterEach(() => jest.useRealTimers());
 
+/** Every button on the page says the words it shows. */
+const expectButtonsNamed = (names: readonly string[]) =>
+  expect(screen.getAllByRole("button").map((node) => node.props.accessibilityLabel)).toEqual(names);
+
 const startInvite = async () => {
   const view = await renderWithTheme(<FeedbackQuestions entry={PROMPT_ENTRY.INVITE} />);
   await press(button(t("feedbackPrompts.invite.start")));
@@ -85,7 +90,7 @@ describe("the invitation", () => {
     await renderWithTheme(<FeedbackQuestions entry={PROMPT_ENTRY.INVITE} />);
     expect(screen.getByRole("header")).toHaveTextContent(t("feedbackPrompts.invite.title"));
     expect(screen.getByText(t("feedbackPrompts.invite.body"))).toBeOnTheScreen();
-    expect(screen.getAllByRole("button")).toHaveLength(2);
+    expectButtonsNamed([t("feedbackPrompts.invite.start"), t("common.notNow")]);
     expect(screen.getByText(t("feedbackPrompts.invite.note"))).toBeOnTheScreen();
   });
 
@@ -155,7 +160,7 @@ describe("the questions", () => {
     await startInvite();
     expect(screen.queryByRole("button", { name: t("onboarding.continue") })).toBeNull();
     await pick(t("feedbackPrompts.opinion.ok"));
-    expect(store().draft?.answers.opinion).toBe("ok");
+    expect(store().draft?.answers.opinion).toBe(OPINION.OK);
   });
 
   it("leaves the move to Continue while a screen reader is on", async () => {
@@ -192,6 +197,12 @@ describe("the questions", () => {
     await onward();
     expect(heading(t("feedback.success.title"))).toBeOnTheScreen();
 
+    expectButtonsNamed([
+      t("feedback.success.done"),
+      t("feedbackPrompts.thanks.report"),
+      t("feedbackPrompts.thanks.more"),
+    ]);
+
     await press(button(t("feedbackPrompts.thanks.report")));
     expect(mockReplace).toHaveBeenCalledWith({
       pathname: BACK_DESTINATION.SETTINGS_FEEDBACK.href,
@@ -221,7 +232,7 @@ describe("the questions", () => {
     await startInvite();
     await pick(t("feedbackPrompts.opinion.like"));
     expect(heading(t("feedbackPrompts.reason.title.like"))).toBeOnTheScreen();
-    expect(store().queue).toMatchObject([{ revision: 1, answers: { opinion: "like" } }]);
+    expect(store().queue).toMatchObject([{ revision: 1, answers: { opinion: OPINION.LIKE } }]);
     expect(store().draft).not.toBeNull();
   });
 

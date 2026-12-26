@@ -139,7 +139,15 @@ export const PROMPT_STEP = {
   END: "end",
 } as const;
 export type PromptStep = (typeof PROMPT_STEP)[keyof typeof PROMPT_STEP];
-export type QuestionStep = Extract<PromptStep, "opinion" | "reason" | "wishes" | "source">;
+
+/** The steps that ask something. */
+export const QUESTION_STEPS = [
+  PROMPT_STEP.OPINION,
+  PROMPT_STEP.REASON,
+  PROMPT_STEP.WISHES,
+  PROMPT_STEP.SOURCE,
+] as const;
+export type QuestionStep = (typeof QUESTION_STEPS)[number];
 
 /** Where the questions open from. */
 export const PROMPT_ENTRY = {
@@ -148,6 +156,13 @@ export const PROMPT_ENTRY = {
   MORE: "more",
 } as const;
 export type PromptEntry = (typeof PROMPT_ENTRY)[keyof typeof PROMPT_ENTRY];
+
+/** Whose answers each entry takes. */
+export const ENTRY_AUDIENCE = {
+  [PROMPT_ENTRY.INVITE]: PROMPT_AUDIENCE.UPGRADER,
+  [PROMPT_ENTRY.QUESTIONS]: PROMPT_AUDIENCE.UPGRADER,
+  [PROMPT_ENTRY.MORE]: PROMPT_AUDIENCE.NEW_USER,
+} as const satisfies Record<PromptEntry, PromptAudience>;
 
 /** The taps that decline the questions. Each is counted, with nothing else. */
 export const PROMPT_TAP = {

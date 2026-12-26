@@ -15,10 +15,11 @@ import {
   Tag,
 } from "lucide-react-native";
 
+import { UsageCounts } from "@/components/settings/UsageCounts";
 import { SETTINGS_ROWS } from "@/components/settings/settingsRows";
 import type { IconProps } from "@/components/ui/icon";
 import { ListGroup } from "@/components/ui/list-group";
-import { LIST_ROW_VARIANT, ListRow } from "@/components/ui/list-row";
+import { LIST_ROW_STYLE, LIST_ROW_VARIANT, ListRow } from "@/components/ui/list-row";
 import { ScreenContent } from "@/components/ui/screen-content";
 import { ScreenHeader } from "@/components/ui/screen-header";
 import { Section } from "@/components/ui/section";
@@ -29,12 +30,17 @@ import { SECTION_KIND } from "@/constants/Section";
 import { SETTINGS_ROW } from "@/constants/SettingsRoot";
 import { useHaptic } from "@/hooks/useHaptic";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
-import { useUsageCounts } from "@/hooks/useUsageCounts";
 import { useDebugModeStore } from "@/stores/debugMode";
 import { usePreferencesStore } from "@/stores/preferences";
 import { AppLogger } from "@/utils/appLogger";
 
 const log = AppLogger.create("app");
+
+/** The counted things in the ink of a row's own text. */
+const COUNTS_TYPE = {
+  ...LIST_ROW_STYLE[LIST_ROW_VARIANT.GROUPED].status,
+  color: "$muted",
+} as const;
 
 type PointProps = { icon: IconProps["as"]; titleKey: ParseKeys; bodyKey: ParseKeys };
 
@@ -59,7 +65,6 @@ export default function PrivacyScreen() {
   const selectionHaptic = useHaptic(HAPTIC_FEEDBACK.SELECTION);
   const shareUsageStats = usePreferencesStore((s) => s.shareUsageStats);
   const listsCounts = useDebugModeStore((s) => s.isEnabled);
-  const counts = useUsageCounts();
 
   /** A row closing a group, leading to where its topic is controlled. */
   const linkRow = (destination: BackDestination, icon: IconProps["as"], status?: string) => (
@@ -162,11 +167,8 @@ export default function PrivacyScreen() {
                   icon={ChartNoAxesColumn}
                   tile
                   title={t("settings.privacy.counts.title")}
-                  status={
-                    listsCounts
-                      ? [counts.intro, ...counts.items, counts.without].join("\n")
-                      : t("settings.privacy.usage.body")
-                  }
+                  status={listsCounts ? undefined : t("settings.privacy.usage.body")}
+                  body={listsCounts ? <UsageCounts type={COUNTS_TYPE} /> : null}
                 />
                 {linkRow(
                   BACK_DESTINATION.SETTINGS_PREFERENCES,

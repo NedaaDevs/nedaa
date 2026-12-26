@@ -145,10 +145,8 @@ describe("Privacy", () => {
     useDebugModeStore.setState({ isEnabled: true });
     await renderPrivacy();
 
-    for (const part of ["plays", "mushafs", "declines", "without"]) {
-      expect(
-        screen.getByText(i18n.t(`settings.usageCounts.${part}`), { exact: false })
-      ).toBeTruthy();
+    for (const part of ["intro", "plays", "mushafs", "declines", "without"]) {
+      expect(screen.getByText(i18n.t(`settings.usageCounts.${part}`))).toBeOnTheScreen();
     }
     expect(screen.queryByText(i18n.t("settings.privacy.usage.body"))).toBeNull();
   });

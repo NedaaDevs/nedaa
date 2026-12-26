@@ -1,12 +1,18 @@
 import {
   ANSWER_TEXT_LIMIT,
+  CAME_FROM,
   HEARD_FROM,
   OPINION,
   PROMPT_AUDIENCE,
   PROMPT_TAP,
   REASON,
+  SURVEY_ID,
+  SURVEY_QUESTION,
+  SURVEY_STORE,
+  SURVEY_TYPE,
   WISH,
 } from "@/constants/FeedbackPrompts";
+import { AppLocale, PlatformType } from "@/enums/app";
 import { chooseOpinion, NO_ANSWERS, toggleReason } from "@/utils/feedbackQuestions";
 import {
   buildOf,
@@ -21,11 +27,11 @@ import {
 
 const { UPGRADER, NEW_USER } = PROMPT_AUDIENCE;
 const FACTS = {
-  platform: "android",
-  store: "play",
+  platform: PlatformType.ANDROID,
+  store: SURVEY_STORE.PLAY,
   osMajor: "16",
   appVersion: "3.0.0",
-  language: "ar",
+  language: AppLocale.AR,
 } as const;
 
 describe("rounding", () => {
@@ -71,15 +77,15 @@ describe("answers", () => {
   it("names each answered question and leaves out the rest", () => {
     const answers = toggleReason(chooseOpinion(NO_ANSWERS, OPINION.DISLIKE), REASON.SLOWER);
     expect(surveyAnswers(answers)).toEqual([
-      { question: "opinion", choices: ["dislike"] },
-      { question: "reasons", choices: ["slower"] },
+      { question: SURVEY_QUESTION.OPINION, choices: [OPINION.DISLIKE] },
+      { question: SURVEY_QUESTION.REASONS, choices: [REASON.SLOWER] },
     ]);
     expect(surveyAnswers(NO_ANSWERS)).toEqual([]);
   });
 
   it("sends typed text with no choice beside it, trimmed and capped", () => {
     expect(surveyAnswers({ ...NO_ANSWERS, reasonText: " the old list " })).toEqual([
-      { question: "reasons", choices: [], text: "the old list" },
+      { question: SURVEY_QUESTION.REASONS, choices: [], text: "the old list" },
     ]);
     const [wish] = surveyAnswers({
       ...NO_ANSWERS,
@@ -92,10 +98,10 @@ describe("answers", () => {
   it("sends where-from text only while that answer is chosen", () => {
     const typed = { ...NO_ANSWERS, source: HEARD_FROM.OTHER, sourceText: "a podcast" };
     expect(surveyAnswers(typed)).toEqual([
-      { question: "source", choices: ["somewhere_else"], text: "a podcast" },
+      { question: SURVEY_QUESTION.SOURCE, choices: [HEARD_FROM.OTHER], text: "a podcast" },
     ]);
     expect(surveyAnswers({ ...typed, source: HEARD_FROM.FRIEND })).toEqual([
-      { question: "source", choices: ["family_or_friend"] },
+      { question: SURVEY_QUESTION.SOURCE, choices: [HEARD_FROM.FRIEND] },
     ]);
     expect(surveyAnswers({ ...typed, source: null })).toEqual([]);
   });
@@ -110,23 +116,23 @@ describe("bodies", () => {
       answers: { ...NO_ANSWERS, source: HEARD_FROM.AI },
     };
     expect(responseBody(state, FACTS)).toEqual({
-      survey: "app-experience",
-      type: "response",
+      survey: SURVEY_ID,
+      type: SURVEY_TYPE.RESPONSE,
       key: "k-1",
       revision: 3,
-      cameFrom: "new",
+      cameFrom: CAME_FROM[NEW_USER],
       facts: FACTS,
-      answers: [{ question: "source", choices: ["ai_assistant"] }],
+      answers: [{ question: SURVEY_QUESTION.SOURCE, choices: [HEARD_FROM.AI] }],
     });
   });
 
   it("builds a decline with the tap and nothing about the phone", () => {
-    expect(declineBody(PROMPT_TAP.CARD_CLOSED, UPGRADER, "ios")).toEqual({
-      survey: "app-experience",
-      type: "decline",
-      platform: "ios",
-      cameFrom: "upgrade",
-      tap: "card_closed",
+    expect(declineBody(PROMPT_TAP.CARD_CLOSED, UPGRADER, PlatformType.IOS)).toEqual({
+      survey: SURVEY_ID,
+      type: SURVEY_TYPE.DECLINE,
+      platform: PlatformType.IOS,
+      cameFrom: CAME_FROM[UPGRADER],
+      tap: PROMPT_TAP.CARD_CLOSED,
     });
   });
 });

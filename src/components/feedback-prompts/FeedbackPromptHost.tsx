@@ -22,15 +22,9 @@ import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { noteRatingMoment, useRatingMomentStore } from "@/stores/ratingMoment";
 import { onForeground, waitWhileActive } from "@/utils/appForeground";
 import { isPendingReportActionable, readPendingReport } from "@/utils/crashHandler";
-import {
-  hasSettledIn,
-  isNearPrayer,
-  isQuranPath,
-  localDay,
-  mayShowMoreCard,
-} from "@/utils/feedbackPromptRules";
+import { hasSettledIn, isNearPrayer, isQuranPath, localDay } from "@/utils/feedbackPromptRules";
 import { readOffline } from "@/utils/network";
-import { getLastRatingAskedAt, promptReviewIfEligible } from "@/utils/reviewPrompt";
+import { promptReviewIfEligible } from "@/utils/reviewPrompt";
 
 const TODAY = BACK_DESTINATION.HOME.href;
 const QUESTIONS = BACK_DESTINATION.FEEDBACK_QUESTIONS.href;
@@ -53,26 +47,22 @@ const settledAs = (
   if (history === null || history.origin !== origin) return false;
   if (origin === FIRST_VERSION_ORIGIN.UPGRADE && (history.startMajor ?? 0) >= RECORDING_SINCE_MAJOR)
     return false;
-  const { openedDays } = useFeedbackPromptsStore.getState();
-  return hasSettledIn({ now: Date.now(), majorSince: history.since, openedDays });
+  const { openedDates } = useFeedbackPromptsStore.getState();
+  return hasSettledIn({
+    now: Date.now(),
+    majorSince: history.since,
+    openedDays: openedDates.length,
+  });
 };
 
 const noteOpening = (first: boolean) => {
   const store = useFeedbackPromptsStore.getState();
-  const now = new Date();
-  const today = localDay(now);
-  store.countDay(today);
+  store.countDay(localDay(new Date()));
   // Questions still open at a cold start were cut off by the last run's end.
   if (first) store.finish(false);
 
   if (store.more === PROMPT_STATE.WAITING && settledAs(FIRST_VERSION_ORIGIN.NEW_INSTALL)) {
     store.presentMore();
-  }
-  const { more, moreShownDays: shownDays } = useFeedbackPromptsStore.getState();
-  const askedAt = getLastRatingAskedAt();
-  const ratingDay = askedAt === null ? null : localDay(new Date(askedAt));
-  if (more === PROMPT_STATE.CARD && mayShowMoreCard({ today, shownDays, ratingDay })) {
-    store.noteMoreShown(today);
   }
   void sendQueuedPrompts();
 };

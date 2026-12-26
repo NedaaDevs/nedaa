@@ -1,4 +1,9 @@
-import { OPINION, PROMPT_AUDIENCE, PROMPT_STATE } from "@/constants/FeedbackPrompts";
+import {
+  OPINION,
+  PROMPT_AUDIENCE,
+  PROMPT_MIN_OPENED_DAYS,
+  PROMPT_STATE,
+} from "@/constants/FeedbackPrompts";
 import { PERSIST_STORE } from "@/constants/logEvents/persist";
 import { useFeedbackPromptsStore } from "@/stores/feedbackPrompts";
 import { memoryKv, resetMemoryKv } from "@/test-helpers/memoryKvStore";
@@ -31,7 +36,32 @@ it("counts each opened day once", () => {
   store().countDay("2027-2-1");
   store().countDay("2027-2-1");
   store().countDay("2027-2-2");
-  expect(store().openedDays).toBe(2);
+  expect(store().openedDates).toEqual(["2027-2-1", "2027-2-2"]);
+});
+
+it("counts a day met again after another one once", () => {
+  for (const day of ["2027-2-1", "2027-2-2", "2027-2-1", "2027-2-2", "2027-2-1"]) {
+    store().countDay(day);
+  }
+  expect(store().openedDates).toEqual(["2027-2-1", "2027-2-2"]);
+  expect(store().lastOpenedDay).toBe("2027-2-1");
+});
+
+it("keeps no more days than a prompt needs, and still knows the latest", () => {
+  const days = Array.from({ length: PROMPT_MIN_OPENED_DAYS + 3 }, (_, i) => `2027-2-${i + 1}`);
+  for (const day of days) store().countDay(day);
+  expect(store().openedDates).toHaveLength(PROMPT_MIN_OPENED_DAYS);
+  expect(store().lastOpenedDay).toBe(days.at(-1));
+});
+
+it("loads a saved state that lists no days", async () => {
+  const state = { invite: PROMPT_STATE.CARD, lastOpenedDay: "2027-2-1" };
+  memoryKv.set(PERSIST_STORE.FEEDBACK_PROMPTS, JSON.stringify({ state, version: 0 }));
+  await useFeedbackPromptsStore.persist.rehydrate();
+
+  expect(store()).toMatchObject({ ...state, openedDates: [] });
+  store().countDay("2027-2-2");
+  expect(store().openedDates).toEqual(["2027-2-2"]);
 });
 
 it("saves an answer at its tap", () => {

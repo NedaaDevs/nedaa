@@ -1,3 +1,8 @@
+import { BACK_DESTINATION } from "@/constants/BackDestinations";
+
+/** The first part of every Quran path, alone or before a dash. */
+export const QURAN_PATH_ROOTS = [BACK_DESTINATION.QURAN.href, "/dev-engine-page"] as const;
+
 /** Every plain route name under `src/app`; a test keeps the two in step. */
 export const APP_ROUTE_NAMES: ReadonlySet<string> = new Set([
   "+not-found",

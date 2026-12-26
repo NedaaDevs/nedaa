@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ScrollView } from "react-native";
-import { router } from "expo-router";
+import { Redirect, router } from "expo-router";
 
 import { CompletionSample } from "@/components/feedback-prompts/CompletionSample";
 import { OpaqueBackground } from "@/components/ui/background";
@@ -96,6 +96,7 @@ const FeedbackPromptsDebugScreen = () => {
   const [said, setSaid] = useState<string | null>(null);
   const [sample, setSample] = useState<{ daily: boolean } | null>(null);
 
+  if (!enabled) return <Redirect href={BACK_DESTINATION.HOME.href} />;
   if (sample) return <CompletionSample daily={sample.daily} onClose={() => setSample(null)} />;
 
   const tryRating = async () => {
@@ -125,10 +126,9 @@ const FeedbackPromptsDebugScreen = () => {
         <VStack gap="$3" paddingHorizontal="$4" paddingTop="$6">
           <Card>
             <VStack gap="$2">
-              <Fact name="Prompts" value={enabled ? "on with debug mode" : "off"} />
               <Fact name="Upgrade prompt" value={saved.invite} />
               <Fact name="New-user card" value={saved.more} />
-              <Fact name="Days opened" value={String(saved.openedDays)} />
+              <Fact name="Days opened" value={String(saved.openedDates.length)} />
               <Fact name="Trying out" value={saved.rehearsing ? "yes, nothing is sent" : "no"} />
               {said ? (
                 <Text size="sm" accessibilityLiveRegion="polite">

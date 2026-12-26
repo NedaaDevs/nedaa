@@ -159,6 +159,7 @@ type Props = BaseProps &
         statusMark?: ReactNode;
         item?: never;
         fullInk?: never;
+        body?: never;
       }
     | {
         onPress?: never;
@@ -180,6 +181,8 @@ type Props = BaseProps &
         item?: boolean;
         /** The status is body text the muted ink is too faint for. */
         fullInk?: boolean;
+        /** Drawn under the title, where one line of status is not enough. */
+        body?: ReactNode;
       }
   );
 
@@ -216,6 +219,7 @@ export const ListRow = ({
   statusMark,
   item = false,
   fullInk = false,
+  body,
 }: Props) => {
   const { t } = useTranslation();
   const { isRTL } = useRTL();
@@ -264,6 +268,7 @@ export const ListRow = ({
               {status}
             </Text>
           ) : null}
+          {body}
         </VStack>
       </HStack>
     );

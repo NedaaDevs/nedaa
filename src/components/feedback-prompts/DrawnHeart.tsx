@@ -8,6 +8,7 @@ import Animated, {
 } from "react-native-reanimated";
 import Svg, { Path } from "react-native-svg";
 
+import { resolveIconSize } from "@/components/ui/icon/sizing";
 import { STEP_MOTION } from "@/constants/Onboarding";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 
@@ -18,7 +19,7 @@ const OUTLINE =
   "M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5";
 /** Longer than the outline, so one dash hides or covers all of it. */
 const DASH = 72;
-const SIZE = 30;
+const SIZE = resolveIconSize("2xl");
 const DRAW_MS = 700;
 const FILL_MS = 260;
 const CURVE = Easing.out(Easing.cubic);

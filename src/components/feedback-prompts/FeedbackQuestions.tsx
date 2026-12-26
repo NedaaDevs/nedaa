@@ -24,7 +24,7 @@ import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import {
   CHOICE_FADE_MS,
   CHOICE_SHOWN_MS,
-  PROMPT_AUDIENCE,
+  ENTRY_AUDIENCE,
   PROMPT_ENTRY,
   PROMPT_STEP,
   PROMPT_TAP,
@@ -81,8 +81,7 @@ type Props = { entry: PromptEntry };
 /** The invitation, the questions one at a time, and the thank-you. */
 export const FeedbackQuestions = ({ entry }: Props) => {
   const { t } = useTranslation();
-  const audience =
-    entry === PROMPT_ENTRY.MORE ? PROMPT_AUDIENCE.NEW_USER : PROMPT_AUDIENCE.UPGRADER;
+  const audience = ENTRY_AUDIENCE[entry];
   const [step, setStep] = useState<PromptStep>(FIRST_STEP[entry]);
   const [direction, setDirection] = useState<StepDirection>(STEP_DIRECTION.FORWARD);
   const [moved, setMoved] = useState(false);
@@ -232,10 +231,17 @@ export const FeedbackQuestions = ({ entry }: Props) => {
           title={t("feedbackPrompts.invite.title")}
           body={t("feedbackPrompts.invite.body")}>
           <VStack gap="$2" {...ACTIONS}>
-            <Button size="lg" onPress={start}>
+            <Button
+              size="lg"
+              onPress={start}
+              accessibilityLabel={t("feedbackPrompts.invite.start")}>
               <Button.Text>{t("feedbackPrompts.invite.start")}</Button.Text>
             </Button>
-            <Button size="lg" intent="link" onPress={decline}>
+            <Button
+              size="lg"
+              intent="link"
+              onPress={decline}
+              accessibilityLabel={t("common.notNow")}>
               <Button.Text>{t("common.notNow")}</Button.Text>
             </Button>
           </VStack>
@@ -256,16 +262,24 @@ export const FeedbackQuestions = ({ entry }: Props) => {
         accent={<DrawnHeart color={markColor} />}
         body={hasAnswers(answers) ? t("feedbackPrompts.thanks.body") : undefined}>
         <VStack gap="$2" {...ACTIONS}>
-          <Button size="lg" onPress={leave}>
+          <Button size="lg" onPress={leave} accessibilityLabel={t("feedback.success.done")}>
             <Button.Text>{t("feedback.success.done")}</Button.Text>
           </Button>
           {answers.reasons.includes(REASON.BROKEN) ? (
-            <Button size="lg" intent="outline" onPress={reportProblem}>
+            <Button
+              size="lg"
+              intent="outline"
+              onPress={reportProblem}
+              accessibilityLabel={t("feedbackPrompts.thanks.report")}>
               <Button.Text>{t("feedbackPrompts.thanks.report")}</Button.Text>
             </Button>
           ) : null}
           {moreOffered ? (
-            <Button size="lg" intent="outline" onPress={advance}>
+            <Button
+              size="lg"
+              intent="outline"
+              onPress={advance}
+              accessibilityLabel={t("feedbackPrompts.thanks.more")}>
               <Button.Text>{t("feedbackPrompts.thanks.more")}</Button.Text>
             </Button>
           ) : null}

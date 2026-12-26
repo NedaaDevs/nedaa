@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { router } from "expo-router";
 import { X } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
@@ -16,11 +17,14 @@ import {
   PROMPT_TAP,
   type PromptAudience,
 } from "@/constants/FeedbackPrompts";
+import { useScreenLive } from "@/hooks/useScreenLive";
 import { trackDecline } from "@/services/feedbackPromptStats";
 import { useDebugModeStore } from "@/stores/debugMode";
 import { isMoreCardOut, useFeedbackPromptsStore } from "@/stores/feedbackPrompts";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { QURAN_PLAYER_STATE } from "@/types/quran-audio";
+import { localDay, mayShowMoreCard } from "@/utils/feedbackPromptRules";
+import { getLastRatingAskedAt } from "@/utils/reviewPrompt";
 
 const CARD = {
   [PROMPT_AUDIENCE.UPGRADER]: {
@@ -42,10 +46,30 @@ const useCardAudience = (): PromptAudience | null =>
     return isMoreCardOut(state) ? PROMPT_AUDIENCE.NEW_USER : null;
   });
 
+/** Uses up one of the new-user card's days, only while Today can draw it. */
+const useMoreCardDay = (drawable: boolean) => {
+  const due = useFeedbackPromptsStore(
+    ({ invite, more }) => invite !== PROMPT_STATE.CARD && more === PROMPT_STATE.CARD
+  );
+  const openedDay = useFeedbackPromptsStore((state) => state.lastOpenedDay);
+
+  useEffect(() => {
+    const today = localDay(new Date());
+    // The card shows on the day counted last, so an uncounted one waits.
+    if (!drawable || !due || openedDay !== today) return;
+    const { moreShownDays: shownDays, noteMoreShown } = useFeedbackPromptsStore.getState();
+    const askedAt = getLastRatingAskedAt();
+    const ratingDay = askedAt === null ? null : localDay(new Date(askedAt));
+    if (mayShowMoreCard({ today, shownDays, ratingDay })) noteMoreShown(today);
+  }, [drawable, due, openedDay]);
+};
+
 const RestingCard = () => {
   const { t } = useTranslation();
   const audience = useCardAudience();
   const reciting = useQuranAudioStore((s) => s.playerState === QURAN_PLAYER_STATE.PLAYING);
+  const live = useScreenLive();
+  useMoreCardDay(live && !reciting);
   if (audience === null || reciting) return null;
   const { title, line, entry } = CARD[audience];
 
