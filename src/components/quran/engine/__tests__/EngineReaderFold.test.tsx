@@ -44,7 +44,10 @@ const mockIdle = DownloadStatus.IDLE;
 jest.mock("@/hooks/useEngineData", () => ({
   useEngineInstall: () => ({ state: { status: mockIdle } }),
 }));
-jest.mock("@/hooks/useEngineOrnaments", () => ({ useEngineOrnaments: () => null }));
+jest.mock("@/hooks/useEngineOrnaments", () => ({
+  useEngineOrnaments: () => null,
+  useOrnamentsInstalled: () => false,
+}));
 jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(async () => true) }));
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn() }), useSegments: () => [] }));
 jest.mock("@/services/quran-content-db", () => ({

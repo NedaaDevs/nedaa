@@ -28,8 +28,8 @@ export const runPages = (
   return [...pages];
 };
 
-/** The part of a header the clip reads: its surah and the height its box spans, in view units. */
-type HeaderBox = { surah: number; y0: number; y1: number };
+/** The part of a header the clip reads: its surah and its box, in view units. */
+type HeaderBox = { surah: number; x0: number; y0: number; x1: number; y1: number };
 
 /** A box on a page, every side a share of the page's width. */
 export type BandClip = { left: number; top: number; width: number; height: number };
@@ -42,11 +42,11 @@ export const bandClip = (
 ): BandClip | null => {
   const header = headers.find((h) => h.surah === surah);
   if (!header || pageWidth <= 0 || header.y1 <= header.y0) return null;
-  const { page, left, right, reach } = BAND_ART;
+  const { page, side, reach } = BAND_ART;
   return {
-    left: left / page,
+    left: (header.x0 + header.x1) / 2 / pageWidth - side / page,
     top: (header.y0 + header.y1) / 2 / pageWidth - reach / page,
-    width: (right - left) / page,
+    width: (2 * side) / page,
     height: (2 * reach) / page,
   };
 };

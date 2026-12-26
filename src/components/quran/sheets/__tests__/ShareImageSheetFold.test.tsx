@@ -34,7 +34,10 @@ jest.mock("@/hooks/useEngineData", () => ({
   useEngineInstall: () => ({ state: { status: mockIdle } }),
 }));
 const mockIdle = DownloadStatus.IDLE;
-jest.mock("@/hooks/useEngineOrnaments", () => ({ useEngineOrnaments: () => null }));
+jest.mock("@/hooks/useEngineOrnaments", () => ({
+  useOrnamentsInstalled: () => false,
+  useEngineOrnaments: () => null,
+}));
 jest.mock("@/components/quran/AyahImage", () => ({ __esModule: true, default: () => null }));
 
 const SIDE = 44;

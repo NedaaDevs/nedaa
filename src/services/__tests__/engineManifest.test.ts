@@ -6,23 +6,31 @@ jest.mock("@/utils/appLogger", () => ({
 }));
 
 // eslint-disable-next-line import/first -- imports follow the hoisted mocks
-import { getEngineSource, parseEngineData } from "@/services/quran-engine/engineManifest";
+import {
+  getEngineSource,
+  parseEngineData,
+  parseFileList,
+} from "@/services/quran-engine/engineManifest";
 // eslint-disable-next-line import/first
 import { QuranManifestService } from "@/services/quran-manifest";
 
 const SHA = "a".repeat(64);
-const ENGINE = {
-  dataVersion: "v0.7.0",
-  pages: {
-    url: "engine/v0.7.0/engine-pages-v0.7.0.zip",
-    bytes: 40_000_000,
-    sha256: SHA,
-    files: [
-      { name: "001.qvp", bytes: 37486, sha256: SHA },
-      { name: "atlas.json", bytes: 32368, sha256: SHA },
-    ],
-  },
+const PAGES = {
+  version: "v0.8.0",
+  url: "engine/v0.8.0/pages.zip",
+  bytes: 50_536_581,
+  sha256: SHA,
+  fileList: { url: "engine/v0.8.0/pages.files.json", bytes: 273_226, sha256: SHA },
 };
+const ORNAMENTS = {
+  version: "v0.9.0",
+  url: "engine/v0.9.0/ornaments.qvo",
+  bytes: 2_612_177,
+  sha256: SHA,
+};
+const ENGINE_DATA = { pages: { qvp1: PAGES }, ornaments: { qvo2: ORNAMENTS } };
+// What released apps read; its zip holds an ornament file of an older format.
+const OLD_ENGINE = { dataVersion: "v0.8.0", pages: { ...PAGES, files: [] } };
 
 const fetchManifest = jest.mocked(QuranManifestService.fetchManifest);
 const realFetch = global.fetch;
@@ -34,52 +42,84 @@ beforeEach(() => {
 });
 
 describe("parseEngineData", () => {
-  it("accepts a well-formed engine block", () => {
-    expect(parseEngineData(ENGINE)).toEqual(ENGINE);
-  });
-
-  it("accepts an empty file in the zip", () => {
-    const empty = { name: "empty.json", bytes: 0, sha256: SHA };
-    const raw = { ...ENGINE, pages: { ...ENGINE.pages, files: [empty] } };
-    expect(parseEngineData(raw)).toEqual(raw);
+  it("takes the pages and ornaments of the formats this engine reads", () => {
+    const raw = {
+      pages: { ...ENGINE_DATA.pages, qvp2: { ...PAGES, version: "v2.0.0" } },
+      ornaments: { ...ENGINE_DATA.ornaments, qvo3: { ...ORNAMENTS, version: "v2.0.0" } },
+    };
+    expect(parseEngineData(raw)).toEqual({ pages: PAGES, ornaments: ORNAMENTS });
   });
 
   it.each([
     ["no block", undefined],
-    ["no version", { ...ENGINE, dataVersion: "" }],
-    ["no pages zip", { dataVersion: "v0.7.0" }],
-    ["a short digest", { ...ENGINE, pages: { ...ENGINE.pages, sha256: "abc" } }],
-    ["no file list", { ...ENGINE, pages: { ...ENGINE.pages, files: "x" } }],
-    ["an empty file list", { ...ENGINE, pages: { ...ENGINE.pages, files: [] } }],
+    ["a block that is no object", "x"],
+    ["no pages", { ornaments: ENGINE_DATA.ornaments }],
+    ["pages of another format only", { ...ENGINE_DATA, pages: { qvp2: PAGES } }],
+    ["an empty version", { ...ENGINE_DATA, pages: { qvp1: { ...PAGES, version: "" } } }],
     [
-      "a file outside the install folder",
-      { ...ENGINE, pages: { ...ENGINE.pages, files: [{ name: "../x", bytes: 1, sha256: SHA }] } },
+      "a version that climbs out",
+      { ...ENGINE_DATA, pages: { qvp1: { ...PAGES, version: "../.." } } },
     ],
+    ["a version with a folder", { ...ENGINE_DATA, pages: { qvp1: { ...PAGES, version: "v1/x" } } }],
     [
-      "an absolute file name",
-      { ...ENGINE, pages: { ...ENGINE.pages, files: [{ name: "/x", bytes: 1, sha256: SHA }] } },
+      "a version that names its folder",
+      { ...ENGINE_DATA, pages: { qvp1: { ...PAGES, version: "." } } },
     ],
-    ["a version that climbs out of the data folder", { ...ENGINE, dataVersion: "../.." }],
-    ["a version with a folder in it", { ...ENGINE, dataVersion: "v1/x" }],
-    ["a version that names the data folder itself", { ...ENGINE, dataVersion: "." }],
-    ["a fractional zip size", { ...ENGINE, pages: { ...ENGINE.pages, bytes: 1.5 } }],
-    ["an endless zip size", { ...ENGINE, pages: { ...ENGINE.pages, bytes: Infinity } }],
+    ["a short digest", { ...ENGINE_DATA, pages: { qvp1: { ...PAGES, sha256: "abc" } } }],
+    ["a fractional size", { ...ENGINE_DATA, pages: { qvp1: { ...PAGES, bytes: 1.5 } } }],
+    ["an endless size", { ...ENGINE_DATA, pages: { qvp1: { ...PAGES, bytes: Infinity } } }],
+    ["no file list", { ...ENGINE_DATA, pages: { qvp1: { ...PAGES, fileList: undefined } } }],
     [
-      "a negative file size",
-      { ...ENGINE, pages: { ...ENGINE.pages, files: [{ name: "x", bytes: -1, sha256: SHA }] } },
+      "a file list without a digest",
+      { ...ENGINE_DATA, pages: { qvp1: { ...PAGES, fileList: { url: "x", bytes: 1 } } } },
     ],
+  ])("offers no pages from %s", (_label, raw) => {
+    expect(parseEngineData(raw)?.pages ?? null).toBeNull();
+  });
+
+  it.each([
+    ["no ornaments", { pages: ENGINE_DATA.pages }],
+    ["ornaments of another format only", { ...ENGINE_DATA, ornaments: { qvo1: ORNAMENTS } }],
     [
-      "a file size that is not a number",
-      { ...ENGINE, pages: { ...ENGINE.pages, files: [{ name: "x", bytes: NaN, sha256: SHA }] } },
+      "ornaments with a bad size",
+      { ...ENGINE_DATA, ornaments: { qvo2: { ...ORNAMENTS, bytes: 0 } } },
     ],
-  ])("refuses %s", (_label, raw) => {
-    expect(parseEngineData(raw)).toBeNull();
+  ])("offers the pages alone from %s", (_label, raw) => {
+    expect(parseEngineData(raw)).toEqual({ pages: PAGES, ornaments: null });
+  });
+});
+
+describe("parseFileList", () => {
+  const FILES = [
+    { name: "001.qvp", bytes: 37486, sha256: SHA },
+    { name: "empty.json", bytes: 0, sha256: SHA },
+  ];
+
+  it("reads the files, an empty one among them", () => {
+    expect(parseFileList(JSON.stringify(FILES))).toEqual(FILES);
+  });
+
+  it.each([
+    ["no text", null],
+    ["text that is no JSON", "<html>"],
+    ["no array", "{}"],
+    ["an empty array", "[]"],
+    ["a file outside the folder", JSON.stringify([{ ...FILES[0], name: "../x" }])],
+    ["an absolute name", JSON.stringify([{ ...FILES[0], name: "/x" }])],
+    ["a negative size", JSON.stringify([{ ...FILES[0], bytes: -1 }])],
+    ["a size that is no number", JSON.stringify([{ ...FILES[0], bytes: "1" }])],
+    ["a short digest", JSON.stringify([{ ...FILES[0], sha256: "abc" }])],
+  ])("refuses %s", (_label, text) => {
+    expect(parseFileList(text)).toBeNull();
   });
 });
 
 describe("getEngineSource", () => {
-  it("is null while the server manifest has no engine block", async () => {
-    fetchManifest.mockResolvedValue({ baseUrl: "https://cdn.example/quran" } as never);
+  it("is null while the server publishes only the block of released apps", async () => {
+    fetchManifest.mockResolvedValue({
+      baseUrl: "https://cdn.example/quran",
+      engine: OLD_ENGINE,
+    } as never);
     expect(await getEngineSource()).toBeNull();
   });
 
@@ -88,26 +128,29 @@ describe("getEngineSource", () => {
     expect(await getEngineSource()).toBeNull();
   });
 
-  it("resolves the zip against the manifest base", async () => {
+  it("resolves every asset against the manifest base", async () => {
     fetchManifest.mockResolvedValue({
       baseUrl: "https://cdn.example/quran/",
-      engine: ENGINE,
+      engineData: ENGINE_DATA,
     } as never);
     const source = await getEngineSource();
-    expect(source?.data.dataVersion).toBe("v0.7.0");
-    expect(source?.zipUrl(source.data.pages)).toBe(
-      "https://cdn.example/quran/engine/v0.7.0/engine-pages-v0.7.0.zip"
+    expect(source?.data).toEqual({ pages: PAGES, ornaments: ORNAMENTS });
+    expect(source?.assetUrl(PAGES)).toBe("https://cdn.example/quran/engine/v0.8.0/pages.zip");
+    expect(source?.assetUrl(PAGES.fileList)).toBe(
+      "https://cdn.example/quran/engine/v0.8.0/pages.files.json"
     );
   });
 
-  it("reads a local engine block in developer builds, beside its zips", async () => {
+  it("reads a local block in developer builds, beside its files", async () => {
     process.env.EXPO_PUBLIC_QURAN_ENGINE_URL = "http://localhost:8790/engine.json";
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({ ...ENGINE, pages: { ...ENGINE.pages, url: "engine-pages.zip" } }),
+      json: async () => ENGINE_DATA,
     }) as never;
     const source = await getEngineSource();
     expect(fetchManifest).not.toHaveBeenCalled();
-    expect(source?.zipUrl(source.data.pages)).toBe("http://localhost:8790/engine-pages.zip");
+    expect(source?.assetUrl({ ...PAGES, url: "pages.zip" })).toBe(
+      "http://localhost:8790/pages.zip"
+    );
   });
 });

@@ -22,6 +22,7 @@ jest.mock("@/utils/appLogger", () => ({
 }));
 jest.mock("@/services/quran-engine/engineIo", () => ({ expoEngineIo: {} }));
 jest.mock("@/services/quran-engine/engineManifest", () => ({
+  ...jest.requireActual("@/services/quran-engine/engineManifest"),
   getEngineSource: () => mockPhone.source(),
 }));
 jest.mock("@/services/quran-engine/engineData", () => {
@@ -125,6 +126,27 @@ describe("useEngineData", () => {
     await mountTwo();
     expect(mockPhone.calls().download).toBe(1);
     expect(EngineData.snapshot().status).toBe(DownloadStatus.COMPLETE);
+  });
+
+  it("fetches the ornaments beside installed pages, on mobile data too", async () => {
+    mockPhone.publishOrnaments("v0.9.0");
+    await act(async () => mockPhone.setMobileData(true));
+    const { reader } = await mountTwo();
+    expect(mockPhone.calls()).toMatchObject({ download: 0, ornaments: 0 });
+
+    await act(async () => reader.result.current.download());
+    await settle();
+    expect(mockPhone.calls()).toMatchObject({ download: 1, ornaments: 1 });
+    expect(EngineData.ornamentsUri()).not.toBe("");
+  });
+
+  it("counts the ornaments in the size of the download", async () => {
+    const pages = await renderHook(() => useEngineInstall());
+    await settle();
+    mockPhone.publishOrnaments("v0.9.0");
+    const both = await renderHook(() => useEngineInstall());
+    await settle();
+    expect(both.result.current.sizeBytes).toBeGreaterThan(pages.result.current.sizeBytes ?? 0);
   });
 
   it("waits for a tap on mobile data", async () => {

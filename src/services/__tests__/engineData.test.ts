@@ -17,6 +17,7 @@ import {
   engineDataFor,
   filesOf,
   makeEngineIo,
+  ornamentsFor,
   sha,
   sourceFor,
   zipOf,
@@ -29,6 +30,11 @@ jest.mock("@/utils/appLogger", () => ({
     create: () => ({ d: jest.fn(), i: jest.fn(), w: jest.fn(), e: jest.fn() }),
   },
 }));
+
+const waitUntil = async (done: () => boolean) => {
+  for (let turn = 0; turn < 50 && !done(); turn += 1) await Promise.resolve();
+  expect(done()).toBe(true);
+};
 
 // One phone whose source publishes a version the test can move.
 const updatablePhone = () => {
@@ -68,15 +74,14 @@ describe("EngineData updates", () => {
   });
 
   it("installs the update into its own folder and swaps the marker at the end", async () => {
-    const { engine, publish, behaviour, io, markerVersion } = updatablePhone();
+    const { engine, publish, behaviour, io, calls, markerVersion } = updatablePhone();
     await engine.start();
     publish("v0.7.0");
     await engine.status();
 
     behaviour.holdNextDownload = true;
     const running = engine.start();
-    await Promise.resolve();
-    await Promise.resolve();
+    await waitUntil(() => calls.download === 2);
     // While it downloads, the reader stays on the installed pages.
     expect(engine.snapshot()).toMatchObject({
       status: DownloadStatus.COMPLETE,
@@ -185,14 +190,7 @@ describe("EngineData while pages are open", () => {
     ])
   );
   const withLetters = (dataVersion: string) => {
-    const data = engineDataFor(dataVersion);
-    const extra = Object.entries(LETTERS).map(([name, bytes]) => ({
-      name,
-      bytes: bytes.length,
-      sha256: sha(bytes),
-    }));
-    data.pages.files = [...FILES, ...extra];
-    return data;
+    return engineDataFor(dataVersion, { files: [...FILES, ...filesOf(LETTERS)] });
   };
   const phone = () => {
     const made = makeEngineIo();
@@ -731,13 +729,7 @@ describe("EngineData", () => {
           .map((name) => [name, Buffer.from(`${name} bytes`)])
       );
       made.behaviour.zipEntries = { ...SAMPLE, ...extra };
-      const data = engineDataFor("v0.8.0");
-      const files = Object.entries(extra).map(([name, bytes]) => ({
-        name,
-        bytes: bytes.length,
-        sha256: sha(bytes),
-      }));
-      data.pages.files = [...FILES, ...files];
+      const data = engineDataFor("v0.8.0", { files: [...FILES, ...filesOf(extra)] });
       const engine = createEngineData(made.io, sourceFor(data));
       await engine.start();
       return { ...made, engine };
@@ -1084,14 +1076,51 @@ describe("EngineData releases of one version", () => {
     expect(calls.download).toBe(0);
   });
 
-  it("updates a record without a hash once, even to the same zip", async () => {
-    const { engine, files, calls } = await republishedPhone({ release: engineDataFor("v0.7.0") });
-    expect((await engine.status()).update).toBe(EngineUpdate.WAITING);
+  const RELEASE = engineDataFor("v0.7.0");
+
+  it("keeps the pages of a record without a hash when the release lists the same files", async () => {
+    const { engine, files, calls } = await republishedPhone({ release: RELEASE });
+    expect((await engine.status()).update).toBe(EngineUpdate.NONE);
+    expect(markerOf(files)).toMatchObject({ sha256: RELEASE.pages.sha256 });
     await engine.start();
-    expect(markerOf(files)).toMatchObject({ sha256: engineDataFor("v0.7.0").pages.sha256 });
+    expect(calls).toMatchObject({ download: 0, lists: 1 });
+  });
+
+  it("keeps them too when a start comes before any status check", async () => {
+    const { engine, files, calls } = await republishedPhone({ release: RELEASE });
+    await engine.start();
+    expect(engine.snapshot().status).toBe(DownloadStatus.COMPLETE);
+    expect(markerOf(files)).toMatchObject({ sha256: RELEASE.pages.sha256 });
+    expect(calls.download).toBe(0);
+  });
+
+  it("reads the file list once for two checks at the same time", async () => {
+    const { engine, calls } = await republishedPhone({ release: RELEASE });
+    await Promise.all([engine.status(), engine.status()]);
+    expect(calls.lists).toBe(1);
+  });
+
+  // The installed zip carried files the published list leaves out.
+  it("keeps installed pages whose record names more files than the release", async () => {
+    const first = makeEngineIo();
+    const extra = { ...SAMPLE, "ornaments.qvo": Buffer.from("QVO1") };
+    first.behaviour.zipEntries = extra;
+    await createEngineData(
+      first.io,
+      sourceFor(engineDataFor("v0.7.0", { files: filesOf(extra) }))
+    ).start();
+    const { engine, calls } = launch(first.files, RELEASE);
     expect((await engine.status()).update).toBe(EngineUpdate.NONE);
     await engine.start();
-    expect(calls.download).toBe(1);
+    expect(calls).toMatchObject({ download: 0, lists: 0 });
+  });
+
+  it("offers the release when its file list cannot be read", async () => {
+    const { engine, behaviour, files } = await republishedPhone({ release: RELEASE });
+    behaviour.dropLists = 1;
+    expect((await engine.status()).update).toBe(EngineUpdate.WAITING);
+    expect(markerOf(files).sha256).toBeUndefined();
+    expect(engine.pageUri(1)).toBe(`${dirOf("v0.7.0")}/001.qvp`);
   });
 
   it("keeps the installed files when the update fails part way", async () => {
@@ -1285,6 +1314,125 @@ describe("EngineData releases of one version", () => {
   });
 });
 
+describe("EngineData's file list", () => {
+  it("fails a first install before the zip when the list breaks off, and retries", async () => {
+    const { io, behaviour, calls } = makeEngineIo();
+    behaviour.dropLists = 1;
+    const engine = createEngineData(io, sourceFor(engineDataFor("v0.7.0")));
+    await engine.start();
+    expect(engine.snapshot().status).toBe(DownloadStatus.ERROR);
+    expect(calls.download).toBe(0);
+    await engine.start({ byReader: true });
+    expect(engine.snapshot().status).toBe(DownloadStatus.COMPLETE);
+  });
+
+  it.each([
+    ["another hash", { sha256: "b".repeat(64) }],
+    ["another size", { bytes: 1 }],
+  ])("refuses a list with %s", async (_, wrong) => {
+    const { io, calls } = makeEngineIo();
+    const data = engineDataFor("v0.7.0");
+    data.pages.fileList = { ...data.pages.fileList, ...wrong };
+    const engine = createEngineData(io, sourceFor(data));
+    await engine.start();
+    expect(engine.snapshot().status).toBe(DownloadStatus.ERROR);
+    expect(calls.download).toBe(0);
+  });
+
+  it("ignores a file in the zip that the list does not name", async () => {
+    const { io, files, behaviour } = makeEngineIo();
+    behaviour.zipEntries = { ...SAMPLE, "extra.json": Buffer.from("{}") };
+    const engine = createEngineData(io, sourceFor(engineDataFor("v0.7.0")));
+    await engine.start();
+    expect(engine.snapshot().status).toBe(DownloadStatus.COMPLETE);
+    expect(markerOf(files).files).toEqual(FILES);
+  });
+});
+
+describe("EngineData's ornaments", () => {
+  const ORNAMENTS = ornamentsFor("v0.9.0");
+  const PUBLISHED = engineDataFor("v0.7.0", {}, ORNAMENTS);
+  const phoneWithPages = async () => {
+    const phone = makeEngineIo();
+    const engine = createEngineData(phone.io, sourceFor(PUBLISHED));
+    await engine.start();
+    return { ...phone, engine };
+  };
+
+  it("never hands out an ornament file from the pages' zip", async () => {
+    const { io, behaviour } = makeEngineIo();
+    behaviour.zipEntries = { ...SAMPLE, "ornaments.qvo": Buffer.from("QVO1") };
+    const engine = createEngineData(io, sourceFor(engineDataFor("v0.7.0")));
+    await engine.start();
+    expect(io.exists(`${dirOf("v0.7.0")}/ornaments.qvo`)).toBe(true);
+    expect(engine.ornamentsUri()).toBe("");
+    await engine.fetchOrnaments();
+    expect(engine.ornamentsUri()).toBe("");
+  });
+
+  it("downloads them once the pages are whole, tells its listeners and counts their size", async () => {
+    const { engine, calls } = await phoneWithPages();
+    const pages = engine.snapshot().bytes ?? 0;
+    const listener = jest.fn();
+    engine.subscribe(listener);
+    await engine.fetchOrnaments();
+    expect(engine.ornamentsUri()).not.toBe("");
+    expect(listener).toHaveBeenCalled();
+    expect(engine.snapshot()).toMatchObject({
+      status: DownloadStatus.COMPLETE,
+      bytes: pages + ORNAMENTS.bytes,
+    });
+    expect(calls).toMatchObject({ download: 1, ornaments: 1 });
+  });
+
+  it("waits for the pages, and while the reader holds the data", async () => {
+    const { io, calls } = makeEngineIo();
+    const engine = createEngineData(io, sourceFor(PUBLISHED));
+    await engine.fetchOrnaments();
+    expect(calls.ornaments).toBe(0);
+    await engine.start();
+    engine.pause();
+    await engine.fetchOrnaments();
+    expect(calls.ornaments).toBe(0);
+  });
+
+  it("keeps the pages whole when they fail to arrive", async () => {
+    const { engine, behaviour } = await phoneWithPages();
+    behaviour.dropOrnaments = 1;
+    await engine.fetchOrnaments();
+    expect(engine.snapshot()).toMatchObject({
+      status: DownloadStatus.COMPLETE,
+      dataVersion: "v0.7.0",
+    });
+    expect(engine.ornamentsUri()).toBe("");
+  });
+
+  it("keeps them when an update replaces the pages", async () => {
+    const { engine, files } = await phoneWithPages();
+    await engine.fetchOrnaments();
+    const uri = engine.ornamentsUri();
+    const next = makeEngineIo(files);
+    const updated = createEngineData(next.io, sourceFor(engineDataFor("v0.8.0", {}, ORNAMENTS)));
+    await updated.start();
+    expect(updated.snapshot().dataVersion).toBe("v0.8.0");
+    expect(updated.ornamentsUri()).toBe(uri);
+    expect(next.io.exists(uri)).toBe(true);
+  });
+
+  it("go with the pages when the reader deletes them, even part way", async () => {
+    const { engine, behaviour, files, calls } = await phoneWithPages();
+    behaviour.holdNextOrnaments = true;
+    const fetching = engine.fetchOrnaments();
+    await waitUntil(() => calls.ornaments === 1);
+    await engine.remove();
+    await fetching;
+    expect(engine.ornamentsUri()).toBe("");
+    expect([...files.keys()].filter((k) => k.includes("ornaments"))).toEqual([]);
+    await engine.fetchOrnaments();
+    expect(calls.ornaments).toBe(1);
+  });
+});
+
 describe("EngineData logging", () => {
   beforeEach(() => {
     jest
@@ -1352,8 +1500,10 @@ describe("EngineData logging", () => {
     const data = engineDataFor("v0.7.2");
     const { io } = makeEngineIo();
     const transferred = 5;
-    jest.spyOn(io, "download").mockImplementation(({ onProgress }) => {
-      onProgress(null, transferred);
+    const download = io.download;
+    jest.spyOn(io, "download").mockImplementation((asked) => {
+      if (asked.url.endsWith(data.pages.fileList.url)) return download(asked);
+      asked.onProgress(null, transferred);
       return { done: Promise.reject(new Error("network lost")), pause: jest.fn() };
     });
     const engine = createEngineData(io, sourceFor(data));

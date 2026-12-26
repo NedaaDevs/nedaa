@@ -5,6 +5,7 @@ import { useIsOffline } from "@/hooks/useIsOffline";
 import { useSpendsMobileData } from "@/hooks/useSpendsMobileData";
 import { EngineData } from "@/services/quran-engine/engineData";
 import {
+  ornamentsStartByThemselves,
   pausesOffline,
   resumesWhenOnline,
   startsByItself,
@@ -35,7 +36,10 @@ export const useEngineInstall = () => {
       .then(() => live && setAnswered(true))
       .catch((error: unknown) => log.w("Check", `Install check failed: ${String(error)}`))
       .finally(settle);
-    void getEngineSource().then((source) => live && setSizeBytes(source?.data.pages.bytes ?? null));
+    void getEngineSource().then((source) => {
+      const pages = source?.data.pages;
+      if (live) setSizeBytes(pages ? pages.bytes + (source.data.ornaments?.bytes ?? 0) : null);
+    });
     return () => {
       live = false;
       clearTimeout(wait);
@@ -71,6 +75,12 @@ export const useEngineData = () => {
       void EngineData.start();
     }
   }, [answered, status, spendsMobileData, offline, foreground, held, byReader, update]);
+
+  useEffect(() => {
+    if (answered && ornamentsStartByThemselves({ status, offline, foreground, held })) {
+      void EngineData.fetchOrnaments();
+    }
+  }, [answered, status, offline, foreground, held]);
 
   const download = useCallback(() => void EngineData.start({ byReader: true }), []);
   const pause = useCallback(() => EngineData.pause(), []);

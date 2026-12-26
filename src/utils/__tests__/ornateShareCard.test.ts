@@ -53,22 +53,27 @@ describe("the band's clip", () => {
     {
       name: "Al-Fatiha, on a decorated page",
       header: { surah: 1, x0: 65.7, y0: 132.9, x1: 279.5, y1: 161.4 },
-      art: { x0: 5.4, y0: 126.5, x1: 339.6, y1: 167.5 },
+      art: { x0: 10.2, y0: 127.1, x1: 334.9, y1: 166.9 },
     },
     {
       name: "Al-Baqarah, on a decorated page",
       header: { surah: 2, x0: 65.3, y0: 132.7, x1: 279.1, y1: 161.6 },
-      art: { x0: 5.4, y0: 126.5, x1: 339.6, y1: 167.5 },
+      art: { x0: 9.9, y0: 127.1, x1: 334.7, y1: 166.9 },
     },
     {
       name: "An-Nisa",
       header: { surah: 4, x0: 4.4, y0: 7.5, x1: 334.4, y1: 43.8 },
-      art: { x0: 5.4, y0: 5.0, x1: 339.6, y1: 46.0 },
+      art: { x0: 6.5, y0: 5.6, x1: 331.2, y1: 45.4 },
     },
     {
       name: "Al-Ikhlas",
       header: { surah: 112, x0: 9.6, y0: 5.8, x1: 332.0, y1: 42.2 },
-      art: { x0: 5.4, y0: 3.4, x1: 339.6, y1: 44.4 },
+      art: { x0: 8.9, y0: 3.9, x1: 333.7, y1: 43.8 },
+    },
+    {
+      name: "Al-Qamar, whose title sits furthest from the band's middle",
+      header: { surah: 54, x0: 5.2, y0: 328.5, x1: 334.4, y1: 365.2 },
+      art: { x0: 8.7, y0: 326.8, x1: 333.5, y1: 366.6 },
     },
   ];
 
@@ -85,7 +90,8 @@ describe("the band's clip", () => {
     expect(right).toBeGreaterThanOrEqual(art.x1);
     expect(top).toBeLessThanOrEqual(art.y0 + slack);
     expect(bottom).toBeGreaterThanOrEqual(art.y1 - slack);
-    expect(right - left).toBeLessThan(art.x1 - art.x0 + 1);
+    // Room for a box that sits a little off the band.
+    expect(right - left).toBeLessThan(art.x1 - art.x0 + 4);
     expect(bottom - top).toBeLessThan(art.y1 - art.y0 + 1);
   });
 

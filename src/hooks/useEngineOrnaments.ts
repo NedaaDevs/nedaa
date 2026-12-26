@@ -1,19 +1,25 @@
 import { QvpOrnaments } from "@quran.ws/qvp-react-native";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { EngineData } from "@/services/quran-engine/engineData";
 import { AppLogger } from "@/utils/appLogger";
 
 const log = AppLogger.create("quran-engine");
 
+// Empty until the file is on the phone; it may land while the reader is open.
+const useOrnamentsUri = () => useSyncExternalStore(EngineData.subscribe, EngineData.ornamentsUri);
+
+export const useOrnamentsInstalled = (): boolean => useOrnamentsUri() !== "";
+
 // The installed ornament set, freed when the reader leaves.
 export const useEngineOrnaments = (installed: boolean) => {
   const [set, setSet] = useState<QvpOrnaments | null>(null);
+  const uri = useOrnamentsUri();
   useEffect(() => {
-    if (!installed) return;
+    if (!installed || !uri) return;
     let live = true;
     let loaded: QvpOrnaments | null = null;
-    QvpOrnaments.load(EngineData.ornamentsUri())
+    QvpOrnaments.load(uri)
       .then((next) => {
         loaded = next;
         if (live) setSet(next);
@@ -30,6 +36,6 @@ export const useEngineOrnaments = (installed: boolean) => {
       setSet(null);
       void loaded?.free();
     };
-  }, [installed]);
+  }, [installed, uri]);
   return set;
 };

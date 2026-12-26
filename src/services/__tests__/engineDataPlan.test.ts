@@ -3,6 +3,8 @@ import {
   pausesOffline,
   EngineInstallStep,
   EngineUpdate,
+  holdsListedFiles,
+  ornamentsStartByThemselves,
   planEngineInstall,
   resumesWhenOnline,
   startsByItself,
@@ -12,15 +14,14 @@ import {
 
 const NO_UPDATE: EngineUpdate = EngineUpdate.NONE;
 
-const RELEASE = {
-  sha256: "z".repeat(64),
-  files: [{ name: "001.qvp", bytes: 1, sha256: "a".repeat(64) }],
-};
+const release = (version: string, sha256 = "z".repeat(64)) => ({ version, sha256 });
+const RELEASE = release("v0.7.0");
+const FILES = [{ name: "001.qvp", bytes: 1, sha256: "a".repeat(64) }];
 const marker = (dataVersion: string): EngineMarker => ({
   dataVersion,
   installedAt: 1,
   sha256: RELEASE.sha256,
-  files: RELEASE.files,
+  files: FILES,
 });
 
 const FULL = [
@@ -36,8 +37,7 @@ describe("planEngineInstall", () => {
     expect(
       planEngineInstall({
         marker: null,
-        wanted: "v0.7.0",
-        zip: RELEASE,
+        wanted: RELEASE,
         zipOnDisk: false,
         filesVerified: false,
       })
@@ -48,8 +48,7 @@ describe("planEngineInstall", () => {
     expect(
       planEngineInstall({
         marker: null,
-        wanted: "v0.7.0",
-        zip: RELEASE,
+        wanted: RELEASE,
         zipOnDisk: true,
         filesVerified: false,
       })
@@ -60,8 +59,7 @@ describe("planEngineInstall", () => {
     expect(
       planEngineInstall({
         marker: marker("v0.7.0"),
-        wanted: "v0.7.0",
-        zip: RELEASE,
+        wanted: RELEASE,
         zipOnDisk: false,
         filesVerified: true,
       })
@@ -72,8 +70,7 @@ describe("planEngineInstall", () => {
     expect(
       planEngineInstall({
         marker: marker("v0.6.0"),
-        wanted: "v0.7.0",
-        zip: RELEASE,
+        wanted: RELEASE,
         zipOnDisk: false,
         filesVerified: true,
       })
@@ -82,15 +79,13 @@ describe("planEngineInstall", () => {
 
   // The same version published again with other files is another release.
   it.each([
-    ["another zip", { ...RELEASE, sha256: "y".repeat(64) }, marker("v0.7.0")],
-    ["more files", { ...RELEASE, files: [...RELEASE.files, ...RELEASE.files] }, marker("v0.7.0")],
+    ["another zip", release("v0.7.0", "y".repeat(64)), marker("v0.7.0")],
     ["a record kept without a hash", RELEASE, { ...marker("v0.7.0"), sha256: undefined }],
-  ])("downloads the installed version again for %s", (_, zip, installed) => {
+  ])("downloads the installed version again for %s", (_, wanted, installed) => {
     expect(
       planEngineInstall({
         marker: installed,
-        wanted: "v0.7.0",
-        zip,
+        wanted,
         zipOnDisk: false,
         filesVerified: true,
       })
@@ -101,12 +96,53 @@ describe("planEngineInstall", () => {
     expect(
       planEngineInstall({
         marker: marker("v0.7.0"),
-        wanted: "v0.7.0",
-        zip: RELEASE,
+        wanted: RELEASE,
         zipOnDisk: false,
         filesVerified: false,
       })
     ).toEqual(FULL);
+  });
+});
+
+describe("holdsListedFiles", () => {
+  const [page] = FILES;
+  const other = { name: "002.qvp", bytes: 2, sha256: "b".repeat(64) };
+
+  it("holds when every listed file is recorded, in any order, beside others", () => {
+    expect(holdsListedFiles([other, page], [page, other])).toBe(true);
+    expect(holdsListedFiles([page, other], [page])).toBe(true);
+  });
+
+  it.each([
+    ["a file the record lacks", [page, other]],
+    ["a file of another size", [{ ...page, bytes: 9 }]],
+    ["a file of another hash", [{ ...page, sha256: "c".repeat(64) }]],
+  ])("fails on %s", (_, listed) => {
+    expect(holdsListedFiles([page], listed)).toBe(false);
+  });
+});
+
+describe("ornamentsStartByThemselves", () => {
+  const base = {
+    status: DownloadStatus.COMPLETE,
+    offline: false,
+    foreground: true,
+    held: false,
+  };
+
+  // Whether the network spends mobile data is no part of the rule.
+  it("starts beside whole pages, on any connection", () => {
+    expect(ornamentsStartByThemselves(base)).toBe(true);
+  });
+
+  it.each([
+    ["pages still missing", { status: DownloadStatus.IDLE }],
+    ["pages on their way", { status: DownloadStatus.DOWNLOADING }],
+    ["no network", { offline: true }],
+    ["the app in the background", { foreground: false }],
+    ["data the reader holds", { held: true }],
+  ])("waits with %s", (_, change) => {
+    expect(ornamentsStartByThemselves({ ...base, ...change })).toBe(false);
   });
 });
 
