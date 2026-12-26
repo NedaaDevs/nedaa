@@ -48,18 +48,17 @@ internal class WidgetDiagnosticLog(private val file: File) {
         internal const val FILE_NAME = "widget-diagnostics.log"
         internal const val MAX_BYTES = 16 * 1024L
         private val lock = Any()
-        private val whitespace = Regex("""(?U)\s+""")
-        private val address = Regex("""[a-z][a-z0-9+.-]*://.*$""", RegexOption.IGNORE_CASE)
-        private val path = Regex("""(^|[\s(=:,\[>"'])(?:[a-zA-Z]:[\\/]|\\\\|[~.]?/|\.\.\/).*$""")
-        private val digits = Regex("""\p{Nd}+(?:[.,\u066B]\p{Nd}+)*""")
 
-        internal fun cleanMessage(message: String): String = message.take(1000)
-            .replace(whitespace, " ").trim()
-            .replace(address, "<url>")
-            .replace(path, "$1<path>")
-            .replace(digits, "<num>")
-            .replace('"', '\'')
-            .take(200)
+        // A pattern the device rejects costs the message, never the process.
+        internal fun cleanMessage(message: String): String = runCatching {
+            message.take(1000)
+                .replace(Patterns.whitespace, " ").trim()
+                .replace(Patterns.address, "<url>")
+                .replace(Patterns.path, "$1<path>")
+                .replace(Patterns.digits, "<num>")
+                .replace('"', '\'')
+                .take(200)
+        }.getOrDefault("")
 
         fun record(
             context: Context,
@@ -73,4 +72,13 @@ internal class WidgetDiagnosticLog(private val file: File) {
             }
         }
     }
+}
+
+// Compiled on first use, inside cleanMessage's runCatching.
+private object Patterns {
+    // \p{Z} adds the Unicode spaces; Android rejects the inline (?U) flag.
+    val whitespace = Regex("""[\s\p{Z}]+""")
+    val address = Regex("""[a-z][a-z0-9+.-]*://.*$""", RegexOption.IGNORE_CASE)
+    val path = Regex("""(^|[\s(=:,\[>"'])(?:[a-zA-Z]:[\\/]|\\\\|[~.]?/|\.\.\/).*$""")
+    val digits = Regex("""\p{Nd}+(?:[.,\u066B]\p{Nd}+)*""")
 }

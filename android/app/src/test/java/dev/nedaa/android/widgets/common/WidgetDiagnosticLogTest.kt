@@ -67,6 +67,7 @@ class WidgetDiagnosticLogTest {
             "read https://host.test/?city=Somewhere" to "read <url>",
             "read at 21.4225 and 39,8262" to "read at <num> and <num>",
             "read at \u0661\u066b\u0662" to "read at <num>",
+            "read\u00a0the \u2003 file\n\tagain" to "read the file again",
         )
         examples.forEach { (input, expected) ->
             assertEquals(expected, WidgetDiagnosticLog.cleanMessage(input))
