@@ -35,7 +35,6 @@ const CARD_FRAME = {
 const PRESSED = { opacity: 1 } as const;
 const CHECK_SIZE = 22;
 const CHECK_EDGE = 1.5;
-const CHECK_CORNER = 6;
 const TICK_SIZE = 13;
 const TICK_STROKE = 2.2;
 /** A disabled row's name and radio, as `Pressable` dims a disabled control. */
@@ -53,7 +52,7 @@ const ChoiceCheck = ({ selected, dimmed, multiple }: CheckProps) => (
     opacity={dimmed ? DISABLED_OPACITY : 1}
     width={CHECK_SIZE}
     height={CHECK_SIZE}
-    borderRadius={multiple ? CHECK_CORNER : "$pill"}
+    borderRadius={multiple ? "$chip" : "$pill"}
     borderWidth={CHECK_EDGE}
     borderColor={selected ? "$accent" : "$muted"}
     backgroundColor={selected ? "$accent" : "transparent"}

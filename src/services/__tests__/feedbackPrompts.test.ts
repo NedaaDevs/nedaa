@@ -1,4 +1,15 @@
-import { OPINION, PROMPT_AUDIENCE, type Opinion } from "@/constants/FeedbackPrompts";
+import {
+  CAME_FROM,
+  OPINION,
+  PROMPT_AUDIENCE,
+  SURVEY_ID,
+  SURVEY_QUESTION,
+  SURVEY_STORE,
+  SURVEY_TYPE,
+  SURVEY_USER_AGENT,
+  type Opinion,
+} from "@/constants/FeedbackPrompts";
+import { PlatformType } from "@/enums/app";
 import { sendQueuedPrompts, sendQueuedPromptsNow } from "@/services/feedbackPrompts";
 import { useFeedbackPromptsStore } from "@/stores/feedbackPrompts";
 import { resetMemoryKv } from "@/test-helpers/memoryKvStore";
@@ -8,8 +19,13 @@ jest.mock(
   "expo-sqlite/kv-store",
   () => jest.requireActual("@/test-helpers/memoryKvStore").memoryKvStoreModule
 );
-const FACTS = { platform: "ios", store: "app_store", osMajor: "27", appVersion: "3.0.1" };
-jest.mock("@/services/surveyFacts", () => ({ readSurveyFacts: () => FACTS }));
+const mockFacts = {
+  platform: PlatformType.IOS,
+  store: SURVEY_STORE.APP_STORE,
+  osMajor: "27",
+  appVersion: "3.0.1",
+};
+jest.mock("@/services/surveyFacts", () => ({ readSurveyFacts: () => mockFacts }));
 
 const fetchMock = jest.fn();
 const store = () => useFeedbackPromptsStore.getState();
@@ -77,15 +93,15 @@ describe("with a server", () => {
 
     const [address, init] = fetchMock.mock.calls[0];
     expect(address).toBe("https://api.test/v3/surveys");
-    expect(init.headers["User-Agent"]).toBe("Nedaa");
+    expect(init.headers["User-Agent"]).toBe(SURVEY_USER_AGENT);
     expect(JSON.parse(init.body)).toEqual({
-      survey: "app-experience",
-      type: "response",
+      survey: SURVEY_ID,
+      type: SURVEY_TYPE.RESPONSE,
       key: expect.any(String),
       revision: 1,
-      cameFrom: "upgrade",
-      facts: FACTS,
-      answers: [{ question: "opinion", choices: ["like"] }],
+      cameFrom: CAME_FROM[PROMPT_AUDIENCE.UPGRADER],
+      facts: mockFacts,
+      answers: [{ question: SURVEY_QUESTION.OPINION, choices: [OPINION.LIKE] }],
     });
     expect(queue()).toEqual([]);
   });
@@ -103,6 +119,66 @@ describe("with a server", () => {
     answerIn(isolated);
     await sendNow();
     expect(queue()).toEqual([]);
+  });
+
+  /** Holds the first request open until it is answered with a status. */
+  const holdFirst = () => {
+    let answer: (status: number) => void = () => {};
+    const first = new Promise((resolve) => {
+      answer = (status) => resolve(reply(status));
+    });
+    accept();
+    fetchMock.mockReturnValueOnce(first);
+    return answer;
+  };
+  const stageOpinion = (opinion: Opinion) => {
+    isolated.getState().answer(chooseOpinion(NO_ANSWERS, opinion));
+    isolated.getState().stage();
+  };
+  const sentRevisions = () =>
+    fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body).revision);
+
+  it("sends a revision asked for while an older one is on its way", async () => {
+    const answerFirst = holdFirst();
+    isolated.getState().begin(PROMPT_AUDIENCE.UPGRADER);
+    stageOpinion(OPINION.LIKE);
+    const pass = sendNow();
+    stageOpinion(OPINION.OK);
+    void sendNow();
+    answerFirst(200);
+    await pass;
+
+    expect(sentRevisions()).toEqual([1, 2]);
+    expect(queue()).toEqual([]);
+  });
+
+  it("leaves what was asked for during a failed pass to the next opening", async () => {
+    const answerFirst = holdFirst();
+    isolated.getState().begin(PROMPT_AUDIENCE.UPGRADER);
+    stageOpinion(OPINION.LIKE);
+    const pass = sendNow();
+    stageOpinion(OPINION.OK);
+    void sendNow();
+    answerFirst(503);
+    await pass;
+
+    expect(sentRevisions()).toEqual([1]);
+    expect(queue()).toMatchObject([{ revision: 2 }]);
+
+    await sendNow();
+    expect(sentRevisions()).toEqual([1, 2]);
+  });
+
+  it("starts no request for what a reset took out of the queue", async () => {
+    const answerFirst = holdFirst();
+    answerIn(isolated);
+    answerIn(isolated, OPINION.OK);
+    const pass = sendNow();
+    isolated.getState().reset();
+    answerFirst(200);
+    await pass;
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("sends only real messages by itself in a released build", async () => {

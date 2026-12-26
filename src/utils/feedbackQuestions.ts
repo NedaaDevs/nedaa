@@ -4,6 +4,7 @@ import {
   OPINION,
   PROMPT_AUDIENCE,
   PROMPT_STEP,
+  QUESTION_STEPS,
   REASON,
   REASONS_FOR,
   SHUFFLED_WISHES,
@@ -109,13 +110,6 @@ export const needsContinue = (answers: PromptAnswers, step: QuestionStep): boole
       return true;
   }
 };
-
-const QUESTION_STEPS: readonly QuestionStep[] = [
-  PROMPT_STEP.OPINION,
-  PROMPT_STEP.REASON,
-  PROMPT_STEP.WISHES,
-  PROMPT_STEP.SOURCE,
-];
 
 export const isQuestion = (step: PromptStep): step is QuestionStep =>
   QUESTION_STEPS.some((question) => question === step);

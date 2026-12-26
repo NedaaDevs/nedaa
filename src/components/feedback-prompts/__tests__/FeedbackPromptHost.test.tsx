@@ -82,6 +82,7 @@ jest.mock("@/utils/appLogger", () => ({
 
 const CALM = new Date(riyadhAt("08:30"));
 const DAY_MS = 24 * 60 * 60 * 1000;
+const FOUR_DAYS = ["2026-9-1", "2026-9-2", "2026-9-3", "2026-9-4"];
 const upgraded: History = {
   origin: FIRST_VERSION_ORIGIN.UPGRADE,
   startMajor: RECORDING_SINCE_MAJOR - 1,
@@ -135,7 +136,7 @@ beforeEach(async () => {
     tomorrowTimings: null,
   });
   store().reset();
-  useFeedbackPromptsStore.setState({ openedDays: 4 });
+  useFeedbackPromptsStore.setState({ openedDates: FOUR_DAYS });
   useRatingMomentStore.setState({ pending: null });
 });
 afterEach(() => jest.useRealTimers());
@@ -149,7 +150,8 @@ describe("the gate", () => {
     await settle();
 
     expect(memoryKv.size).toBe(0);
-    expect(store().openedDays).toBe(4);
+    expect(store().openedDates).toEqual(FOUR_DAYS);
+    expect(store().lastOpenedDay).toBeNull();
     expect(useRatingMomentStore.getState().pending).toBeNull();
     expect(onForeground).not.toHaveBeenCalled();
     for (const call of [mockPush, mockSend, mockPromptReview]) expect(call).not.toHaveBeenCalled();
@@ -186,7 +188,10 @@ describe("the upgrade page", () => {
       () =>
         (mockHistory = { ...upgraded, since: new Date(CALM.getTime() - 6 * DAY_MS).toISOString() }),
     ],
-    ["two opened days", () => useFeedbackPromptsStore.setState({ openedDays: 2 })],
+    [
+      "two opened days",
+      () => useFeedbackPromptsStore.setState({ openedDates: FOUR_DAYS.slice(2) }),
+    ],
     ["no connection", () => (mockOffline = true)],
     ["a What's New sheet due", () => (mockWhatsNew = true)],
     ["a crash report to offer", () => (mockCrash = true)],
@@ -300,11 +305,11 @@ describe("the rating moments", () => {
 });
 
 describe("the new-user card", () => {
-  it("rests on Today once a new user has settled in", async () => {
+  it("comes due once a new user has settled in, with no day used yet", async () => {
     mockHistory = installed;
     await open();
     expect(store().more).toBe(PROMPT_STATE.CARD);
-    expect(store().moreShownDays).toHaveLength(1);
+    expect(store().moreShownDays).toEqual([]);
     expect(mockPush).not.toHaveBeenCalled();
   });
 

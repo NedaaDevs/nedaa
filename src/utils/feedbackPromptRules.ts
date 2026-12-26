@@ -1,3 +1,4 @@
+import { QURAN_PATH_ROOTS } from "@/constants/AppRoutes";
 import {
   MORE_CARD_MAX_DAYS,
   PRAYER_QUIET_AFTER_MS,
@@ -12,12 +13,11 @@ import {
 import { PRAYER_IDS } from "@/constants/Prayer";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 
-const QURAN_ROOTS = ["quran", "dev-engine-page"] as const;
-
 /** Any Quran screen: the reader, its lists, and listening. */
 export const isQuranPath = (pathname: string): boolean => {
   const [first = ""] = pathname.split("/").filter(Boolean);
-  return QURAN_ROOTS.some((root) => first === root || first.startsWith(`${root}-`));
+  const top = `/${first}`;
+  return QURAN_PATH_ROOTS.some((root) => top === root || top.startsWith(`${root}-`));
 };
 
 /** The local calendar day, as a value to compare. */

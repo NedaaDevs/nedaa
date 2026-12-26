@@ -127,6 +127,19 @@ const ONE_RENDERER: readonly Rule[] = [
     // The prompt host waits for the sheet and shows no entry.
     readers: ["components/feedback-prompts/FeedbackPromptHost.tsx"],
   },
+  // Preferences and Privacy both list what the usage stats count.
+  {
+    concept: "what the usage stats count",
+    shows: /\buseUsageCounts\b|<UsageCounts\b|settings\.usageCounts\./,
+    within: /^(app|components)\//,
+    drawsWith: /<UsageCounts\b/,
+    home: "components/settings/UsageCounts.tsx",
+    never: /\buseUsageCounts\b|settings\.usageCounts\./,
+    fails: {
+      path: "app/settings/fixture.tsx",
+      text: 'const { items } = useUsageCounts(); items.join("\\n");',
+    },
+  },
   // The About card and the release notes both mark the installed version.
   {
     concept: "the installed version",

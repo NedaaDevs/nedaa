@@ -1383,7 +1383,7 @@
   "feedbackPrompts.source.other": "مصدر آخر",
   "feedbackPrompts.source.search": "البحث في الإنترنت",
   "feedbackPrompts.source.social": "وسائل التواصل الاجتماعي",
-  "feedbackPrompts.source.store": "متجر App Store أو Google Play",
+  "feedbackPrompts.source.store": "متجر \u2066App Store\u2069 أو \u2066Google Play\u2069",
   "feedbackPrompts.source.title": "كيف عرفت عن $t(brand.name)؟",
   "feedbackPrompts.textLabel": "ملاحظات أخرى (اختياري)",
   "feedbackPrompts.thanks.body": "تساعدنا إجاباتك على تحسين $t(brand.name).",

@@ -224,11 +224,11 @@ export const SessionDone = ({
   const [awaited, setAwaited] = useState(false);
   const awaits = front && streak !== undefined && (awaited || !streak.credited);
   if (awaits !== awaited) setAwaited(awaits);
-  // Folding the page mounts the card's own status; the page has said the run.
-  const [paged, setPaged] = useState(false);
-  if (page && !paged) setPaged(true);
-  const says = announce || (awaits && (page !== undefined || !paged));
+  // Folding the page mounts the card's own status, which would say it again.
+  const [saidOnPage, setSaidOnPage] = useState(false);
+  const says = (announce || awaits) && (page !== undefined || !saidOnPage);
   const runSaid = streak?.credited && says ? run : undefined;
+  if (page && runSaid !== undefined && !saidOnPage) setSaidOnPage(true);
   const streakLine = streak ? <StreakLine credited={streak.credited} run={run} /> : null;
   const spoken = (
     <>

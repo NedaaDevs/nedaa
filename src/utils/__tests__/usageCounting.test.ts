@@ -3,7 +3,14 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { PROMPT_AUDIENCE, PROMPT_TAP } from "@/constants/FeedbackPrompts";
+import {
+  CAME_FROM,
+  PROMPT_AUDIENCE,
+  PROMPT_TAP,
+  SURVEY_ID,
+  SURVEY_TYPE,
+} from "@/constants/FeedbackPrompts";
+import { PlatformType } from "@/enums/app";
 import { MushafVersion } from "@/enums/quran";
 import { usePreferencesStore } from "@/stores/preferences";
 import { useQuranReaderStore } from "@/stores/quranReader";
@@ -19,7 +26,8 @@ const mockCreate = jest.fn(async (..._: unknown[]) => {});
 jest.mock("@/api/surveys.api", () => ({
   postSurvey: (...args: unknown[]) => mockCreate(...args),
 }));
-jest.mock("@/services/surveyFacts", () => ({ surveyPlatform: () => "ios" }));
+const mockPlatform = PlatformType.IOS;
+jest.mock("@/services/surveyFacts", () => ({ surveyPlatform: () => mockPlatform }));
 let mockRehearsing = false;
 jest.mock("@/stores/feedbackPrompts", () => ({
   useFeedbackPromptsStore: { getState: () => ({ rehearsing: mockRehearsing }) },
@@ -99,11 +107,11 @@ it("counts a declined question, with nothing about the phone or the person", () 
   expect(mockCreate).toHaveBeenCalledTimes(1);
   expect(mockCreate.mock.calls[0]).toEqual([
     {
-      survey: "app-experience",
-      type: "decline",
-      platform: "ios",
-      cameFrom: "upgrade",
-      tap: "not_now",
+      survey: SURVEY_ID,
+      type: SURVEY_TYPE.DECLINE,
+      platform: PlatformType.IOS,
+      cameFrom: CAME_FROM[PROMPT_AUDIENCE.UPGRADER],
+      tap: PROMPT_TAP.NOT_NOW,
     },
   ]);
 });

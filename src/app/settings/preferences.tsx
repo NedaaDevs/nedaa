@@ -252,7 +252,9 @@ const PreferencesContent = ({ embedded = false }: { embedded?: boolean }) => {
                 borderRadius="$card">
                 <Icon as={Shield} size="sm" color="$accent" />
                 {listsCounts ? (
-                  <UsageCounts />
+                  <VStack flex={1}>
+                    <UsageCounts />
+                  </VStack>
                 ) : (
                   <Text size="sm" color="$mutedSky" flex={1}>
                     {t("settings.privacy.usage.what")}

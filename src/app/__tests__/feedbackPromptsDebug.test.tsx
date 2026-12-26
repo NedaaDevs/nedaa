@@ -8,8 +8,9 @@ import { userEvent } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 
 import { SESSION_DONE_PART } from "@/components/athkar/session/SessionDone";
+import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { DEBUG_SCREEN } from "@/constants/DebugScreens";
-import { OPINION, PROMPT_AUDIENCE, PROMPT_STATE } from "@/constants/FeedbackPrompts";
+import { OPINION, PROMPT_AUDIENCE, PROMPT_ENTRY, PROMPT_STATE } from "@/constants/FeedbackPrompts";
 import { RATING_RESULT } from "@/constants/ReviewPrompt";
 import i18n from "@/localization/i18n";
 import { useDebugModeStore } from "@/stores/debugMode";
@@ -42,12 +43,13 @@ const Today = () => <Text>{`today ${usePathname()}`}</Text>;
 const renderAt = (initialUrl: string) =>
   renderRouter(
     {
-      "(tabs)/index": Today,
-      "feedback-questions": FeedbackQuestionsScreen,
+      [BACK_DESTINATION.HOME.route]: Today,
+      [BACK_DESTINATION.FEEDBACK_QUESTIONS.route]: FeedbackQuestionsScreen,
       [DEBUG_SCREEN.FEEDBACK_PROMPTS.route]: FeedbackPromptsDebugScreen,
     },
     { initialUrl, wrapper: ({ children }) => <ThemeProvider>{children}</ThemeProvider> }
   );
+const questionsAt = (start: string) => `${BACK_DESTINATION.FEEDBACK_QUESTIONS.href}?start=${start}`;
 const renderDebug = () => renderAt(DEBUG_SCREEN.FEEDBACK_PROMPTS.href);
 
 beforeEach(() => {
@@ -58,16 +60,42 @@ beforeEach(() => {
 
 describe("the questions route", () => {
   it.each([
-    ["the gate is off", false, "invite"],
+    ["the gate is off", false, PROMPT_ENTRY.INVITE],
     ["the link names no entry", true, "nowhere"],
   ])("leads to Today when %s", async (_, isEnabled, start) => {
     useDebugModeStore.setState({ isEnabled });
-    await renderAt(`/feedback-questions?start=${start}`);
+    await renderAt(questionsAt(start));
     expect(screen.getByText("today /")).toBeOnTheScreen();
+  });
+
+  it.each([
+    [PROMPT_ENTRY.QUESTIONS, null],
+    [PROMPT_ENTRY.MORE, null],
+    [PROMPT_ENTRY.MORE, PROMPT_AUDIENCE.UPGRADER],
+  ])("leads to Today from %s when the answers begun are for %s", async (entry, begun) => {
+    if (begun !== null) store().begin(begun);
+    await renderAt(questionsAt(entry));
+    expect(screen.getByText("today /")).toBeOnTheScreen();
+  });
+
+  it.each([
+    [PROMPT_ENTRY.QUESTIONS, PROMPT_AUDIENCE.UPGRADER, "feedbackPrompts.opinion.title"],
+    [PROMPT_ENTRY.MORE, PROMPT_AUDIENCE.NEW_USER, "feedbackPrompts.wish.title"],
+  ] as const)("asks from %s once answers are begun", async (entry, audience, title) => {
+    store().begin(audience);
+    await renderAt(questionsAt(entry));
+    expect(screen.getByRole("header", { name: new RegExp(`^${t(title)}`) })).toBeOnTheScreen();
+    expect(store().draft?.audience).toBe(audience);
   });
 });
 
 describe("the debug screen", () => {
+  it("leads to Today while debug mode is off", async () => {
+    useDebugModeStore.setState({ isEnabled: false });
+    await renderDebug();
+    expect(screen.getByText("today /")).toBeOnTheScreen();
+  });
+
   it("opens the upgrade page, holding back what is made there", async () => {
     await renderDebug();
     await press("Show the upgrade page");
@@ -91,9 +119,9 @@ describe("the debug screen", () => {
   });
 
   it.each([
-    ["Run the questions: I like it", "like"],
-    ["Run the questions: It's OK", "ok"],
-    ["Run the questions: I don't like it", "dislike"],
+    ["Run the questions: I like it", OPINION.LIKE],
+    ["Run the questions: It's OK", OPINION.OK],
+    ["Run the questions: I don't like it", OPINION.DISLIKE],
   ])("%s starts with that opinion chosen", async (label, opinion) => {
     await renderDebug();
     await press(label);
