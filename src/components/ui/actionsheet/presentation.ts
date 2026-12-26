@@ -65,6 +65,17 @@ export const halfRooms = (width: number, line = width / 2, reach = paneReach()):
 export const fitsHalf = (rooms: HalfRooms, insets: SideInsets, half: DialogHalf) =>
   rooms[half] - insets[half] - getTokenValue(SCREEN_GUTTER, "space") >= narrowestPane();
 
+/** The half a sheet can stand in: the asked one, else the other, else none. */
+export const usableHalf = (
+  rooms: HalfRooms,
+  insets: SideInsets,
+  half: DialogHalf
+): DialogHalf | null => {
+  const gutter = getTokenValue(SCREEN_GUTTER, "space");
+  const other = half === DIALOG_HALF.LEFT ? DIALOG_HALF.RIGHT : DIALOG_HALF.LEFT;
+  return [half, other].find((side) => rooms[side] - insets[side] - gutter > 0) ?? null;
+};
+
 /** A sheet's side margins in one half, held against the middle. */
 export const halfMargins = (
   width: number,

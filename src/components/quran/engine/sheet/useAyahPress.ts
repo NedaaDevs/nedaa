@@ -85,6 +85,13 @@ export const useAyahPress = ({
   useEffect(() => {
     if (!active) latest.current++;
   }, [active]);
+  // A page taken away drops the press it was asked, as one turned away does.
+  useEffect(
+    () => () => {
+      latest.current++;
+    },
+    []
+  );
   // Read when a press lands, which may come after the words it names change.
   const hiding = useRef(hidden);
   useEffect(() => {
