@@ -232,6 +232,12 @@ export const BACK_DESTINATION = {
     sky: true,
   },
   UMRAH_STEP: { route: "umrah/step", href: "/umrah/step", title: "umrah.title", sky: true },
+  FEEDBACK_QUESTIONS: {
+    route: "feedback-questions",
+    href: "/feedback-questions",
+    title: "feedback.title",
+    sky: true,
+  },
   UMRAH_COMPLETE: {
     route: "umrah/complete",
     href: "/umrah/complete",

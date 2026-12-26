@@ -16,7 +16,10 @@ import { AppLocale } from "@/enums/app";
 import { UMRAH_AUDIENCE, UMRAH_FINISH, UMRAH_STAGE, type StageId } from "@/enums/umrah";
 import i18n from "@/localization/i18n";
 import { UmrahDB } from "@/services/umrah-db";
+import { RATING_MOMENT } from "@/constants/FeedbackPrompts";
 import { useAppStore } from "@/stores/app";
+import { useDebugModeStore } from "@/stores/debugMode";
+import { useRatingMomentStore } from "@/stores/ratingMoment";
 import { usePreferencesStore } from "@/stores/preferences";
 import { useUmrahGuideStore } from "@/stores/umrahGuide";
 import { captureAppState } from "@/test-helpers/appStateMock";
@@ -171,6 +174,43 @@ afterEach(() => {
   jest.restoreAllMocks();
   jest.mocked(UmrahDB.saveRecord).mockReset().mockResolvedValue(undefined);
   jest.mocked(UmrahDB.correctRecord).mockReset().mockResolvedValue(true);
+});
+
+describe("the rating moment", () => {
+  const pending = () => useRatingMomentStore.getState().pending;
+  beforeEach(() => {
+    useDebugModeStore.setState({ isEnabled: true });
+    useRatingMomentStore.setState({ pending: null });
+  });
+  afterEach(() => useDebugModeStore.setState({ isEnabled: false }));
+
+  it("follows a finished, saved Umrah once it is left", async () => {
+    const release = holdSave();
+    useUmrahGuideStore.setState({ activeProgress: tahallulUnderWay() });
+    await renderFinish();
+    await release();
+    expect(pending()).toBeNull();
+    await screen.unmount();
+    expect(pending()).toMatchObject({
+      moment: RATING_MOMENT.UMRAH,
+      leaving: BACK_DESTINATION.UMRAH_COMPLETE.href,
+    });
+  });
+
+  it("does not follow one that could not be saved", async () => {
+    const release = holdSave();
+    useUmrahGuideStore.setState({ activeProgress: tahallulUnderWay() });
+    await renderFinish();
+    await release(true);
+    await screen.unmount();
+    expect(pending()).toBeNull();
+  });
+
+  it("does not follow an old record opened again", async () => {
+    await reopen(saved());
+    await screen.unmount();
+    expect(pending()).toBeNull();
+  });
 });
 
 describe("finishing the Umrah", () => {

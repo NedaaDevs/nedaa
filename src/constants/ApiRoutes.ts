@@ -11,3 +11,7 @@ export const PRAYER_TIMES = {
 export const GEOCODE = {
   REVERSE: `/locations/reverse-geocode`,
 };
+
+export const SURVEYS = {
+  SUBMIT: `/surveys`,
+};

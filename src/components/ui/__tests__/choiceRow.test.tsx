@@ -282,4 +282,21 @@ describe("ChoiceRow", () => {
       expect(familyOf("الإنجليزية")).toMatch(/^IBMPlexSansArabic/);
     });
   });
+
+  it("reads each row as a checkbox where several may be chosen", async () => {
+    await renderWithTheme(
+      <ChoiceGroup label={GROUP} multiple>
+        {OPTIONS.map(({ id, title }) => (
+          <ChoiceRow key={id} title={title} selected onPress={jest.fn()} />
+        ))}
+      </ChoiceGroup>
+    );
+
+    expect(screen.queryAllByRole("radio")).toHaveLength(0);
+    const boxes = screen.getAllByRole("checkbox");
+    expect(boxes).toHaveLength(OPTIONS.length);
+    for (const box of boxes) expect(box).toBeChecked();
+    expect(ticks()).toHaveLength(OPTIONS.length);
+    expect(controlProblems()).toEqual([]);
+  });
 });

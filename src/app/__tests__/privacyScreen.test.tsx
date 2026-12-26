@@ -12,6 +12,7 @@ import { PRAYER_TIME_PROVIDERS } from "@/constants/providers";
 import { AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
+import { useDebugModeStore } from "@/stores/debugMode";
 import { usePreferencesStore } from "@/stores/preferences";
 import { normalizeRoutePath } from "@/test-helpers/routeTree";
 import { ThemeProvider } from "@/test-helpers/theme";
@@ -75,6 +76,7 @@ describe("Privacy", () => {
   beforeEach(() => {
     useAppStore.setState({ locale: AppLocale.EN });
     usePreferencesStore.setState({ shareUsageStats: true });
+    useDebugModeStore.setState({ isEnabled: false });
   });
 
   it("draws the sky behind its content", async () => {
@@ -137,6 +139,18 @@ describe("Privacy", () => {
     await renderPrivacy();
 
     expect(screen.getByText(i18n.t("settings.privacy.usage.body"))).toBeTruthy();
+  });
+
+  it("lists each counted thing with debug mode on", async () => {
+    useDebugModeStore.setState({ isEnabled: true });
+    await renderPrivacy();
+
+    for (const part of ["plays", "mushafs", "declines", "without"]) {
+      expect(
+        screen.getByText(i18n.t(`settings.usageCounts.${part}`), { exact: false })
+      ).toBeTruthy();
+    }
+    expect(screen.queryByText(i18n.t("settings.privacy.usage.body"))).toBeNull();
   });
 
   it("says the city's name comes from the list on the device first", async () => {

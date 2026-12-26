@@ -13,6 +13,7 @@ import {
   ListChecks,
   MapPin,
   MapPinned,
+  MessageCircleQuestion,
   Play,
   RotateCcw,
   ShieldCheck,
@@ -20,7 +21,6 @@ import {
 
 import { AboutBrand } from "@/components/about/AboutBrand";
 import { PhoneZoneRow } from "@/components/about/PhoneZoneRow";
-import { ReleaseNotesCard } from "@/components/about/ReleaseNotesCard";
 import { DebugVersionLine } from "@/components/about/VersionLine";
 import type { IconProps } from "@/components/ui/icon";
 import { ListGroup } from "@/components/ui/list-group";
@@ -76,6 +76,7 @@ const DEBUG_ICON: Record<DebugScreen["route"], IconProps["as"]> = {
   [DEBUG_SCREEN.QURAN_AUDIO.route]: BookText,
   [DEBUG_SCREEN.DIAGNOSTICS.route]: Bug,
   [DEBUG_SCREEN.WIDGETS.route]: Layers,
+  [DEBUG_SCREEN.FEEDBACK_PROMPTS.route]: MessageCircleQuestion,
 };
 
 const DEBUG_ROWS = Object.values(DEBUG_SCREEN).map((entry) => ({
@@ -136,10 +137,6 @@ export default function AboutScreen() {
         <SkyOccluder column>
           <ScreenContent paddingTop="$2" paddingBottom="$8" gap="$section">
             <AboutBrand />
-
-            <Section title={t("settings.about.latest")} kind={SECTION_KIND.LABEL}>
-              <ReleaseNotesCard />
-            </Section>
 
             <Section title={t("brand.name")} kind={SECTION_KIND.LABEL}>
               <ListGroup>{rowsOf(NEDAA_ROWS)}</ListGroup>

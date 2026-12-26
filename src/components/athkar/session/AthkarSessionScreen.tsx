@@ -45,6 +45,7 @@ export const AthkarSessionScreen = ({ trying }: AthkarSessionScreenProps) => {
         doneMessage={t("athkar.session.done", { type: period })}
         doneNext={doneNext}
         doneStreak={doneStreak}
+        daily
         load={day}
         onOpenFocus={() => router.push(ATHKAR_FOCUS_HREF)}
         onStartAudio={() => current && audio.start(current.item.id)}

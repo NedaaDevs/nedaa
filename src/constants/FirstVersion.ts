@@ -49,6 +49,7 @@ export const FIRST_VERSION_ORIGIN = {
   /** A recording build ran, but the record is missing or unreadable. */
   UNKNOWN: "unknown",
 } as const;
+export type FirstVersionOrigin = (typeof FIRST_VERSION_ORIGIN)[keyof typeof FIRST_VERSION_ORIGIN];
 
 /** Where an estimated date comes from. */
 export const ESTIMATE_SOURCE = {

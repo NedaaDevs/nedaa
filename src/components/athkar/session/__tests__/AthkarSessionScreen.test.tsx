@@ -41,6 +41,9 @@ jest.mock("expo-sqlite/kv-store", () => ({
     getItem: jest.fn(async () => null),
     setItem: jest.fn(async () => {}),
     removeItem: jest.fn(async () => {}),
+    // The debug switch is saved at once.
+    getItemSync: jest.fn(() => null),
+    setItemSync: jest.fn(),
   },
 }));
 jest.mock("@/utils/appLogger", () => ({
@@ -84,6 +87,10 @@ import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
 import { AthkarDB } from "@/services/athkar-db";
 import { useAthkarStore } from "@/stores/athkar";
+import { useDebugModeStore } from "@/stores/debugMode";
+import { useRatingMomentStore } from "@/stores/ratingMoment";
+import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { RATING_MOMENT } from "@/constants/FeedbackPrompts";
 import { useAthkarAudioStore } from "@/stores/athkar-audio";
 import { TEST_LOOK_ID, TEST_LOOK_PART } from "@/test-helpers/athkarLooks";
 import { renderWithTheme } from "@/test-helpers/theme";
@@ -486,6 +493,60 @@ describe("AthkarSessionScreen", () => {
       expect(doneCard()).toBeNull();
       expect(ring()).toBeOnTheScreen();
       expect(useAthkarStore.getState().currentProgress[2].currentCount).toBe(list[2].count - 1);
+    });
+
+    describe("the completion page", () => {
+      const page = () => screen.queryByTestId(SESSION_DONE_PART.PAGE);
+      const done = () => screen.getByRole("button", { name: t("feedback.success.done") });
+      const pending = () => useRatingMomentStore.getState().pending;
+      beforeEach(() => {
+        useDebugModeStore.setState({ isEnabled: true });
+        useRatingMomentStore.setState({ pending: null });
+      });
+      afterEach(() => act(async () => useDebugModeStore.setState({ isEnabled: false })));
+
+      it("stays away while the gate is off, and notes no moment", async () => {
+        useDebugModeStore.setState({ isEnabled: false });
+        const view = await finishHere();
+        expect(page()).toBeNull();
+        expect(doneCard()).toBeOnTheScreen();
+        await view.unmount();
+        expect(pending()).toBeNull();
+      });
+
+      it("takes a session that ends here, and folds to the card on Done", async () => {
+        await finishHere();
+        expect(page()).toBeOnTheScreen();
+        expect(pending()).toBeNull();
+
+        await userEvent.press(done());
+        expect(page()).toBeNull();
+        expect(doneCard()).toBeOnTheScreen();
+        expect(pending()).toMatchObject({ moment: RATING_MOMENT.ATHKAR, leaving: null });
+      });
+
+      it("is not for a session opened finished", async () => {
+        seed({ counts: allDone });
+        await renderWithTheme(<AthkarSessionScreen />);
+        expect(page()).toBeNull();
+      });
+
+      it("notes the moment when the tab is left", async () => {
+        const { rerender } = await finishHere();
+        mockFocused = false;
+        await rerender(<AthkarSessionScreen />);
+        expect(pending()).toMatchObject({
+          moment: RATING_MOMENT.ATHKAR,
+          leaving: BACK_DESTINATION.ATHKAR.href,
+        });
+      });
+
+      it("notes none when the last count is taken back", async () => {
+        await finishHere();
+        await userEvent.press(undoLast()!);
+        expect(page()).toBeNull();
+        expect(pending()).toBeNull();
+      });
     });
 
     it("drops the undo once the tab is left", async () => {

@@ -33,6 +33,8 @@ type Props = {
   primaryLabel: string;
   /** The primary's own work is running; only it waits, with a spinner unless motion is reduced. */
   primaryBusy?: boolean;
+  /** Nothing is chosen yet for the primary to take. */
+  primaryDisabled?: boolean;
   onPrimary: () => void;
   onBack: () => void;
   onSkip: () => void;
@@ -53,6 +55,7 @@ export const OnboardingFrame = ({
   showPrimary,
   primaryLabel,
   primaryBusy = false,
+  primaryDisabled = false,
   onPrimary,
   onBack,
   onSkip,
@@ -173,7 +176,7 @@ export const OnboardingFrame = ({
               testID={ONBOARDING_PART.CONTINUE}
               flex={1}
               size="lg"
-              disabled={busy || primaryBusy}
+              disabled={busy || primaryBusy || primaryDisabled}
               onPress={onPrimary}
               accessibilityRole="button"
               accessibilityState={primaryBusy ? BUSY : undefined}

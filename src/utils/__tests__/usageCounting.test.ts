@@ -1,5 +1,9 @@
-// Plays and Mushaf downloads are counted only after the line about counting
+// Plays, Mushaf downloads and declined questions are counted only after the line about counting
 // was shown.
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { PROMPT_AUDIENCE, PROMPT_TAP } from "@/constants/FeedbackPrompts";
 import { MushafVersion } from "@/enums/quran";
 import { usePreferencesStore } from "@/stores/preferences";
 import { useQuranReaderStore } from "@/stores/quranReader";
@@ -11,6 +15,16 @@ const realFetch = global.fetch;
 const sent = jest.fn(() => Promise.resolve(new Response()));
 
 // The services read the API address as they load, and dev builds never send.
+const mockCreate = jest.fn(async (..._: unknown[]) => {});
+jest.mock("@/api/surveys.api", () => ({
+  postSurvey: (...args: unknown[]) => mockCreate(...args),
+}));
+jest.mock("@/services/surveyFacts", () => ({ surveyPlatform: () => "ios" }));
+let mockRehearsing = false;
+jest.mock("@/stores/feedbackPrompts", () => ({
+  useFeedbackPromptsStore: { getState: () => ({ rehearsing: mockRehearsing }) },
+}));
+
 const counters = () => {
   process.env.EXPO_PUBLIC_API_URL = API;
   let loaded: (() => void)[] = [];
@@ -19,7 +33,12 @@ const counters = () => {
     jest.doMock("@/stores/quranReader", () => ({ useQuranReaderStore }));
     const { trackPlay } = jest.requireActual("@/services/quran-audio/playStats");
     const { trackDownload } = jest.requireActual("@/services/quran-download-stats");
-    loaded = [() => trackPlay("reciter"), () => trackDownload(MushafVersion.V2)];
+    const { trackDecline } = jest.requireActual("@/services/feedbackPromptStats");
+    loaded = [
+      () => trackPlay("reciter"),
+      () => trackDownload(MushafVersion.V2),
+      () => trackDecline(PROMPT_TAP.NOT_NOW, PROMPT_AUDIENCE.UPGRADER),
+    ];
   });
   // Expo puts its own fetch in place as the services load.
   global.fetch = sent;
@@ -31,6 +50,8 @@ const urls = () => jest.mocked<typeof fetch>(sent).mock.calls.map(([url]) => url
 beforeEach(() => {
   Object.assign(global, { __DEV__: false });
   sent.mockClear();
+  mockCreate.mockClear();
+  mockRehearsing = false;
   usePreferencesStore.setState({ shareUsageStats: true });
   useQuranReaderStore.setState({ usageNoteSeen: false });
 });
@@ -43,6 +64,7 @@ it("counts no play and no download before the line was shown", () => {
   countAll();
 
   expect(sent).not.toHaveBeenCalled();
+  expect(mockCreate).not.toHaveBeenCalled();
 });
 
 it("counts both once it was shown", () => {
@@ -67,4 +89,51 @@ it("counts nothing for a person who turned counting off", () => {
   countAll();
 
   expect(sent).not.toHaveBeenCalled();
+  expect(mockCreate).not.toHaveBeenCalled();
+});
+
+it("counts a declined question, with nothing about the phone or the person", () => {
+  useQuranReaderStore.getState().seeUsageNote();
+  countAll();
+
+  expect(mockCreate).toHaveBeenCalledTimes(1);
+  expect(mockCreate.mock.calls[0]).toEqual([
+    {
+      survey: "app-experience",
+      type: "decline",
+      platform: "ios",
+      cameFrom: "upgrade",
+      tap: "not_now",
+    },
+  ]);
+});
+
+it("counts no decline made while trying the questions out", () => {
+  useQuranReaderStore.getState().seeUsageNote();
+  mockRehearsing = true;
+  countAll();
+
+  expect(mockCreate).not.toHaveBeenCalled();
+});
+
+it("drops a decline that fails to send", async () => {
+  useQuranReaderStore.getState().seeUsageNote();
+  mockCreate.mockRejectedValueOnce(new Error("offline"));
+  expect(countAll).not.toThrow();
+  await Promise.resolve();
+  expect(mockCreate).toHaveBeenCalledTimes(1);
+});
+
+// The list under the switch names one thing per counter.
+it("knows every counter there is", () => {
+  const services = join(process.cwd(), "src/services");
+  const counting = readdirSync(services, { recursive: true })
+    .map(String)
+    .filter((file) => /\.tsx?$/.test(file) && !file.includes("__tests__"))
+    .filter((file) => readFileSync(join(services, file), "utf8").includes("mayCountUsage()"));
+  expect(counting.sort()).toEqual([
+    "feedbackPromptStats.ts",
+    "quran-audio/playStats.ts",
+    "quran-download-stats.ts",
+  ]);
 });

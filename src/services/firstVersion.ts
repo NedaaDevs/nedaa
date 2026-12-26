@@ -6,6 +6,7 @@ import {
   FIRST_VERSION_ORIGIN,
   FIRST_VERSION_REPORT_SECTION,
   PRIOR_STATE_KEY,
+  type FirstVersionOrigin,
 } from "@/constants/FirstVersion";
 import type { EstimatedDate, FirstVersionRecord, PriorStateSnapshot } from "@/types/firstVersion";
 import { AppLogger } from "@/utils/appLogger";
@@ -102,6 +103,19 @@ const readRecord = () => parseFirstVersionRecord(Storage.getItemSync(FIRST_VERSI
 export const getStartMajor = (): number | null => {
   const start = readRecord()?.start;
   return start === undefined || start.origin === FIRST_VERSION_ORIGIN.UNKNOWN ? null : start.major;
+};
+
+/** How this device started, and when `major` first opened on it. */
+export const getMajorHistory = (
+  major: number
+): { origin: FirstVersionOrigin; startMajor: number | null; since: string | null } | null => {
+  const record = readRecord();
+  if (record === null) return null;
+  return {
+    origin: record.start.origin,
+    startMajor: record.start.origin === FIRST_VERSION_ORIGIN.UNKNOWN ? null : record.start.major,
+    since: record.majors.find((row) => row.major === major)?.firstSeenAt ?? null,
+  };
 };
 
 /** The record's exact date, and an upgrade's estimated start apart from it. */

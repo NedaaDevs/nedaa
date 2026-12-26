@@ -17,6 +17,7 @@ import { ClaimSkyBodies } from "@/components/ui/sky-background/bodies";
 import { StatePanel } from "@/components/ui/state-panel";
 import { ATHKAR_TYPE } from "@/constants/Athkar";
 import { type StepDirection } from "@/constants/AthkarFocus";
+import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import {
   SESSION_SOURCE,
   SESSION_STATUS,
@@ -34,6 +35,7 @@ import {
   type CollectionPort,
 } from "@/hooks/useAthkarSessionPort";
 import { useCollectionTitle } from "@/hooks/useCollectionTitle";
+import { useSessionDonePage } from "@/hooks/useSessionDonePage";
 import { useStartAthkarAudio } from "@/hooks/useStartAthkarAudio";
 import { athkarPlayer } from "@/services/athkar-player";
 import { useAthkarStore } from "@/stores/athkar";
@@ -72,6 +74,8 @@ type StageProps = {
   doneNext?: string;
   /** The run, once the day shown has both sessions; absent for a collection. */
   doneStreak?: StreakRun;
+  /** The morning or evening session, not a collection. */
+  daily?: boolean;
   /** Shown once the load ends with no session. */
   load: SessionLoad;
   onStep: (by: StepDirection) => void;
@@ -89,6 +93,7 @@ const FocusScreen = ({
   doneMessage,
   doneNext,
   doneStreak,
+  daily = false,
   load,
   onStep,
   playing,
@@ -116,6 +121,14 @@ const FocusScreen = ({
   if (wasReady && !front && status === SESSION_STATUS.DONE) setWasReady(false);
   // Finishing here, with or without a move, has used what the hint shows.
   const finishedHere = wasReady && status === SESSION_STATUS.DONE;
+  const leave = () => router.back();
+  const { page, undo } = useSessionDonePage({
+    session,
+    finishedHere: finishedHere && front,
+    daily,
+    path: `/${BACK_DESTINATION.ATHKAR_FOCUS.route}`,
+    onClose: leave,
+  });
   const [listOpen, setListOpen] = useState(false);
   // The list shuts with the state it reads, and stays shut when it returns.
   if (listOpen && status !== SESSION_STATUS.DONE) setListOpen(false);
@@ -124,11 +137,7 @@ const FocusScreen = ({
   }, [finishedHere, hintSeen, markHintSeen]);
 
   const close = (
-    <FocusControl
-      icon={X}
-      accessibilityLabel={t("a11y.athkar.focus.close")}
-      onPress={() => router.back()}
-    />
+    <FocusControl icon={X} accessibilityLabel={t("a11y.athkar.focus.close")} onPress={leave} />
   );
 
   const body = () => {
@@ -140,9 +149,10 @@ const FocusScreen = ({
             announce={wasReady}
             front={front}
             onSeeAll={() => setListOpen(true)}
-            onUndo={finishedHere ? session.undoLast : null}
+            onUndo={finishedHere ? undo : null}
             next={doneNext}
             streak={doneStreak}
+            page={page}
           />
         </Plain>
       );
@@ -245,6 +255,7 @@ const DailyFocus = () => {
       doneMessage={t("athkar.session.done", { type: period })}
       doneNext={doneNext}
       doneStreak={doneStreak}
+      daily
       load={day}
       onStep={step}
       playing={playerState === PLAYER_STATE.PLAYING}

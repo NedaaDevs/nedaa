@@ -23,6 +23,8 @@ import { UmrahCorrectionSheet } from "@/components/umrah/UmrahCorrectionSheet";
 import { UMRAH_RECORD_TIMES_PART, UmrahRecordTimes } from "@/components/umrah/UmrahRecordTimes";
 import { UmrahStepBar } from "@/components/umrah/UmrahStepBar";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { RATING_MOMENT } from "@/constants/FeedbackPrompts";
+import { useRatingOnLeave } from "@/hooks/useRatingOnLeave";
 import { BelowFixedBar } from "@/contexts/UnderStatusBarContext";
 import { AppLocale } from "@/enums/app";
 import { UMRAH_SAVE_STATE, type UmrahSaveState } from "@/enums/umrah";
@@ -51,6 +53,8 @@ const useFinishedRecord = () => {
   const [id, setId] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<UmrahSaveState>(UMRAH_SAVE_STATE.SAVING);
   const [retrying, setRetrying] = useState(false);
+  // False for a record a remount finds already saved.
+  const [finishedHere, setFinishedHere] = useState(false);
   const record = useUmrahGuideStore((state) =>
     id === null ? null : (state.history.find((each) => each.id === id) ?? null)
   );
@@ -71,6 +75,7 @@ const useFinishedRecord = () => {
         return;
       }
       const finishing = completeUmrah();
+      setFinishedHere(true);
       // The record is kept before its write, so the table shows while saving.
       setId(useUmrahGuideStore.getState().history[0]?.id ?? null);
       const { record: finished, saved } = await finishing;
@@ -93,7 +98,7 @@ const useFinishedRecord = () => {
   // A record that left the waiting list is saved, whoever wrote it.
   const settled =
     saveState === UMRAH_SAVE_STATE.FAILED && !waiting ? UMRAH_SAVE_STATE.SAVED : saveState;
-  return { record, saveState: settled, retrying, retry };
+  return { record, saveState: settled, finishedHere, retrying, retry };
 };
 
 /** The Umrah's close: acceptance, its day, its times, and where it is kept. */
@@ -101,7 +106,12 @@ const UmrahFinishScreen = () => {
   const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { record, saveState, retrying, retry } = useFinishedRecord();
+  const { record, saveState, finishedHere, retrying, retry } = useFinishedRecord();
+  useRatingOnLeave({
+    armed: finishedHere && saveState === UMRAH_SAVE_STATE.SAVED,
+    moment: RATING_MOMENT.UMRAH,
+    path: BACK_DESTINATION.UMRAH_COMPLETE.href,
+  });
   const correctRecord = useUmrahGuideStore((state) => state.correctRecord);
   const [correctingSince, setCorrectingSince] = useState<Date | null>(null);
   const [sheetRecord, setSheetRecord] = useState<UmrahRecord | null>(null);

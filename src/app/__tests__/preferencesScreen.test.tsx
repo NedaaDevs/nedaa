@@ -20,6 +20,7 @@ import { TAB_ITEMS } from "@/constants/TabBar";
 import { AppDirection, AppLocale, OpeningTab, TextSize } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
+import { useDebugModeStore } from "@/stores/debugMode";
 import { useLocationStore } from "@/stores/location";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { usePreferencesStore } from "@/stores/preferences";
@@ -111,6 +112,7 @@ describe("Preferences", () => {
     jest.useFakeTimers({ now: new Date("2026-09-23T14:02:00.000Z") });
     await act(() => i18n.changeLanguage(AppLocale.EN));
     useAppStore.setState({ locale: AppLocale.EN });
+    useDebugModeStore.setState({ isEnabled: false });
     usePreferencesStore.setState({
       showSeconds: true,
       use24HourTime: true,
@@ -215,6 +217,20 @@ describe("Preferences", () => {
     expect(screen.getByText(t("settings.privacy.usage.what"))).toBeOnTheScreen();
     expect(screen.queryByText(new RegExp(t("settings.privacy.usage.where")))).toBeNull();
   });
+
+  it.each([AppLocale.EN, AppLocale.AR])(
+    "lists each counted thing with debug mode on, in %s",
+    async (locale) => {
+      await act(() => i18n.changeLanguage(locale));
+      useDebugModeStore.setState({ isEnabled: true });
+      await renderPreferences();
+
+      for (const part of ["intro", "plays", "mushafs", "declines", "without"]) {
+        expect(screen.getByText(t(`settings.usageCounts.${part}`))).toBeOnTheScreen();
+      }
+      expect(screen.queryByText(t("settings.privacy.usage.what"))).toBeNull();
+    }
+  );
 
   it("sets the clock from its choice", async () => {
     await renderPreferences();

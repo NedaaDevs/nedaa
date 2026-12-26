@@ -124,6 +124,8 @@ const ONE_RENDERER: readonly Rule[] = [
     shows: /\buseWhatsNew\(\)|import[^;]*\bWhatsNewEntry\b[^;]*from/,
     drawsWith: /<ReleaseNoteCard\b|<ReleaseNotesList\b/,
     home: "components/whats-new/ReleaseNoteCard.tsx",
+    // The prompt host waits for the sheet and shows no entry.
+    readers: ["components/feedback-prompts/FeedbackPromptHost.tsx"],
   },
   // The About card and the release notes both mark the installed version.
   {
