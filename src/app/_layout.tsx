@@ -42,6 +42,7 @@ import { SplashHandover } from "@/components/splash/SplashHandover";
 import { historyStackLayout } from "@/components/umrah/UmrahHistoryList";
 import { rootScreenLayout } from "@/components/navigation/screen-edge";
 import CrashReportPrompt from "@/components/CrashReportPrompt";
+import { FeedbackPromptHost } from "@/components/feedback-prompts/FeedbackPromptHost";
 import WhatsNewSheet from "@/components/WhatsNewSheet";
 
 import { useInitialSetup } from "@/hooks/useInitialSetup";
@@ -133,9 +134,15 @@ function AppShell({ launchedByAlert }: { launchedByAlert: boolean }) {
                       name={BACK_DESTINATION.ATHKAR_FOCUS.route}
                       options={{ gestureEnabled: false }}
                     />
+                    {/* Back moves one question; iOS's edge swipe would leave them all. */}
+                    <Stack.Screen
+                      name={BACK_DESTINATION.FEEDBACK_QUESTIONS.route}
+                      options={{ gestureEnabled: false }}
+                    />
                   </Stack>
                 </OnboardingGate>
                 <CrashReportPrompt />
+                <FeedbackPromptHost />
               </AlertLaunchContext>
               <WhatsNewSheet />
             </View>

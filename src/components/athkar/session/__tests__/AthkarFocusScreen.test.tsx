@@ -46,6 +46,9 @@ jest.mock("expo-sqlite/kv-store", () => ({
     getItem: jest.fn(async () => null),
     setItem: jest.fn(async () => {}),
     removeItem: jest.fn(async () => {}),
+    // The debug switch is saved at once.
+    getItemSync: jest.fn(() => null),
+    setItemSync: jest.fn(),
   },
 }));
 jest.mock("@/utils/appLogger", () => ({
@@ -101,6 +104,9 @@ import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
 import { AthkarDB } from "@/services/athkar-db";
 import { useAthkarStore } from "@/stores/athkar";
+import { useDebugModeStore } from "@/stores/debugMode";
+import { useRatingMomentStore } from "@/stores/ratingMoment";
+import { RATING_MOMENT } from "@/constants/FeedbackPrompts";
 import { useAthkarAudioStore } from "@/stores/athkar-audio";
 import { TEST_LOOK_ID, TEST_LOOK_PART } from "@/test-helpers/athkarLooks";
 import { reportRegions, resetRegions } from "@/test-helpers/reservedRegionsMock";
@@ -551,6 +557,23 @@ describe("AthkarFocusScreen", () => {
       expect(screen.queryByTestId(SESSION_DONE_ID)).toBeNull();
       expect(useAthkarStore.getState().currentProgress[0].currentCount).toBe(list[0].count - 1);
       expect(surface()).toBeOnTheScreen();
+    });
+
+    it("closes on the completion page's Done, and notes the moment once left", async () => {
+      useDebugModeStore.setState({ isEnabled: true });
+      useRatingMomentStore.setState({ pending: null });
+      await finishHere();
+      expect(screen.getByTestId(SESSION_DONE_PART.PAGE)).toBeOnTheScreen();
+      await userEvent.press(screen.getByRole("button", { name: t("feedback.success.done") }));
+      expect(mockBack).toHaveBeenCalledTimes(1);
+      expect(useRatingMomentStore.getState().pending).toBeNull();
+
+      await screen.unmount();
+      expect(useRatingMomentStore.getState().pending).toMatchObject({
+        moment: RATING_MOMENT.ATHKAR,
+        leaving: "/athkar-focus",
+      });
+      useDebugModeStore.setState({ isEnabled: false });
     });
 
     it("says a session that ends here", async () => {

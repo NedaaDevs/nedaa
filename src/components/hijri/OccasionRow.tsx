@@ -1,3 +1,4 @@
+import type { ComponentProps, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Box } from "@/components/ui/box";
@@ -53,6 +54,39 @@ const DaysLeft = ({ figure }: { figure: DayFigure }) => {
   );
 };
 
+type FrameProps = Pick<
+  ComponentProps<typeof Pressable>,
+  "testID" | "accessibilityLabel" | "accessibilityHint" | "onPress"
+> & {
+  title: string;
+  /** The line under the title. */
+  line: string;
+  trailing?: ReactNode;
+};
+
+/** The row Today draws in the occasions' place: a title, a line, one tap. */
+export const OccasionRowFrame = ({ title, line, trailing, ...press }: FrameProps) => (
+  <Pressable
+    accessibilityRole="button"
+    flexDirection="row"
+    alignItems="center"
+    gap="$3"
+    minHeight={OCCASION_ROW_MIN_HEIGHT}
+    paddingVertical="$2"
+    paddingHorizontal="$4"
+    {...press}>
+    <VStack flex={1}>
+      <Text size="lg" fontWeight="600" color="$fg">
+        {title}
+      </Text>
+      <Text size="helper" color="$muted">
+        {line}
+      </Text>
+    </VStack>
+    {trailing}
+  </Pressable>
+);
+
 type Props = {
   occasion: UpcomingImportantDay;
   /** What a tap does here: open the date on the calendar, or show it above. */
@@ -78,27 +112,14 @@ export const OccasionRow = ({ occasion, hint, onOpen, testID }: Props) => {
   ].reduce((first, second) => t("a11y.join", { first, second }));
 
   return (
-    <Pressable
+    <OccasionRowFrame
       testID={testID}
-      accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={hint}
       onPress={() => onOpen(date)}
-      flexDirection="row"
-      alignItems="center"
-      gap="$3"
-      minHeight={OCCASION_ROW_MIN_HEIGHT}
-      paddingVertical="$2"
-      paddingHorizontal="$4">
-      <VStack flex={1}>
-        <Text size="lg" fontWeight="600" color="$fg">
-          {name}
-        </Text>
-        <Text size="helper" color="$muted">
-          {`${text.hijriDate(date, text.yearAh(date.year))} · ${gregorian}`}
-        </Text>
-      </VStack>
-      <DaysLeft figure={dayFigure(occasion.daysRemaining)} />
-    </Pressable>
+      title={name}
+      line={`${text.hijriDate(date, text.yearAh(date.year))} · ${gregorian}`}
+      trailing={<DaysLeft figure={dayFigure(occasion.daysRemaining)} />}
+    />
   );
 };

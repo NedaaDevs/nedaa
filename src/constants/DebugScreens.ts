@@ -30,6 +30,11 @@ export const DEBUG_SCREEN = {
     href: "/settings/widgets-debug",
     label: "Widgets Debug",
   },
+  FEEDBACK_PROMPTS: {
+    route: "settings/feedback-prompts-debug",
+    href: "/settings/feedback-prompts-debug",
+    label: "Feedback Prompts Debug",
+  },
 } as const satisfies Record<string, DebugScreenEntry>;
 
 export type DebugScreen = (typeof DEBUG_SCREEN)[keyof typeof DEBUG_SCREEN];
@@ -38,6 +43,7 @@ export type DebugScreen = (typeof DEBUG_SCREEN)[keyof typeof DEBUG_SCREEN];
 export const DEBUG_COPY = {
   SECTION: "Developer",
   ON: "Debug on",
+  TODAY_MENU: "Debug options",
   RESTART_ONBOARDING: "Restart onboarding",
   RESTART_ONBOARDING_HINT: "Shows the first-run screens again; your settings stay",
   SHOW_CITY_CHANGE: "Show city change",

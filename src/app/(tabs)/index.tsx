@@ -3,6 +3,7 @@ import type { HostInstance, ViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 // Components
+import { PromptCard } from "@/components/feedback-prompts/PromptCard";
 import {
   ComingOccasions,
   OCCASIONS_SURFACE,
@@ -12,7 +13,8 @@ import { Box } from "@/components/ui/box";
 import { NARROW, PanePair } from "@/components/ui/pane-pair";
 import { ScreenContent } from "@/components/ui/screen-content";
 import { ScreenSky, SkyScrollView } from "@/components/ui/sky-background";
-import { DaySimulator, DaySimulatorButton } from "@/components/today/DaySimulator";
+import { DaySimulator } from "@/components/today/DaySimulator";
+import { DebugMenu } from "@/components/today/DebugMenu";
 import { OtherTimes } from "@/components/today/OtherTimes";
 import { PrayerGrid } from "@/components/today/PrayerGrid";
 import { PrayerTimesState } from "@/components/today/PrayerTimesState";
@@ -132,15 +134,16 @@ const MainScreen = () => {
               <DayColumn>
                 <PrayerGrid selected={detail.prayerId} onSelect={detail.open} progress={!bowl} />
                 {showOccasions ? <TodayOccasion /> : null}
+                <PromptCard />
                 <OtherTimes askedAbove={note === TODAY_NOTE.NOTIFICATIONS} />
                 <PrayerTimesState />
                 {showOccasions ? <ComingOccasions surface={OCCASIONS_SURFACE.TODAY} /> : null}
-                <DaySimulatorButton />
               </DayColumn>
             }
             narrow={NARROW.STACKED}
           />
         </SkyScrollView>
+        <DebugMenu bottom={tabBarInset} />
         <PrayerDetailSheet
           prayerId={sheetPrayer}
           onClose={detail.close}

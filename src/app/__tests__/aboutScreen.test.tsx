@@ -19,7 +19,6 @@ import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
 import { useDebugModeStore } from "@/stores/debugMode";
 import { useLocationStore } from "@/stores/location";
-import { useWhatsNewSheetStore } from "@/stores/whatsNewSheet";
 import { APP_NAME_LATIN } from "@/constants/App";
 import {
   clearCityCheckMemory,
@@ -119,15 +118,13 @@ describe("About", () => {
     expect(screen.getByRole("header", { name: i18n.t("settings.about.title") })).toBeTruthy();
   });
 
-  it("titles its three sections in order", async () => {
+  it("titles its two sections in order", async () => {
     await renderAbout();
 
     const headers = screen.getAllByRole("header");
-    const order = [
-      i18n.t("settings.about.latest"),
-      i18n.t("brand.name"),
-      i18n.t("settings.about.helpSection"),
-    ].map((name) => headers.indexOf(screen.getByRole("header", { name })));
+    const order = [i18n.t("brand.name"), i18n.t("settings.about.helpSection")].map((name) =>
+      headers.indexOf(screen.getByRole("header", { name }))
+    );
     expect(order).toEqual([...order].sort((a, b) => a - b));
   });
 
@@ -181,15 +178,14 @@ describe("About", () => {
     expect(screen.getByTestId("pathname")).toHaveTextContent(normalizeRoutePath(row.to.href));
   });
 
-  it("opens the release notes sheet from the release card", async () => {
+  it("leaves the release notes card off", async () => {
     await renderAbout();
-    const before = useWhatsNewSheetStore.getState().openRequests;
 
-    await userEvent.press(
-      screen.getByRole("button", { name: new RegExp(`^${i18n.t("settings.about.releaseTitle")}`) })
-    );
-
-    expect(useWhatsNewSheetStore.getState().openRequests).toBe(before + 1);
+    expect(
+      screen.queryByRole("button", {
+        name: new RegExp(`^${i18n.t("settings.about.releaseTitle")}`),
+      })
+    ).toBeNull();
   });
 
   it("shows the app version and build", async () => {

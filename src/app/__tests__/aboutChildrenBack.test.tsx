@@ -6,6 +6,7 @@ import DiagnosticsDebugScreen from "@/app/settings/diagnostics-debug";
 import HelpScreen from "@/app/settings/help";
 import PrivacyScreen from "@/app/settings/privacy";
 import QuranAudioDebugScreen from "@/app/settings/quran-audio-debug";
+import FeedbackPromptsDebugScreen from "@/app/settings/feedback-prompts-debug";
 import WidgetsDebugScreen from "@/app/settings/widgets-debug";
 import type { ComponentType } from "react";
 import { renderRouter, screen } from "expo-router/testing-library";
@@ -35,6 +36,7 @@ const DEBUG_SCREENS: Record<DebugScreen["route"], ComponentType> = {
   [DEBUG_SCREEN.QURAN_AUDIO.route]: QuranAudioDebugScreen,
   [DEBUG_SCREEN.DIAGNOSTICS.route]: DiagnosticsDebugScreen,
   [DEBUG_SCREEN.WIDGETS.route]: WidgetsDebugScreen,
+  [DEBUG_SCREEN.FEEDBACK_PROMPTS.route]: FeedbackPromptsDebugScreen,
 };
 
 const CHILDREN: readonly [Destination, ComponentType][] = [

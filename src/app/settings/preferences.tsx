@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Shield } from "lucide-react-native";
 import { useShallow } from "zustand/react/shallow";
 
+import { UsageCounts } from "@/components/settings/UsageCounts";
 import { TodayStylePreview } from "@/components/today/TodayStylePreview";
 import { HStack } from "@/components/ui/hstack";
 import { Icon } from "@/components/ui/icon";
@@ -30,6 +31,7 @@ import { useHaptic } from "@/hooks/useHaptic";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { useTabBarInset } from "@/hooks/useTabBarInset";
 import { useAppStore } from "@/stores/app";
+import { useDebugModeStore } from "@/stores/debugMode";
 import { usePreferencesStore } from "@/stores/preferences";
 
 const CLOCK_FORMATS = Object.values(CLOCK_FORMAT);
@@ -74,6 +76,7 @@ const PreferencesContent = ({ embedded = false }: { embedded?: boolean }) => {
       setShareUsageStats: state.setShareUsageStats,
     }))
   );
+  const listsCounts = useDebugModeStore((state) => state.isEnabled);
   // A tab chosen in another locale may be off the bar; the app opens on Home then.
   const opening =
     tabs.find((tab) => tab.name === preferences.openingTab) ?? tabItem(OpeningTab.HOME);
@@ -248,9 +251,13 @@ const PreferencesContent = ({ embedded = false }: { embedded?: boolean }) => {
                 borderColor="$border"
                 borderRadius="$card">
                 <Icon as={Shield} size="sm" color="$accent" />
-                <Text size="sm" color="$mutedSky" flex={1}>
-                  {t("settings.privacy.usage.what")}
-                </Text>
+                {listsCounts ? (
+                  <UsageCounts />
+                ) : (
+                  <Text size="sm" color="$mutedSky" flex={1}>
+                    {t("settings.privacy.usage.what")}
+                  </Text>
+                )}
               </HStack>
             </Section>
           </VStack>

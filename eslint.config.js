@@ -58,6 +58,7 @@ const OPAQUE_GROUND_ROUTES = [
   "src/app/settings/diagnostics-debug.tsx",
   "src/app/settings/quran-audio-debug.tsx",
   "src/app/settings/widgets-debug.tsx",
+  "src/app/settings/feedback-prompts-debug.tsx",
 ];
 
 const OPAQUE_GROUND_MESSAGE =

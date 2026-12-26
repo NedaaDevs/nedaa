@@ -29,6 +29,8 @@ import { SECTION_KIND } from "@/constants/Section";
 import { SETTINGS_ROW } from "@/constants/SettingsRoot";
 import { useHaptic } from "@/hooks/useHaptic";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
+import { useUsageCounts } from "@/hooks/useUsageCounts";
+import { useDebugModeStore } from "@/stores/debugMode";
 import { usePreferencesStore } from "@/stores/preferences";
 import { AppLogger } from "@/utils/appLogger";
 
@@ -56,6 +58,8 @@ export default function PrivacyScreen() {
   const insets = useSafeAreaInsets();
   const selectionHaptic = useHaptic(HAPTIC_FEEDBACK.SELECTION);
   const shareUsageStats = usePreferencesStore((s) => s.shareUsageStats);
+  const listsCounts = useDebugModeStore((s) => s.isEnabled);
+  const counts = useUsageCounts();
 
   /** A row closing a group, leading to where its topic is controlled. */
   const linkRow = (destination: BackDestination, icon: IconProps["as"], status?: string) => (
@@ -153,10 +157,16 @@ export default function PrivacyScreen() {
 
             <Section title={t("settings.privacy.usage.title")} kind={SECTION_KIND.LABEL}>
               <ListGroup>
-                <Point
+                <ListRow
+                  variant={LIST_ROW_VARIANT.GROUPED}
                   icon={ChartNoAxesColumn}
-                  titleKey="settings.privacy.counts.title"
-                  bodyKey="settings.privacy.usage.body"
+                  tile
+                  title={t("settings.privacy.counts.title")}
+                  status={
+                    listsCounts
+                      ? [counts.intro, ...counts.items, counts.without].join("\n")
+                      : t("settings.privacy.usage.body")
+                  }
                 />
                 {linkRow(
                   BACK_DESTINATION.SETTINGS_PREFERENCES,

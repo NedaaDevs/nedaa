@@ -216,14 +216,17 @@ export const DaySimulator = ({ children, kind }: { children: ReactNode; kind: Da
 };
 
 /** The button that starts a run, shown only in debug mode. */
-export const DaySimulatorButton = () => {
+export const DaySimulatorButton = ({ onStart }: { onStart?: () => void }) => {
   const debug = useDebugModeStore((state) => state.isEnabled);
   const run = useDayRun();
   if (!debug || !run) return null;
 
   return (
     <Button
-      onPress={() => run.start()}
+      onPress={() => {
+        run.start();
+        onStart?.();
+      }}
       disabled={!run.available || run.status === DAY_RUN_STATUS.PLAYING}
       accessibilityRole="button"
       accessibilityLabel={DAY_RUN_DEBUG_LABEL}>

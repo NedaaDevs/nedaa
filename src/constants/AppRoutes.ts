@@ -25,6 +25,8 @@ export const APP_ROUTE_NAMES: ReadonlySet<string> = new Set([
   "diagnostics-debug",
   "downloads",
   "feedback",
+  "feedback-prompts-debug",
+  "feedback-questions",
   "help",
   "hijri",
   "hijri-calendar",

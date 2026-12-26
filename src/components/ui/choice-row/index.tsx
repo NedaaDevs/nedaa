@@ -35,6 +35,7 @@ const CARD_FRAME = {
 const PRESSED = { opacity: 1 } as const;
 const CHECK_SIZE = 22;
 const CHECK_EDGE = 1.5;
+const CHECK_CORNER = 6;
 const TICK_SIZE = 13;
 const TICK_STROKE = 2.2;
 /** A disabled row's name and radio, as `Pressable` dims a disabled control. */
@@ -43,14 +44,16 @@ const DISABLED_OPACITY = 0.4;
 /** A grouped row's frame and type; every variant sets its name and line so. */
 const GROUPED_STYLE = LIST_ROW_STYLE[LIST_ROW_VARIANT.GROUPED];
 
-/** The chosen row's mark: filled in the accent, or an empty ring. */
-const ChoiceCheck = ({ selected, dimmed }: { selected: boolean; dimmed: boolean }) => (
+type CheckProps = { selected: boolean; dimmed: boolean; multiple: boolean };
+
+/** The row's mark: round for one choice of several, square for any number. */
+const ChoiceCheck = ({ selected, dimmed, multiple }: CheckProps) => (
   <Box
     testID={CHOICE_ROW_PART.CHECK}
     opacity={dimmed ? DISABLED_OPACITY : 1}
     width={CHECK_SIZE}
     height={CHECK_SIZE}
-    borderRadius="$pill"
+    borderRadius={multiple ? CHECK_CORNER : "$pill"}
     borderWidth={CHECK_EDGE}
     borderColor={selected ? "$accent" : "$muted"}
     backgroundColor={selected ? "$accent" : "transparent"}
@@ -66,6 +69,8 @@ const ChoiceCheck = ({ selected, dimmed }: { selected: boolean; dimmed: boolean 
 
 /** The group's variant, which each of its rows draws. */
 const VariantContext = createContext<ChoiceRowVariant>(LIST_ROW_VARIANT.CARD);
+/** Whether the group's rows can be chosen together. */
+const MultipleContext = createContext(false);
 
 /** Sets its text in the face of the given locale's script, if one is given. */
 const SubtitleFace = ({ locale, children }: { locale?: AppLocale; children: ReactNode }) =>
@@ -89,7 +94,7 @@ type Props = {
   testID?: string;
 };
 
-/** One option of several: a radio with its name, a line on it and a check. */
+/** One option of several: a radio, or a checkbox in a group of many choices. */
 export const ChoiceRow = ({
   title,
   subtitle,
@@ -104,6 +109,7 @@ export const ChoiceRow = ({
 }: Props) => {
   const { t } = useTranslation();
   const grouped = use(VariantContext) === LIST_ROW_VARIANT.GROUPED;
+  const multiple = use(MultipleContext);
   // A row in a group lies flat on it; a choice alone is a card of its own.
   const Frame = grouped ? Pressable : Card.Pressable;
   const titled = pill ? t("a11y.join", { first: title, second: pill }) : title;
@@ -114,8 +120,8 @@ export const ChoiceRow = ({
     <Frame
       testID={testID}
       onPress={disabled ? undefined : onPress}
-      accessibilityRole="radio"
-      accessibilityState={{ selected, disabled }}
+      accessibilityRole={multiple ? "checkbox" : "radio"}
+      accessibilityState={multiple ? { checked: selected, disabled } : { selected, disabled }}
       accessibilityLabel={badge ? t("a11y.join", { first: named, second: badge }) : named}
       flexDirection="row"
       alignItems="center"
@@ -151,7 +157,7 @@ export const ChoiceRow = ({
           </VStack>
         ) : null}
       </VStack>
-      <ChoiceCheck selected={selected} dimmed={disabled} />
+      <ChoiceCheck selected={selected} dimmed={disabled} multiple={multiple} />
     </Frame>
   );
 };
@@ -161,25 +167,30 @@ type GroupProps = {
   variant?: ChoiceRowVariant;
   /** Grouped rows in one card; off when the parts bring their own cards. */
   framed?: boolean;
+  /** Any number of the rows can be chosen. */
+  multiple?: boolean;
   children: ReactNode;
 };
 
-/** The rows of one choice, read as a named radio group. */
+/** The rows of one choice, read as a named group. */
 export const ChoiceGroup = ({
   label,
   variant = LIST_ROW_VARIANT.CARD,
   framed = true,
+  multiple = false,
   children,
 }: GroupProps) => {
   const grouped = variant === LIST_ROW_VARIANT.GROUPED;
   return (
     <VariantContext value={variant}>
-      <VStack
-        accessibilityRole="radiogroup"
-        accessibilityLabel={label}
-        gap={grouped && !framed ? "$section" : "$2"}>
-        {grouped && framed ? <ListGroup>{children}</ListGroup> : children}
-      </VStack>
+      <MultipleContext value={multiple}>
+        <VStack
+          accessibilityRole={multiple ? undefined : "radiogroup"}
+          accessibilityLabel={label}
+          gap={grouped && !framed ? "$section" : "$2"}>
+          {grouped && framed ? <ListGroup>{children}</ListGroup> : children}
+        </VStack>
+      </MultipleContext>
     </VariantContext>
   );
 };

@@ -5,16 +5,21 @@ import {
   SESSION_DONE_ID,
   SESSION_DONE_PART,
   SessionDone,
+  type SessionDonePage,
 } from "@/components/athkar/session/SessionDone";
 import { AppDirection, AppLocale, PlatformType } from "@/enums/app";
 import type { StreakRun } from "@/hooks/useAthkarStreakRun";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
+import { androidBack } from "@/test-helpers/backHandler";
+import { controlProblems } from "@/test-helpers/controls";
 import { layOut } from "@/test-helpers/layout";
 import { hostNodesIn, styleOf } from "@/test-helpers/text";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { YOGA_ERRATA, layOutHostRows } from "@/test-helpers/yogaPlacement";
+
+jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 
 const MESSAGE = "Morning athkar complete for today";
 const NEXT = "Evening athkar start at Asr";
@@ -27,6 +32,7 @@ type Options = {
   streak?: StreakRun;
   announce?: boolean;
   front?: boolean;
+  page?: SessionDonePage;
 };
 
 const card = ({
@@ -36,6 +42,7 @@ const card = ({
   streak,
   announce = false,
   front = true,
+  page,
 }: Options = {}) => (
   <SessionDone
     message={MESSAGE}
@@ -45,6 +52,7 @@ const card = ({
     onUndo={onUndo}
     next={next}
     streak={streak}
+    page={page}
   />
 );
 const renderDone = (options?: Options) => renderWithTheme(card(options));
@@ -231,5 +239,70 @@ describe("SessionDone", () => {
       await renderDone({ streak: CREDITED });
       expect(announce).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("the completion page", () => {
+  const count = () => screen.queryByTestId(SESSION_DONE_PART.COUNT);
+  const { useWesternNumerals } = usePreferencesStore.getState();
+  const inArabic = async () => {
+    usePreferencesStore.setState({ useWesternNumerals: true });
+    await act(() => i18n.changeLanguage(AppLocale.AR));
+  };
+  afterEach(async () => {
+    usePreferencesStore.setState({ useWesternNumerals });
+    await act(async () => void (await i18n.changeLanguage(AppLocale.EN)));
+  });
+
+  it("is absent from the card", async () => {
+    await renderDone();
+    expect(screen.queryByTestId(SESSION_DONE_PART.PAGE)).toBeNull();
+    expect(count()).toBeNull();
+    expect(screen.queryByRole("button", { name: t("feedback.success.done") })).toBeNull();
+  });
+
+  it("adds Done and the count to what the card says", async () => {
+    const onDone = jest.fn();
+    await renderDone({ page: { read: 21, onDone }, next: NEXT, onUndo: jest.fn() });
+    expect(screen.getByRole("header", { name: MESSAGE })).toBeOnTheScreen();
+    expect(count()).toHaveTextContent(t("athkar.done.count", { count: 21 }));
+    expect(screen.getByText(NEXT)).toBeOnTheScreen();
+    expect(screen.getAllByRole("button").map((node) => node.props.accessibilityLabel)).toEqual([
+      t("feedback.success.done"),
+      t("athkar.done.seeAll"),
+      t("athkar.done.undoLast"),
+    ]);
+    expect(controlProblems()).toEqual([]);
+
+    await userEvent.press(screen.getByRole("button", { name: t("feedback.success.done") }));
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws no count line for none", async () => {
+    await renderDone({ page: { read: 0, onDone: jest.fn() } });
+    expect(count()).toBeNull();
+  });
+
+  it.each([
+    [1, "قرأت ذكرًا واحدًا"],
+    [2, "قرأت ذكرين"],
+    [3, "قرأت 3 أذكار"],
+    [11, "قرأت 11 ذكرًا"],
+    [100, "قرأت 100 ذكر"],
+  ])("counts %i in Arabic", async (read, line) => {
+    await inArabic();
+    await renderDone({ page: { read, onDone: jest.fn() } });
+    expect(count()).toHaveTextContent(line);
+  });
+
+  it("takes Android's back as Done, while in front only", async () => {
+    const back = androidBack();
+    const page = { read: 3, onDone: jest.fn() };
+    const view = await renderDone({ page });
+    expect(await back()).toBe(true);
+    expect(page.onDone).toHaveBeenCalledTimes(1);
+
+    await view.rerender(card({ page, front: false }));
+    expect(await back()).toBe(false);
   });
 });

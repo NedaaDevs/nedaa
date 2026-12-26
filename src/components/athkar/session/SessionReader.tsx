@@ -31,6 +31,7 @@ import { StatePanel } from "@/components/ui/state-panel";
 import { VStack } from "@/components/ui/vstack";
 import type { AthkarLookId } from "@/constants/AthkarLook";
 import { SESSION_STATUS } from "@/constants/AthkarSession";
+import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { DURATION_MS, SHEET_CURVE } from "@/constants/Motion";
 import { PANES } from "@/constants/Panes";
 import { useAthkarLookId } from "@/hooks/useAthkarLook";
@@ -38,6 +39,7 @@ import type { AthkarSession, SessionLoad } from "@/hooks/useAthkarSession";
 import type { StreakRun } from "@/hooks/useAthkarStreakRun";
 import { usePaneLayout } from "@/hooks/usePaneLayout";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { useSessionDonePage } from "@/hooks/useSessionDonePage";
 
 /** Test ids for the reader's states. */
 export const SESSION_READER_PART = {
@@ -81,6 +83,8 @@ type SessionReaderProps = {
   doneNext?: string;
   /** The run, once the day shown has both sessions; absent for a collection. */
   doneStreak?: StreakRun;
+  /** The morning or evening session, not a collection. */
+  daily?: boolean;
   /** Absent where the reader opens only on a session already loaded. */
   load?: SessionLoad;
   onOpenFocus: () => void;
@@ -99,6 +103,7 @@ export const SessionReader = ({
   doneMessage,
   doneNext,
   doneStreak,
+  daily = false,
   load,
   onOpenFocus,
   onStartAudio,
@@ -136,6 +141,13 @@ export const SessionReader = ({
   // Leaving the tab, or another session here, ends the undo.
   const front = useIsFocused();
   if (wasReady && !front && status === SESSION_STATUS.DONE) setWasReady(false);
+  const finishedHere = wasReady && status === SESSION_STATUS.DONE;
+  const { page, folded, undo } = useSessionDonePage({
+    session,
+    finishedHere: finishedHere && front && trying === undefined,
+    daily,
+    path: BACK_DESTINATION.ATHKAR.href,
+  });
   const [named, setNamed] = useState(title);
   if (title !== named) {
     setNamed(title);
@@ -179,15 +191,16 @@ export const SessionReader = ({
     if (status === SESSION_STATUS.DONE && trying) return <LookPreview look={trying} />;
     if (status === SESSION_STATUS.DONE) {
       return (
-        <ReaderColumn>
+        <ReaderColumn flex={page ? 1 : undefined}>
           <SessionDone
             message={doneMessage}
-            announce={wasReady}
+            announce={wasReady && !folded}
             front={front}
             onSeeAll={openList}
-            onUndo={wasReady ? session.undoLast : null}
+            onUndo={wasReady ? undo : null}
             next={doneNext}
             streak={doneStreak}
+            page={page}
           />
         </ReaderColumn>
       );
