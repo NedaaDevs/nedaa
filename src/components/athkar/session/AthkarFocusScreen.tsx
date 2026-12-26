@@ -11,6 +11,7 @@ import { FOCUS_COLUMN } from "@/components/athkar/session/FocusStage";
 import { SessionDone } from "@/components/athkar/session/SessionDone";
 import { SessionListSheet } from "@/components/athkar/session/SessionListSheet";
 import { Box } from "@/components/ui/box";
+import { OffFold } from "@/components/ui/off-fold";
 import { TopChrome } from "@/components/ui/top-chrome";
 import { ClaimSkyBodies } from "@/components/ui/sky-background/bodies";
 import { StatePanel } from "@/components/ui/state-panel";
@@ -51,12 +52,14 @@ export const ATHKAR_FOCUS_SCREEN_PART = {
 
 /** A state with no dhikr to touch: its content under the close control. */
 const Plain = ({ close, children }: { close: ReactNode; children: ReactNode }) => (
-  <Box flex={1} paddingHorizontal="$3.5" {...FOCUS_COLUMN}>
-    <TopChrome justifyContent="flex-end">{close}</TopChrome>
-    <Box flex={1} justifyContent="center">
-      {children}
+  <OffFold>
+    <Box flex={1} paddingHorizontal="$3.5" {...FOCUS_COLUMN}>
+      <TopChrome justifyContent="flex-end">{close}</TopChrome>
+      <Box flex={1} justifyContent="center">
+        {children}
+      </Box>
     </Box>
-  </Box>
+  </OffFold>
 );
 
 type StageProps = {

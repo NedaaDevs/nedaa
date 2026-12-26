@@ -11,9 +11,11 @@ import {
 } from "lucide-react-native";
 
 import { PlaybackMark } from "@/components/audio/PlaybackMark";
+import { BesidePane } from "@/components/ui/beside-pane";
 import { Divider } from "@/components/ui/divider";
 import { Grid } from "@/components/ui/grid";
 import { ListRow } from "@/components/ui/list-row";
+import { NARROW, PanePair } from "@/components/ui/pane-pair";
 import { ScreenContent } from "@/components/ui/screen-content";
 import { ScreenHeader } from "@/components/ui/screen-header";
 import { Section } from "@/components/ui/section";
@@ -23,7 +25,7 @@ import { VStack } from "@/components/ui/vstack";
 import KaabaIcon from "@/components/umrah/icons/KaabaIcon";
 import { UmrahContinue } from "@/components/umrah/UmrahContinue";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
-import { toolsColumns } from "@/constants/ToolsGrid";
+import { PANES } from "@/constants/Panes";
 import { useAlarmStatus } from "@/hooks/useAlarmStatus";
 import { useAlarmSupported } from "@/hooks/useAlarmSupported";
 import { useHaptic } from "@/hooks/useHaptic";
@@ -31,7 +33,7 @@ import { useListenSummary } from "@/hooks/useListenSummary";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { usePlace } from "@/hooks/usePlace";
 import { useTabBarInset } from "@/hooks/useTabBarInset";
-import { useDeviceClass } from "@/hooks/useDeviceClass";
+import { usePaneLayout } from "@/hooks/usePaneLayout";
 
 type ToolItem = {
   id: string;
@@ -69,6 +71,8 @@ const TOOLS: readonly ToolItem[] = [
   },
 ];
 
+/** An even count, so no tile lies where a display folds. */
+const TILE_COLUMNS = 2;
 const TILE_GAP = "$2";
 
 export default function ToolsScreen() {
@@ -78,7 +82,7 @@ export default function ToolsScreen() {
   const alarmSupported = useAlarmSupported();
   const insets = useSafeAreaInsets();
   const tabBarInset = useTabBarInset();
-  const device = useDeviceClass();
+  const paired = usePaneLayout().panes === PANES.TWO;
 
   const place = usePlace().name;
   const alarmStatus = useAlarmStatus();
@@ -91,75 +95,87 @@ export default function ToolsScreen() {
     router.push(route);
   };
 
+  const rows = (
+    <>
+      {/* Rows, because they carry live state a tile can't show. */}
+      <Section title={t("tools.sections.remindersAudio")}>
+        <VStack gap="$2">
+          {alarmSupported && (
+            <ListRow
+              icon={AlarmClock}
+              title={t("tools.alarm.title")}
+              status={alarmStatus}
+              hint={opens(t("tools.alarm.title"))}
+              onPress={() => open(BACK_DESTINATION.SETTINGS_ALARM.href)}
+            />
+          )}
+          <ListRow
+            icon={Headphones}
+            title={t("tools.quranListen.title")}
+            status={listen.status}
+            spokenStatus={listen.spokenStatus}
+            statusMark={listen.playing === null ? null : <PlaybackMark playing={listen.playing} />}
+            hint={opens(t("tools.quranListen.title"))}
+            onPress={() => open(BACK_DESTINATION.QURAN_LISTEN.href)}
+          />
+        </VStack>
+      </Section>
+
+      {/* Set apart by a rule: the way into everything the app can be set to. */}
+      <VStack gap="$4">
+        <Divider />
+        <ListRow
+          icon={Settings}
+          title={t("settings.title")}
+          status={t("tools.settings.status")}
+          hint={opens(t("settings.title"))}
+          onPress={() => open(BACK_DESTINATION.SETTINGS.href)}
+        />
+      </VStack>
+    </>
+  );
+
   return (
     // The sky runs under both bars; the content scrolls clear of the tab bar.
     <ScreenSky>
-      <SkyScrollView
-        contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top, paddingBottom: tabBarInset }}>
-        <SkyOccluder column>
-          <ScreenHeader title={t("tools.title")} subtitle={place} />
-        </SkyOccluder>
+      <PanePair
+        narrow={NARROW.START}
+        start={
+          <SkyScrollView
+            contentContainerStyle={{
+              flexGrow: 1,
+              paddingTop: insets.top,
+              paddingBottom: tabBarInset,
+            }}>
+            <SkyOccluder column>
+              <ScreenHeader title={t("tools.title")} subtitle={place} />
+            </SkyOccluder>
 
-        <SkyOccluder column>
-          <ScreenContent paddingTop="$2" paddingBottom="$5" gap="$section">
-            <UmrahContinue />
+            <SkyOccluder column>
+              <ScreenContent paddingTop="$2" paddingBottom="$5" gap="$section">
+                <UmrahContinue />
 
-            <Section title={t("tools.sections.utilities")}>
-              {/* Two columns on a phone, one row on a wide window: the device class decides. */}
-              <Grid columns={toolsColumns(device)} gap={TILE_GAP}>
-                {TOOLS.map((tool) => (
-                  <Grid.Item key={tool.id}>
-                    <Tile
-                      icon={tool.icon}
-                      label={t(tool.titleKey)}
-                      hint={opens(t(tool.titleKey))}
-                      onPress={() => open(tool.route)}
-                    />
-                  </Grid.Item>
-                ))}
-              </Grid>
-            </Section>
-
-            {/* Rows, because they carry live state a tile can't show. */}
-            <Section title={t("tools.sections.remindersAudio")}>
-              <VStack gap="$2">
-                {alarmSupported && (
-                  <ListRow
-                    icon={AlarmClock}
-                    title={t("tools.alarm.title")}
-                    status={alarmStatus}
-                    hint={opens(t("tools.alarm.title"))}
-                    onPress={() => open(BACK_DESTINATION.SETTINGS_ALARM.href)}
-                  />
-                )}
-                <ListRow
-                  icon={Headphones}
-                  title={t("tools.quranListen.title")}
-                  status={listen.status}
-                  spokenStatus={listen.spokenStatus}
-                  statusMark={
-                    listen.playing === null ? null : <PlaybackMark playing={listen.playing} />
-                  }
-                  hint={opens(t("tools.quranListen.title"))}
-                  onPress={() => open(BACK_DESTINATION.QURAN_LISTEN.href)}
-                />
-              </VStack>
-            </Section>
-
-            {/* Set apart by a rule: the way into everything the app can be set to. */}
-            <VStack gap="$4">
-              <Divider />
-              <ListRow
-                icon={Settings}
-                title={t("settings.title")}
-                status={t("tools.settings.status")}
-                hint={opens(t("settings.title"))}
-                onPress={() => open(BACK_DESTINATION.SETTINGS.href)}
-              />
-            </VStack>
-          </ScreenContent>
-        </SkyOccluder>
-      </SkyScrollView>
+                <Section title={t("tools.sections.utilities")}>
+                  <Grid columns={TILE_COLUMNS} gap={TILE_GAP}>
+                    {TOOLS.map((tool) => (
+                      <Grid.Item key={tool.id}>
+                        <Tile
+                          icon={tool.icon}
+                          label={t(tool.titleKey)}
+                          hint={opens(t(tool.titleKey))}
+                          onPress={() => open(tool.route)}
+                        />
+                      </Grid.Item>
+                    ))}
+                  </Grid>
+                </Section>
+                {paired ? null : rows}
+              </ScreenContent>
+            </SkyOccluder>
+          </SkyScrollView>
+        }
+        end={paired ? <BesidePane bottom={tabBarInset}>{rows}</BesidePane> : null}
+      />
     </ScreenSky>
   );
 }

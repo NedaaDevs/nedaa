@@ -1,18 +1,21 @@
-import { useState, type ReactNode } from "react";
-import { Text, TextInput, View } from "react-native";
+import { useState, type ReactElement, type ReactNode } from "react";
+import { StyleSheet, Text, TextInput, View } from "react-native";
 import { act, fireEvent, screen, userEvent } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { NARROW, PANE_PART, PanePair, type Narrow } from "@/components/ui/pane-pair";
+import { STICKY_ACTION_PART, StickyActionBar } from "@/components/ui/sticky-action-bar";
 import { FOLD_AXIS, FOLD_STATE } from "@/constants/Fold";
 import { PANES } from "@/constants/Panes";
+import { STICKY_ACTION_STATE } from "@/constants/StickyActionBar";
+import { SideTabsRoomContext } from "@/contexts/SideTabsRoomContext";
 import { AppDirection, TextSize } from "@/enums/app";
 import type { Fold } from "@/hooks/useFold";
 import { usePaneLayout, usePaneWidth } from "@/hooks/usePaneLayout";
 import { usePreferencesStore } from "@/stores/preferences";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { PHONE, WINDOWS, WINDOW_ROWS, setWindow } from "@/test-helpers/window";
-import { YOGA_ERRATA, layOutHost, type Span } from "@/test-helpers/yogaPlacement";
+import { YOGA_ERRATA, layOutHost, layOutSpans, type Span } from "@/test-helpers/yogaPlacement";
 import { paneLayout, type PaneLayout } from "@/utils/paneLayout";
 import { sidePadding } from "@/utils/safeArea";
 
@@ -234,6 +237,39 @@ describe("a change of panes keeps what is on the open side", () => {
   });
 });
 
+describe("the one pane after a fold", () => {
+  afterEach(() => setWindow(PHONE));
+
+  const ROWS = DIRECTIONS.flatMap((direction) =>
+    [NARROW.START, NARROW.END].map((narrow) => ({ direction, narrow }))
+  );
+
+  // React Native's Yoga keeps a view's flex basis when its style changes, so the
+  // pane's open width stands as its basis once the phone is closed.
+  it.each(ROWS)("shrinks from its open width, $narrow, $direction", async (row) => {
+    const { direction, narrow } = row;
+    await setWindow(WINDOWS.duoOuter);
+    await renderInFrame(
+      <PanePair start={<Box id={START_BOX} />} end={<Box id={END_BOX} />} narrow={narrow} />,
+      WINDOWS.duoOuter,
+      INSETS[0],
+      direction
+    );
+    const id = narrow === NARROW.END ? PANE_PART.END : PANE_PART.START;
+    const pane = StyleSheet.flatten(screen.getByTestId(id).props.style);
+    const room = WINDOWS.duoOuter.width;
+
+    const [, after] = await layOutSpans(
+      {
+        style: { flexDirection: "row", width: room },
+        children: [{ style: { ...pane, flexBasis: room + 44 } }],
+      },
+      direction
+    );
+    expect(after).toEqual({ left: 0, width: room });
+  });
+});
+
 describe("what a pane's content reads", () => {
   afterEach(async () => {
     await setWindow(PHONE);
@@ -373,13 +409,156 @@ describe("the pair on a fold", () => {
       // Nothing is drawn on the fold.
       expect(left.left + left.width).toBe(FOLD_LEFT);
       expect(right.left).toBe(FOLD_LEFT + FOLD_SIZE);
-      // Each pane fills its side of the frame.
-      expect(left.left).toBe(insets.left);
-      expect(right.left + right.width).toBe(TURNED_DUO.width - insets.right);
+      // Both are as wide as the narrower side of the frame.
+      const sides = [
+        FOLD_LEFT - insets.left,
+        TURNED_DUO.width - insets.right - FOLD_LEFT - FOLD_SIZE,
+      ];
+      expect([left.width, right.width]).toEqual([Math.min(...sides), Math.min(...sides)]);
       expect({ start: readOf(START_READER), end: readOf(END_READER) }).toEqual({
         start: `${PANES.ONE} ${start.width}`,
         end: `${PANES.ONE} ${end.width}`,
       });
+    }
+  );
+
+  const barIn = (id: string) => (
+    <View testID={id} style={{ flex: 1 }}>
+      <StickyActionBar
+        state={STICKY_ACTION_STATE.READY}
+        label={id}
+        busyStatus=""
+        onPress={jest.fn()}
+      />
+    </View>
+  );
+
+  /** Where each foot bar's ground and content lie, from the window's left. */
+  const barSpans = async (direction: AppDirection) => {
+    const { span } = await layOutHost(screen.getByTestId(FRAME), {
+      width: TURNED_DUO.width,
+      direction,
+      errata: YOGA_ERRATA.REACT_NATIVE,
+    });
+    const of = (part: string) =>
+      screen
+        .getAllByTestId(part)
+        .map((view) => span(view))
+        .sort((a, b) => a.left - b.left);
+    return { grounds: of(STICKY_ACTION_PART.ROOT), contents: of(STICKY_ACTION_PART.CONTENT) };
+  };
+
+  // The room is what a sky publishes, or null where the frame pads the sides itself.
+  const GROUNDS = ROWS.flatMap((row) => [
+    { ...row, sky: true },
+    { ...row, sky: false },
+  ]);
+
+  it.each(GROUNDS)(
+    "runs a bar's ground across the outer margin, $direction, insets $insets.left|$insets.right, sky $sky",
+    async ({ direction, insets, sky }) => {
+      mockFold.current = frameFold(insets, direction);
+      await setWindow(TURNED_DUO);
+      await renderInFrame(
+        <SideTabsRoomContext
+          value={sky ? sidePadding(insets, direction === AppDirection.RTL) : null}>
+          <PanePair start={barIn(START_BOX)} end={barIn(END_BOX)} narrow={NARROW.END} />
+        </SideTabsRoomContext>,
+        TURNED_DUO,
+        insets,
+        direction
+      );
+
+      const { start, end } = await spansOf(TURNED_DUO, direction);
+      if (!start || !end) throw new Error("two panes expected");
+      const panes = [start, end].sort((a, b) => a.left - b.left);
+      const { grounds, contents } = await barSpans(direction);
+      const [from, to] = sky
+        ? [0, TURNED_DUO.width]
+        : [insets.left, TURNED_DUO.width - insets.right];
+      expect(grounds).toEqual([
+        { left: from, width: FOLD_LEFT - from },
+        { left: FOLD_LEFT + FOLD_SIZE, width: to - FOLD_LEFT - FOLD_SIZE },
+      ]);
+      contents.forEach((content, at) => {
+        expect(content.left).toBeGreaterThanOrEqual(panes[at].left);
+        expect(content.left + content.width).toBeLessThanOrEqual(panes[at].left + panes[at].width);
+      });
+    }
+  );
+
+  it("keeps the panes equal where the end may take unused width", async () => {
+    const insets = { left: 0, right: SIDE_INSET };
+    for (const direction of DIRECTIONS) {
+      mockFold.current = frameFold(insets, direction);
+      await setWindow(TURNED_DUO);
+      const view = await renderInFrame(
+        <PanePair
+          start={<Box id={START_BOX} />}
+          end={<Box id={END_BOX} />}
+          narrow={NARROW.END}
+          expandEnd
+        />,
+        TURNED_DUO,
+        insets,
+        direction
+      );
+      const { start, end } = await spansOf(TURNED_DUO, direction);
+      expect(start?.width).toBe(end?.width);
+      await view.unmount();
+    }
+  });
+
+  it.each(ROWS)(
+    "keeps a start with no end on its side, $direction, insets $insets.left|$insets.right",
+    async ({ direction, insets }) => {
+      mockFold.current = frameFold(insets, direction);
+      await setWindow(TURNED_DUO);
+      const pair = (end: ReactElement | null) => (
+        <PanePair start={<Reader id={START_READER} />} end={end} narrow={NARROW.END} />
+      );
+      const alone = await renderInFrame(pair(null), TURNED_DUO, insets, direction);
+      const { start } = await spansOf(TURNED_DUO, direction);
+      expect(readOf(START_READER)).toBe(`${PANES.ONE} ${start?.width}`);
+      await alone.unmount();
+
+      await renderInFrame(pair(<Box id={END_BOX} />), TURNED_DUO, insets, direction);
+      expect((await spansOf(TURNED_DUO, direction)).start).toEqual(start);
+    }
+  );
+
+  // A fold this far off the middle leaves one side too narrow for a page.
+  it.each(
+    DIRECTIONS.flatMap((direction) =>
+      [200, 700].flatMap((x) => Object.values(NARROW).map((narrow) => ({ direction, x, narrow })))
+    )
+  )(
+    "keeps the one pane off a fold at $x, $direction, $narrow",
+    async ({ direction, x, narrow }) => {
+      const { width } = TURNED_DUO;
+      const start = direction === AppDirection.LTR ? x : width - x - FOLD_SIZE;
+      mockFold.current = {
+        state: FOLD_STATE.FLAT,
+        band: { axis: FOLD_AXIS.VERTICAL, start, size: FOLD_SIZE },
+      };
+      await setWindow(TURNED_DUO);
+      await renderInFrame(
+        <PanePair
+          start={<Reader id={START_READER} />}
+          end={<Reader id={END_READER} />}
+          narrow={narrow}
+        />,
+        TURNED_DUO,
+        INSETS[0],
+        direction
+      );
+
+      const side =
+        x === 200 ? { left: x + FOLD_SIZE, width: width - x - FOLD_SIZE } : { left: 0, width: x };
+      const spans = await spansOf(TURNED_DUO, direction);
+      const shown = Object.values(spans).filter((span) => span !== null);
+      expect(shown.length).toBe(narrow === NARROW.STACKED ? 2 : 1);
+      shown.forEach((span) => expect(span).toEqual(side));
     }
   );
 

@@ -51,7 +51,8 @@ it.each(ROWS)(
 
     const { width } = TURNED_DUO;
     const frame = width - insets.left - insets.right;
-    expect(layout.lead + layout.start + layout.gap + layout.end).toBe(frame);
+    expect(layout.start).toBe(layout.end);
+    expect(layout.lead + layout.start + layout.gap + layout.end).toBeLessThanOrEqual(frame);
     const gapLeft = isRTL
       ? width - insets.right - layout.lead - layout.start - layout.gap
       : insets.left + layout.lead + layout.start;

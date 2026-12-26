@@ -1,4 +1,4 @@
-import { within } from "@testing-library/react-native";
+import { act, within } from "@testing-library/react-native";
 import { View } from "react-native";
 
 import QuranHighlightsScreen from "@/app/quran-highlights";
@@ -13,13 +13,19 @@ import { EXPANDED_WIDTH } from "@/components/ui/expanded";
 import { HIGHLIGHT_COLOR_ORDER, QURAN_LIBRARY_TAB } from "@/constants/Quran";
 import { AppDirection } from "@/enums/app";
 import { useQuranStore } from "@/stores/quran";
+import { controlProblems } from "@/test-helpers/controls";
+import { reportRegions, resetRegions } from "@/test-helpers/reservedRegionsMock";
 import { styleOf } from "@/test-helpers/text";
 import { ThemeProvider } from "@/test-helpers/theme";
+import { DUO_FOLD, FoldingTheme, TURNED_DUO } from "@/test-helpers/wideWindows";
 import { PHONE, WINDOW_ROWS, cappedSpan, setWindow } from "@/test-helpers/window";
 import { YOGA_ERRATA, layOutHost } from "@/test-helpers/yogaPlacement";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 
+jest.mock("react-native-reserved-regions", () =>
+  jest.requireActual("@/test-helpers/reservedRegionsMock")
+);
 jest.mock("@/app/quran-browse", () => {
   const { Text: MockText } = jest.requireActual("react-native");
   return { BrowseIndex: () => <MockText>browse-index</MockText> };
@@ -122,6 +128,35 @@ describe("QuranLibraryScreen", () => {
       );
     }
   );
+
+  it.each(wideLibraryWindows)(
+    "gives the list the room its sections do not need on $window.name $window.orientation, RTL $isRTL",
+    async ({ window, isRTL }) => {
+      await setWindow(window);
+      await renderLibrary(isRTL);
+      const { span } = await layOut(window.width, isRTL);
+      const sections = span(screen.getByTestId(PANE_PART.START)).width;
+      const list = span(screen.getByTestId(PANE_PART.END)).width;
+
+      expect(sections).toBe(200);
+      expect(list).toBe(Math.min(window.width - 216, EXPANDED_WIDTH.COLUMN));
+    }
+  );
+
+  it("parts the sections and the list at a fold", async () => {
+    await setWindow(TURNED_DUO);
+    await renderRouter(
+      { [ROUTE]: QuranLibraryScreen },
+      { initialUrl: `/${ROUTE}`, wrapper: FoldingTheme }
+    );
+    await reportRegions([DUO_FOLD]);
+
+    expect(styleOf(screen.getByTestId(PANE_PART.START))?.width).toBe(455.5);
+    expect(styleOf(screen.getByTestId(PANE_PART.PAIR))?.gap).toBe(40);
+    expect(styleOf(screen.getByTestId(PANE_PART.END))?.width).toBe(455.5);
+    expect(controlProblems()).toEqual([]);
+    await act(async () => resetRegions());
+  });
 
   it("reads back before the tabs, each tab at least 44 high", async () => {
     await renderLibrary();

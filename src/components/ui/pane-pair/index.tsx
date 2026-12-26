@@ -1,9 +1,11 @@
-import type { ReactElement, ReactNode } from "react";
+import { use, type ReactElement, type ReactNode } from "react";
 import { StyleSheet, View, type LayoutChangeEvent, type ViewStyle } from "react-native";
 
 import { PANES } from "@/constants/Panes";
 import { PanePairedContext, PaneWidthContext } from "@/contexts/PaneWidthContext";
+import { SideTabsRoomContext, type SideTabsRoom } from "@/contexts/SideTabsRoomContext";
 import { usePanes } from "@/hooks/usePaneLayout";
+import type { PaneLayout } from "@/utils/paneLayout";
 
 /** What shows where only one pane fits. */
 export const NARROW = { START: "start", END: "end", STACKED: "stacked" } as const;
@@ -32,17 +34,40 @@ type PaneProps = {
   width: number;
   style?: ViewStyle;
   testID: typeof PANE_PART.START | typeof PANE_PART.END;
+  /** The side that meets the other pane, where two show. */
+  inner?: "paddingStart" | "paddingEnd";
+  /** The frame's room outside the panes on a fold. */
+  margin?: SideTabsRoom;
   children: ReactNode;
 };
 
+/** The room outside a pane that its bars' grounds run across. */
+const roomBeside = (
+  room: SideTabsRoom | null,
+  { inner, margin }: Pick<PaneProps, "inner" | "margin">
+): SideTabsRoom | null => {
+  if (!room && !margin) return null;
+  const sides = {
+    paddingStart: (room?.paddingStart ?? 0) + (margin?.paddingStart ?? 0),
+    paddingEnd: (room?.paddingEnd ?? 0) + (margin?.paddingEnd ?? 0),
+  };
+  // No window side lies between two panes.
+  return inner ? { ...sides, [inner]: 0 } : sides;
+};
+
 // A native view of its own keeps a pane's content together for screen readers.
-const Pane = ({ width, style, testID, children }: PaneProps) => (
-  <PaneWidthContext value={width}>
-    <View testID={testID} collapsable={false} style={style}>
-      {children}
-    </View>
-  </PaneWidthContext>
-);
+const Pane = ({ width, style, testID, inner, margin, children }: PaneProps) => {
+  const room = roomBeside(use(SideTabsRoomContext), { inner, margin });
+  return (
+    <PaneWidthContext value={width}>
+      <SideTabsRoomContext value={room}>
+        <View testID={testID} collapsable={false} style={style}>
+          {children}
+        </View>
+      </SideTabsRoomContext>
+    </PaneWidthContext>
+  );
+};
 
 /** Warns in development when the pair is not as wide as the frame it measured. */
 const checkSpan = (room: number) =>
@@ -53,6 +78,12 @@ const checkSpan = (room: number) =>
         }
       }
     : undefined;
+
+/** Where a pane alone stands in the frame. */
+const loneSide = (layout: PaneLayout, room: number): { lead: number; width: number } => {
+  if (layout.panes === PANES.ONE) return layout;
+  return layout.onFold ? { lead: layout.lead, width: layout.start } : { lead: 0, width: room };
+};
 
 /**
  * Two panes where both fit; elsewhere `narrow` says what shows. The pair must
@@ -65,24 +96,34 @@ export const PanePair = ({ start, end, narrow, expandEnd }: Props) => {
   // Both branches wrap in the same provider and key their panes by side, so a
   // change of panes keeps state.
   if (layout.panes === PANES.TWO && end !== null) {
-    const endWidth = expandEnd ? room - layout.start - layout.gap : layout.end;
-    const lead = expandEnd ? 0 : layout.lead;
+    const { onFold, start: startWidth, gap } = layout;
+    const expands = expandEnd && !onFold;
+    const lead = expands ? 0 : layout.lead;
+    const endWidth = expands ? room - startWidth - gap : layout.end;
+    const margin = onFold && {
+      paddingStart: lead,
+      paddingEnd: room - lead - startWidth - gap - endWidth,
+    };
     return (
       <PanePairedContext value>
         <View
           testID={PANE_PART.PAIR}
           onLayout={onLayout}
-          style={[styles.row, { paddingStart: lead, gap: layout.gap }]}>
+          style={[styles.row, { paddingStart: lead, gap }]}>
           <Pane
             key={PANE_PART.START}
             testID={PANE_PART.START}
-            width={layout.start}
-            style={{ width: layout.start }}>
+            inner="paddingEnd"
+            margin={margin}
+            width={startWidth}
+            style={{ width: startWidth }}>
             {start}
           </Pane>
           <Pane
             key={PANE_PART.END}
             testID={PANE_PART.END}
+            inner="paddingStart"
+            margin={margin}
             width={endWidth}
             style={{ width: endWidth }}>
             {end}
@@ -97,16 +138,32 @@ export const PanePair = ({ start, end, narrow, expandEnd }: Props) => {
   const showsStart = end === null || narrow !== NARROW.END;
   const showsEnd = end !== null && narrow !== NARROW.START;
   const fill = stacked ? undefined : styles.fill;
+  // Beside a fold, one pane keeps to one side: the start's where two would fit.
+  const { lead, width } = loneSide(layout, room);
+  const margin = width < room ? { paddingStart: lead, paddingEnd: room - lead - width } : undefined;
   return (
     <PanePairedContext value={false}>
-      <View testID={PANE_PART.PAIR} onLayout={onLayout} style={stacked ? undefined : styles.row}>
+      <View
+        testID={PANE_PART.PAIR}
+        onLayout={onLayout}
+        style={[stacked ? undefined : styles.row, margin]}>
         {showsStart ? (
-          <Pane key={PANE_PART.START} testID={PANE_PART.START} width={room} style={fill}>
+          <Pane
+            key={PANE_PART.START}
+            testID={PANE_PART.START}
+            margin={margin}
+            width={width}
+            style={fill}>
             {start}
           </Pane>
         ) : null}
         {showsEnd ? (
-          <Pane key={PANE_PART.END} testID={PANE_PART.END} width={room} style={fill}>
+          <Pane
+            key={PANE_PART.END}
+            testID={PANE_PART.END}
+            margin={margin}
+            width={width}
+            style={fill}>
             {end}
           </Pane>
         ) : null}
@@ -117,5 +174,7 @@ export const PanePair = ({ start, end, narrow, expandEnd }: Props) => {
 
 const styles = StyleSheet.create({
   row: { flex: 1, flexDirection: "row" },
-  fill: { flex: 1 },
+  // Yoga reuses the pane's last flex basis, its open width, when a fold changes
+  // its style. Shrinking brings the pane back to the pair's width.
+  fill: { flex: 1, flexShrink: 1 },
 });

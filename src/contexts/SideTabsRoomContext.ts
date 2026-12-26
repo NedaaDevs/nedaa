@@ -2,5 +2,5 @@ import { createContext } from "react";
 
 export type SideTabsRoom = { paddingStart: number; paddingEnd: number };
 
-/** The sides a sky screen's content keeps clear: the insets and any side tabs. Null once padded. */
+/** Side room a sky's content stands clear of and a bar's ground runs across. */
 export const SideTabsRoomContext = createContext<SideTabsRoom | null>(null);
