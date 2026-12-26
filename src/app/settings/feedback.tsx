@@ -62,6 +62,7 @@ import { FEEDBACK_SEND_SOURCE } from "@/constants/logEvents/feedback";
 import { STATE_PANEL_KIND, STATE_PANEL_VARIANT } from "@/constants/StatePanel";
 import { STICKY_ACTION_STATE } from "@/constants/StickyActionBar";
 import { useRTL } from "@/contexts/RTLContext";
+import { BelowFixedBar } from "@/contexts/UnderStatusBarContext";
 import { PlatformType } from "@/enums/app";
 import { useIsOffline } from "@/hooks/useIsOffline";
 import { useKeyboardShown } from "@/hooks/useKeyboardShown";
@@ -323,273 +324,279 @@ const FeedbackScreen = () => {
               }
             />
           </SkyOccluder>
-          <SkyScrollView
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={receipt ? styles.center : undefined}>
-            <SkyOccluder column>
-              <ScreenContent paddingVertical="$section" gap="$section">
-                {receipt ? (
-                  <VStack alignItems="center" gap="$stack">
-                    <StatePanel
-                      kind={STATE_PANEL_KIND.SUCCESS}
-                      variant={STATE_PANEL_VARIANT.FLAT}
-                      title={t("feedback.success.title")}
-                      body={t(FEEDBACK_KIND_COPY[receipt.kind].success)}
-                    />
-                    {receipt.contact ? (
-                      <Text size="sm" color="$muted" textAlign="center">
-                        {t("feedback.success.reply", { contact: receipt.contact })}
-                      </Text>
-                    ) : null}
-                    <Text size="xs" color="$muted" selectable>
-                      {t("feedback.success.reference", { id: receipt.id })}
-                    </Text>
-                  </VStack>
-                ) : showForm && kind && copy ? (
-                  <>
-                    <ListGroup>
-                      <HStack
-                        minHeight="$target"
-                        alignItems="center"
-                        gap="$3"
-                        paddingHorizontal="$3">
-                        <IconTile icon={KIND_ICON[kind]} />
-                        <Text size="md" bold flex={1}>
-                          {t(copy.title)}
-                        </Text>
-                        <Button
-                          intent="link"
-                          tone="accent"
-                          minWidth="$target"
-                          onPress={() => setChoosing(true)}
-                          disabled={submitting}
-                          accessibilityRole="button"
-                          accessibilityLabel={t("feedback.kind.change")}
-                          accessibilityState={{ disabled: submitting }}>
-                          <Button.Text>{t("feedback.kind.change")}</Button.Text>
-                        </Button>
-                      </HStack>
-                    </ListGroup>
-
-                    <VStack gap="$2">
-                      <Text size="sm" bold>
-                        {t("feedback.messageLabel")}
-                      </Text>
-                      <Input
-                        ref={input}
-                        value={message}
-                        multiline
-                        disabled={submitting}
-                        onChangeText={(value) => {
-                          updateDraft({ message: value });
-                          if (value.trim()) setNeedsText(false);
-                          markEdited();
-                        }}
-                        placeholder={t(copy.placeholder)}
-                        minHeight={120}
-                        paddingTop="$3"
-                        textAlignVertical="top"
-                        maxLength={4000}
-                        invalid={needsText}
-                        accessibilityLabel={t("feedback.messageLabel")}
+          <BelowFixedBar>
+            <SkyScrollView
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={receipt ? styles.center : undefined}>
+              <SkyOccluder column>
+                <ScreenContent paddingVertical="$section" gap="$section">
+                  {receipt ? (
+                    <VStack alignItems="center" gap="$stack">
+                      <StatePanel
+                        kind={STATE_PANEL_KIND.SUCCESS}
+                        variant={STATE_PANEL_VARIANT.FLAT}
+                        title={t("feedback.success.title")}
+                        body={t(FEEDBACK_KIND_COPY[receipt.kind].success)}
                       />
-                      {needsText ? <ErrorLine message={t("feedback.needsText")} announce /> : null}
-                      {copy.example ? (
-                        <Text size="xs" color="$muted">
-                          {t(copy.example)}
+                      {receipt.contact ? (
+                        <Text size="sm" color="$muted" textAlign="center">
+                          {t("feedback.success.reply", { contact: receipt.contact })}
                         </Text>
                       ) : null}
-                      {image ? (
-                        <HStack gap="$3" alignItems="center">
-                          <Box
-                            width="$target"
-                            height="$target"
-                            borderRadius="$control"
-                            overflow="hidden">
-                            <Image
-                              testID={FEEDBACK_SCREENSHOT_ID}
-                              source={image.body}
-                              style={styles.thumbnail}
-                              accessible={false}
-                              onError={() => {
-                                if (useFeedbackDraftStore.getState().draft.image === image)
-                                  dropImage();
-                              }}
-                            />
-                          </Box>
-                          <Text size="sm" color="$muted" flex={1}>
-                            {formatFileSizeLocale(image.bytes, t)}
+                      <Text size="xs" color="$muted" selectable>
+                        {t("feedback.success.reference", { id: receipt.id })}
+                      </Text>
+                    </VStack>
+                  ) : showForm && kind && copy ? (
+                    <>
+                      <ListGroup>
+                        <HStack
+                          minHeight="$target"
+                          alignItems="center"
+                          gap="$3"
+                          paddingHorizontal="$3">
+                          <IconTile icon={KIND_ICON[kind]} />
+                          <Text size="md" bold flex={1}>
+                            {t(copy.title)}
                           </Text>
                           <Button
                             intent="link"
-                            minHeight="$target"
+                            tone="accent"
                             minWidth="$target"
+                            onPress={() => setChoosing(true)}
                             disabled={submitting}
-                            onPress={() => {
-                              setImage();
-                              markEdited();
-                            }}
                             accessibilityRole="button"
-                            accessibilityLabel={t("a11y.feedback.removeImage")}
+                            accessibilityLabel={t("feedback.kind.change")}
                             accessibilityState={{ disabled: submitting }}>
-                            <Button.Icon as={X} />
-                            <Button.Text>{t("feedback.image.remove")}</Button.Text>
+                            <Button.Text>{t("feedback.kind.change")}</Button.Text>
                           </Button>
                         </HStack>
-                      ) : (
-                        <Button
-                          intent="link"
-                          alignSelf="flex-start"
-                          minHeight="$target"
-                          disabled={submitting || picking}
-                          onPress={addImage}
-                          accessibilityRole="button"
-                          accessibilityLabel={t("feedback.image.add")}
-                          accessibilityState={{ disabled: submitting || picking }}>
-                          <Button.Icon as={ImagePlus} />
-                          <Button.Text>{t("feedback.image.add")}</Button.Text>
-                        </Button>
-                      )}
-                      {imagePickError ? (
-                        <ErrorLine message={t(IMAGE_PICK_ERROR_KEY[imagePickError])} announce />
-                      ) : null}
-                      {imageDropCount > 0 ? (
-                        <ErrorLine
-                          key={imageDropCount}
-                          message={t("feedback.imageDropped")}
-                          announce
-                        />
-                      ) : null}
-                    </VStack>
+                      </ListGroup>
 
-                    {bug ? (
-                      <ListGroup>
-                        <Select
-                          groupedRow
-                          accessibilityLabel={t("feedback.area.question")}
-                          selectedValue={area ?? FEEDBACK_AREA_UNSET}
-                          items={[
-                            { value: FEEDBACK_AREA_UNSET, label: t("common.optional") },
-                            ...Object.values(FEEDBACK_AREA).map((value) => ({
-                              value,
-                              label: t(FEEDBACK_AREA_KEY[value]),
-                            })),
-                          ]}
+                      <VStack gap="$2">
+                        <Text size="sm" bold>
+                          {t("feedback.messageLabel")}
+                        </Text>
+                        <Input
+                          ref={input}
+                          value={message}
+                          multiline
                           disabled={submitting}
-                          onValueChange={(value) => {
-                            selectArea(parseFeedbackArea(value));
+                          onChangeText={(value) => {
+                            updateDraft({ message: value });
+                            if (value.trim()) setNeedsText(false);
                             markEdited();
                           }}
+                          placeholder={t(copy.placeholder)}
+                          minHeight={120}
+                          paddingTop="$3"
+                          textAlignVertical="top"
+                          maxLength={4000}
+                          invalid={needsText}
+                          accessibilityLabel={t("feedback.messageLabel")}
                         />
-                        {aboutAlarms ? (
-                          <VStack padding="$3">
-                            <ChoiceChips
-                              labelKey="feedback.alarmIssue.label"
-                              items={ISSUE_CATEGORIES}
-                              itemKeys={ALARM_ISSUE_LABEL_KEY}
-                              hintKey="a11y.feedback.clearIssueHint"
-                              value={alarmIssue}
+                        {needsText ? (
+                          <ErrorLine message={t("feedback.needsText")} announce />
+                        ) : null}
+                        {copy.example ? (
+                          <Text size="xs" color="$muted">
+                            {t(copy.example)}
+                          </Text>
+                        ) : null}
+                        {image ? (
+                          <HStack gap="$3" alignItems="center">
+                            <Box
+                              width="$target"
+                              height="$target"
+                              borderRadius="$control"
+                              overflow="hidden">
+                              <Image
+                                testID={FEEDBACK_SCREENSHOT_ID}
+                                source={image.body}
+                                style={styles.thumbnail}
+                                accessible={false}
+                                onError={() => {
+                                  if (useFeedbackDraftStore.getState().draft.image === image)
+                                    dropImage();
+                                }}
+                              />
+                            </Box>
+                            <Text size="sm" color="$muted" flex={1}>
+                              {formatFileSizeLocale(image.bytes, t)}
+                            </Text>
+                            <Button
+                              intent="link"
+                              minHeight="$target"
+                              minWidth="$target"
                               disabled={submitting}
-                              onChange={(value) => {
-                                updateDraft({ alarmIssue: value });
+                              onPress={() => {
+                                setImage();
                                 markEdited();
                               }}
-                            />
-                          </VStack>
+                              accessibilityRole="button"
+                              accessibilityLabel={t("a11y.feedback.removeImage")}
+                              accessibilityState={{ disabled: submitting }}>
+                              <Button.Icon as={X} />
+                              <Button.Text>{t("feedback.image.remove")}</Button.Text>
+                            </Button>
+                          </HStack>
+                        ) : (
+                          <Button
+                            intent="link"
+                            alignSelf="flex-start"
+                            minHeight="$target"
+                            disabled={submitting || picking}
+                            onPress={addImage}
+                            accessibilityRole="button"
+                            accessibilityLabel={t("feedback.image.add")}
+                            accessibilityState={{ disabled: submitting || picking }}>
+                            <Button.Icon as={ImagePlus} />
+                            <Button.Text>{t("feedback.image.add")}</Button.Text>
+                          </Button>
+                        )}
+                        {imagePickError ? (
+                          <ErrorLine message={t(IMAGE_PICK_ERROR_KEY[imagePickError])} announce />
                         ) : null}
-                      </ListGroup>
-                    ) : null}
+                        {imageDropCount > 0 ? (
+                          <ErrorLine
+                            key={imageDropCount}
+                            message={t("feedback.imageDropped")}
+                            announce
+                          />
+                        ) : null}
+                      </VStack>
 
-                    <VStack gap="$2">
-                      <Text size="sm" bold>
-                        {t("feedback.reply.label")}
-                      </Text>
-                      <Input
-                        value={contact}
-                        disabled={submitting}
-                        onChangeText={(value) => {
-                          updateDraft({ contact: value });
-                          markEdited();
-                        }}
-                        placeholder={t("feedback.contactPlaceholder")}
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                        keyboardType="email-address"
-                        writingDirection={contact ? "ltr" : undefined}
-                        textAlign={contact || !isRTL ? "left" : "right"}
-                        maxLength={256}
-                        accessibilityLabel={t("feedback.reply.label")}
-                      />
-                      <Text size="xs" color="$muted">
-                        {t("feedback.reply.hint")}
-                      </Text>
-                    </VStack>
-
-                    <ReportContents
-                      compact
-                      log={logsAttached}
-                      note={!bug}
-                      alarm={logsAttached && aboutAlarms}
-                      athkar={logsAttached && aboutAthkar}
-                      logControl={
-                        bug
-                          ? {
-                              disabled: submitting,
-                              onChange: (value) => {
-                                updateDraft({ includeLog: value });
-                                if (value) setNeedsText(false);
-                                markEdited();
-                              },
-                            }
-                          : undefined
-                      }
-                      previewOpen={previewOpen}
-                      onSeeContents={
-                        bug
-                          ? () => {
-                              Keyboard.dismiss();
-                              setPreviewBody(undefined);
-                              setPreviewOpen(true);
-                              loadPreview();
-                            }
-                          : undefined
-                      }
-                    />
-                    {failed && !offline ? (
-                      <ErrorLine message={t("feedback.sendFailed")} announce />
-                    ) : null}
-                    {shareFailed ? <ErrorLine message={t("feedback.shareError")} announce /> : null}
-                    <SpokenStatus testID={FEEDBACK_STATUS_ID.OFFLINE} message={offlineNote} />
-                  </>
-                ) : hydrated ? (
-                  <VStack gap="$2">
-                    <Text size="md" bold>
-                      {kindLabel}
-                    </Text>
-                    <ChoiceGroup label={kindLabel} variant={LIST_ROW_VARIANT.GROUPED}>
-                      {Object.values(FEEDBACK_KIND).map((value) => (
-                        <ChoiceRow
-                          key={value}
-                          title={t(FEEDBACK_KIND_COPY[value].title)}
-                          subtitle={t(FEEDBACK_KIND_COPY[value].body)}
-                          selected={kind === value}
-                          leading={<IconTile icon={KIND_ICON[value]} />}
-                          onPress={() => {
-                            selectKind(value);
-                            setChoosing(false);
-                            if (kind !== value) {
-                              setNeedsText(false);
+                      {bug ? (
+                        <ListGroup>
+                          <Select
+                            groupedRow
+                            accessibilityLabel={t("feedback.area.question")}
+                            selectedValue={area ?? FEEDBACK_AREA_UNSET}
+                            items={[
+                              { value: FEEDBACK_AREA_UNSET, label: t("common.optional") },
+                              ...Object.values(FEEDBACK_AREA).map((value) => ({
+                                value,
+                                label: t(FEEDBACK_AREA_KEY[value]),
+                              })),
+                            ]}
+                            disabled={submitting}
+                            onValueChange={(value) => {
+                              selectArea(parseFeedbackArea(value));
                               markEdited();
-                            }
+                            }}
+                          />
+                          {aboutAlarms ? (
+                            <VStack padding="$3">
+                              <ChoiceChips
+                                labelKey="feedback.alarmIssue.label"
+                                items={ISSUE_CATEGORIES}
+                                itemKeys={ALARM_ISSUE_LABEL_KEY}
+                                hintKey="a11y.feedback.clearIssueHint"
+                                value={alarmIssue}
+                                disabled={submitting}
+                                onChange={(value) => {
+                                  updateDraft({ alarmIssue: value });
+                                  markEdited();
+                                }}
+                              />
+                            </VStack>
+                          ) : null}
+                        </ListGroup>
+                      ) : null}
+
+                      <VStack gap="$2">
+                        <Text size="sm" bold>
+                          {t("feedback.reply.label")}
+                        </Text>
+                        <Input
+                          value={contact}
+                          disabled={submitting}
+                          onChangeText={(value) => {
+                            updateDraft({ contact: value });
+                            markEdited();
                           }}
+                          placeholder={t("feedback.contactPlaceholder")}
+                          autoCapitalize="none"
+                          autoCorrect={false}
+                          keyboardType="email-address"
+                          writingDirection={contact ? "ltr" : undefined}
+                          textAlign={contact || !isRTL ? "left" : "right"}
+                          maxLength={256}
+                          accessibilityLabel={t("feedback.reply.label")}
                         />
-                      ))}
-                    </ChoiceGroup>
-                  </VStack>
-                ) : null}
-              </ScreenContent>
-            </SkyOccluder>
-          </SkyScrollView>
+                        <Text size="xs" color="$muted">
+                          {t("feedback.reply.hint")}
+                        </Text>
+                      </VStack>
+
+                      <ReportContents
+                        compact
+                        log={logsAttached}
+                        note={!bug}
+                        alarm={logsAttached && aboutAlarms}
+                        athkar={logsAttached && aboutAthkar}
+                        logControl={
+                          bug
+                            ? {
+                                disabled: submitting,
+                                onChange: (value) => {
+                                  updateDraft({ includeLog: value });
+                                  if (value) setNeedsText(false);
+                                  markEdited();
+                                },
+                              }
+                            : undefined
+                        }
+                        previewOpen={previewOpen}
+                        onSeeContents={
+                          bug
+                            ? () => {
+                                Keyboard.dismiss();
+                                setPreviewBody(undefined);
+                                setPreviewOpen(true);
+                                loadPreview();
+                              }
+                            : undefined
+                        }
+                      />
+                      {failed && !offline ? (
+                        <ErrorLine message={t("feedback.sendFailed")} announce />
+                      ) : null}
+                      {shareFailed ? (
+                        <ErrorLine message={t("feedback.shareError")} announce />
+                      ) : null}
+                      <SpokenStatus testID={FEEDBACK_STATUS_ID.OFFLINE} message={offlineNote} />
+                    </>
+                  ) : hydrated ? (
+                    <VStack gap="$2">
+                      <Text size="md" bold>
+                        {kindLabel}
+                      </Text>
+                      <ChoiceGroup label={kindLabel} variant={LIST_ROW_VARIANT.GROUPED}>
+                        {Object.values(FEEDBACK_KIND).map((value) => (
+                          <ChoiceRow
+                            key={value}
+                            title={t(FEEDBACK_KIND_COPY[value].title)}
+                            subtitle={t(FEEDBACK_KIND_COPY[value].body)}
+                            selected={kind === value}
+                            leading={<IconTile icon={KIND_ICON[value]} />}
+                            onPress={() => {
+                              selectKind(value);
+                              setChoosing(false);
+                              if (kind !== value) {
+                                setNeedsText(false);
+                                markEdited();
+                              }
+                            }}
+                          />
+                        ))}
+                      </ChoiceGroup>
+                    </VStack>
+                  ) : null}
+                </ScreenContent>
+              </SkyOccluder>
+            </SkyScrollView>
+          </BelowFixedBar>
 
           {receipt ? (
             <StickyActionBar
