@@ -124,6 +124,32 @@ describe("createEngineOrnaments", () => {
     expect(filesUnder(phone.files)).toEqual([ornaments.uri()]);
   });
 
+  // A run killed after the new record was written, before the older file went.
+  it("clears an older file beside the published one, and downloads nothing", async () => {
+    const { files } = await installed();
+    const [older, bytes] = filesUnder(files).map((uri) => [uri, files.get(uri)!] as const)[0];
+    const updated = makeEngineIo(files);
+    await createEngineOrnaments(updated.io, publishing("v0.9.1")).fetch();
+    updated.files.set(older, bytes);
+
+    const phone = makeEngineIo(updated.files);
+    const ornaments = createEngineOrnaments(phone.io, publishing("v0.9.1"));
+    expect(await ornaments.fetch()).toBe(false);
+    expect(filesUnder(phone.files)).toEqual([ornaments.uri()]);
+    expect(phone.calls.ornaments).toBe(0);
+  });
+
+  it("still fetches a newer file while an old one cannot be removed", async () => {
+    const { files } = await installed();
+    const stray = `${ORNAMENTS_DIR}/stray.qvo`;
+    files.set(stray, Buffer.from("x"));
+    const phone = makeEngineIo(files);
+    phone.behaviour.failRemoving = [stray];
+    const ornaments = createEngineOrnaments(phone.io, publishing("v0.9.1"));
+    expect(await ornaments.fetch()).toBe(true);
+    expect(filesUnder(phone.files).sort()).toEqual([ornaments.uri(), stray].sort());
+  });
+
   it("keeps the older file when a newer one fails", async () => {
     const { files } = await installed();
     const phone = makeEngineIo(files);

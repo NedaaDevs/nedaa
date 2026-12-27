@@ -5,13 +5,13 @@ import fs from "fs";
 import path from "path";
 import { useSyncExternalStore } from "react";
 
+import { ENGINE_FORMAT } from "@/constants/QuranEngine";
 import type {
   EngineDataService,
   EngineIo,
   createEngineData,
 } from "@/services/quran-engine/engineData";
 import type { EngineSource } from "@/services/quran-engine/engineManifest";
-import { ENGINE_ORNAMENT_FORMAT } from "@/services/quran-engine/engineManifest";
 import type {
   QuranEngineData,
   QuranEngineFile,
@@ -68,7 +68,7 @@ export const engineDataFor = (
 
 // An ornament file of a version, on the CDN.
 export const ornamentsFor = (version: string): QuranEngineOrnaments => {
-  const bytes = Buffer.from(`${ENGINE_ORNAMENT_FORMAT} ornaments ${version}`);
+  const bytes = Buffer.from(`${ENGINE_FORMAT.ORNAMENTS} ornaments ${version}`);
   const url = `engine/${version}/ornaments.qvo`;
   ornamentFiles.set(`${CDN}/${url}`, bytes);
   return { version, url, bytes: bytes.length, sha256: sha(bytes) };
@@ -111,6 +111,8 @@ export const makeEngineIo = (disk?: Map<string, Buffer>) => {
     dropNextDownload: false,
     // The next file lists break off, as when the network drops.
     dropLists: 0,
+    // The next file lists run until something pauses them.
+    holdLists: 0,
     // The next ornament files break off, or arrive with other bytes.
     dropOrnaments: 0,
     damageOrnaments: 0,
@@ -196,6 +198,11 @@ export const makeEngineIo = (disk?: Map<string, Buffer>) => {
       });
       return [...new Set([...names, ...behaviour.listedNames])];
     },
+    listFiles: (uri) =>
+      [...files.keys()].flatMap((key) => {
+        const name = key.slice(uri.length + 1);
+        return key.startsWith(`${uri}/`) && !name.includes("/") ? [name] : [];
+      }),
     download: ({ url, dest, resumeState }) => {
       const whole = (bytes: Buffer) => {
         files.set(dest, bytes);
@@ -219,6 +226,10 @@ export const makeEngineIo = (disk?: Map<string, Buffer>) => {
         if (behaviour.dropLists > 0) {
           behaviour.dropLists -= 1;
           return broken();
+        }
+        if (behaviour.holdLists > 0) {
+          behaviour.holdLists -= 1;
+          return held();
         }
         return whole(list);
       }

@@ -1,3 +1,4 @@
+import { ENGINE_FORMAT } from "@/constants/QuranEngine";
 import { isSafeDataVersion } from "@/services/quran-engine/engineDataPlan";
 import { QuranManifestService } from "@/services/quran-manifest";
 import type {
@@ -11,10 +12,6 @@ import { AppLogger } from "@/utils/appLogger";
 import { parseJson } from "@/utils/parseJson";
 
 const log = AppLogger.create("quran-engine");
-
-// The manifest's keys for the only formats the bundled engine reads.
-export const ENGINE_PAGE_FORMAT = "qvp1";
-export const ENGINE_ORNAMENT_FORMAT = "qvo2";
 
 const SHA256 = /^[0-9a-f]{64}$/;
 // A relative path inside the install folder: no leading slash, no "..".
@@ -56,8 +53,8 @@ const inFormat = (byFormat: unknown, format: string): unknown =>
 // format this engine cannot read is null.
 export const parseEngineData = (raw: unknown): QuranEngineData | null => {
   if (!isRecord(raw)) return null;
-  const pages = inFormat(raw.pages, ENGINE_PAGE_FORMAT);
-  const ornaments = inFormat(raw.ornaments, ENGINE_ORNAMENT_FORMAT);
+  const pages = inFormat(raw.pages, ENGINE_FORMAT.PAGES);
+  const ornaments = inFormat(raw.ornaments, ENGINE_FORMAT.ORNAMENTS);
   return {
     pages: isPages(pages) ? pages : null,
     ornaments: isRelease(ornaments) ? ornaments : null,

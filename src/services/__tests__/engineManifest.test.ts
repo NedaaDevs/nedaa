@@ -6,6 +6,8 @@ jest.mock("@/utils/appLogger", () => ({
 }));
 
 // eslint-disable-next-line import/first -- imports follow the hoisted mocks
+import { ENGINE_FORMAT } from "@/constants/QuranEngine";
+// eslint-disable-next-line import/first
 import {
   getEngineSource,
   parseEngineData,
@@ -28,7 +30,10 @@ const ORNAMENTS = {
   bytes: 2_612_177,
   sha256: SHA,
 };
-const ENGINE_DATA = { pages: { qvp1: PAGES }, ornaments: { qvo2: ORNAMENTS } };
+const ENGINE_DATA = {
+  pages: { [ENGINE_FORMAT.PAGES]: PAGES },
+  ornaments: { [ENGINE_FORMAT.ORNAMENTS]: ORNAMENTS },
+};
 // What released apps read; its zip holds an ornament file of an older format.
 const OLD_ENGINE = { dataVersion: "v0.8.0", pages: { ...PAGES, files: [] } };
 
@@ -55,23 +60,44 @@ describe("parseEngineData", () => {
     ["a block that is no object", "x"],
     ["no pages", { ornaments: ENGINE_DATA.ornaments }],
     ["pages of another format only", { ...ENGINE_DATA, pages: { qvp2: PAGES } }],
-    ["an empty version", { ...ENGINE_DATA, pages: { qvp1: { ...PAGES, version: "" } } }],
+    [
+      "an empty version",
+      { ...ENGINE_DATA, pages: { [ENGINE_FORMAT.PAGES]: { ...PAGES, version: "" } } },
+    ],
     [
       "a version that climbs out",
-      { ...ENGINE_DATA, pages: { qvp1: { ...PAGES, version: "../.." } } },
+      { ...ENGINE_DATA, pages: { [ENGINE_FORMAT.PAGES]: { ...PAGES, version: "../.." } } },
     ],
-    ["a version with a folder", { ...ENGINE_DATA, pages: { qvp1: { ...PAGES, version: "v1/x" } } }],
+    [
+      "a version with a folder",
+      { ...ENGINE_DATA, pages: { [ENGINE_FORMAT.PAGES]: { ...PAGES, version: "v1/x" } } },
+    ],
     [
       "a version that names its folder",
-      { ...ENGINE_DATA, pages: { qvp1: { ...PAGES, version: "." } } },
+      { ...ENGINE_DATA, pages: { [ENGINE_FORMAT.PAGES]: { ...PAGES, version: "." } } },
     ],
-    ["a short digest", { ...ENGINE_DATA, pages: { qvp1: { ...PAGES, sha256: "abc" } } }],
-    ["a fractional size", { ...ENGINE_DATA, pages: { qvp1: { ...PAGES, bytes: 1.5 } } }],
-    ["an endless size", { ...ENGINE_DATA, pages: { qvp1: { ...PAGES, bytes: Infinity } } }],
-    ["no file list", { ...ENGINE_DATA, pages: { qvp1: { ...PAGES, fileList: undefined } } }],
+    [
+      "a short digest",
+      { ...ENGINE_DATA, pages: { [ENGINE_FORMAT.PAGES]: { ...PAGES, sha256: "abc" } } },
+    ],
+    [
+      "a fractional size",
+      { ...ENGINE_DATA, pages: { [ENGINE_FORMAT.PAGES]: { ...PAGES, bytes: 1.5 } } },
+    ],
+    [
+      "an endless size",
+      { ...ENGINE_DATA, pages: { [ENGINE_FORMAT.PAGES]: { ...PAGES, bytes: Infinity } } },
+    ],
+    [
+      "no file list",
+      { ...ENGINE_DATA, pages: { [ENGINE_FORMAT.PAGES]: { ...PAGES, fileList: undefined } } },
+    ],
     [
       "a file list without a digest",
-      { ...ENGINE_DATA, pages: { qvp1: { ...PAGES, fileList: { url: "x", bytes: 1 } } } },
+      {
+        ...ENGINE_DATA,
+        pages: { [ENGINE_FORMAT.PAGES]: { ...PAGES, fileList: { url: "x", bytes: 1 } } },
+      },
     ],
   ])("offers no pages from %s", (_label, raw) => {
     expect(parseEngineData(raw)?.pages ?? null).toBeNull();
@@ -82,7 +108,7 @@ describe("parseEngineData", () => {
     ["ornaments of another format only", { ...ENGINE_DATA, ornaments: { qvo1: ORNAMENTS } }],
     [
       "ornaments with a bad size",
-      { ...ENGINE_DATA, ornaments: { qvo2: { ...ORNAMENTS, bytes: 0 } } },
+      { ...ENGINE_DATA, ornaments: { [ENGINE_FORMAT.ORNAMENTS]: { ...ORNAMENTS, bytes: 0 } } },
     ],
   ])("offers the pages alone from %s", (_label, raw) => {
     expect(parseEngineData(raw)).toEqual({ pages: PAGES, ornaments: null });
