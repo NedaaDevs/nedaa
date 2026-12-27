@@ -31,6 +31,7 @@ import { KhatmahTab } from "@/components/quran/library/KhatmahTab";
 import { GuideTab } from "@/components/quran/library/GuideTab";
 import { RemindersTab } from "@/components/quran/library/RemindersTab";
 import { QURAN_LIBRARY_TAB } from "@/constants/Quran";
+import { SPRING } from "@/constants/Motion";
 import type { QuranLibraryTab } from "@/types/quran";
 
 export type ReaderLibraryDrawerHandle = { open: (tab?: QuranLibraryTab) => void };
@@ -54,7 +55,7 @@ const WIDTH_FRACTION = 0.9;
 // The drawer holds the tab bar's cap on a wide window.
 const MAX_WIDTH = EXPANDED_WIDTH.TAB_BAR;
 export const LIBRARY_DRAWER_ID = "reader-library-drawer";
-const SPRING = { damping: 26, stiffness: 240, overshootClamping: true } as const;
+const SLIDE = { ...SPRING.SETTLE, overshootClamping: true } as const;
 
 // The reader's Library as a leading-edge side drawer over the page, opened from the
 // chrome to a tab and closed via the scrim or Android back. Opening is button-only
@@ -84,7 +85,7 @@ const ReaderLibraryDrawer = forwardRef<ReaderLibraryDrawerHandle, ReaderLibraryD
     const progress = useSharedValue(0); // 0 closed → 1 open
 
     const close = useCallback(() => {
-      progress.set(withSpring(0, SPRING));
+      progress.set(withSpring(0, SLIDE));
       setOpen(false);
     }, [progress]);
 
@@ -96,7 +97,7 @@ const ReaderLibraryDrawer = forwardRef<ReaderLibraryDrawerHandle, ReaderLibraryD
             setTab(next);
             setLibraryTab(next);
           }
-          progress.set(withSpring(1, SPRING));
+          progress.set(withSpring(1, SLIDE));
           setOpen(true);
         },
       }),

@@ -51,6 +51,7 @@ import { QuranContentDB, type AyahSearchHit } from "@/services/quran-content-db"
 import { localizedSurahName, metadataFontFamily } from "@/utils/surahName";
 import { formatNumberToLocale } from "@/utils/number";
 import { BRIGHTNESS } from "@/constants/Palette";
+import { SPRING } from "@/constants/Motion";
 import { BookmarkColor, HighlightColor, RevelationPlace, type QuranThemeType } from "@/enums/quran";
 import { useQuranStore } from "@/stores/quran";
 import { useHighlightStore } from "@/stores/quranHighlights";
@@ -83,7 +84,7 @@ const SNAP = 0.32; // release past this fraction → open
 const FLING = 700; // px/s that forces a snap regardless of position
 const TOP_ZONE = 130; // a downward drag starting within this top band opens search
 // overshootClamping kills the spring bounce while keeping the velocity hand-off.
-const SPRING = { damping: 26, stiffness: 240, overshootClamping: true } as const;
+const SLIDE = { ...SPRING.SETTLE, overshootClamping: true } as const;
 
 // Definite articles stripped before ranking so a search for "baqarah"/"بقرة" treats
 // Al-Baqarah as an exact/prefix hit, not a mid-name substring. Transliterated uses
@@ -152,7 +153,7 @@ const QuranSearchOverlay = forwardRef<QuranSearchHandle, SearchOverlayProps>(
       }
     };
     const close = () => {
-      progress.set(beside ? 0 : withSpring(0, SPRING));
+      progress.set(beside ? 0 : withSpring(0, SLIDE));
       applyOpen(false);
     };
     useDismissOnBack(open && !beside, close);
@@ -190,7 +191,7 @@ const QuranSearchOverlay = forwardRef<QuranSearchHandle, SearchOverlayProps>(
       () => ({
         open: () => {
           setBeside(expanded);
-          progress.set(expanded ? 0 : withSpring(1, SPRING));
+          progress.set(expanded ? 0 : withSpring(1, SLIDE));
           setOpen(true);
         },
       }),
@@ -354,7 +355,7 @@ const QuranSearchOverlay = forwardRef<QuranSearchHandle, SearchOverlayProps>(
     };
     const release = (toOpen: boolean, velocityY: number) => {
       "worklet";
-      progress.set(withSpring(toOpen ? 1 : 0, { ...SPRING, velocity: velocityY }));
+      progress.set(withSpring(toOpen ? 1 : 0, { ...SLIDE, velocity: velocityY }));
       scheduleOnRN(applyOpen, toOpen);
     };
 
