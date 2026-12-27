@@ -16,6 +16,7 @@ import { DEBUG_SCREEN, type DebugScreen } from "@/constants/DebugScreens";
 import { AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
+import { useDebugModeStore } from "@/stores/debugMode";
 import { ThemeProvider } from "@/test-helpers/theme";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
@@ -64,6 +65,8 @@ const backToAbout = () =>
 
 beforeEach(() => {
   useAppStore.setState({ locale: AppLocale.EN });
+  // The prompts console opens only with debug mode on.
+  useDebugModeStore.setState({ isEnabled: true });
 });
 
 // Opened cold, as from a link, a screen About lists goes back to About.
