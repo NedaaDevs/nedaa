@@ -1,7 +1,8 @@
 import { LOG_EVENT } from "@/constants/LogEvents";
+import { ENGINE_FORMAT } from "@/constants/QuranEngine";
 import { QuranDownloadAsset, QuranDownloadKind, QuranDownloadStep } from "@/enums/quranLogging";
 import type { EngineDownload, EngineIo } from "@/services/quran-engine/engineData";
-import { ENGINE_ORNAMENT_FORMAT, type EngineSource } from "@/services/quran-engine/engineManifest";
+import type { EngineSource } from "@/services/quran-engine/engineManifest";
 import { parseJson } from "@/utils/parseJson";
 import { logQuranDownload } from "@/utils/quranLogging";
 
@@ -12,7 +13,7 @@ type OrnamentMarker = { format: string; version: string; bytes: number; sha256: 
 const DOWNLOAD_TRIES = 3;
 
 const isMarker = (raw: Partial<OrnamentMarker> | null): raw is OrnamentMarker =>
-  raw?.format === ENGINE_ORNAMENT_FORMAT &&
+  raw?.format === ENGINE_FORMAT.ORNAMENTS &&
   typeof raw.sha256 === "string" &&
   typeof raw.bytes === "number";
 
@@ -26,7 +27,8 @@ export const createEngineOrnaments = (
   const markerUri = `${io.documentDir}/quran-engine-ornaments.json`;
   const partUri = `${dir}/download.part`;
   // Named by its hash, so a newer file never lands on one that is in use.
-  const uriOf = ({ sha256 }: Pick<OrnamentMarker, "sha256">) => `${dir}/${sha256}.qvo`;
+  const nameOf = ({ sha256 }: Pick<OrnamentMarker, "sha256">) => `${sha256}.qvo`;
+  const uriOf = (marker: Pick<OrnamentMarker, "sha256">) => `${dir}/${nameOf(marker)}`;
 
   // Undefined until this launch has looked on the phone.
   let current: OrnamentMarker | null | undefined;
@@ -43,6 +45,30 @@ export const createEngineOrnaments = (
     return current;
   };
 
+  const logFailure = (
+    step: QuranDownloadStep,
+    details: { version?: string; expectedBytes?: number; error: unknown }
+  ) =>
+    logQuranDownload(
+      LOG_EVENT.QURAN_DOWNLOAD_FAILED,
+      QuranDownloadKind.ENGINE,
+      QuranDownloadAsset.ORNAMENTS,
+      step,
+      details
+    );
+
+  // Removes every file but the recorded one, such as those a killed run left.
+  // A file that stays is tried again at the next fetch.
+  const clearOthers = (keep: OrnamentMarker | null): void => {
+    try {
+      for (const name of io.listFiles(dir)) {
+        if (!keep || name !== nameOf(keep)) io.remove(`${dir}/${name}`);
+      }
+    } catch (error) {
+      logFailure(QuranDownloadStep.CLEANUP, { version: keep?.version, error });
+    }
+  };
+
   const install = async (): Promise<boolean> => {
     let step: QuranDownloadStep = QuranDownloadStep.SOURCE;
     let version: string | undefined;
@@ -50,14 +76,14 @@ export const createEngineOrnaments = (
     try {
       const source = await getSource();
       const wanted = source?.data.ornaments;
+      if (!source || !wanted || removing) return false;
       const old = installed();
-      if (!source || !wanted || removing || old?.sha256 === wanted.sha256) return false;
+      clearOthers(old);
+      if (old?.sha256 === wanted.sha256) return false;
       version = wanted.version;
       expectedBytes = wanted.bytes;
 
       step = QuranDownloadStep.DOWNLOAD;
-      // Files no record names, left by a run that was killed.
-      if (!old) io.remove(dir);
       active = io.download({
         url: source.assetUrl(wanted),
         dest: partUri,
@@ -74,24 +100,14 @@ export const createEngineOrnaments = (
 
       step = QuranDownloadStep.MARK;
       const { bytes, sha256 } = wanted;
-      const next: OrnamentMarker = { format: ENGINE_ORNAMENT_FORMAT, version, bytes, sha256 };
+      const next: OrnamentMarker = { format: ENGINE_FORMAT.ORNAMENTS, version, bytes, sha256 };
       io.move(partUri, uriOf(next));
       io.writeText(markerUri, JSON.stringify(next));
       current = next;
-
-      step = QuranDownloadStep.CLEANUP;
-      if (old) io.remove(uriOf(old));
+      clearOthers(next);
       return true;
     } catch (error) {
-      logQuranDownload(
-        LOG_EVENT.QURAN_DOWNLOAD_FAILED,
-        QuranDownloadKind.ENGINE,
-        QuranDownloadAsset.ORNAMENTS,
-        step,
-        { version, expectedBytes, error }
-      );
-      // The new file is in place whatever its clean-up did.
-      if (step === QuranDownloadStep.CLEANUP) return true;
+      logFailure(step, { version, expectedBytes, error });
       failures += 1;
       try {
         io.remove(partUri);

@@ -14,6 +14,12 @@ export const HIGHLIGHT_FIRST_COLOURS: readonly HighlightColor[] = [
 // A padded page is this many units wide: page marks are sized in its units.
 export const ENGINE_PAGE_UNITS = 357;
 
+// The manifest's keys for the only file formats the bundled engine reads.
+export const ENGINE_FORMAT = {
+  PAGES: "qvp1",
+  ORNAMENTS: "qvo2",
+} as const;
+
 // Ids of the bands an engine page draws.
 export const ENGINE_BAND = {
   HIGHLIGHT: "highlight",

@@ -14,7 +14,7 @@ const mockTask = {
   created: [] as string[],
 };
 jest.mock("expo-file-system", () => {
-  class MockFile {
+  class MockPath {
     uri: string;
     constructor(mockUri: string) {
       this.uri = mockUri;
@@ -25,16 +25,17 @@ jest.mock("expo-file-system", () => {
     get size() {
       return mockFiles.get(this.uri);
     }
+    get name() {
+      return this.uri.split("/").pop();
+    }
     delete() {
       mockFiles.delete(this.uri);
     }
   }
-  class MockDirectory extends MockFile {
+  class MockFile extends MockPath {}
+  class MockDirectory extends MockPath {
     get exists() {
       return mockDirs.has(this.uri);
-    }
-    get name() {
-      return this.uri.split("/").pop();
     }
     // As below Android 8: an empty copy, and the folder stays where it was.
     rename(mockName: string) {
@@ -114,6 +115,15 @@ describe("expoEngineIo", () => {
     mockDirs.set("file:///doc/quran/engine", ["v1/", "v2/", "notes.txt"]);
     expect(expoEngineIo.listFolders("file:///doc/quran/engine")).toEqual(["v1", "v2"]);
     expect(expoEngineIo.listFolders("file:///doc/none")).toEqual([]);
+  });
+
+  it("lists only the files directly in a folder", () => {
+    mockDirs.set("file:///doc/quran/engine", ["v1/", "notes.txt", "download.part"]);
+    expect(expoEngineIo.listFiles("file:///doc/quran/engine")).toEqual([
+      "notes.txt",
+      "download.part",
+    ]);
+    expect(expoEngineIo.listFiles("file:///doc/none")).toEqual([]);
   });
 
   it("reads a file size the native side reports as a BigInt", () => {

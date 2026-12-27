@@ -1100,6 +1100,53 @@ describe("EngineData releases of one version", () => {
     expect(calls.lists).toBe(1);
   });
 
+  // Checks that each read another manifest, as when a release lands between them.
+  const checksOf = async (...lists: (typeof RELEASE)[]) => {
+    const { files } = await republishedPhone({ release: RELEASE });
+    const phone = makeEngineIo(files);
+    const answers = [...lists];
+    const engine = createEngineData(phone.io, () => sourceFor(answers.shift() ?? lists[0])());
+    return { ...phone, engine, checkAll: () => lists.map(() => engine.status()) };
+  };
+  const OTHER = engineDataFor("v0.7.0", { files: FILES.slice(1), sha256: "c".repeat(64) });
+  const CHANGED = engineDataFor("v0.7.0", {
+    files: [{ ...FILES[0], sha256: "d".repeat(64) }],
+    sha256: "e".repeat(64),
+  });
+  const listsLeft = (files: Map<string, Buffer>) =>
+    [...files.keys()].filter((k) => k.startsWith(`${CACHE}/`) && k.endsWith(".json"));
+
+  it("reads two releases' lists at the same time, each from its own file", async () => {
+    const { checkAll, files, calls } = await checksOf(RELEASE, CHANGED);
+    await Promise.all(checkAll());
+    expect(calls.lists).toBe(2);
+    expect(markerOf(files).sha256).toBe(RELEASE.pages.sha256);
+    expect(listsLeft(files)).toEqual([]);
+  });
+
+  it("reads a list once while another release's is on its way", async () => {
+    const { checkAll, calls } = await checksOf(CHANGED, OTHER, CHANGED);
+    await Promise.all(checkAll());
+    expect(calls.lists).toBe(2);
+  });
+
+  it("pauses every list on its way, and leaves no part of one", async () => {
+    const { checkAll, engine, files, behaviour, calls } = await checksOf(CHANGED, OTHER);
+    behaviour.holdLists = 2;
+    const checks = Promise.all(checkAll());
+    await waitUntil(() => calls.lists === 2);
+    engine.suspend();
+    await checks;
+    expect(listsLeft(files)).toEqual([]);
+  });
+
+  it("leaves no part of a list that breaks off", async () => {
+    const { checkAll, files, behaviour } = await checksOf(CHANGED);
+    behaviour.dropLists = 1;
+    await Promise.all(checkAll());
+    expect(listsLeft(files)).toEqual([]);
+  });
+
   // The installed zip carried files the published list leaves out.
   it("keeps installed pages whose record names more files than the release", async () => {
     const first = makeEngineIo();

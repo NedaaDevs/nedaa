@@ -51,6 +51,11 @@ export const expoEngineIo: EngineIo = {
     if (!dir.exists) return [];
     return dir.list().flatMap((entry) => (entry instanceof Directory ? [entry.name] : []));
   },
+  listFiles: (uri) => {
+    const dir = new Directory(uri);
+    if (!dir.exists) return [];
+    return dir.list().flatMap((entry) => (entry instanceof File ? [entry.name] : []));
+  },
   download: ({ url, dest, resumeState, onProgress }) => {
     const options: DownloadTaskOptions = {
       headers: { "User-Agent": getUserAgent() },

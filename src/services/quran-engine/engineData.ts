@@ -75,6 +75,8 @@ export type EngineIo = {
   renameFolder: (uri: string, name: string) => void;
   // The names of the folders directly in a folder; none when it is absent.
   listFolders: (uri: string) => string[];
+  // The names of the files directly in a folder; none when it is absent.
+  listFiles: (uri: string) => string[];
   download: (a: {
     url: string;
     dest: string;
@@ -161,13 +163,13 @@ export const createEngineData = (
   const stagedUri = `${io.documentDir}/${STATE_FILES.STAGED}`;
   const asideDir = (aside: string, dataVersion: string) => `${root}/${aside}${dataVersion}`;
   const zipUri = (dataVersion: string) => `${io.cacheDir}/engine-pages-${dataVersion}.zip`;
-  const listUri = `${io.cacheDir}/engine-files.json`;
+  const listUriOf = ({ sha256 }: QuranAsset) => `${io.cacheDir}/engine-files-${sha256}.json`;
   const ornaments = createEngineOrnaments(io, getSource);
 
   let state: EngineInstallState = IDLE_STATE;
   const listeners = new Set<() => void>();
   let active: EngineDownload | null = null;
-  let listDownload: EngineDownload | null = null;
+  const listDownloads = new Set<EngineDownload>();
   let running: Promise<void> | null = null;
   // Set by a suspend; cleared by the next start the app or reader may make.
   let suspended = false;
@@ -254,40 +256,47 @@ export const createEngineData = (
   const matches = async (uri: string, asset: QuranAsset): Promise<boolean> =>
     io.exists(uri) && io.size(uri) === asset.bytes && (await io.digest(uri)) === asset.sha256;
 
-  // A release's file list, read once for everyone who asks. Null when paused.
-  let listRead: { sha256: string; files: Promise<QuranEngineFile[] | null> } | null = null;
+  // Each release's file list by its hash, read once for everyone who asks.
+  // Null when paused.
+  const listReads = new Map<string, Promise<QuranEngineFile[] | null>>();
   const downloadList = async (
     source: EngineSource,
     { fileList }: QuranEnginePages
   ): Promise<QuranEngineFile[] | null> => {
+    const listUri = listUriOf(fileList);
     const download = io.download({
       url: source.assetUrl(fileList),
       dest: listUri,
       resumeState: null,
       onProgress: () => undefined,
     });
-    listDownload = download;
-    const paused = (await download.done.finally(() => (listDownload = null))) !== null;
-    if (paused) return null;
-    const files = (await matches(listUri, fileList)) ? parseFileList(io.readText(listUri)) : null;
-    io.remove(listUri);
-    if (!files) throw new Error("File list failed its checksum");
-    return files;
+    listDownloads.add(download);
+    try {
+      const paused = (await download.done.finally(() => listDownloads.delete(download))) !== null;
+      if (paused) return null;
+      const files = (await matches(listUri, fileList)) ? parseFileList(io.readText(listUri)) : null;
+      if (!files) throw new Error("File list failed its checksum");
+      return files;
+    } finally {
+      tidy(() => io.remove(listUri));
+    }
   };
   const readList = async (
     source: EngineSource,
     pages: QuranEnginePages
   ): Promise<QuranEngineFile[] | null> => {
     const { sha256 } = pages.fileList;
-    if (listRead?.sha256 !== sha256) {
-      listRead = { sha256, files: downloadList(source, pages) };
-    }
-    const read = listRead;
-    const files = await read.files.catch((error: unknown) => {
-      if (listRead === read) listRead = null;
+    const read = listReads.get(sha256) ?? downloadList(source, pages);
+    listReads.set(sha256, read);
+    // A list that was not read whole is asked for again.
+    const forget = () => {
+      if (listReads.get(sha256) === read) listReads.delete(sha256);
+    };
+    const files = await read.catch((error: unknown) => {
+      forget();
       throw error;
     });
-    if (!files && listRead === read) listRead = null;
+    if (!files) forget();
     return files;
   };
 
@@ -748,7 +757,7 @@ export const createEngineData = (
   const suspend = () => {
     suspended = true;
     active?.pause();
-    listDownload?.pause();
+    listDownloads.forEach((download) => download.pause());
   };
 
   // The reader's pause: held until their tap.
