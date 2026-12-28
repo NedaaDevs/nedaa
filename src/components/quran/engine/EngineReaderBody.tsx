@@ -26,6 +26,7 @@ import { SpokenStatus } from "@/components/ui/live-region";
 import { VStack } from "@/components/ui/vstack";
 import { TOTAL_PAGES } from "@/constants/Quran";
 import { BACK_PILL_MS, LANDING_MARK_MS } from "@/constants/QuranEngine";
+import { useQuranReveal } from "@/contexts/QuranRevealContext";
 import { DownloadStatus, MushafVersion, type QuranThemeType } from "@/enums/quran";
 import {
   PAGE_ARRIVAL,
@@ -155,6 +156,7 @@ const EngineReaderBody = ({
   children,
 }: EngineReaderBodyProps) => {
   const { t } = useTranslation();
+  const reveal = useQuranReveal();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const layout = useEngineReaderLayout();
@@ -597,7 +599,13 @@ const EngineReaderBody = ({
         onMoving={setColumnMoving}
       />
     ) : (
-      <EnginePager {...pageProps} layout={layout} pageSize={size.pageSize} onAyahJump={ayahJump} />
+      <EnginePager
+        {...pageProps}
+        layout={layout}
+        pageSize={size.pageSize}
+        onAyahJump={ayahJump}
+        onPageLoad={reveal?.drawn}
+      />
     );
   };
 

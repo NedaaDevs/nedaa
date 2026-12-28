@@ -7,7 +7,13 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { Platform, StyleSheet, View, useWindowDimensions } from "react-native";
+import {
+  Platform,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+  type GestureResponderEvent,
+} from "react-native";
 import { router, type Href } from "expo-router";
 import { BottomTabBarHeightContext } from "expo-router/js-tabs";
 import { useNavigationState } from "expo-router/react-navigation";
@@ -32,6 +38,7 @@ import {
   type TabPlacement,
 } from "@/constants/TabPlacement";
 import { PaneWidthContext } from "@/contexts/PaneWidthContext";
+import { useQuranReveal, type RevealPoint } from "@/contexts/QuranRevealContext";
 import { useRTL } from "@/contexts/RTLContext";
 import { SideTabsRoomContext } from "@/contexts/SideTabsRoomContext";
 import { OpeningTab, PlatformType, type OpeningTabValue } from "@/enums/app";
@@ -203,12 +210,24 @@ type TabPress = {
   /** Whether a press on the open tab opens it. */
   reopens: boolean;
   open: (href: Href) => void;
+  /** The Quran tab grows open from the press. */
+  reveals?: boolean;
 };
 
-const useTabItems = (focused: string | undefined, { reopens, open }: TabPress): TabButtons => {
+/** Where a press landed; a screen reader's press has no place. */
+const pressedAt = (event?: GestureResponderEvent): RevealPoint | undefined => {
+  const { pageX: x, pageY: y } = event?.nativeEvent ?? {};
+  return x && y ? { x, y } : undefined;
+};
+
+const useTabItems = (
+  focused: string | undefined,
+  { reopens, open, reveals = false }: TabPress
+): TabButtons => {
   const { t } = useTranslation();
   const tabs = useBarTabs();
   const selectionHaptic = useHaptic(HAPTIC_FEEDBACK.SELECTION);
+  const quran = useQuranReveal();
   const items = tabs.map((tab) => {
     const selected = focused === tab.name;
     return (
@@ -217,9 +236,13 @@ const useTabItems = (focused: string | undefined, { reopens, open }: TabPress): 
         label={t(tab.title)}
         icon={tabIcon(tab.name)}
         selected={selected}
-        onPress={() => {
+        onPress={(event) => {
           if (selected && !reopens) return;
           void selectionHaptic();
+          if (reveals && quran && tab.name === OpeningTab.QURAN) {
+            quran.open(pressedAt(event));
+            return;
+          }
           open(TAB_HREF[tab.name]);
         }}
       />
@@ -228,7 +251,11 @@ const useTabItems = (focused: string | undefined, { reopens, open }: TabPress): 
   return { items, selectedIndex: tabs.findIndex((tab) => tab.name === focused) };
 };
 
-const SWITCH_TAB: TabPress = { reopens: false, open: (href) => router.navigate(href) };
+const SWITCH_TAB: TabPress = {
+  reopens: false,
+  open: (href) => router.navigate(href),
+  reveals: true,
+};
 // From a page, navigate would push a second tabs screen over it.
 const LEAVE_PAGE: TabPress = { reopens: true, open: (href) => router.dismissTo(href) };
 
