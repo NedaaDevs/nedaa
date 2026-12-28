@@ -4,6 +4,7 @@ import { router, useSegments } from "expo-router";
 import {
   Easing,
   interpolateColor,
+  ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
@@ -34,6 +35,9 @@ import { useEngineOn } from "@/services/quran-engine/engineSupport";
 import { over } from "@/utils/colourContrast";
 
 const CURVE = Easing.bezier(...SHEET_CURVE);
+
+/** A fade moves nothing, so it plays under Reduce Motion too. */
+const fade = (duration: number) => ({ duration, reduceMotion: ReduceMotion.Never });
 
 /** The colour of the paper the reader opens on. */
 const usePaper = (): string => {
@@ -100,7 +104,7 @@ const QuranRevealHost = ({ children }: { children: ReactNode }) => {
     setGoing(REVEAL.OPEN);
     if (reduced) {
       scale.set(1);
-      opacity.set(withTiming(1, { duration: QURAN_REVEAL_MS.LIFT }, onCovered));
+      opacity.set(withTiming(1, fade(QURAN_REVEAL_MS.LIFT), onCovered));
     } else {
       opacity.set(1);
       scale.set(small);
@@ -116,14 +120,14 @@ const QuranRevealHost = ({ children }: { children: ReactNode }) => {
     cover();
     setGoing(REVEAL.CLOSE);
     scale.set(1);
-    opacity.set(withTiming(1, { duration: QURAN_REVEAL_MS.COVER }, onCovered));
+    opacity.set(withTiming(1, fade(QURAN_REVEAL_MS.COVER), onCovered));
   };
 
   const rest = (finished?: boolean) => {
     "worklet";
     if (finished) scheduleOnRN(setGoing, null);
   };
-  const lift = () => opacity.set(withTiming(0, { duration: QURAN_REVEAL_MS.LIFT }, rest));
+  const lift = () => opacity.set(withTiming(0, fade(QURAN_REVEAL_MS.LIFT), rest));
 
   // Open: once the paper covers and the page under it is drawn, it lifts.
   const ready = going === REVEAL.OPEN && covered && inReader;

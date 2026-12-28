@@ -1,15 +1,17 @@
 import { act, screen } from "@testing-library/react-native";
 import { router, useSegments } from "expo-router";
-import { interpolateColor } from "react-native-reanimated";
+import { interpolateColor, ReduceMotion, withTiming } from "react-native-reanimated";
 
 import QuranRevealHost from "@/components/navigation/QuranRevealHost";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { QURAN_REVEAL_ID, QURAN_REVEAL_MS } from "@/constants/QuranReveal";
 import { useQuranReveal, type QuranReveal } from "@/contexts/QuranRevealContext";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { renderWithTheme } from "@/test-helpers/theme";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("expo-router", () => ({ router: { navigate: jest.fn() }, useSegments: jest.fn() }));
+jest.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: jest.fn(() => false) }));
 
 const navigate = jest.mocked(router.navigate);
 const at = (tab: string) =>
@@ -35,6 +37,15 @@ beforeEach(() => {
   at("index");
 });
 afterEach(() => jest.useRealTimers());
+
+const lastTiming = () => jest.mocked(withTiming).mock.lastCall;
+/** Ends the newest animation, as the UI thread would. */
+const finish = () => act(() => lastTiming()?.[2]?.(true));
+const fade = (value: number, duration: number) => [
+  value,
+  { duration, reduceMotion: ReduceMotion.Never },
+  expect.any(Function),
+];
 
 const OPAQUE = /^#[0-9A-F]{6}$/i;
 
@@ -79,5 +90,23 @@ describe("QuranRevealHost", () => {
     expect(sizes?.[1]).toBe(1);
     expect(colours).toEqual([expect.stringMatching(OPAQUE), expect.stringMatching(OPAQUE)]);
     expect(colours?.[0]).not.toBe(colours?.[1]);
+  });
+
+  it("fades in and out when motion is reduced", async () => {
+    jest.mocked(useReducedMotion).mockReturnValue(true);
+    const view = await renderWithTheme(host());
+
+    await act(() => reveal()?.open());
+    expect(lastTiming()).toEqual(fade(1, QURAN_REVEAL_MS.LIFT));
+    await finish();
+    at("quran");
+    await view.rerender(host());
+    await act(() => jest.advanceTimersByTime(QURAN_REVEAL_MS.PAGE_WAIT));
+    expect(lastTiming()).toEqual(fade(0, QURAN_REVEAL_MS.LIFT));
+    await finish();
+
+    await act(() => reveal()?.close());
+    expect(lastTiming()).toEqual(fade(1, QURAN_REVEAL_MS.COVER));
+    jest.mocked(useReducedMotion).mockReturnValue(false);
   });
 });
