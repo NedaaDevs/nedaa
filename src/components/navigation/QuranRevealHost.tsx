@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { router, useSegments } from "expo-router";
-import Animated, {
+import {
   Easing,
   interpolateColor,
   useAnimatedStyle,
@@ -10,6 +10,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
+import { Disc } from "@/components/ui/disc";
 import { useThemeColor } from "@/components/ui/theme-color";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { SHEET_CURVE } from "@/constants/Motion";
@@ -176,13 +177,7 @@ const QuranRevealHost = ({ children }: { children: ReactNode }) => {
           pointerEvents="none"
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants">
-          <Animated.View
-            style={[
-              styles.paper,
-              { width: 2 * radius, height: 2 * radius, borderRadius: radius },
-              style,
-            ]}
-          />
+          <Disc radius={radius} style={style} />
         </View>
       </View>
     </QuranRevealContext>
@@ -193,7 +188,6 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   // Pinned LTR, so the paper's place counts from the left in every language.
   over: { direction: "ltr", overflow: "hidden", zIndex: 2 },
-  paper: { position: "absolute", top: 0, left: 0 },
 });
 
 export default QuranRevealHost;
