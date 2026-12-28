@@ -19,8 +19,10 @@ import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import {
   QURAN_REVEAL_ID,
   QURAN_REVEAL_MS,
+  REVEAL,
   REVEAL_FOOT_OFFSET,
   REVEAL_FROM_RADIUS,
+  type Reveal,
 } from "@/constants/QuranReveal";
 import {
   QuranRevealContext,
@@ -55,10 +57,6 @@ const usePill = (): string => {
   return over(useThemeColor("$accentTint"), bar);
 };
 
-/** Which way the paper is going; null while it rests out of sight. */
-const REVEAL = { OPEN: "open", CLOSE: "close" } as const;
-type Reveal = (typeof REVEAL)[keyof typeof REVEAL];
-
 /**
  * The reader's paper over the tabs. It answers a press on the UI thread, so it
  * moves at once and stays smooth while the reader mounts under it.
@@ -68,7 +66,9 @@ const QuranRevealHost = ({ children }: { children: ReactNode }) => {
   const reduced = useReducedMotion();
   const paper = usePaper();
   const pill = usePill();
-  const inReader = useSegments().includes(OpeningTab.QURAN as never);
+  const segments: string[] = useSegments();
+  const inReader = segments.includes(OpeningTab.QURAN);
+  const route = segments.join("/");
 
   // A circle that covers the screen from any point on it, drawn once and
   // scaled, so growing it lays nothing out.
@@ -79,6 +79,7 @@ const QuranRevealHost = ({ children }: { children: ReactNode }) => {
   const scale = useSharedValue(0);
   const opacity = useSharedValue(0);
 
+  // Null while the paper rests out of sight.
   const [going, setGoing] = useState<Reveal | null>(null);
   const [covered, setCovered] = useState(false);
   const [drawn, setDrawn] = useState(false);
@@ -138,6 +139,13 @@ const QuranRevealHost = ({ children }: { children: ReactNode }) => {
     return () => clearTimeout(timer);
   }, [ready, drawn]);
 
+  // Another screen came in front before the opening ended: the paper lifts off
+  // it, and the Quran tab answers again.
+  const onRoute = useEffectEvent(() => {
+    if (going === REVEAL.OPEN && !inReader) lift();
+  });
+  useEffect(() => onRoute(), [route]);
+
   // Close: once the paper covers the page, Home comes under it.
   const leaves = going === REVEAL.CLOSE && covered && inReader;
   useEffect(() => {
@@ -152,7 +160,8 @@ const QuranRevealHost = ({ children }: { children: ReactNode }) => {
     scale.set(
       withTiming(small, { duration: QURAN_REVEAL_MS.SHRINK, easing: CURVE }, (finished) => {
         "worklet";
-        opacity.set(0);
+        // Cut short by a new opening, which needs the paper in sight.
+        if (finished) opacity.set(0);
         rest(finished);
       })
     );

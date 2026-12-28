@@ -468,7 +468,9 @@ const openQuranDb = (): Promise<SQLite.SQLiteDatabase> => {
 const warmInstalledContentDb = async (): Promise<void> => {
   try {
     const directory = await getDirectory();
-    if (!directory || quranDbPromise) return;
+    // An open under way does the warming; wait for it.
+    if (quranDbPromise) return void (await quranDbPromise);
+    if (!directory) return;
 
     const targetDir = contentDirectory(directory);
     const targetFile = new File(targetDir, QURAN_DB_NAME);

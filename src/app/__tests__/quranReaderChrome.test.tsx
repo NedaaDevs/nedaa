@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, userEvent } from "@testing-library/react-native";
-import { StyleSheet } from "react-native";
+import { BackHandler, StyleSheet } from "react-native";
 import type { ComponentProps, ForwardedRef, ReactNode } from "react";
 
 import QuranScreen from "@/app/(tabs)/quran";
@@ -35,6 +35,7 @@ import { useBookmarkStore } from "@/stores/quranBookmarks";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
 import { QuranDownload } from "@/services/quran-download";
+import { QuranRevealContext } from "@/contexts/QuranRevealContext";
 import { androidBack } from "@/test-helpers/backHandler";
 import { holdHydration } from "@/test-helpers/hydration";
 import { fixtureAtlas } from "@/test-helpers/engineAtlasMock";
@@ -60,7 +61,11 @@ const mockRouter = {
   replace: jest.fn(),
   push: jest.fn(),
 };
-jest.mock("expo-router", () => ({ useIsFocused: () => true, useRouter: () => mockRouter }));
+let mockFocused = true;
+jest.mock("expo-router", () => ({
+  useIsFocused: () => mockFocused,
+  useRouter: () => mockRouter,
+}));
 const PROOF_INSETS = { top: 12, right: 8, bottom: 16, left: 4 };
 jest.mock("react-native-safe-area-context", () => {
   const mock = jest.requireActual("@/test-helpers/safeAreaMock");
@@ -507,6 +512,7 @@ beforeEach(() => {
   mockSimpleView = false;
   mockEngineText = false;
   mockRuns.engine = true;
+  mockFocused = true;
   // The line about counting has its own tests below; elsewhere it was shown.
   useQuranReaderStore.setState({ usageNoteSeen: true, hideStatusBar: true });
   mockEnginePaper = QuranTheme.NEDAA_DARK;
@@ -1457,5 +1463,46 @@ describe("reader bar tools beside the page", () => {
       await fireEvent.press(close);
       expect(screen.queryByRole("header", { name: i18n.t("quran.settings.title") })).toBeNull();
     }
+  });
+});
+
+describe("Android's back in the reader", () => {
+  const close = jest.fn();
+  const reader = () => (
+    <QuranRevealContext value={{ open: jest.fn(), close, drawn: jest.fn() }}>
+      <QuranScreen />
+    </QuranRevealContext>
+  );
+  const installed = () => {
+    useQuranStore.setState({ onboardingComplete: true, hasSeenQuranGuide: true });
+    useQuranReaderStore.setState({ engineEnabled: true });
+  };
+
+  it("leaves by the reader's own way out, and only while it is in front", async () => {
+    installed();
+    const back = androidBack();
+    const view = await renderWithTheme(reader());
+    mockFocused = false;
+    await view.rerender(reader());
+    expect(await back()).toBe(false);
+    mockFocused = true;
+    await view.rerender(reader());
+    expect(await back()).toBe(true);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets a drawer opened before the screen came back close first", async () => {
+    installed();
+    const back = androidBack();
+    const view = await renderWithTheme(reader());
+    const drawer = jest.fn(() => true);
+    BackHandler.addEventListener("hardwareBackPress", drawer);
+    mockFocused = false;
+    await view.rerender(reader());
+    mockFocused = true;
+    await view.rerender(reader());
+    await back();
+    expect(drawer).toHaveBeenCalledTimes(1);
+    expect(close).not.toHaveBeenCalled();
   });
 });

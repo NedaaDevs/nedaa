@@ -16,8 +16,8 @@ export type PageTurn = {
   settle: (unit: number, velocity: number) => void;
   /** Mounts the neighbours of the unit a drag starts from. */
   onGrab: (unit: number) => void;
-  /** Opens the unit a drag let go toward. */
-  onTurn: (unit: number) => void;
+  /** Opens the unit a drag let go toward; `from` is the far sheet still in sight. */
+  onTurn: (unit: number, from: number) => void;
 };
 
 /** Null outside a pager: a drag then only reports its turn. */

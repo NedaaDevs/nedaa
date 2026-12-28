@@ -616,10 +616,10 @@ describe("EngineReader", () => {
   const tapOn = (part: PageTapPart = PAGE_TAP_PART.BODY, page = 7) => tapPagePart(page, part);
   const tapPage = (page?: number) => tapOn(PAGE_TAP_PART.BODY, page);
 
-  const openChrome = async () => {
+  const openChrome = async (reader = chromeReaderAt(7, MushafVersion.V4)) => {
     mockState.status = DownloadStatus.COMPLETE;
     jest.spyOn(Date, "now").mockReturnValue(0);
-    await renderLaidOut(chromeReaderAt(7, MushafVersion.V4));
+    await renderLaidOut(reader);
     jest.mocked(Date.now).mockReturnValue(TAP_SETTLE_MS);
   };
   const barsShown = () => screen.queryByTestId(FULL_CHROME_PART.TOP_BAR) !== null;
@@ -630,18 +630,19 @@ describe("EngineReader", () => {
 
   it("draws no page as the bars show and hide, and on a turn only the pages that change", async () => {
     const draws = jest.spyOn(EnginePageModule, "default");
-    await openChrome();
+    // The tab reads its page from the store a turn writes to.
+    const reader = chromeReaderAt(7, MushafVersion.V4);
+    const Tab = () => cloneElement(reader, { currentPage: useQuranStore((s) => s.currentPage) });
+    useQuranStore.setState({ currentPage: 7 });
+    await openChrome(<Tab />);
     let from = draws.mock.calls.length;
     await tapPage();
     await tapPage();
     expect(drawnSince(draws, from)).toEqual([]);
 
     from = draws.mock.calls.length;
-    const current = screen
-      .getAllByTestId("qvp-page-view", { includeHiddenElements: true })
-      .find((view) => view.props.onSwipe);
-    await act(() => current?.props.onSwipe({ pages: 1 }));
-    await screen.rerender(chromeReaderAt(8, MushafVersion.V4));
+    await act(() => screen.getByTestId("qvp-page-view").props.onSwipe({ pages: 1 }));
+    expect(onPageChange).toHaveBeenLastCalledWith(8, 8, PAGE_ARRIVAL.TURN);
     const turned = drawnSince(draws, from);
     // 7 and 8 trade places once each; 9 mounts; 6 leaves.
     expect(turned.filter((page) => page === 7)).toHaveLength(1);

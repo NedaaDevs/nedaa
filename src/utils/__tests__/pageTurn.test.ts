@@ -1,4 +1,4 @@
-import { draggedPosition } from "@/utils/pageTurn";
+import { draggedPosition, farUnit, unitsBetween } from "@/utils/pageTurn";
 
 describe("draggedPosition", () => {
   it("follows the finger between a page and its neighbours", () => {
@@ -14,5 +14,16 @@ describe("draggedPosition", () => {
   it("gives only a little past the first and last page", () => {
     expect(draggedPosition(0.6, 1, 604)).toBeCloseTo(0.9);
     expect(draggedPosition(604.4, 604, 604)).toBeCloseTo(604.1);
+  });
+});
+
+describe("the sheets a turn keeps", () => {
+  it.each([
+    ["sent on from a slide", 10.7, 12, [10, 11, 12]],
+    ["let go from rest", 10.4, 11, [10, 11]],
+    ["sent back from a slide", 10.3, 9, [9, 10, 11]],
+    ["drawn all the way", 12, 12, [12]],
+  ])("keeps every sheet in sight, %s", (_name, at, to, kept) => {
+    expect(unitsBetween(farUnit(at, to), to)).toEqual(kept);
   });
 });
