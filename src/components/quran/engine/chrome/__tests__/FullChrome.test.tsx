@@ -149,6 +149,11 @@ const layOutPill = () =>
 
 const shown = () => screen.queryByTestId(FULL_CHROME_PART.TOP_BAR) !== null;
 
+const showName = () => i18n.t("a11y.quran.showControls");
+const hideName = () => i18n.t("a11y.quran.hideControls");
+/** The button called by its name, with no finger on the screen. */
+const call = (name: string) => fireEvent(screen.getByRole("button", { name }), "accessibilityTap");
+
 const titleName = (page = PAGE) =>
   i18n.t("a11y.quran.chromeTitle", {
     surah: localizedSurahName(2),
@@ -168,6 +173,46 @@ beforeEach(() => {
 
 afterEach(() => {
   jest.useRealTimers();
+});
+
+describe("FullChrome called by name", () => {
+  it("shows its bars when called by name, until they are closed by name", async () => {
+    await renderChrome();
+    await call(showName());
+    expect(shown()).toBe(true);
+
+    await wait(CHROME_HIDE_AFTER_MS * 5);
+    expect(shown()).toBe(true);
+
+    await call(hideName());
+    expect(shown()).toBe(false);
+    expect(screen.getByRole("button", { name: showName() })).toBeOnTheScreen();
+  });
+
+  it("puts bars called by name away on a tap, and times the next tap's bars", async () => {
+    await renderChrome();
+    await call(showName());
+    await wait(APART_MS);
+    await tap();
+    expect(shown()).toBe(false);
+
+    await wait(APART_MS);
+    await tap();
+    await wait(CHROME_HIDE_AFTER_MS);
+    expect(shown()).toBe(false);
+  });
+
+  it("lets every touch through its named button to the page", async () => {
+    await renderChrome();
+    expect(screen.getByRole("button", { name: showName() }).props.pointerEvents).toBe("box-none");
+  });
+
+  it("offers a screen reader no named button, as its bars stay up", async () => {
+    jest.mocked(useScreenReader).mockReturnValue(true);
+    await renderChrome();
+    expect(screen.queryByRole("button", { name: showName() })).toBeNull();
+    expect(screen.queryByRole("button", { name: hideName() })).toBeNull();
+  });
 });
 
 describe("FullChrome notice", () => {
@@ -605,6 +650,7 @@ describe("FullChrome bars", () => {
       expect.stringContaining(localizedSurahName(2)),
       i18n.t("a11y.quran.chromeSearch"),
       "page",
+      hideName(),
       i18n.t("quran.goto.page"),
       i18n.t("quran.library.index"),
       i18n.t("settings.title"),

@@ -126,6 +126,10 @@ const settingsName = () => i18n.t("settings.title");
 
 const wait = (ms: number) => act(() => jest.advanceTimersByTime(ms));
 const tapPage = () => fireEvent.press(screen.getByRole("button", { name: PAGE_LABEL }));
+const showName = () => i18n.t("a11y.quran.showControls");
+const hideName = () => i18n.t("a11y.quran.hideControls");
+/** The button called by its name, with no finger on the screen. */
+const call = (name: string) => fireEvent(screen.getByRole("button", { name }), "accessibilityTap");
 const barsShown = () => screen.queryByTestId(SIMPLE_CHROME_PART.TOP_BAR) !== null;
 const bottomShown = () => screen.queryByTestId(SIMPLE_CHROME_PART.BOTTOM_BAR) !== null;
 const buttonNames = () =>
@@ -172,7 +176,7 @@ describe("SimpleChrome", () => {
 
     expect(barsShown()).toBe(false);
     expect(bottomShown()).toBe(false);
-    expect(buttonNames()).toEqual([PAGE_LABEL]);
+    expect(buttonNames()).toEqual([PAGE_LABEL, showName()]);
   });
 
   it("shows on a tap the way back, Go to and the three named buttons", async () => {
@@ -184,6 +188,7 @@ describe("SimpleChrome", () => {
       i18n.t("common.back"),
       titleName(),
       PAGE_LABEL,
+      hideName(),
       indexName(),
       listenName(),
       settingsName(),
@@ -238,6 +243,44 @@ describe("SimpleChrome", () => {
       listenName(),
       settingsName(),
     ]);
+  });
+
+  it("shows its bars when called by name, until they are closed by name", async () => {
+    await renderAtRest();
+    await call(showName());
+    expect(barsShown()).toBe(true);
+
+    await wait(CHROME_HIDE_AFTER_MS * 5);
+    expect(barsShown()).toBe(true);
+
+    await call(hideName());
+    expect(barsShown()).toBe(false);
+    expect(screen.getByRole("button", { name: showName() })).toBeOnTheScreen();
+  });
+
+  it("puts bars called by name away on a tap, and times the next tap's bars", async () => {
+    await renderAtRest();
+    await call(showName());
+    await wait(APART_MS);
+    await tapPage();
+    expect(barsShown()).toBe(false);
+
+    await wait(APART_MS);
+    await tapPage();
+    await wait(CHROME_HIDE_AFTER_MS);
+    expect(barsShown()).toBe(false);
+  });
+
+  it("lets every touch through its named button to the page", async () => {
+    await renderAtRest();
+    expect(screen.getByRole("button", { name: showName() }).props.pointerEvents).toBe("box-none");
+  });
+
+  it("offers a screen reader no named button, as its bars stay up", async () => {
+    jest.mocked(useScreenReader).mockReturnValue(true);
+    await renderAtRest();
+    expect(screen.queryByRole("button", { name: showName() })).toBeNull();
+    expect(screen.queryByRole("button", { name: hideName() })).toBeNull();
   });
 
   it("lays its bars over the page, so the page never moves", async () => {
@@ -439,6 +482,7 @@ describe("SimpleChrome", () => {
       i18n.t("common.back"),
       titleName(),
       PAGE_LABEL,
+      hideName(),
       indexName(),
       listenName(),
       settingsName(),

@@ -11,6 +11,7 @@ import EngineAutoScrollControl, {
 } from "@/components/quran/engine/chrome/EngineAutoScrollControl";
 import type { ReaderListening } from "@/components/quran/engine/chrome/ReaderListeningSection";
 import { BarsArrivingContext } from "@/components/quran/engine/chrome/barsArriving";
+import CalledBars from "@/components/quran/engine/chrome/CalledBars";
 import HidePill from "@/components/quran/engine/chrome/HidePill";
 import TopBar from "@/components/quran/engine/chrome/TopBar";
 import Tray, {
@@ -137,7 +138,9 @@ const FullChrome = ({
   const holdsBars = actions.holdsBars ?? false;
   const {
     shown,
+    held,
     onTap,
+    call,
     hide: hideBars,
     arrival,
   } = useTapBars({
@@ -254,6 +257,7 @@ const FullChrome = ({
         <View testID={FULL_CHROME_PART.PAGE} style={[styles.fill, pageStyle]}>
           <BarsArrivingContext value={arrival.meantForBars}>{children(onTap)}</BarsArrivingContext>
         </View>
+        {held ? null : <CalledBars shown={shown} call={call} hide={hideBars} />}
         {/* One foot stack: the notice stays mounted and slides with the tray.
           The inset sits on the outer node, so the inner spacing adds to it. */}
         <VStack
