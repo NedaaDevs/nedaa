@@ -17,6 +17,15 @@ export const BARS_FADE_MS = 180;
 /** The longest the bars may arrive: their fade and a frame. */
 export const BARS_ARRIVAL_MS = BARS_FADE_MS + ONE_FRAME_MS;
 
+/** What put the bars up, which decides how long they stay. */
+const RAISED_BY = {
+  /** A finger, or the reader as it opens: they leave after the wait. */
+  TOUCH: "touch",
+  /** Their button, called by name: they stay until closed. */
+  NAME: "name",
+} as const;
+type RaisedBy = (typeof RAISED_BY)[keyof typeof RAISED_BY];
+
 type TapBarsOptions = {
   /** The page in view; a turn restarts the wait. */
   page: number;
@@ -33,12 +42,14 @@ type TapBarsOptions = {
 };
 
 export type TapBars = {
-  /** The bars show: after a tap, or always with a screen reader. */
+  /** The bars show: tapped or called up, or always with a screen reader. */
   shown: boolean;
   /** A screen reader is on, so the bars stay up for good. */
   held: boolean;
   /** The page's tap: shows the bars, or puts them away. */
   onTap: PageTapHandler;
+  /** Shows the bars until they are closed. */
+  call: () => void;
   /** Puts the bars away at once. */
   hide: () => void;
   arrival: Arrival;
@@ -54,7 +65,7 @@ export const useTapBars = ({
   opensShown = false,
 }: TapBarsOptions): TapBars => {
   const screenReader = useScreenReader();
-  const [tapShown, setTapShown] = useState(opensShown);
+  const [raisedBy, setRaisedBy] = useState<RaisedBy | null>(opensShown ? RAISED_BY.TOUCH : null);
   const [gate] = useState(() => createTapGate());
   const [arrival] = useState(() => createArrival(BARS_ARRIVAL_MS));
   useEffect(() => () => arrival.end(), [arrival]);
@@ -75,28 +86,35 @@ export const useTapBars = ({
 
   const hide = () => {
     arrival.end();
-    setTapShown(false);
+    setRaisedBy(null);
   };
 
   useEffect(() => {
-    if (!tapShown) return;
+    if (raisedBy !== RAISED_BY.TOUCH) return;
     const timer = setTimeout(() => {
       if (!shouldAutoHide({ sheetOpen, sliding, screenReader })) return;
       arrival.end();
-      setTapShown(false);
+      setRaisedBy(null);
     }, CHROME_HIDE_AFTER_MS);
     return () => clearTimeout(timer);
-  }, [tapShown, sheetOpen, sliding, screenReader, page, kept, arrival]);
+  }, [raisedBy, sheetOpen, sliding, screenReader, page, kept, arrival]);
 
   // A down while the bars arrive is meant for them, so it keeps them up.
   // Steady, so the pages it is handed to do not redraw with the bars.
   const onTap: PageTapHandler = useSteady((touch) => {
     if (screenReader || !gate.admit()) return;
-    if (!tapShown) {
+    if (!raisedBy) {
       arrival.start(touch?.upAt);
-      setTapShown(true);
+      setRaisedBy(RAISED_BY.TOUCH);
     } else if (!arrival.meantForBars(touch?.downAt)) hide();
   });
 
-  return { shown: tapShown || screenReader, held: screenReader, onTap, hide, arrival };
+  return {
+    shown: raisedBy !== null || screenReader,
+    held: screenReader,
+    onTap,
+    call: () => setRaisedBy(RAISED_BY.NAME),
+    hide,
+    arrival,
+  };
 };

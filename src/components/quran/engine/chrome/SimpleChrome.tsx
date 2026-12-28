@@ -7,6 +7,7 @@ import EngineAutoScrollControl, {
   type AutoScrollControls,
 } from "@/components/quran/engine/chrome/EngineAutoScrollControl";
 import { BarsArrivingContext } from "@/components/quran/engine/chrome/barsArriving";
+import CalledBars from "@/components/quran/engine/chrome/CalledBars";
 import { aroundPlayer, type ChromeActions } from "@/components/quran/engine/chrome/FullChrome";
 import { TopBarRow } from "@/components/quran/engine/chrome/TopBar";
 import {
@@ -84,7 +85,7 @@ const SimpleChrome = ({
   const [playerOpen, setPlayerOpen] = useState(false);
   const [kept, setKept] = useState(0);
   // The bars show as the reader opens, so they can be found.
-  const { shown, held, onTap, hide, arrival } = useTapBars({
+  const { shown, held, onTap, call, hide, arrival } = useTapBars({
     page,
     gliding: autoScroll?.playing ?? false,
     sheetOpen: goTo.open || playerOpen || Boolean(actions.holdsBars),
@@ -193,6 +194,7 @@ const SimpleChrome = ({
             </VStack>
           ) : null}
         </View>
+        {held ? null : <CalledBars shown={shown} call={call} hide={hide} />}
         <VStack
           testID={SIMPLE_CHROME_PART.FOOT}
           style={
