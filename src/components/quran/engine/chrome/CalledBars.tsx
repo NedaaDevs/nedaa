@@ -3,8 +3,7 @@ import { StyleSheet, View } from "react-native";
 
 import type { TapBars } from "@/components/quran/engine/chrome/useTapBars";
 import { screenReaderActivate } from "@/components/ui/hold-to-confirm/useHold";
-
-const TARGET = 44;
+import { sizeValue } from "@/components/ui/media";
 
 type CalledBarsProps = Pick<TapBars, "shown" | "call" | "hide">;
 
@@ -14,6 +13,7 @@ type CalledBarsProps = Pick<TapBars, "shown" | "call" | "hide">;
  */
 const CalledBars = ({ shown, call, hide }: CalledBarsProps) => {
   const { t } = useTranslation();
+  const touch = sizeValue("$target");
   return (
     <View
       accessible
@@ -21,7 +21,7 @@ const CalledBars = ({ shown, call, hide }: CalledBarsProps) => {
       accessibilityLabel={t(shown ? "a11y.quran.hideControls" : "a11y.quran.showControls")}
       {...screenReaderActivate(shown ? hide : call)}
       pointerEvents="box-none"
-      style={styles.target}
+      style={[styles.target, { width: touch, height: touch, marginTop: -touch / 2 }]}
     />
   );
 };
@@ -32,9 +32,6 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: "50%",
     end: 0,
-    width: TARGET,
-    height: TARGET,
-    marginTop: -TARGET / 2,
   },
 });
 

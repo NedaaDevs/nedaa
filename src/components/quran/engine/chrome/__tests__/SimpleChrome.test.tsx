@@ -267,8 +267,16 @@ describe("SimpleChrome", () => {
 
     await wait(APART_MS);
     await tapPage();
+    expect(barsShown()).toBe(true);
     await wait(CHROME_HIDE_AFTER_MS);
     expect(barsShown()).toBe(false);
+  });
+
+  it("keeps bars called by name through a tap made as they arrive", async () => {
+    await renderAtRest();
+    await call(showName());
+    await tapPage();
+    expect(barsShown()).toBe(true);
   });
 
   it("lets every touch through its named button to the page", async () => {

@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
+import { RAISED_BY, type RaisedBy } from "@/constants/QuranEngine";
 import { useScreenReader } from "@/hooks/useScreenReader";
 import { useSteady } from "@/hooks/useSteady";
 import {
@@ -16,15 +17,6 @@ import {
 export const BARS_FADE_MS = 180;
 /** The longest the bars may arrive: their fade and a frame. */
 export const BARS_ARRIVAL_MS = BARS_FADE_MS + ONE_FRAME_MS;
-
-/** What put the bars up, which decides how long they stay. */
-const RAISED_BY = {
-  /** A finger, or the reader as it opens: they leave after the wait. */
-  TOUCH: "touch",
-  /** Their button, called by name: they stay until closed. */
-  NAME: "name",
-} as const;
-type RaisedBy = (typeof RAISED_BY)[keyof typeof RAISED_BY];
 
 type TapBarsOptions = {
   /** The page in view; a turn restarts the wait. */
@@ -84,6 +76,11 @@ export const useTapBars = ({
     settleTurn();
   }, [page]);
 
+  const call = () => {
+    arrival.start();
+    setRaisedBy(RAISED_BY.NAME);
+  };
+
   const hide = () => {
     arrival.end();
     setRaisedBy(null);
@@ -113,7 +110,7 @@ export const useTapBars = ({
     shown: raisedBy !== null || screenReader,
     held: screenReader,
     onTap,
-    call: () => setRaisedBy(RAISED_BY.NAME),
+    call,
     hide,
     arrival,
   };
