@@ -729,6 +729,17 @@ describe("EngineData", () => {
       expect(engine.pageWords(1).get("1:2:1")).toBe("ٱلۡحَمۡدُ");
     });
 
+    it("gives no words when the words file cannot be read", async () => {
+      const { io, engine } = await installed();
+      const { readText } = io;
+      jest.spyOn(io, "readText").mockImplementation((uri) => {
+        if (uri.endsWith("001.words.json")) throw new Error("read failed");
+        return readText(uri);
+      });
+
+      expect(engine.pageWords(1).size).toBe(0);
+    });
+
     it("gives no words before any data is installed", () => {
       const engine = createEngineData(makeEngineIo().io, sourceFor(null));
 

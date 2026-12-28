@@ -1,9 +1,12 @@
-import { screen } from "@testing-library/react-native";
+import { screen, within } from "@testing-library/react-native";
 import { Gesture } from "react-native-gesture-handler";
 
 import AyahSubView from "@/components/quran/sheets/AyahSubView";
+import { TAJWEED_GUIDE_ID } from "@/constants/tajweed";
 import { AyahSubViewKind, QuranTheme } from "@/enums/quran";
+import i18n from "@/localization/i18n";
 import { renderWithTheme } from "@/test-helpers/theme";
+import { guideTextKey } from "@/types/guide";
 
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
 jest.mock(
@@ -29,6 +32,11 @@ it("shows each tajweed rule's words on its card", async () => {
     />
   );
 
-  expect(screen.getAllByTestId("guide-entry-words")).toHaveLength(1);
-  expect(screen.getByLabelText("مِّنَّا")).toBeOnTheScreen();
+  const words = screen.getByTestId("guide-entry-words");
+  expect(words).toHaveProp("accessibilityLabel", "مِّنَّا");
+  const card = within(words.parent!);
+  const title = (id: string) => i18n.t(guideTextKey(id, "title"));
+  expect(card.getByText(title(TAJWEED_GUIDE_ID.GHUNNAH))).toBeOnTheScreen();
+  expect(card.queryByText(title(TAJWEED_GUIDE_ID.MADD_NORMAL))).toBeNull();
+  expect(screen.getByText(title(TAJWEED_GUIDE_ID.MADD_NORMAL))).toBeOnTheScreen();
 });
