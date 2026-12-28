@@ -6,6 +6,7 @@ import { QURAN_PRELOAD_AFTER_MS } from "@/constants/QuranReveal";
 import { DownloadStatus } from "@/enums/quran";
 import { ReaderView } from "@/enums/quranReader";
 import { useQuranPreload } from "@/hooks/useQuranPreload";
+import { QuranContentDB } from "@/services/quran-content-db";
 import { EngineData } from "@/services/quran-engine/engineData";
 import { EngineUpdate } from "@/services/quran-engine/engineDataPlan";
 import { useQuranStore } from "@/stores/quran";
@@ -14,6 +15,9 @@ import { useQuranReaderStore } from "@/stores/quranReader";
 jest.mock("expo-router", () => ({ router: { prefetch: jest.fn() } }));
 jest.mock("@/hooks/usePersistHydrated", () => ({ usePersistHydrated: () => true }));
 jest.mock("@/services/quran-engine/engineSupport", () => ({ useEngineOn: () => true }));
+jest.mock("@/services/quran-content-db", () => ({
+  QuranContentDB: { warmInstalledContentDb: jest.fn(), isContentDbReady: jest.fn() },
+}));
 jest.mock("@/services/quran-engine/engineData", () => ({ EngineData: { status: jest.fn() } }));
 
 const prefetch = jest.mocked(router.prefetch);
@@ -31,6 +35,7 @@ beforeEach(() => {
   jest.useFakeTimers();
   prefetch.mockClear();
   installed(DownloadStatus.COMPLETE);
+  jest.mocked(QuranContentDB.isContentDbReady).mockReturnValue(true);
   useQuranReaderStore.setState({ view: ReaderView.FULL });
   useQuranStore.setState({ hasSeenQuranGuide: true });
 });
@@ -46,6 +51,12 @@ describe("useQuranPreload", () => {
     installed(DownloadStatus.IDLE);
     await settle();
     installed(DownloadStatus.COMPLETE, EngineUpdate.WAITING);
+    await settle();
+    expect(prefetch).not.toHaveBeenCalled();
+  });
+
+  it("does not mount a reader that would first fetch the Quran text", async () => {
+    jest.mocked(QuranContentDB.isContentDbReady).mockReturnValue(false);
     await settle();
     expect(prefetch).not.toHaveBeenCalled();
   });

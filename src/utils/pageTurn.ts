@@ -15,3 +15,15 @@ export const draggedPosition = (at: number, target: number, total: number): numb
   if (held > total) return total + (held - total) * END_RESISTANCE;
   return held;
 };
+
+/** Of the sheets in sight at a place between two units, the one farther from `to`. */
+export const farUnit = (position: number, to: number): number => {
+  "worklet";
+  return position < to ? Math.floor(position) : Math.ceil(position);
+};
+
+/** Every unit from one to another, both included, in order. */
+export const unitsBetween = (a: number, b: number): number[] => {
+  const first = Math.min(a, b);
+  return Array.from({ length: Math.abs(a - b) + 1 }, (_, i) => first + i);
+};

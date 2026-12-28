@@ -400,16 +400,17 @@ const QuranBody = () => {
       (!showVersionPicker &&
         ((!!selectedVersion && (inDownloadFlow || downloading)) || pagesMissing)));
   const focused = useIsFocused();
-  // Android's back leaves as the reader's own back does. It listens before the
-  // sheets, so an open one closes first.
-  const backsHome = focused && showReader && reveal !== null;
-  const takeBackHome = useEffectEvent(leaveReader);
+  // Android's back leaves as the reader's own back does. It listens from before
+  // any sheet or drawer opens, and keeps its place while another screen is in
+  // front, so an open one always closes first.
+  const backsHome = showReader && reveal !== null;
+  const takeBackHome = useEffectEvent(() => {
+    if (focused) leaveReader();
+    return focused;
+  });
   useEffect(() => {
     if (!backsHome) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      takeBackHome();
-      return true;
-    });
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => takeBackHome());
     return () => sub.remove();
   }, [backsHome]);
   const backsToEngine = focused && onClassicWayIn && canRunEngine();

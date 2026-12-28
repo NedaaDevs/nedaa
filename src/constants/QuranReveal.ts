@@ -2,6 +2,10 @@ import { DURATION_MS } from "@/constants/Motion";
 
 export const QURAN_REVEAL_ID = "quran-reveal";
 
+/** Which way the paper is going. */
+export const REVEAL = { OPEN: "open", CLOSE: "close" } as const;
+export type Reveal = (typeof REVEAL)[keyof typeof REVEAL];
+
 export const QURAN_REVEAL_MS = {
   /** The paper growing over the screen, and shrinking back. */
   GROW: DURATION_MS.GENTLE,

@@ -15,7 +15,7 @@ import { useTurnDrag } from "@/components/quran/engine/usePageSwipe";
 import { SPRING } from "@/constants/Motion";
 import { PlatformType } from "@/enums/app";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
-import { PAGE_TURN_GAP } from "@/utils/pageTurn";
+import { PAGE_TURN_GAP, unitsBetween } from "@/utils/pageTurn";
 import { mountedPages } from "@/utils/pagerWindow";
 
 export const PAGE_TRACK_SWIPE_ID = "engine-track-swipe";
@@ -47,6 +47,8 @@ type PageTrackProps = {
   /** The unit in hand: a page, or the spread where two pages face. */
   unit: number;
   total: number;
+  /** The unit came by a jump, not a turn. */
+  jumped: boolean;
   /** The reader's width. */
   width: number;
   /** A unit kept mounted beside the ones in the window. */
@@ -69,7 +71,7 @@ const Track = ({
   zoomed,
   onTurn,
   children,
-}: PageTrackProps) => {
+}: Omit<PageTrackProps, "jumped">) => {
   const reduced = useReducedMotion();
   const step = width + PAGE_TURN_GAP;
   const position = useSharedValue(unit);
@@ -95,8 +97,10 @@ const Track = ({
     target.set(unit);
     position.set(reduced ? unit : withSpring(unit, { ...SPRING.SETTLE, overshootClamping: true }));
   }, [unit, reduced, position, target]);
-  const turnByDrag = (to: number) => {
+  const turnByDrag = (to: number, from: number) => {
     turnedTo.current = to;
+    // A sheet caught mid-slide and sent on may still show two units back.
+    setRested(from);
     onTurn(to);
   };
 
@@ -107,7 +111,7 @@ const Track = ({
     }
   );
 
-  const nearby = rested === unit ? mountedPages(unit, total) : [rested, unit];
+  const nearby = rested === unit ? mountedPages(unit, total) : unitsBetween(rested, unit);
   // Always in page order: a sheet that changes place among its siblings is
   // taken off the screen and put back, which drops the finger on it.
   const units = [...new Set([...nearby, extra])].sort((a, b) => a - b);
@@ -154,11 +158,11 @@ const Track = ({
  * other way slides one sheet over, and a jump shows its page at once.
  */
 const PageTrack = (props: PageTrackProps) => {
-  const { unit } = props;
+  const { unit, jumped } = props;
   const [track, setTrack] = useState({ unit, jumps: 0 });
   if (track.unit !== unit) {
-    const jumped = Math.abs(unit - track.unit) > 1;
-    setTrack({ unit, jumps: track.jumps + (jumped ? 1 : 0) });
+    const atOnce = jumped || Math.abs(unit - track.unit) > 1;
+    setTrack({ unit, jumps: track.jumps + (atOnce ? 1 : 0) });
   }
   // A jump starts a fresh track on its page, so nothing slides past.
   return <Track key={track.jumps} {...props} />;

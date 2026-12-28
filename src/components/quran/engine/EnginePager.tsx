@@ -58,11 +58,14 @@ type EnginePagerProps = {
   tone: PageTone;
   scheme: EngineScheme;
   onPageChange: (page: number) => void;
+  /** The page came by a jump, not a turn, so it shows at once. */
+  jumped?: boolean;
   // A similar ayah's Go to; without it, the pager turns to the ayah's page.
   onAyahJump?: (jump: AyahJump) => void;
   /** Turns by a page footer's turner, which says where it lands. */
   onFooterTurn?: (page: number) => void;
   onTap?: PageTapHandler;
+  // The saved page's load only; its neighbours load out of sight.
   onPageLoad?: (info: PageInfo) => void;
   // The saved page's dress only; a spread's facing page does not report.
   onDressChanged?: (info: DressInfo | null) => void;
@@ -84,6 +87,7 @@ const EnginePager = ({
   pageUri,
   wordsUri,
   onPageChange,
+  jumped = false,
   onAyahJump = (jump) => onPageChange(jump.page),
   onFooterTurn,
   onTap,
@@ -163,6 +167,7 @@ const EnginePager = ({
       key={layout.mode}
       unit={unit}
       total={total}
+      jumped={jumped}
       width={frame.width}
       extra={sourceUnit}
       gapColor={QURAN_THEME_COLORS[quranTheme].canvasOuter}
@@ -198,7 +203,7 @@ const EnginePager = ({
             recitedWord={wordOn(p)}
             footerInset={insets.bottom}
             plaqueBand={enginePlaqueBand()}
-            onPageLoad={onPageLoad}
+            onPageLoad={p === page ? onPageLoad : undefined}
             onDressChanged={p === page ? onDressChanged : undefined}
             onZoomed={handleZoomed}
             spreadZoomed={unitZoomed}

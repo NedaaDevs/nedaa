@@ -109,4 +109,21 @@ describe("QuranRevealHost", () => {
     expect(lastTiming()).toEqual(fade(1, QURAN_REVEAL_MS.COVER));
     jest.mocked(useReducedMotion).mockReturnValue(false);
   });
+
+  it("lifts off another screen that comes in front while it opens, and opens again", async () => {
+    const view = await renderWithTheme(host());
+    await act(() => reveal()?.open());
+    await act(() => jest.advanceTimersByTime(QURAN_REVEAL_MS.GROW));
+    at("quran");
+    await view.rerender(host());
+    at("index");
+    await view.rerender(host());
+    expect(lastTiming()).toEqual(fade(0, QURAN_REVEAL_MS.LIFT));
+    await finish();
+
+    navigate.mockClear();
+    await act(() => reveal()?.open());
+    await act(() => jest.advanceTimersByTime(QURAN_REVEAL_MS.GROW));
+    expect(navigate).toHaveBeenCalledTimes(1);
+  });
 });

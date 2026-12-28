@@ -604,6 +604,7 @@ const EngineReaderBody = ({
         layout={layout}
         pageSize={size.pageSize}
         onAyahJump={ayahJump}
+        jumped={turnedTo !== currentPage}
         onPageLoad={reveal?.drawn}
       />
     );

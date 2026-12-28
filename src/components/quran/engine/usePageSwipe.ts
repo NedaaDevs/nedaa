@@ -4,7 +4,7 @@ import { scheduleOnRN } from "react-native-worklets";
 
 import { PageTurnContext, type PageTurn } from "@/components/quran/engine/PageTurnContext";
 import { swipePages } from "@/utils/engineSwipe";
-import { draggedPosition } from "@/utils/pageTurn";
+import { draggedPosition, farUnit } from "@/utils/pageTurn";
 import { TAP_MAX_MOVE_PT } from "@/utils/readerGestures";
 
 // A sideways drag that turns by pages in reading order, on the engine's
@@ -58,9 +58,10 @@ export const useTurnDrag = (
       }
       const from = turn.target.get();
       const to = Math.min(turn.total, Math.max(1, from + pages));
+      const far = farUnit(turn.position.get(), to);
       turn.settle(to, e.velocityX / turn.step);
       // The unit itself, not a count from it: a quick second flick may let go
       // before the first turn has rendered.
-      if (to !== from) scheduleOnRN(turn.onTurn, to);
+      if (to !== from) scheduleOnRN(turn.onTurn, to, far);
     },
   });
