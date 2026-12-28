@@ -2,6 +2,7 @@ import { screen } from "@testing-library/react-native";
 
 import { GuideEntryCard } from "@/components/quran/library/GuideEntryCard";
 import { QURAN_TEXT_FONT } from "@/constants/Quran";
+import { TAJWEED_GUIDE_ID } from "@/constants/tajweed";
 import { AppLocale } from "@/enums/app";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { GuideCategory } from "@/types/guide";
@@ -15,7 +16,7 @@ const COLORS = {
 const renderCard = (words?: string[]) =>
   renderWithTheme(
     <GuideEntryCard
-      entry={{ id: "tajweed.ghunnah", category: GuideCategory.TAJWEED, color: "#008409" }}
+      entry={{ id: TAJWEED_GUIDE_ID.GHUNNAH, category: GuideCategory.TAJWEED, color: "#008409" }}
       title="Ghunnah"
       body="A nasal sound."
       words={words}

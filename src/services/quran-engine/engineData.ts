@@ -870,7 +870,12 @@ export const createEngineData = (
 
   const pageWords = (page: number): PageWords => {
     const uri = fileUri(DATA_FILES.words(page));
-    return parsePageWords(uri ? parseJson(io.readText(uri)) : null);
+    try {
+      return parsePageWords(uri ? parseJson(io.readText(uri)) : null);
+    } catch {
+      // The words are an extra on the rule list, which shows without them.
+      return parsePageWords(null);
+    }
   };
 
   return {
