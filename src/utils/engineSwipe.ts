@@ -28,8 +28,11 @@ const FAST = swipeValue(DEFAULTS, "SWIPE_VELOCITY");
 // The engine's stated swipe rule: more sideways than down by its axis ratio,
 // and either far or fast enough. Pages in reading order, 0 for no turn.
 export const swipePages = ({ dx, dy, vx }: SwipeDrag): number => {
+  "worklet";
   if (dx === 0 || Math.abs(dx) < RATIO * Math.abs(dy)) return 0;
   if (Math.abs(dx) < FAR && Math.abs(vx) < FAST) return 0;
+  // A flick back the way it came puts the page back.
+  if (Math.abs(vx) >= FAST && Math.sign(vx) !== Math.sign(dx)) return 0;
   // The mushaf reads right to left, so a drag to the right is the next page.
   return dx > 0 ? 1 : -1;
 };
