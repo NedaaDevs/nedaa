@@ -84,3 +84,12 @@ export const AYAH_PRESS_MS = 300;
 export const AYAH_ACTION = "ayah:";
 
 export const CONTINUOUS_PAN_GESTURE = "engine-continuous-drag";
+
+/** What put the reader's bars up, which decides how long they stay. */
+export const RAISED_BY = {
+  /** A finger, or the reader as it opens: they leave after the wait. */
+  TOUCH: "touch",
+  /** Their button, called by name: they stay until closed. */
+  NAME: "name",
+} as const;
+export type RaisedBy = (typeof RAISED_BY)[keyof typeof RAISED_BY];

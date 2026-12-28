@@ -198,8 +198,16 @@ describe("FullChrome called by name", () => {
 
     await wait(APART_MS);
     await tap();
+    expect(shown()).toBe(true);
     await wait(CHROME_HIDE_AFTER_MS);
     expect(shown()).toBe(false);
+  });
+
+  it("keeps bars called by name through a tap made as they arrive", async () => {
+    await renderChrome();
+    await call(showName());
+    await tap();
+    expect(shown()).toBe(true);
   });
 
   it("lets every touch through its named button to the page", async () => {
