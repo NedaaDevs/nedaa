@@ -8,6 +8,8 @@ import EnginePage from "@/components/quran/engine/EnginePage";
 import EnginePageRunningHead from "@/components/quran/engine/EnginePageRunningHead";
 import EnginePageScroller from "@/components/quran/engine/EnginePageScroller";
 import EnginePageSurround from "@/components/quran/engine/EnginePageSurround";
+import PageSpine from "@/components/quran/engine/PageSpine";
+import PageTrack from "@/components/quran/engine/PageTrack";
 import { HideAyahsContext } from "@/components/quran/engine/hide/useHideAyahs";
 import type { AyahJump } from "@/components/quran/engine/sheet/pagePress";
 import { showPressSheet } from "@/components/quran/engine/sheet/showPressSheet";
@@ -15,7 +17,7 @@ import { spaceValue } from "@/components/ui/media";
 import type { MushafVersion } from "@/enums/quran";
 import type { EnginePageSize, EngineScheme, PageTone, ReaderView } from "@/enums/quranReader";
 import { legacyThemeFor, type EngineThemeColors } from "@/utils/engineTheme";
-import { TOTAL_PAGES } from "@/constants/Quran";
+import { QURAN_THEME_COLORS, TOTAL_PAGES } from "@/constants/Quran";
 import {
   ENGINE_SPREAD_GUTTER,
   engineFillFor,
@@ -29,7 +31,6 @@ import {
   unitPages,
 } from "@/utils/enginePageBox";
 import { hidePillFoot, hideStripHeight } from "@/utils/hidePill";
-import { mountedPages } from "@/utils/pagerWindow";
 import type { PageTapHandler } from "@/utils/readerGestures";
 import {
   pagesOfSpread,
@@ -141,8 +142,6 @@ const EnginePager = ({
   const total = isSpread ? TOTAL_SPREADS : TOTAL_PAGES;
   // The page that measures stays mounted while the opening pages are in hand.
   const sourceUnit = isSpread ? spreadOf(sourcePage) : sourcePage;
-  const nearby = mountedPages(unit, total);
-  const units = nearby.includes(sourceUnit) ? nearby : [...nearby, sourceUnit];
   const turnTo = useCallback(
     (by: number, to: (page: number) => void) => {
       const next = Math.min(total, Math.max(1, unit + by));
@@ -159,9 +158,17 @@ const EnginePager = ({
   const screenReader = useScreenReader();
 
   return (
-    <View style={[styles.fill, { backgroundColor: look.colors.paperColor }]}>
-      {units.map((u) => {
-        const current = u === unit;
+    // Units count pages or spreads, so a new layout starts a new track.
+    <PageTrack
+      key={layout.mode}
+      unit={unit}
+      total={total}
+      width={frame.width}
+      extra={sourceUnit}
+      gapColor={QURAN_THEME_COLORS[quranTheme].canvasOuter}
+      zoomed={zoomed.length > 0}
+      onTurn={(u) => onPageChange(isSpread ? pagesOfSpread(u)[0] : u)}>
+      {(u, current) => {
         const placed = unitPages(u, isSpread);
         // The opening pages show their centred lines whole and do not scroll.
         const scrolls = taller && !placed.every(({ page: p }) => isOpeningPage(p));
@@ -203,15 +210,16 @@ const EnginePager = ({
         );
         return (
           <View
-            key={`${layout.mode}-${u}`}
             testID={isSpread ? `${ENGINE_PAGER_PART.SPREAD}-${u}` : undefined}
+            // Kept a native view of its own: folding it away as the page becomes
+            // the one in hand would rebuild it under the finger.
+            collapsable={false}
             style={[
               StyleSheet.absoluteFill,
+              { backgroundColor: look.colors.paperColor },
               !scrolls && row,
               layout.isLarge && (scrolls ? styles.largeScrolling : styles.large),
-              !current && styles.hidden,
             ]}
-            pointerEvents={current ? "auto" : "none"}
             experimental_accessibilityOrder={
               screenReader
                 ? unitA11yOrder(
@@ -258,16 +266,15 @@ const EnginePager = ({
                 {pages}
               </>
             )}
+            {isSpread ? null : <PageSpine page={u} quranTheme={quranTheme} />}
           </View>
         );
-      })}
-    </View>
+      }}
+    </PageTrack>
   );
 };
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  hidden: { opacity: 0 },
   single: { alignItems: "center" },
   // Pinned LTR, so row-reverse puts the earlier page right in every language.
   spread: {

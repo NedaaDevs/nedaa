@@ -7,6 +7,11 @@ describe("swipePages", () => {
   it.each(SWIPE_ROWS)("reads %s as the engine's iOS view does", (_drag, drag, pages) => {
     expect(swipePages(drag)).toBe(pages);
   });
+
+  it("puts the page back when the finger flicks back the way it came", () => {
+    expect(swipePages({ dx: 120, dy: 0, vx: -900 })).toBe(0);
+    expect(swipePages({ dx: -120, dy: 0, vx: 900 })).toBe(0);
+  });
 });
 
 describe("swipeValue", () => {
