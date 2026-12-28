@@ -59,6 +59,7 @@ jest.mock("@/services/quran-engine/engineData", () => ({
       page === 456
         ? jest.requireActual("@/utils/__tests__/fixtures/tajweed/page456").PAGE_456_ENTRIES
         : [],
+    pageWords: (page: number) => new Map(page === 456 ? [["38:43:3", "أَهۡلَهُۥ"]] : []),
   },
 }));
 jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(async () => true) }));
@@ -113,11 +114,12 @@ jest.mock("@/components/quran/sheets/AyahSubView", () => {
       onGoTo,
     }: {
       kind: string;
-      tajweed: { index: number; hex: string }[];
+      tajweed: { index: number; hex: string; words: string[] }[];
       onGoTo: (surah: number, ayah: number, page: number) => void;
     }) => (
       <>
         <MockText testID="sub-view-tajweed">{tajweed.map((s) => s.hex).join(" ")}</MockText>
+        <MockText testID="sub-view-words">{tajweed.flatMap((s) => s.words).join(" ")}</MockText>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="3:7"
@@ -720,6 +722,8 @@ describe("EngineAyahSheet", () => {
     expect(screen.getByTestId("sub-view-tajweed")).toHaveTextContent(
       new RegExp(`^${palette[TAJWEED_FAMILY.LIGHT_BLUE]} ${palette[TAJWEED_FAMILY.RED]}`)
     );
+    // Word 3 is the one word of the gold rule.
+    expect(screen.getByTestId("sub-view-words")).toHaveTextContent("أَهۡلَهُۥ");
   });
 
   it("shows no tajweed row while the page is drawn in one ink", async () => {

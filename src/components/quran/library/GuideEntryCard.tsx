@@ -4,6 +4,7 @@ import { View, XStack, YStack } from "tamagui";
 import { Text } from "@/components/ui/text";
 import { type GuideEntry } from "@/types/guide";
 import { QURAN_TEXT_FONT } from "@/constants/Quran";
+import { AppLocale } from "@/enums/app";
 
 // Minimal colour set so the same card renders in the Library (app/chrome theme)
 // and in the in-reader Guide sheet (reader/paper theme).
@@ -17,6 +18,37 @@ export type GuideCardColors = {
   heading?: `#${string}`;
 };
 
+// Quran words that need not follow one another in the verse. Each stands apart,
+// so a row of them never reads as a phrase.
+const EntryWords = ({ words, color }: { words: string[]; color: string }) => (
+  <View
+    testID="guide-entry-words"
+    accessible
+    accessibilityRole="text"
+    accessibilityLanguage={AppLocale.AR}
+    accessibilityLabel={words.join("، ")}
+    flexDirection="row"
+    flexWrap="wrap"
+    columnGap="$5"
+    marginTop="$1"
+    style={{ direction: "rtl" }}>
+    {words.map((word) => (
+      <RNText
+        key={word}
+        allowFontScaling={false}
+        style={{
+          fontSize: 21,
+          lineHeight: 40,
+          writingDirection: "rtl",
+          color,
+          fontFamily: QURAN_TEXT_FONT,
+        }}>
+        {word}
+      </RNText>
+    ))}
+  </View>
+);
+
 // One guide entry as a card: a tajweed colour swatch or a waqf/sajda glyph, the
 // localized title + body, and — for a dua — the Arabic + transliteration + meaning.
 export const GuideEntryCard = ({
@@ -24,6 +56,7 @@ export const GuideEntryCard = ({
   title,
   body,
   source,
+  words,
   isArabic,
   isLatin,
   colors,
@@ -32,6 +65,8 @@ export const GuideEntryCard = ({
   title: string;
   body: string;
   source?: string;
+  // The words of an ayah this entry applies to, in the font's spelling.
+  words?: string[];
   isArabic: boolean;
   isLatin: boolean;
   colors: GuideCardColors;
@@ -108,6 +143,8 @@ export const GuideEntryCard = ({
             {body}
           </Text>
         )}
+
+        {words?.length ? <EntryWords words={words} color={colors.text} /> : null}
       </YStack>
     </XStack>
   );

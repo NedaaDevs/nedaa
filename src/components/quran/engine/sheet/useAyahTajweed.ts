@@ -23,7 +23,8 @@ export const useAyahTajweed = (surah: number, ayah: number): TajweedSwatch[] => 
     return ayahTajweedSwatches(
       entries,
       ayahKey({ surah, ayah }),
-      tajweedPaletteFor({ tone, scheme })
+      tajweedPaletteFor({ tone, scheme }),
+      new Map(pages.flatMap((p) => [...EngineData.pageWords(p)]))
     );
   }, [on, surah, ayah, tone, scheme]);
 };

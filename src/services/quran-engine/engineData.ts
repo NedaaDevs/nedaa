@@ -19,6 +19,7 @@ import { createEngineOrnaments } from "@/services/quran-engine/engineOrnaments";
 import type { QuranAsset, QuranEngineFile, QuranEnginePages } from "@/types/quran";
 import { LOG_EVENT } from "@/constants/LogEvents";
 import { QuranDownloadAsset, QuranDownloadKind, QuranDownloadStep } from "@/enums/quranLogging";
+import { parsePageWords, type PageWords } from "@/utils/enginePageWords";
 import { parseJson } from "@/utils/parseJson";
 import { logQuranDownload } from "@/utils/quranLogging";
 
@@ -867,6 +868,11 @@ export const createEngineData = (
     return read;
   };
 
+  const pageWords = (page: number): PageWords => {
+    const uri = fileUri(DATA_FILES.words(page));
+    return parsePageWords(uri ? parseJson(io.readText(uri)) : null);
+  };
+
   return {
     status,
     start,
@@ -884,6 +890,7 @@ export const createEngineData = (
     lettersUri,
     hasTajweed,
     tajweedEntries,
+    pageWords,
     atlasJsonUri: () => fileUri(DATA_FILES.ATLAS_JSON),
     ornamentsUri: ornaments.uri,
   };
