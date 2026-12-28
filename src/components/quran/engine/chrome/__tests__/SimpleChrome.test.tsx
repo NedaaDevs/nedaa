@@ -374,14 +374,15 @@ describe("SimpleChrome", () => {
     expect(screen.queryByRole("radio", { name: i18n.t("quran.engine.pageSize.whole") })).toBeNull();
   });
 
-  // The bars run to the screen's edges, so no corner is rounded.
-  it("draws its bars square, edge to edge", async () => {
+  // Over the page the bars float as cards, as the app's tab bar does.
+  it("draws its bars as floating cards", async () => {
     await renderWithTheme(chromeWith());
 
     for (const part of [SIMPLE_CHROME_PART.TOP_BAR, SIMPLE_CHROME_PART.BOTTOM_BAR]) {
       const style = StyleSheet.flatten(screen.getByTestId(part).props.style) ?? {};
-      expect(style.borderRadius ?? 0).toBe(0);
+      expect(style.borderRadius).toBeGreaterThan(0);
     }
+    expect(screen.getByTestId(SIMPLE_CHROME_PART.TOP_VEIL)).toBeOnTheScreen();
   });
 
   it("tells the screen it is there, and that it left", async () => {
@@ -470,7 +471,7 @@ describe("SimpleChrome", () => {
       <UnderStatusBarContext value={context}>{chromeWith()}</UnderStatusBarContext>
     );
 
-    const style = StyleSheet.flatten(screen.getByTestId(SIMPLE_CHROME_PART.TOP_BAR).props.style);
+    const style = StyleSheet.flatten(screen.getByTestId(SIMPLE_CHROME_PART.TOP).props.style);
     expect(style.paddingTop).toBe(padding);
   });
 
