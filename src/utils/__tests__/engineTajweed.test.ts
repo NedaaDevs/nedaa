@@ -170,9 +170,56 @@ describe("ayahTajweedSwatches", () => {
       TAJWEED_FAMILY.ORANGE,
     ];
 
-    expect(ayahTajweedSwatches(PAGE_456_ENTRIES, EXAMPLE_AYAH, PALETTE)).toEqual(
+    const swatches = ayahTajweedSwatches(PAGE_456_ENTRIES, EXAMPLE_AYAH, PALETTE, new Map());
+
+    expect(swatches.map(({ index, hex }) => ({ index, hex }))).toEqual(
       families.map((family) => ({ index: TAJWEED_FAMILY_SLOT[family], hex: PALETTE[family] }))
     );
+  });
+
+  it("gives each family its words once, in reading order", () => {
+    const entry = (word: number, family: TajweedEntry[3], part = 0): TajweedEntry => [
+      `${EXAMPLE_AYAH}:${word}`,
+      0,
+      part,
+      family,
+    ];
+    const entries = [
+      entry(1, TAJWEED_FAMILY.GREEN),
+      entry(1, TAJWEED_FAMILY.GREEN, 1),
+      entry(2, TAJWEED_FAMILY.BLUE),
+      entry(4, TAJWEED_FAMILY.GREEN),
+      entry(3, TAJWEED_FAMILY.GREEN),
+    ];
+    const words = new Map([1, 2, 3, 4].map((n) => [`${EXAMPLE_AYAH}:${n}`, `word-${n}`]));
+
+    expect(
+      ayahTajweedSwatches(entries, EXAMPLE_AYAH, PALETTE, words).map((swatch) => swatch.words)
+    ).toEqual([["word-1", "word-3", "word-4"], ["word-2"]]);
+  });
+
+  it("lists a word the ayah repeats once", () => {
+    const entries: TajweedEntry[] = [1, 2].map((n) => [
+      `${EXAMPLE_AYAH}:${n}`,
+      0,
+      0,
+      TAJWEED_FAMILY.GREEN,
+    ]);
+    const words = new Map([1, 2].map((n) => [`${EXAMPLE_AYAH}:${n}`, "same"]));
+
+    expect(ayahTajweedSwatches(entries, EXAMPLE_AYAH, PALETTE, words)[0]?.words).toEqual(["same"]);
+  });
+
+  it("lists no words for a family when one of its words is unknown", () => {
+    const entries: TajweedEntry[] = [1, 2].map((n) => [
+      `${EXAMPLE_AYAH}:${n}`,
+      0,
+      0,
+      TAJWEED_FAMILY.GREEN,
+    ]);
+    const words = new Map([[`${EXAMPLE_AYAH}:1`, "known"]]);
+
+    expect(ayahTajweedSwatches(entries, EXAMPLE_AYAH, PALETTE, words)[0]?.words).toEqual([]);
   });
 
   it("names families by the slot the rule list reads", () => {
@@ -183,6 +230,6 @@ describe("ayahTajweedSwatches", () => {
   it("gives nothing for an absent ayah whose number shares a prefix", () => {
     const absent = ayahKey({ surah: 38, ayah: 4 });
 
-    expect(ayahTajweedSwatches(PAGE_456_ENTRIES, absent, PALETTE)).toEqual([]);
+    expect(ayahTajweedSwatches(PAGE_456_ENTRIES, absent, PALETTE, new Map())).toEqual([]);
   });
 });

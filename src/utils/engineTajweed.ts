@@ -11,6 +11,7 @@ import {
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import { EnginePaper, EngineScheme, type PageTone } from "@/enums/quranReader";
 import { legacyThemeFor, type EngineLook } from "@/utils/engineTheme";
+import type { PageWords } from "@/utils/enginePageWords";
 
 // An entry placed on a word of the loaded page; its colour waits for a palette.
 export type PlacedTajweed = { id: string; selector: Selector; family: TajweedFamily };
@@ -78,22 +79,40 @@ export const tajweedPaletteFor = (look: EngineLook): TajweedPalette =>
 export const similarMarkInkFor = (look: EngineLook, bodyInk: string, drawn: boolean): string =>
   drawn ? bodyInk : QURAN_THEME_COLORS[legacyThemeFor(look)].markerColor;
 
-// A rule of an ayah as the rule list takes it: V4 palette slot and colour.
-export type TajweedSwatch = { index: number; hex: string };
+// A rule of an ayah as the rule list takes it: V4 palette slot, colour and the
+// ayah's words it applies to.
+export type TajweedSwatch = { index: number; hex: string; words: string[] };
+
+const wordNumber = (wordKey: string): number => Number(wordKey.slice(wordKey.lastIndexOf(":") + 1));
+
+// The words at these keys in reading order, each spelling once; none when any
+// is unknown, so the list is never a part passed off as the whole.
+const wordsAt = (wordKeys: ReadonlySet<string>, pageWords: PageWords): string[] => {
+  const words = new Set<string>();
+  for (const key of [...wordKeys].sort((a, b) => wordNumber(a) - wordNumber(b))) {
+    const word = pageWords.get(key);
+    if (!word) return [];
+    words.add(word);
+  }
+  return [...words];
+};
 
 // An ayah's rules for the rule list: each family once, in reading order.
 export const ayahTajweedSwatches = (
   entries: readonly TajweedEntry[],
   ayahKey: string,
-  palette: TajweedPalette
+  palette: TajweedPalette,
+  pageWords: PageWords
 ): TajweedSwatch[] => {
   const wordKeyPrefix = `${ayahKey}:`;
-  const families = new Set<TajweedFamily>();
+  const families = new Map<TajweedFamily, Set<string>>();
   for (const [wordKey, , , family] of entries) {
-    if (wordKey.startsWith(wordKeyPrefix)) families.add(family);
+    if (!wordKey.startsWith(wordKeyPrefix)) continue;
+    families.set(family, (families.get(family) ?? new Set()).add(wordKey));
   }
-  return [...families].map((family) => ({
+  return [...families].map(([family, wordKeys]) => ({
     index: TAJWEED_FAMILY_SLOT[family],
     hex: palette[family],
+    words: wordsAt(wordKeys, pageWords),
   }));
 };

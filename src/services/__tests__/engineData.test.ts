@@ -719,6 +719,22 @@ describe("EngineData", () => {
       expect(engine.tajweedEntries(1)).toEqual(entries);
     });
 
+    it("reads a page's words from the folder its pages come from", async () => {
+      const { files, engine } = await installed();
+      files.set(
+        `${dirOf("v0.7.0")}/001.words.json`,
+        Buffer.from(JSON.stringify({ "1:2:1": { qpc: "ٱلۡحَمۡدُ" } }))
+      );
+
+      expect(engine.pageWords(1).get("1:2:1")).toBe("ٱلۡحَمۡدُ");
+    });
+
+    it("gives no words before any data is installed", () => {
+      const engine = createEngineData(makeEngineIo().io, sourceFor(null));
+
+      expect(engine.pageWords(1).size).toBe(0);
+    });
+
     // The release with a letter layer and entries beside every page.
     const installedWithTajweed = async (skip?: string) => {
       const made = makeEngineIo();

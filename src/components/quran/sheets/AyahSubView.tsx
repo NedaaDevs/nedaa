@@ -17,7 +17,7 @@ import { useRTL } from "@/contexts/RTLContext";
 import { localizedSurahName } from "@/utils/surahName";
 import { formatNumberToLocale } from "@/utils/number";
 import { GuideEntryCard } from "@/components/quran/library/GuideEntryCard";
-import { buildTajweedCards } from "@/components/quran/tajweed-cards";
+import { buildTajweedCards, type TajweedRule } from "@/components/quran/tajweed-cards";
 import { MutashabihatView } from "@/components/quran/sheets/MutashabihatView";
 
 interface AyahSubViewProps {
@@ -27,7 +27,7 @@ interface AyahSubViewProps {
   quranTheme: QuranThemeType;
   // Already fetched by the action sheet; the sub-view just renders them.
   group: MutashabihatGroup | null;
-  tajweed: { index: number; hex: string }[];
+  tajweed: TajweedRule[];
   onBack: () => void;
   onGoTo: (surah: number, ayah: number, page: number) => void;
   // Drives the panel's drag-to-go-back; attached to the header (a non-scroll zone).
@@ -123,6 +123,7 @@ const AyahSubView = ({
                   colors={cardColors}
                   title={card.title}
                   body={card.body}
+                  words={card.words}
                   isArabic={isArabicLocale}
                   isLatin={isLatinLocale}
                 />
