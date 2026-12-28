@@ -22,6 +22,7 @@ import EnginePageSizeControl from "@/components/quran/engine/EnginePageSizeContr
 import { HStack } from "@/components/ui/hstack";
 import { Material, MATERIAL } from "@/components/ui/material";
 import { VStack } from "@/components/ui/vstack";
+import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import type { QuranThemeType } from "@/enums/quran";
 import type { EnginePageSize, TrayItem } from "@/enums/quranReader";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
@@ -30,6 +31,7 @@ import type { PageTapHandler } from "@/utils/readerGestures";
 export const SIMPLE_CHROME_PART = {
   TOP: "reader-simple-top-layer",
   TOP_BAR: "reader-simple-top",
+  TOP_VEIL: "reader-simple-top-veil",
   TITLE: "reader-simple-title",
   PAGE: "reader-simple-page",
   FOOT: "reader-simple-foot",
@@ -101,6 +103,13 @@ const SimpleChrome = ({
   const fadeIn = reduceMotion ? undefined : FadeIn.duration(BARS_FADE_MS);
   const fadeOut = reduceMotion ? undefined : FadeOut.duration(BARS_FADE_MS);
 
+  // Over the page the bars float as cards, as the app's own tab bar does; held
+  // up beside it, they run edge to edge.
+  const floats = held
+    ? {}
+    : ({ paddingHorizontal: "$screen", paddingVertical: "$inline" } as const);
+  const shape = held ? ({ radius: "$0" } as const) : ({ radius: "$card", ring: true } as const);
+
   // A button that opens its own screen puts the bars away first.
   const press = (item: TrayItem, open: () => void) => () => {
     autoScroll?.onPlayingChange(false);
@@ -135,25 +144,41 @@ const SimpleChrome = ({
             entering={fadeIn}
             exiting={fadeOut}
             onLayout={arrival.land}
-            style={held ? undefined : styles.floatTop}>
-            <Material
-              material={MATERIAL.BAR}
-              radius="$0"
-              testID={SIMPLE_CHROME_PART.TOP_BAR}
-              style={{ paddingTop: barTop }}>
-              <VStack paddingHorizontal="$screen" paddingVertical="$tight">
-                <TopBarRow
-                  page={page}
-                  onBack={actions.onBack}
-                  onGoTo={() => {
-                    autoScroll?.onPlayingChange(false);
-                    goTo.show();
-                  }}
-                  titleRef={goTo.opener}
-                  titleTestID={SIMPLE_CHROME_PART.TITLE}
-                />
-              </VStack>
-            </Material>
+            style={held ? undefined : [styles.floatTop, { paddingTop: barTop }]}>
+            {/* Paper behind the floating bar hides the running head it would
+                cut, up to the status bar; the title names the same place. */}
+            {held ? null : (
+              <View
+                testID={SIMPLE_CHROME_PART.TOP_VEIL}
+                pointerEvents="none"
+                style={[
+                  StyleSheet.absoluteFill,
+                  { backgroundColor: QURAN_THEME_COLORS[quranTheme].background },
+                ]}
+              />
+            )}
+            <VStack {...floats}>
+              <Material
+                material={MATERIAL.BAR}
+                {...shape}
+                testID={SIMPLE_CHROME_PART.TOP_BAR}
+                style={held ? { paddingTop: barTop } : undefined}>
+                <VStack
+                  paddingHorizontal={held ? "$screen" : "$0"}
+                  paddingVertical={held ? "$tight" : "$0"}>
+                  <TopBarRow
+                    page={page}
+                    onBack={actions.onBack}
+                    onGoTo={() => {
+                      autoScroll?.onPlayingChange(false);
+                      goTo.show();
+                    }}
+                    titleRef={goTo.opener}
+                    titleTestID={SIMPLE_CHROME_PART.TITLE}
+                  />
+                </VStack>
+              </Material>
+            </VStack>
           </Animated.View>
         )}
         <View testID={SIMPLE_CHROME_PART.PAGE} style={[styles.fill, pageStyle]}>
@@ -180,36 +205,41 @@ const SimpleChrome = ({
               testID={SIMPLE_CHROME_PART.BOTTOM_MOTION}
               entering={fadeIn}
               exiting={fadeOut}>
-              <Material
-                material={MATERIAL.BAR}
-                radius="$0"
-                testID={SIMPLE_CHROME_PART.BOTTOM_BAR}
-                style={{ paddingBottom: insets.bottom }}>
-                <VStack gap="$inline" paddingHorizontal="$screen" paddingVertical="$inline">
-                  {shows ? (
-                    <View testID={SIMPLE_CHROME_PART.PLAYER_ROW}>{bar}</View>
-                  ) : autoScroll ? (
-                    <EngineAutoScrollControl {...autoScroll} />
-                  ) : null}
-                  {size ? <EnginePageSizeControl {...size} /> : null}
-                  <HStack gap="$inline">
-                    {SIMPLE_TRAY_ORDER.flatMap((item) => {
-                      const onPress = actions.tray[item];
-                      if (!onPress) return [];
-                      return [
-                        <TrayButton
-                          key={item}
-                          item={item}
-                          onPress={press(item, onPress)}
-                          size={TRAY_BUTTON_SIZE.LARGE}
-                          live={shows}
-                          opener={actions.trayOpeners?.[item]}
-                        />,
-                      ];
-                    })}
-                  </HStack>
-                </VStack>
-              </Material>
+              <VStack {...floats} style={held ? undefined : { marginBottom: insets.bottom }}>
+                <Material
+                  material={MATERIAL.BAR}
+                  {...shape}
+                  testID={SIMPLE_CHROME_PART.BOTTOM_BAR}
+                  style={held ? { paddingBottom: insets.bottom } : undefined}>
+                  <VStack
+                    gap="$inline"
+                    paddingHorizontal={held ? "$screen" : "$inline"}
+                    paddingVertical="$inline">
+                    {shows ? (
+                      <View testID={SIMPLE_CHROME_PART.PLAYER_ROW}>{bar}</View>
+                    ) : autoScroll ? (
+                      <EngineAutoScrollControl {...autoScroll} />
+                    ) : null}
+                    {size ? <EnginePageSizeControl {...size} /> : null}
+                    <HStack gap="$inline">
+                      {SIMPLE_TRAY_ORDER.flatMap((item) => {
+                        const onPress = actions.tray[item];
+                        if (!onPress) return [];
+                        return [
+                          <TrayButton
+                            key={item}
+                            item={item}
+                            onPress={press(item, onPress)}
+                            size={TRAY_BUTTON_SIZE.LARGE}
+                            live={shows}
+                            opener={actions.trayOpeners?.[item]}
+                          />,
+                        ];
+                      })}
+                    </HStack>
+                  </VStack>
+                </Material>
+              </VStack>
             </Animated.View>
           )}
         </VStack>
