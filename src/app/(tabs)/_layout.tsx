@@ -32,6 +32,7 @@ import { TabBarScrollContext, useTabBarScroll } from "@/contexts/TabBarScrollCon
 import { useBarTabs } from "@/hooks/useBarTabs";
 import { useFold } from "@/hooks/useFold";
 import { useHaptic } from "@/hooks/useHaptic";
+import { useQuranPreload } from "@/hooks/useQuranPreload";
 import { useKeyboardShown } from "@/hooks/useKeyboardShown";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useScreenReader } from "@/hooks/useScreenReader";
@@ -67,6 +68,7 @@ import {
   useTabBarScrollValues,
 } from "@/components/ui/tab-bar-item/scroll";
 import { tabIcon } from "@/components/ui/tab-bar-item/tabIcon";
+import QuranRevealHost from "@/components/navigation/QuranRevealHost";
 import { tabScreenLayout } from "@/components/navigation/screen-edge";
 
 /** Every route the tabs declare: the bar's tabs, then the ones it hides. */
@@ -277,6 +279,7 @@ const TabsLayout = () => {
   const { t } = useTranslation();
   const tabs = useBarTabs();
   const tabBarScroll = useTabBarScrollValues();
+  useQuranPreload();
   // The insets and side tabs' room on every screen but Quran's, which has no tabs.
   const placement = useTabPlacement(false);
   const insets = useSafeAreaInsets();
@@ -328,32 +331,36 @@ const TabsLayout = () => {
   // Every tab route is declared; the bar shows TAB_ITEMS alone.
   // The bar folds as the tabs' lists scroll; both read the fold from here.
   return (
-    <TabBarScrollContext value={tabBarScroll}>
-      <Tabs
-        tabBar={renderTabBar}
-        screenOptions={({ route }) => {
-          const quran = route.name === OpeningTab.QURAN;
-          return {
-            headerShown: false,
-            tabBarPosition: !quran && tabsFirst ? TAB_BAR_POSITION.FIRST : TAB_BAR_POSITION.LAST,
-          };
-        }}
-        screenLayout={(props) => {
-          const quran = props.route.name === OpeningTab.QURAN;
-          return (
-            <TabsRoom quran={quran}>
-              <SideTabsRoomContext value={quran ? null : sideTabsRoom}>
-                <FrameInset frame={!quran && tabsFirst}>{tabScreenLayout(props)}</FrameInset>
-              </SideTabsRoomContext>
-            </TabsRoom>
-          );
-        }}>
-        {TAB_ROUTES.map((name) => {
-          const item = TAB_ITEMS.find((tab) => tab.name === name);
-          return <Tabs.Screen key={name} name={name} options={item && { title: t(item.title) }} />;
-        })}
-      </Tabs>
-    </TabBarScrollContext>
+    <QuranRevealHost>
+      <TabBarScrollContext value={tabBarScroll}>
+        <Tabs
+          tabBar={renderTabBar}
+          screenOptions={({ route }) => {
+            const quran = route.name === OpeningTab.QURAN;
+            return {
+              headerShown: false,
+              tabBarPosition: !quran && tabsFirst ? TAB_BAR_POSITION.FIRST : TAB_BAR_POSITION.LAST,
+            };
+          }}
+          screenLayout={(props) => {
+            const quran = props.route.name === OpeningTab.QURAN;
+            return (
+              <TabsRoom quran={quran}>
+                <SideTabsRoomContext value={quran ? null : sideTabsRoom}>
+                  <FrameInset frame={!quran && tabsFirst}>{tabScreenLayout(props)}</FrameInset>
+                </SideTabsRoomContext>
+              </TabsRoom>
+            );
+          }}>
+          {TAB_ROUTES.map((name) => {
+            const item = TAB_ITEMS.find((tab) => tab.name === name);
+            return (
+              <Tabs.Screen key={name} name={name} options={item && { title: t(item.title) }} />
+            );
+          })}
+        </Tabs>
+      </TabBarScrollContext>
+    </QuranRevealHost>
   );
 };
 

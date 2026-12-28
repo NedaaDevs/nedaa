@@ -27,6 +27,7 @@ import { QURAN_PLAYER_STATE } from "@/types/quran-audio";
 import { QuranContentDB } from "@/services/quran-content-db";
 import { openAtAyah } from "@/services/quran-engine/ayahJump";
 import { localizedSurahName } from "@/utils/surahName";
+import { useQuranReveal } from "@/contexts/QuranRevealContext";
 import { useRTL } from "@/contexts/RTLContext";
 import { useReaderPage } from "@/hooks/useReaderPage";
 import { useReaderStatusBarHides } from "@/hooks/useReaderStatusBarHides";
@@ -161,7 +162,11 @@ const QuranBody = () => {
   const themeColors = QURAN_THEME_COLORS[quranTheme];
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const leaveReader = () => router.navigate(BACK_DESTINATION.HOME.href);
+  const reveal = useQuranReveal();
+  const leaveReader = () => {
+    if (reveal) reveal.close();
+    else router.navigate(BACK_DESTINATION.HOME.href);
+  };
   const { isRTL } = useRTL();
   const BackIcon = isRTL ? ArrowRight : ArrowLeft;
   const [showOverlay, setShowOverlay] = useState(false);
@@ -395,6 +400,18 @@ const QuranBody = () => {
       (!showVersionPicker &&
         ((!!selectedVersion && (inDownloadFlow || downloading)) || pagesMissing)));
   const focused = useIsFocused();
+  // Android's back leaves as the reader's own back does. It listens before the
+  // sheets, so an open one closes first.
+  const backsHome = focused && showReader && reveal !== null;
+  const takeBackHome = useEffectEvent(leaveReader);
+  useEffect(() => {
+    if (!backsHome) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      takeBackHome();
+      return true;
+    });
+    return () => sub.remove();
+  }, [backsHome]);
   const backsToEngine = focused && onClassicWayIn && canRunEngine();
   const takeBack = useEffectEvent(() => setEngineEnabled(true));
   useEffect(() => {

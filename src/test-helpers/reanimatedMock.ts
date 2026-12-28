@@ -84,6 +84,11 @@ export const interpolate = (value: number, input: number[], output: number[]) =>
   const t = inTo === inFrom ? 0 : Math.min(1, Math.max(0, (value - inFrom) / (inTo - inFrom)));
   return outFrom + (outTo - outFrom) * t;
 };
+/** The colour at whichever end is nearer; no blend between. */
+export const interpolateColor = jest.fn((value: number, input: number[], output: string[]) => {
+  const last = input.length - 1;
+  return interpolate(value, input, [0, 1]) < 0.5 ? output[0] : output[last];
+});
 export const withSpring = jest.fn((value: unknown) => value);
 export const withSequence = (...steps: unknown[]) => steps[steps.length - 1];
 export const withDelay = jest.fn((_delay: number, animation: unknown) => animation);

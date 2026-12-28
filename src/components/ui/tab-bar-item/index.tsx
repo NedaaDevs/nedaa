@@ -1,5 +1,11 @@
 import { Children, use, useEffect, useRef, useState, type ReactNode } from "react";
-import { StyleSheet, View, type LayoutChangeEvent, type ViewStyle } from "react-native";
+import {
+  StyleSheet,
+  View,
+  type GestureResponderEvent,
+  type LayoutChangeEvent,
+  type ViewStyle,
+} from "react-native";
 import Animated, {
   useAnimatedProps,
   useAnimatedStyle,
@@ -354,7 +360,7 @@ type Props = {
   label: string;
   icon: IconProps["as"];
   selected: boolean;
-  onPress: () => void;
+  onPress: (event?: GestureResponderEvent) => void;
 };
 
 export const TabBarItem = ({ label, icon, selected, onPress }: Props) => {
