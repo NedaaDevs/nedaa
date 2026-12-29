@@ -22,3 +22,8 @@ export type PageTurn = {
 
 /** Null outside a pager: a drag then only reports its turn. */
 export const PageTurnContext = createContext<PageTurn | null>(null);
+
+/** A sheet's unit, and the place its pager slides. Null outside a pager. */
+export type Sheet = { unit: number; position: SharedValue<number> };
+
+export const SheetContext = createContext<Sheet | null>(null);

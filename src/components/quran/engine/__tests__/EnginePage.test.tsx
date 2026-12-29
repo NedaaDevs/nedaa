@@ -7,7 +7,7 @@ import { State } from "react-native-gesture-handler";
 
 import { Platform } from "react-native";
 
-import { bodySwipeId } from "@/components/quran/engine/AndroidBodySwipe";
+import { bodySwipeId } from "@/components/quran/engine/BodySwipe";
 import EnginePage from "@/components/quran/engine/EnginePage";
 import { marginSwipeId } from "@/components/quran/engine/EnginePageMarginTap";
 import { ayahPressId } from "@/components/quran/engine/sheet/useAyahPress";
@@ -401,7 +401,13 @@ describe("EnginePage asked to place a landing", () => {
   });
 });
 
-describe("EnginePage body swipe on Android", () => {
+const PLATFORMS = [PlatformType.IOS, PlatformType.ANDROID] as const;
+
+describe.each(PLATFORMS)("EnginePage body swipe on %s", (os) => {
+  beforeEach(() => {
+    jest.replaceProperty(Platform, "OS", os);
+  });
+
   const renderSwiping = async (onTap = jest.fn()) => {
     const onSwipe = jest.fn();
     await renderWithTheme(
@@ -411,7 +417,6 @@ describe("EnginePage body swipe on Android", () => {
   };
 
   it("turns on a drag across the body, in the foot strip's order", async () => {
-    jest.replaceProperty(Platform, "OS", PlatformType.ANDROID);
     const { onSwipe } = await renderSwiping();
     await dragGesture(bodySwipeId(50), DEFAULTS.SWIPE_DISTANCE, State.END);
     await dragGesture(bodySwipeId(50), -DEFAULTS.SWIPE_DISTANCE, State.END);
@@ -419,7 +424,6 @@ describe("EnginePage body swipe on Android", () => {
   });
 
   it("leaves the body's tap and long-press to the page", async () => {
-    jest.replaceProperty(Platform, "OS", PlatformType.ANDROID);
     const { onTap, onSwipe } = await renderSwiping();
     await longPressPage(50);
     expect(qvpApi.hitTestView).toHaveBeenCalledTimes(1);
@@ -428,9 +432,8 @@ describe("EnginePage body swipe on Android", () => {
     expect(onSwipe).not.toHaveBeenCalled();
   });
 
-  it("adds nothing on iOS, where the engine's own flick turns", async () => {
-    jest.replaceProperty(Platform, "OS", PlatformType.IOS);
+  it("takes no turn from the engine's own flick, which would turn twice", async () => {
     await renderSwiping();
-    expect(gestureConfig(bodySwipeId(50))).toMatchObject({ enabled: false });
+    expect(screen.getByTestId("qvp-page-view").props.onSwipe).toBeUndefined();
   });
 });
