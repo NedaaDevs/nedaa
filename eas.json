@@ -1,23 +1,35 @@
 {
   "cli": {
-    "version": ">= 13.1.0",
+    "version": ">= 28.5.0",
     "appVersionSource": "remote"
   },
   "build": {
     "development": {
       "developmentClient": true,
       "distribution": "internal",
-      "bun": "1.0.0"
+      "bun": "1.5.0",
+      "ios": {
+        "scheme": "nedaa"
+      }
     },
     "preview": {
-      "distribution": "internal"
+      "distribution": "internal",
+      "bun": "1.5.0",
+      "ios": {
+        "scheme": "nedaa"
+      }
     },
     "production": {
       "autoIncrement": true,
-      "environment": "production"
+      "environment": "production",
+      "bun": "1.5.0",
+      "ios": {
+        "scheme": "nedaa"
+      }
     },
     "production-hms": {
       "extends": "production",
+      "autoIncrement": false,
       "env": {
         "BUILD_VARIANT": "hms"
       }
@@ -43,6 +55,9 @@
         "track": "production",
         "releaseStatus": "inProgress",
         "rollout": 0.2
+      },
+      "ios": {
+        "ascAppId": "6740703900"
       }
     },
     "closed-testing": {
