@@ -79,6 +79,14 @@ describe("recitationBand", () => {
     });
     expect(band?.style?.ms).toBe(0);
   });
+
+  it("gives each ayah a band of its own when it does not glide", () => {
+    const at = { page: 2, index, colour: "wash" };
+    const idOf = (ayah: number, still: boolean) =>
+      recitationBand({ ...at, still, playing: { surah: 2, ayah } })?.id;
+    expect(idOf(3, true)).not.toBe(idOf(4, true));
+    expect(idOf(3, false)).toBe(idOf(4, false));
+  });
 });
 
 describe("shownPagesOf", () => {

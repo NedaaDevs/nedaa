@@ -88,7 +88,7 @@ const setUp = async (glide: number | null, from = 1000) => {
   };
   const { result } = await renderHook(() => useContinuousPan(scroll as never, END, true, glide));
   const pan = result.current.gesture as unknown as Config;
-  const { touchScrolled } = result.current;
+  const { touchScrolled, shiftBy } = result.current;
   let clock = 0;
   jest.spyOn(Date, "now").mockImplementation(() => clock);
   // A drag of `by` points down the column, let go at `velocityY`; the decay's
@@ -110,9 +110,9 @@ const setUp = async (glide: number | null, from = 1000) => {
     offset.set(offset.get() + (speed * FRAME_MS) / 1000);
   };
   // A decay step that does not move the column.
-  const still = () => {
+  const still = (ms = 1) => {
     const [offset] = running();
-    clock += 1;
+    clock += ms;
     mockReport(offset);
   };
   // The decay ends on its own, as it does at the column's top or end.
@@ -125,6 +125,7 @@ const setUp = async (glide: number | null, from = 1000) => {
     scroll,
     pan,
     touchScrolled,
+    shiftBy,
     flick,
     coast,
     still,
@@ -227,8 +228,19 @@ describe("the coast after a drag", () => {
   });
 });
 
+it("coasts on as a page above gets a little taller", async () => {
+  const { flick, coast, still, coasting, shiftBy } = await setUp(60);
+  flick(100, -900);
+  coast(900);
+  // Half a point in a frame, taken for the coast's own move, reads as a stop.
+  still(FRAME_MS);
+  shiftBy(0.5);
+  coast(900);
+  expect(coasting()).toBe(true);
+});
+
 describe("the touch in hand", () => {
-  it("says it scrolled from the drag's start until the finger lifts", async () => {
+  it("says it scrolled from the drag's start until the next touch", async () => {
     const { pan, touchScrolled } = await setUp(null);
     pan.onBegin();
     expect(touchScrolled.get()).toBe(false);
@@ -236,8 +248,21 @@ describe("the touch in hand", () => {
     expect(touchScrolled.get()).toBe(true);
     pan.onUpdate({ translationY: -200 });
     expect(touchScrolled.get()).toBe(true);
+    // A long press may still be reading the page as the finger lifts.
     pan.onFinalize();
+    expect(touchScrolled.get()).toBe(true);
+    pan.onBegin();
     expect(touchScrolled.get()).toBe(false);
+  });
+
+  it("moves the column at once for a page above, after the finger lifts", async () => {
+    const { pan, scroll, shiftBy } = await setUp(null);
+    pan.onBegin();
+    pan.onActivate({ translationY: 0 });
+    pan.onDeactivate({ canceled: true, velocityY: 0 });
+    pan.onFinalize();
+    shiftBy(50);
+    expect(scroll.liveOffset.get()).toBe(1050);
   });
 
   it("says a touch that stops the coast and stays still did not scroll", async () => {

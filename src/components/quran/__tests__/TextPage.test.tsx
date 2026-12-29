@@ -1,13 +1,18 @@
-import { act, screen } from "@testing-library/react-native";
+import { act, screen, userEvent } from "@testing-library/react-native";
 import { AccessibilityInfo, Platform, ScrollView, StyleSheet } from "react-native";
 
 import { SheetContext } from "@/components/quran/engine/PageTurnContext";
 import TextPage from "@/components/quran/TextPage";
+import {
+  TextRecitationContext,
+  type TextRecitation,
+} from "@/components/quran/TextRecitationContext";
+import { QURAN_THEME_COLORS, SURAH_NAMES, SURAH_NAMES_LATIN } from "@/constants/Quran";
 import { AppLocale, PlatformType } from "@/enums/app";
-import { SURAH_NAMES, SURAH_NAMES_LATIN } from "@/constants/Quran";
 import { QuranTheme } from "@/enums/quran";
 import i18n from "@/localization/i18n";
 import { renderWithTheme } from "@/test-helpers/theme";
+import { textPageHeight } from "@/utils/textLayouts";
 
 const BASMALA = "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ";
 const BODY = "قُلْ هُوَ ٱللَّهُ أَحَدٌ";
@@ -32,10 +37,16 @@ jest.mock("@/components/quran/PageHeader", () => {
 jest.mock("@/components/quran/PageNumber", () => ({ __esModule: true, default: () => null }));
 jest.mock("@/components/quran/SurahFrame", () => ({ __esModule: true, default: () => null }));
 
-const renderPage = async (surahNumber: number, text: string) => {
+const renderPage = async (
+  surahNumber: number,
+  text: string,
+  recitation: TextRecitation | null = null
+) => {
   mockAyahs = [{ surahNumber, ayahNumber: 1, text }];
   await renderWithTheme(
-    <TextPage page={604} quranTheme={QuranTheme.LIGHT} width={390} fontSize={24} />
+    <TextRecitationContext value={recitation}>
+      <TextPage page={604} quranTheme={QuranTheme.LIGHT} width={390} fontSize={24} />
+    </TextRecitationContext>
   );
 };
 
@@ -111,5 +122,65 @@ describe("TextPage", () => {
     await renderPage(112, BODY);
     const flow = await screen.findByTestId("surah-flow-112");
     expect(StyleSheet.flatten(flow.props.style)).toMatchObject(style);
+  });
+
+  it("holds its estimated height in a list until its verses load", async () => {
+    mockAyahs = [];
+    await renderWithTheme(
+      <TextPage page={5} width={390} quranTheme={QuranTheme.LIGHT} fontSize={24} flow />
+    );
+    expect(StyleSheet.flatten(screen.getByTestId("text-page-5").props.style).minHeight).toBe(
+      textPageHeight({ size: 24, width: 390 })
+    );
+  });
+
+  describe("on a long press", () => {
+    const { highlightColor } = QURAN_THEME_COLORS[QuranTheme.LIGHT];
+    const pressVerse = async (onAyahLongPress?: () => void) => {
+      mockAyahs = [{ surahNumber: 112, ayahNumber: 1, text: BODY }];
+      await renderWithTheme(
+        <TextPage
+          page={604}
+          quranTheme={QuranTheme.LIGHT}
+          width={390}
+          fontSize={24}
+          onAyahLongPress={onAyahLongPress}
+        />
+      );
+      const verse = await screen.findByText(new RegExp(BODY));
+      await userEvent.longPress(verse);
+      return StyleSheet.flatten(screen.getByText(new RegExp(BODY)).props.style)?.backgroundColor;
+    };
+
+    it("marks the verse where the press opens something", async () => {
+      expect(await pressVerse(jest.fn())).toBe(highlightColor);
+    });
+
+    it("marks nothing where the press opens nothing", async () => {
+      expect(await pressVerse()).toBeUndefined();
+    });
+  });
+
+  describe("with a recitation given", () => {
+    const { highlightColor, markerColor } = QURAN_THEME_COLORS[QuranTheme.LIGHT];
+    const ayah = { surah: 112, ayah: 1 };
+    const styleOf = async (text: RegExp | string) =>
+      StyleSheet.flatten((await screen.findByText(text)).props.style);
+
+    it("bands the recited ayah", async () => {
+      await renderPage(112, BODY, { ayah, word: null, follows: true });
+      expect(await styleOf(new RegExp(BODY))).toMatchObject({ backgroundColor: highlightColor });
+    });
+
+    it("bands no other ayah", async () => {
+      const other = { surah: 112, ayah: 2 };
+      await renderPage(112, BODY, { ayah: other, word: null, follows: true });
+      expect((await styleOf(new RegExp(BODY)))?.backgroundColor).toBeUndefined();
+    });
+
+    it("tints the recited word alone", async () => {
+      await renderPage(112, BODY, { ayah, word: { ayah, index: 2 }, follows: true });
+      expect(await styleOf(BODY.split(" ")[1])).toMatchObject({ color: markerColor });
+    });
   });
 });

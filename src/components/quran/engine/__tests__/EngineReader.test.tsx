@@ -60,7 +60,7 @@ import { playState } from "@/test-helpers/quranRecitation";
 import { storedPageFor } from "@/utils/mushafAddress";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
-import { longPressPage } from "@/test-helpers/ayahPress";
+import { longPressPage, touchPage } from "@/test-helpers/ayahPress";
 import { getEnginePageIndex } from "@/test-helpers/engineAtlasMock";
 import { holdHydration } from "@/test-helpers/hydration";
 import { DECORATION, NONE, engineHit, qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
@@ -80,6 +80,7 @@ import {
 import { fireBarsLayout, layOutBars } from "@/test-helpers/readerBars";
 import { hostNodesIn, styleOf, type HostElement } from "@/test-helpers/text";
 import { renderWithTheme, type TestTheme } from "@/test-helpers/theme";
+import { PHONE as WINDOW, setWindow } from "@/test-helpers/window";
 import config from "../../../../../tamagui.config";
 import {
   CHROME_HIDE_AFTER_MS,
@@ -182,13 +183,27 @@ jest.mock("@/services/quran-audio/quranAudioPlayer", () => ({
 }));
 jest.mock("@/components/quran/PageNumber", () => ({ __esModule: true, default: () => null }));
 jest.mock("@/components/quran/TextPage", () => {
+  const { useState } = jest.requireActual("react");
   const { Text: MockText } = jest.requireActual("react-native");
-  return {
-    __esModule: true,
-    default: ({ page, quranTheme }: { page: number; quranTheme: string }) => (
-      <MockText testID={`text-theme-${quranTheme}`}>{`text ${page}`}</MockText>
-    ),
+  const MockTextPage = ({ page, quranTheme }: { page: number; quranTheme: string }) => {
+    const [openedAt] = useState(page);
+    return (
+      <MockText testID={`text-theme-${quranTheme}`} nativeID={`opened-${openedAt}`}>
+        {`text ${page}`}
+      </MockText>
+    );
   };
+  return { __esModule: true, default: MockTextPage };
+});
+
+jest.mock("@/components/quran/VerticalTextReader", () => {
+  const { useState } = jest.requireActual("react");
+  const { Text: MockText } = jest.requireActual("react-native");
+  const MockVerticalTextReader = ({ currentPage }: { currentPage: number }) => {
+    const [openedAt] = useState(currentPage);
+    return <MockText>{`text opened at ${openedAt}`}</MockText>;
+  };
+  return { __esModule: true, default: MockVerticalTextReader };
 });
 
 const mockState = {
@@ -339,6 +354,7 @@ beforeEach(() => {
     followLevel: RecitationFollowLevel.VERSE,
     lastRead: null,
     note1405Seen: false,
+    pageTextStep: 0,
   });
   useQuranStore.setState({
     readerMode: ReaderViewMode.MADINAH,
@@ -559,6 +575,12 @@ describe("EngineReader", () => {
     expect(onTap).toHaveBeenCalled();
   });
 
+  it("opens each swiped text page afresh, at its top", async () => {
+    await renderLaidOut(readerAt(121, true, MushafVersion.V1, false));
+    await screen.rerender(readerAt(122, true, MushafVersion.V1, false));
+    expect(screen.getByText("text 122").props.nativeID).toBe("opened-122");
+  });
+
   const chromeReaderAt = (
     page: number,
     version: MushafVersion,
@@ -665,7 +687,7 @@ describe("EngineReader", () => {
   });
 
   it.each(Object.values(ReaderView))(
-    "shows the auto-scroll choices only in Continuous in %s",
+    "shows the auto-scroll choices only where the reader scrolls in %s",
     async (view) => {
       useQuranReaderStore.setState({ view });
       await openChrome();
@@ -693,6 +715,12 @@ describe("EngineReader", () => {
       }
 
       await act(() => useQuranStore.setState({ readerMode: ReaderViewMode.TEXT }));
+      expect(screen.getByText("text opened at 7")).toBeOnTheScreen();
+      if (view === ReaderView.SIMPLE)
+        expect(screen.getByRole("button", { name: pause })).toBeOnTheScreen();
+
+      await act(() => useQuranStore.setState({ scrollDirection: ScrollDirection.HORIZONTAL }));
+      expect(screen.getByText("text 7")).toBeOnTheScreen();
       expect(screen.queryByRole("button", { name: pause })).toBeNull();
       expect(screen.queryByRole("button", { name: start })).toBeNull();
     }
@@ -1241,6 +1269,19 @@ describe("EngineReader", () => {
     }
   });
 
+  // A pinch sets the size, and a screen reader takes the pinch.
+  it("draws the printed size for a screen reader, and keeps the saved one", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    mockScreenReader = true;
+    useQuranReaderStore.setState({ pageTextStep: 1 });
+    await renderLaidOut(readerAt(7, true, MushafVersion.V4, true));
+    const steps = screen
+      .getAllByTestId("qvp-page-view", { includeHiddenElements: true })
+      .map((view) => view.props.zoomStep);
+    expect(new Set(steps)).toEqual(new Set([0]));
+    expect(useQuranReaderStore.getState().pageTextStep).toBe(1);
+  });
+
   // One slot: leaving a recitation offers the way back to it, not to the page.
   it("offers the recitation, not the page, after a slider jump away from it", async () => {
     await openChrome();
@@ -1343,7 +1384,32 @@ describe("EngineReader", () => {
     await act(async () => useQuranAudioStore.getState().resetPlayback());
   });
 
+  it("turns the swiped text with the recitation", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    useQuranStore.setState({ readerMode: ReaderViewMode.TEXT });
+    await renderLaidOut(listeningReaderAt(7));
+    onPageChange.mockClear();
+    const { stored } = await recitePage9();
+    expect(onPageChange).toHaveBeenLastCalledWith(stored, 9, PAGE_ARRIVAL.TURN);
+    await act(async () => useQuranAudioStore.getState().resetPlayback());
+  });
+
+  it("opens the scrolling text again at its page when the screen changes width", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    useQuranStore.setState({
+      readerMode: ReaderViewMode.TEXT,
+      scrollDirection: ScrollDirection.VERTICAL,
+    });
+    await renderLaidOut(chromeReaderAt(7, MushafVersion.V4));
+    await screen.rerender(chromeReaderAt(300, MushafVersion.V4));
+    expect(screen.getByText("text opened at 7")).toBeOnTheScreen();
+    await setWindow(IPAD_LANDSCAPE);
+    expect(screen.getByText("text opened at 300")).toBeOnTheScreen();
+    await setWindow(WINDOW);
+  });
+
   it("turns the text page to the recited page from the player", async () => {
+    useQuranReaderStore.setState({ followLevel: RecitationFollowLevel.OFF });
     mockState.status = DownloadStatus.COMPLETE;
     useQuranStore.setState({ readerMode: ReaderViewMode.TEXT });
     await renderLaidOut(listeningReaderAt(7));
@@ -2783,6 +2849,49 @@ describe("EngineReader on an iPad held sideways", () => {
   });
   afterEach(() => {
     mockIpad = false;
+  });
+
+  it("opens the facing page a pinch set the text size on", async () => {
+    useQuranReaderStore.setState({ pageSize: EnginePageSize.WHOLE });
+    await renderWithTheme(readerAt(7, true, MushafVersion.V4, true));
+    await layOutFrame(IPAD_LANDSCAPE);
+    const all = { includeHiddenElements: true };
+    const views = screen.getAllByTestId("qvp-page-view", all);
+    const facing = views.findIndex((view) => String(view.props.pageUri).includes("008"));
+    await touchPage(8);
+    await act(async () =>
+      views[facing].props.onZoomChanged({ mode: "stepped", step: 1, zoom: 1.4 })
+    );
+    expect(useQuranReaderStore.getState().pageTextStep).toBe(1);
+    expect(onPageChange.mock.lastCall?.[0]).toBe(8);
+  });
+
+  it("stays at the larger text size from one page to the next", async () => {
+    useQuranReaderStore.setState({ pageSize: EnginePageSize.WHOLE, pageTextStep: 1 });
+    await renderWithTheme(readerAt(7, true, MushafVersion.V4, true));
+    await layOutFrame(IPAD_LANDSCAPE);
+    // The screen's own layout shows two pages here.
+    expect(screen.getAllByTestId("qvp-page-view")).toHaveLength(1);
+    const width = pageWidth();
+    await screen.rerender(readerAt(8, true, MushafVersion.V4, true));
+    expect(screen.getAllByTestId("qvp-page-view")).toHaveLength(1);
+    expect(pageWidth()).toBe(width);
+  });
+
+  // Larger text shows one page, whatever the screen's own layout is.
+  it("turns to the facing page with the recitation at a larger text size", async () => {
+    useQuranReaderStore.setState({ pageSize: EnginePageSize.WHOLE, pageTextStep: 1 });
+    await renderWithTheme(readerAt(7, true, MushafVersion.V4, true));
+    await layOutFrame(IPAD_LANDSCAPE);
+    const recited = getEnginePageIndex().firstAyahOn(8);
+    if (!recited) throw new Error("The fixture prints no ayah on page 8");
+    await act(async () =>
+      useQuranAudioStore.setState(
+        playState({ surah: recited.surah, fromAyah: recited.ayah, toAyah: recited.ayah + 2 })
+      )
+    );
+    expect(onPageChange.mock.lastCall?.[0]).toBe(8);
+    await act(async () => useQuranAudioStore.getState().resetPlayback());
   });
 
   it("waits for the stored pick, asks over the whole page, and draws the larger page on Larger", async () => {

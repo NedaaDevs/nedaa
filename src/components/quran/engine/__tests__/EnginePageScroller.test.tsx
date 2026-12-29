@@ -48,6 +48,10 @@ const finishFling = () =>
     fling?.value.set(fling.end);
   });
 
+jest.mock("react-native-worklets", () => ({
+  scheduleOnUI: (run: () => void) => run(),
+  scheduleOnRN: (run: (...args: unknown[]) => void, ...args: unknown[]) => run(...args),
+}));
 jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers/qvpMock"));
 
 let mockScreenReader = false;
@@ -104,6 +108,72 @@ beforeEach(() => {
   mockFling.hold = false;
   mockFling.running = null;
   jest.mocked(cancelAnimation).mockClear();
+});
+
+describe("a page that follows the recited line", () => {
+  type Shown = {
+    line?: { top: number; bottom: number } | null;
+    openAt?: { y: number; lands?: boolean } | null;
+    position?: { get: () => number };
+  };
+  const at = ({ line = null, openAt = null, position = { get: () => 1 } }: Shown) => (
+    <SheetContext value={{ unit: 1, position: position as never }}>
+      <EnginePageScroller followLine={line} openAt={openAt}>
+        <Text>page</Text>
+      </EnginePageScroller>
+    </SheetContext>
+  );
+  const render = async (shown: Shown) => {
+    const view = await renderWithTheme(at(shown));
+    await fireEvent(scroller(), "layout", height(WINDOW));
+    await fireEvent(pages(), "layout", height(PAGE));
+    return (next: Shown) => view.rerender(at(next));
+  };
+  const LOW = { top: 700, bottom: 740 };
+  const LOWER = { top: 800, bottom: 840 };
+
+  it("moves to a line below the window", async () => {
+    await render({ line: LOW });
+    expect(scrolled()).toBe(FURTHEST);
+  });
+
+  it("stays where a drag left it while the line is out of view", async () => {
+    const show = await render({});
+    await dragBy(-20);
+    await show({ line: LOWER });
+    expect(scrolled()).toBe(20);
+  });
+
+  it("follows again once the line shows", async () => {
+    const show = await render({});
+    await dragBy(-60);
+    await show({ line: { top: 650, bottom: 690 } });
+    expect(scrolled()).toBe(FURTHEST);
+  });
+
+  it("follows again after it has left the screen", async () => {
+    const show = await render({});
+    await dragBy(-20);
+    await show({ position: { get: () => 2 } });
+    await show({ line: LOWER });
+    expect(scrolled()).toBe(FURTHEST);
+  });
+
+  it("opens where it is told, unless the reader moved it first", async () => {
+    const show = await render({});
+    await show({ openAt: { y: 100 } });
+    expect(scrolled()).toBe(100);
+    await dragBy(-20);
+    await show({ openAt: { y: 50 } });
+    expect(scrolled()).toBe(120);
+  });
+
+  it("goes to a landing after a drag", async () => {
+    const show = await render({});
+    await dragBy(-20);
+    await show({ openAt: { y: 100, lands: true } });
+    expect(scrolled()).toBe(100);
+  });
 });
 
 // A straight drag from where the finger went down, in steps of a quarter point:
@@ -330,6 +400,11 @@ const PressablePage = () => {
 };
 
 describe("an ayah press under the scroller", () => {
+  const underScroller = (locked = false) => (
+    <EnginePageScroller locked={locked}>
+      <PressablePage />
+    </EnginePageScroller>
+  );
   type Handlers = Record<"onBegin" | "onStart" | "onUpdate" | "onFinalize", (e: object) => void>;
   // The scroll's own steps, called one by one, so a press can land between them.
   const scroll = () =>
@@ -338,11 +413,7 @@ describe("an ayah press under the scroller", () => {
   beforeEach(async () => {
     resetQvpApi();
     qvpApi.hitTestView.mockResolvedValue(engineHit({ isExact: false }));
-    await renderWithTheme(
-      <EnginePageScroller>
-        <PressablePage />
-      </EnginePageScroller>
-    );
+    await renderWithTheme(underScroller());
     await fireEvent(scroller(), "layout", height(WINDOW));
     await fireEvent(pages(), "layout", height(PAGE));
   });
@@ -356,6 +427,27 @@ describe("an ayah press under the scroller", () => {
     await longPressPage(7);
     expect(screen.queryByText(OPENED)).toBeNull();
     await act(() => scroll().onFinalize({}));
+  });
+
+  it("opens nothing when the finger that scrolled lifts as the press lands", async () => {
+    await act(() => {
+      scroll().onBegin({});
+      scroll().onStart({ translationY: -SCROLL_DRAG.STARTS_AT });
+      scroll().onFinalize({});
+    });
+    await longPressPage(7);
+    expect(screen.queryByText(OPENED)).toBeNull();
+  });
+
+  it("opens on a zoomed page, where the scroll takes no touch", async () => {
+    await act(() => {
+      scroll().onBegin({});
+      scroll().onStart({ translationY: -SCROLL_DRAG.STARTS_AT });
+      scroll().onFinalize({});
+    });
+    await screen.rerender(underScroller(true));
+    await longPressPage(7);
+    expect(screen.getByText(OPENED)).toBeOnTheScreen();
   });
 
   it("opens for a still press", async () => {

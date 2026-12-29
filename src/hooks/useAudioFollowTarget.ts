@@ -10,14 +10,16 @@ export type FollowTarget = { surah: number; ayah: number; page: number; line: nu
 // The page + line the reader should keep in view while a READER recitation plays
 // (not a Listen/gapless session). Prefers the exact highlighted word (word mode)
 // so it tracks line-by-line; falls back to the ayah's first line (verse mode or
-// before the first word resolves). Null when nothing reader-relevant is playing.
-export const useAudioFollowTarget = (): FollowTarget | null => {
+// before the first word resolves). Null when nothing reader-relevant is playing,
+// or while it is not enabled.
+export const useAudioFollowTarget = (enabled = true): FollowTarget | null => {
   const version = useQuranStore((s) => s.currentVersion);
   const word = useQuranStore((s) => s.readAlongWord);
   const surah = useQuranAudioStore((s) => s.currentSurah);
   const ayah = useQuranAudioStore((s) => s.currentAyah);
   const queueKind = useQuranAudioStore((s) => s.queue?.kind);
-  const active = useQuranAudioStore((s) => s.playerState !== QURAN_PLAYER_STATE.IDLE);
+  const playing = useQuranAudioStore((s) => s.playerState !== QURAN_PLAYER_STATE.IDLE);
+  const active = enabled && playing;
   const isReaderPlayback = isReaderQueue(queueKind);
 
   // The ayah's first line, resolved on ayah change (the fallback target).

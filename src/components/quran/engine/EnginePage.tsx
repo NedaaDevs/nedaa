@@ -4,6 +4,7 @@ import {
   type DressInfo,
   type PageInfo,
   type QvpPageViewHandle,
+  type Zoom,
 } from "@quran.ws/qvp-react-native";
 import { use, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -31,7 +32,14 @@ import type { PagePress } from "@/components/quran/engine/sheet/pagePress";
 import { PressedSheet } from "@/components/quran/engine/sheet/pressHost";
 import { useAyahPress } from "@/components/quran/engine/sheet/useAyahPress";
 import { useAyahElements } from "@/components/quran/engine/useAyahElements";
+import { PageTextSizeContext } from "@/components/quran/engine/PageTextSizeContext";
 import { useLandingShift } from "@/components/quran/engine/useLandingShift";
+import {
+  useLargeTextReport,
+  type PageLine,
+  type PageWord,
+} from "@/components/quran/engine/useLargeTextReport";
+import { textAnchorUnder } from "@/components/quran/engine/textAnchorUnder";
 import { usePageLastWords } from "@/components/quran/engine/usePageLastWords";
 import { useEngineTajweed } from "@/components/quran/engine/useEngineTajweed";
 import { pageBookmarksLabel, usePageBookmarks } from "@/components/quran/engine/usePageBookmarks";
@@ -53,6 +61,7 @@ import { AppLogger } from "@/utils/appLogger";
 import { PAGE_TAP_PART, type PageTapHandler } from "@/utils/readerGestures";
 import { legacyThemeFor, type EngineThemeColors } from "@/utils/engineTheme";
 import { isZoomedIn } from "@/utils/engineZoom";
+import { LARGE_TEXT_TOP } from "@/utils/largeSlots";
 import { landingBand } from "@/utils/engineHighlights";
 import { similarMarkInkFor } from "@/utils/engineTajweed";
 import { wordHidden } from "@/utils/hideAyahs";
@@ -110,6 +119,12 @@ type EnginePageProps = {
   // first line is reported once the page is laid out.
   landingAyah?: AyahRef | null;
   onLandingShift?: (shift: number | null) => void;
+  // At a larger text size: the page's full height, and its recited line.
+  onContentHeight?: (page: number, height: number) => void;
+  onRecitedLine?: (page: number, line: PageLine) => void;
+  // The word the page opens on after a size change, and where its line is.
+  anchorWord?: PageWord | null;
+  onAnchorLine?: (page: number, line: PageLine) => void;
 };
 
 export const ENGINE_PAGE_WINDOW = "engine-page-window";
@@ -157,6 +172,10 @@ const EnginePage = ({
   footLift = 0,
   landingAyah = null,
   onLandingShift,
+  onContentHeight,
+  onRecitedLine,
+  anchorWord,
+  onAnchorLine,
 }: EnginePageProps) => {
   const viewRef = useRef<QvpPageViewHandle>(null);
   const [viewHeight, setViewHeight] = useState(0);
@@ -164,6 +183,13 @@ const EnginePage = ({
   const [loadedPage, setLoadedPage] = useState<number | null>(null);
   // Counts the engine's loads: a view mounted again loads the same page anew.
   const [loads, setLoads] = useState(0);
+
+  const textSize = use(PageTextSizeContext);
+  const reportStep = textSize?.report;
+  const touch = textSize?.touch;
+  const larger = textSize !== null && textSize.step > 0;
+  // A larger page keeps its own header and still scrolls.
+  const fits = head && !larger;
 
   // The last line's lowest ink in window points, for the Hide ayahs row.
   const reportInk = use(PageInkContext);
@@ -174,7 +200,7 @@ const EnginePage = ({
   const inkRead = useRef(0);
   const reportLowestInk = (lowestInk: number | null) => {
     const read = ++inkRead.current;
-    if (!reportInk || !head) return;
+    if (!reportInk || !fits) return;
     if (lowestInk === null) return reportInk(page, null);
     void measureInWindow(readerRef.current).then((box) => {
       if (!inkLive.current || read !== inkRead.current) return;
@@ -182,13 +208,13 @@ const EnginePage = ({
     });
   };
   useEffect(() => {
-    inkLive.current = head;
-    if (!head) reportInk?.(page, PAGE_SCROLLS);
+    inkLive.current = fits;
+    if (!fits) reportInk?.(page, PAGE_SCROLLS);
     return () => {
       inkLive.current = false;
       reportInk?.(page, null);
     };
-  }, [reportInk, page, head]);
+  }, [reportInk, page, fits]);
 
   const handleLoad = useCallback(
     (info: PageInfo) => {
@@ -203,14 +229,15 @@ const EnginePage = ({
     []
   );
   const handleZoom = useCallback(
-    (e: { zoom: number }) => {
+    (e: Pick<Zoom, "zoom" | "step">) => {
       setZoom(e.zoom);
-      onZoomed?.(page, isZoomedIn(e.zoom));
+      if (reportStep) reportStep(page, e.step);
+      else onZoomed?.(page, isZoomedIn(e.zoom));
     },
-    [onZoomed, page]
+    [onZoomed, page, reportStep]
   );
   // Either page of a zoomed spread keeps its bands' drags for the pan.
-  const bandsZoomed = isZoomedIn(zoom) || spreadZoomed;
+  const bandsZoomed = !textSize && (isZoomedIn(zoom) || spreadZoomed);
   // A page that leaves takes its zoom with it.
   useEffect(() => () => onZoomed?.(page, false), [onZoomed, page]);
   const { t } = useTranslation();
@@ -246,6 +273,7 @@ const EnginePage = ({
     active,
     hidden: hide.ayahHidden,
     arriving: () => meantForBars(bodyTap.lastDownAt()),
+    onFingers: touch && ((fingers) => touch(page, textAnchorUnder(viewRef.current, page, fingers))),
   });
   // A screen reader reads the page ayah by ayah, and turns it at its number.
   const screenReader = useScreenReader();
@@ -298,7 +326,8 @@ const EnginePage = ({
       page,
       index,
       colour: wash,
-      still,
+      // Larger text takes longer to draw than the glide lasts.
+      still: still || larger,
       word: recitedWord,
       lastWords,
       isWordHidden: ({ ayah, index }) => wordHidden(hide.state, { ...ayah, word: index }),
@@ -308,6 +337,17 @@ const EnginePage = ({
         tajweed: tajweed.drawn,
       },
     });
+  useLargeTextReport({
+    viewRef,
+    page,
+    ready: loadedPage === page && larger === isZoomedIn(zoom),
+    layoutKey: `${box.w}x${box.h}@${zoom}#${loads}`,
+    recited: recitedWord ?? (shownPlaying ? { ayah: shownPlaying, index: 1 } : null),
+    anchor: anchorWord,
+    onContentHeight,
+    onRecitedLine,
+    onAnchorLine,
+  });
   // The ayah a jump landed on, marked while the reader keeps it.
   const landed = unhidden(useQuranStore((s) => s.flashAyah));
   const landing = index && landingBand({ landed, page, index, colour: wash, still });
@@ -371,6 +411,8 @@ const EnginePage = ({
               lineSpacing={fill.fillHeight ? undefined : fill.lineSpacing}
               // A zoom moves the ink from under a screen reader's elements.
               zoomEnabled={!screenReader}
+              zoomStep={textSize?.step}
+              padTop={textSize && textSize.step > 0 ? LARGE_TEXT_TOP : undefined}
               onPageLoad={handleLoad}
               onError={
                 onLandingError ??

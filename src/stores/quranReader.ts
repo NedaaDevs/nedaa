@@ -12,6 +12,7 @@ import {
   type PageTone,
   type ReaderView,
 } from "@/enums/quranReader";
+import { savedTextStep } from "@/utils/largeSlots";
 import type { AyahRef } from "@/utils/mushafAddress";
 import { withPersistReadLog, reportFailedRead } from "@/utils/persistRead";
 
@@ -47,6 +48,9 @@ type QuranReaderState = {
   // Tajweed colours on the page; null follows the edition read in 2.x.
   tajweedColours: boolean | null;
   setTajweedColours: (on: boolean) => void;
+  // The engine's text step a pinch sets; 0 is the printed page.
+  pageTextStep: number;
+  setPageTextStep: (step: number) => void;
   autoScrollPace: AutoScrollSpeed | null;
   setAutoScrollPace: (pace: AutoScrollSpeed) => void;
   followLevel: RecitationFollowLevel;
@@ -77,6 +81,7 @@ type Persisted = Pick<
   | "pageTone"
   | "view"
   | "tajweedColours"
+  | "pageTextStep"
   | "autoScrollPace"
   | "followLevel"
   | "recitedWordLook"
@@ -127,6 +132,8 @@ export const useQuranReaderStore = create<QuranReaderState>()(
       setView: (view) => set({ view }),
       tajweedColours: null,
       setTajweedColours: (on) => set({ tajweedColours: on }),
+      pageTextStep: 0,
+      setPageTextStep: (pageTextStep) => set({ pageTextStep }),
       autoScrollPace: null,
       setAutoScrollPace: (pace) => set({ autoScrollPace: pace }),
       followLevel: RecitationFollowLevel.VERSE,
@@ -154,6 +161,7 @@ export const useQuranReaderStore = create<QuranReaderState>()(
         pageTone: state.pageTone,
         view: state.view,
         tajweedColours: state.tajweedColours,
+        pageTextStep: state.pageTextStep,
         autoScrollPace: state.autoScrollPace,
         followLevel: state.followLevel,
         recitedWordLook: state.recitedWordLook,
@@ -182,6 +190,7 @@ export const useQuranReaderStore = create<QuranReaderState>()(
           ...saved,
           autoScrollPace: offered ? saved.autoScrollPace! : null,
           recitedWordLook: look ?? RecitedWordLook.BAND,
+          pageTextStep: savedTextStep(saved.pageTextStep),
         };
       },
       // A failed read leaves the defaults; the reader opens on them.

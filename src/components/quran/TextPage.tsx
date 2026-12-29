@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { use, useCallback, useEffect, useMemo, useState } from "react";
 import {
   AccessibilityInfo,
   Platform,
@@ -7,8 +7,8 @@ import {
   Text,
   View,
   StyleSheet,
-  type ScrollViewInstance,
 } from "react-native";
+import { textPageHeight } from "@/utils/textLayouts";
 import { YStack } from "tamagui";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
@@ -39,12 +39,15 @@ import { useQuranAudioStore } from "@/stores/quranAudio";
 import { QURAN_PLAYER_STATE, QURAN_QUEUE_KIND } from "@/types/quran-audio";
 import { useMutashabihatKeys } from "@/hooks/useMutashabihatKeys";
 import { juzForPage } from "@/utils/juz";
+import type { AyahRef } from "@/utils/mushafAddress";
 import { withoutBasmala } from "@/utils/quranVerse";
 import { localizedSurahName } from "@/utils/surahName";
 import AyahText from "@/components/quran/AyahText";
+import { usePageFollowScroll } from "@/components/quran/usePageFollowScroll";
+import { TextRecitationContext } from "@/components/quran/TextRecitationContext";
+import { useRecitedLine } from "@/components/quran/useRecitedLine";
 import PageHeader from "@/components/quran/PageHeader";
 import PageNumber from "@/components/quran/PageNumber";
-import { useSheetLeaves } from "@/components/quran/engine/useSheetLeaves";
 
 interface TextPageProps {
   page: number;
@@ -65,6 +68,8 @@ interface TextPageProps {
   onSurahLongPress?: (surah: number) => void;
   onWaqfPress?: (signId: string) => void;
   selectedAyah?: { surah: number; ayah: number } | null;
+  // Where the recited word's line is in the window, told as the word moves.
+  onRecitedLine?: (line: { top: number; bottom: number }) => void;
 }
 
 const BASMALA =
@@ -91,11 +96,9 @@ const TextPage = ({
   onSurahLongPress,
   onWaqfPress,
   selectedAyah,
+  onRecitedLine,
 }: TextPageProps) => {
   const { t } = useTranslation();
-  const scroll = useRef<ScrollViewInstance>(null);
-  // A page that has slid out of sight opens at its top again.
-  useSheetLeaves(() => scroll.current?.scrollTo({ y: 0, animated: false }));
   const insets = useSafeAreaInsets();
   const themeColors = QURAN_THEME_COLORS[quranTheme];
   // Surah-opening ornament frame: TEXT pages have no baked calligraphy, so the
@@ -127,7 +130,9 @@ const TextPage = ({
 
   const flashAyah = useQuranStore((s) => s.flashAyah);
 
-  // Read-along, mirroring the mushaf exactly: word granularity tints the recited
+  const recitation = use(TextRecitationContext);
+
+  // The 2.x read-along, mirroring the mushaf exactly: word granularity tints the recited
   // word, verse granularity (and the word-mode fallback for untrackable verses)
   // tints the whole verse. Gated to reader playback, not a Listen/gapless session.
   const readAlong = useQuranStore((s) => s.readAlong);
@@ -143,10 +148,46 @@ const TextPage = ({
       ? { surah: raSurah, ayah: raAyah }
       : null;
 
+  // The paginated page scrolls itself; in a list, the list does.
+  const {
+    ref: scrollRef,
+    onScroll,
+    onDrag,
+    onDragEnd,
+    follow,
+    contentRef,
+    pageRef,
+    onPageLayout,
+  } = usePageFollowScroll(!flow);
+  const followedAyah = recitation?.follows ? recitation.ayah : null;
+  const lineAyah = recitation ? followedAyah : readAlongAyah;
+  const lineWord = recitation
+    ? recitation.word && {
+        surah: recitation.word.ayah.surah,
+        ayah: recitation.word.ayah.ayah,
+        wordIndex: recitation.word.index,
+      }
+    : readAlongWord;
+  const recitedLine = useRecitedLine({
+    ayahs,
+    at: lineAyah,
+    word:
+      lineWord && lineWord.surah === lineAyah?.surah && lineWord.ayah === lineAyah?.ayah
+        ? lineWord.wordIndex
+        : 1,
+    onLine: flow ? onRecitedLine : follow,
+  });
+
   // Resolve, for one verse, whether to tint a single word, the whole verse, or
   // nothing — matching QuranPage's rectangle logic.
   const readAlongFor = (surah: number, ayahNumber: number) => {
     const none = { whole: false, wordIndex: undefined as number | undefined };
+    if (recitation) {
+      const isAt = (at: AyahRef | null) => at?.surah === surah && at.ayah === ayahNumber;
+      const { ayah, word } = recitation;
+      if (!word) return { ...none, whole: isAt(ayah) };
+      return isAt(word.ayah) ? { whole: false, wordIndex: word.index } : none;
+    }
     if (!readAlongAyah) return none;
     if (granularity === ReadAlongGranularity.WORD) {
       // The published word may briefly belong to the PREVIOUS ayah — the hook
@@ -206,8 +247,10 @@ const TextPage = ({
 
   const handleLongPress = useCallback(
     (surahNumber: number, ayahNumber: number) => {
+      // The mark goes when the ayah's sheet closes, so it needs one to open.
+      if (!onAyahLongPress) return;
       setHighlightedAyah({ surah: surahNumber, ayah: ayahNumber });
-      onAyahLongPress?.(surahNumber, ayahNumber);
+      onAyahLongPress(surahNumber, ayahNumber);
     },
     [onAyahLongPress]
   );
@@ -283,6 +326,8 @@ const TextPage = ({
         <Text
           key={`surah-flow-${surah}`}
           testID={`surah-flow-${surah}`}
+          ref={recitedLine.blockRef(surah)}
+          onTextLayout={recitedLine.onBlockLayout(surah)}
           allowFontScaling={false}
           style={{
             fontSize,
@@ -303,9 +348,10 @@ const TextPage = ({
                 text={withoutBasmala({ surah, ayah: ayah.ayahNumber }, ayah.text)}
                 quranTheme={quranTheme}
                 isHighlighted={
-                  highlightedAyah?.surah === surah && highlightedAyah?.ayah === ayah.ayahNumber
+                  (recitation !== null && ra.whole) ||
+                  (highlightedAyah?.surah === surah && highlightedAyah?.ayah === ayah.ayahNumber)
                 }
-                isReadAlong={ra.whole}
+                isReadAlong={recitation === null && ra.whole}
                 readAlongWordIndex={ra.wordIndex}
                 isFlashing={
                   flashAyah?.surah === surah &&
@@ -329,9 +375,15 @@ const TextPage = ({
 
   // Continuous mode: intrinsic height, no inner ScrollView — the outer list
   // scrolls, and each page keeps its header + page number as a visual divider.
+  // Until its verses load it holds its estimated height, so the pages below it
+  // stay near their places.
   if (flow) {
     return (
-      <YStack width={room} style={{ backgroundColor: themeColors.background }}>
+      <YStack
+        testID={`text-page-${page}`}
+        width={room}
+        minHeight={ayahs.length > 0 ? undefined : textPageHeight({ size: fontSize, width })}
+        style={{ backgroundColor: themeColors.background }}>
         <PageHeader
           surahName={surahName}
           surahNumber={ayahs[0]?.surahNumber ?? null}
@@ -357,7 +409,12 @@ const TextPage = ({
       />
 
       <ScrollView
-        ref={scroll}
+        ref={scrollRef}
+        innerViewRef={contentRef}
+        onScroll={onScroll}
+        onScrollBeginDrag={onDrag}
+        onScrollEndDrag={onDragEnd}
+        scrollEventThrottle={16}
         style={styles.scrollView}
         contentContainerStyle={[
           styles.scrollContent,
@@ -366,7 +423,9 @@ const TextPage = ({
         showsVerticalScrollIndicator={false}>
         {/* Cap the reading column so lines stay a comfortable length on wide
             screens; phones (narrower than the cap) are unaffected. */}
-        <View style={styles.column}>{renderContent()}</View>
+        <View ref={pageRef(page)} collapsable={false} onLayout={onPageLayout} style={styles.column}>
+          {renderContent()}
+        </View>
       </ScrollView>
 
       <PageNumber page={page} quranTheme={quranTheme} version={currentVersion} />

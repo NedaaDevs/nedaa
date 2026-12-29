@@ -20,6 +20,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
 import EnginePage from "@/components/quran/engine/EnginePage";
+import { useTextAnchor } from "@/components/quran/engine/PageTextSizeContext";
+import type { PageLine } from "@/components/quran/engine/useLargeTextReport";
 import type { AyahJump } from "@/components/quran/engine/sheet/pagePress";
 import { showPressSheet } from "@/components/quran/engine/sheet/showPressSheet";
 import { useContinuousPan } from "@/components/quran/engine/useContinuousPan";
@@ -35,8 +37,9 @@ import { useAutoScroll } from "@/hooks/useAutoScroll";
 import type { Frame } from "@/hooks/useMeasuredFrame";
 import { useScreenReader } from "@/hooks/useScreenReader";
 import { ayahLandingOffset, continuousSlots, pageMostInView } from "@/utils/continuousPage";
-import { engineFillFor, ordinaryFillSpacing } from "@/utils/enginePageBox";
+import { ENGINE_PAGE_HEADER, engineFillFor, ordinaryFillSpacing } from "@/utils/enginePageBox";
 import type { AyahRef } from "@/utils/mushafAddress";
+import { anchorOffset, type TextAnchor } from "@/utils/textAnchor";
 import { mountedPages } from "@/utils/pagerWindow";
 import type { RecitedWord } from "@/utils/recitationFollow";
 
@@ -60,6 +63,7 @@ type SlotShared = {
   onFooterTurn?: (page: number) => void;
   renderPress: NonNullable<ComponentProps<typeof EnginePage>["renderPress"]>;
   onLandingShift: (shift: number | null) => void;
+  onAnchorLine: (page: number, line: PageLine) => void;
   // A list slot's page has loaded.
   onSlotLoad: (info: PageInfo) => void;
 };
@@ -72,6 +76,7 @@ type SlotProps = {
   recitedWord: RecitedWord | null;
   // The ayah a jump lands on, given only to the page that places it.
   landingAyah: AyahRef | null;
+  anchorWord?: TextAnchor | null;
   shared: SlotShared;
   // The landing probe's slot, whose load is not a list slot's.
   probe?: boolean;
@@ -84,6 +89,7 @@ const ContinuousSlotView = ({
   active,
   recitedWord,
   landingAyah,
+  anchorWord,
   shared,
   probe = false,
 }: SlotProps) => {
@@ -114,6 +120,8 @@ const ContinuousSlotView = ({
             renderPress={shared.renderPress}
             landingAyah={landingAyah}
             onLandingShift={shared.onLandingShift}
+            anchorWord={anchorWord}
+            onAnchorLine={shared.onAnchorLine}
             onPageLoad={probe ? undefined : onSlotLoad}
           />
         </View>
@@ -358,6 +366,20 @@ const EngineContinuous = ({
       coverTop,
     ]
   );
+  // The word a pinch was on stays in view: a page that shows it from its top
+  // rests there, and a taller one brings it back to the fingers' height.
+  const { anchor, release } = useTextAnchor(page);
+  const onAnchorLine = useCallback(
+    (at: number, { top, bottom }: PageLine) => {
+      const from = (at - 1) * length + ENGINE_PAGE_HEADER;
+      if (anchor && ENGINE_PAGE_HEADER + bottom > viewHeight) {
+        const to = anchorOffset({ top: from + top, bottom: from + bottom }, anchor.y);
+        jumpTo(Math.min(endOffset, to));
+      }
+      release();
+    },
+    [anchor, release, length, viewHeight, endOffset, jumpTo]
+  );
   // A page that never reports ready or failed lands at its top.
   useEffect(() => {
     if (!place) return;
@@ -470,6 +492,7 @@ const EngineContinuous = ({
       onFooterTurn,
       renderPress,
       onLandingShift,
+      onAnchorLine,
       onSlotLoad,
     }),
     [
@@ -489,6 +512,7 @@ const EngineContinuous = ({
       onFooterTurn,
       renderPress,
       onLandingShift,
+      onAnchorLine,
       onSlotLoad,
     ]
   );
@@ -521,6 +545,7 @@ const EngineContinuous = ({
           active={item === holding}
           recitedWord={wordOn(item)}
           landingAyah={place?.page === item && !probe ? place.ayah : null}
+          anchorWord={anchor?.page === item ? anchor : null}
           shared={shared}
         />
       )}
