@@ -2,6 +2,7 @@ import { act, fireEvent, screen, userEvent, waitFor, within } from "@testing-lib
 import * as EnginePageModule from "@/components/quran/engine/EnginePage";
 import { cloneElement, type ReactElement, type ReactNode } from "react";
 import { AccessibilityInfo, StyleSheet, Text } from "react-native";
+import { DEFAULTS } from "@quran.ws/qvp-react-native";
 import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 
@@ -16,6 +17,8 @@ import { BARS_ARRIVAL_MS, FULL_CHROME_PART } from "@/components/quran/engine/chr
 import type { ReaderListening } from "@/components/quran/engine/chrome/ReaderListeningSection";
 import { SIMPLE_CHROME_PART } from "@/components/quran/engine/chrome/SimpleChrome";
 import { TRAY_PART } from "@/components/quran/engine/chrome/Tray";
+import { bodySwipeId } from "@/components/quran/engine/BodySwipe";
+import { PAGE_TRACK_SWIPE_ID } from "@/components/quran/engine/PageTrack";
 import { pageTapId } from "@/components/quran/engine/usePageTap";
 import { HIDE_AYAHS_BAR } from "@/components/quran/engine/hide/HideAyahsBar";
 import { ENGINE_PAGE_SIZE_CHOICE } from "@/components/quran/engine/EnginePageSizeChoice";
@@ -64,6 +67,7 @@ import { DECORATION, NONE, engineHit, qvpApi, resetQvpApi } from "@/test-helpers
 import {
   fireTouchDown,
   fireTouchLift,
+  dragGesture,
   LIFT_ORDER,
   marginTouch,
   tapGesture,
@@ -314,6 +318,11 @@ const renderReader = (enabled: boolean, version: MushafVersion, legacyInstalled:
 // The page in hand; its neighbours are hidden from assistive tech.
 const pageInHand = (): string => screen.getByTestId("qvp-page-view").props.pageUri;
 
+const swipeToNext = () => {
+  const inHand = Number(/(\d{3})\.qvp$/.exec(pageInHand())?.[1]);
+  return dragGesture(bodySwipeId(inHand), DEFAULTS.SWIPE_DISTANCE, State.END);
+};
+
 const swipe = (id: string) =>
   act(() =>
     fireGestureHandler(getByGestureTestId(id), [{ state: State.BEGAN }, { state: State.END }])
@@ -479,7 +488,7 @@ describe("EngineReader", () => {
   it("opens an outside arrival at the page it turned to where that page begins", async () => {
     mockState.status = DownloadStatus.COMPLETE;
     await renderLaidOut(readerAt(121, true, MushafVersion.V1, true));
-    await act(() => screen.getByTestId("qvp-page-view").props.onSwipe({ pages: 1 }));
+    await swipeToNext();
     await screen.rerender(readerAt(121, true, MushafVersion.V1, true));
     expect(pageInHand()).toBe("file:///v1/121.qvp");
 
@@ -494,8 +503,7 @@ describe("EngineReader", () => {
     await renderLaidOut(readerAt(121, true, MushafVersion.V1, true));
     expect(pageInHand()).toBe("file:///v1/120.qvp");
 
-    const view = screen.getByTestId("qvp-page-view");
-    await act(() => view.props.onSwipe({ pages: 1 }));
+    await swipeToNext();
     expect(onPageChange).toHaveBeenCalledWith(121, 121, PAGE_ARRIVAL.TURN);
     // The tab saves the place and renders the reader with it.
     await screen.rerender(readerAt(122, true, MushafVersion.V1, true));
@@ -538,10 +546,15 @@ describe("EngineReader", () => {
 
   it("turns a text page by swipe and opens the controls by tap", async () => {
     await renderReader(true, MushafVersion.V1, false);
-    await swipe(ENGINE_TEXT_GESTURE.NEXT);
+    // The pages on either side wait beside it, for the finger to uncover.
+    [6, 8].forEach((page) =>
+      expect(screen.getByText(`text ${page}`, { includeHiddenElements: true })).toBeOnTheScreen()
+    );
+    await dragGesture(PAGE_TRACK_SWIPE_ID, DEFAULTS.SWIPE_DISTANCE, State.END);
     expect(onPageChange).toHaveBeenLastCalledWith(8, undefined, PAGE_ARRIVAL.TURN);
-    await swipe(ENGINE_TEXT_GESTURE.PREVIOUS);
-    expect(onPageChange).toHaveBeenLastCalledWith(6, undefined, PAGE_ARRIVAL.TURN);
+    await screen.rerender(readerAt(8, true, MushafVersion.V1, false));
+    await dragGesture(PAGE_TRACK_SWIPE_ID, -DEFAULTS.SWIPE_DISTANCE, State.END);
+    expect(onPageChange).toHaveBeenLastCalledWith(7, undefined, PAGE_ARRIVAL.TURN);
     await swipe(ENGINE_TEXT_GESTURE.TAP);
     expect(onTap).toHaveBeenCalled();
   });
@@ -641,7 +654,7 @@ describe("EngineReader", () => {
     expect(drawnSince(draws, from)).toEqual([]);
 
     from = draws.mock.calls.length;
-    await act(() => screen.getByTestId("qvp-page-view").props.onSwipe({ pages: 1 }));
+    await swipeToNext();
     expect(onPageChange).toHaveBeenLastCalledWith(8, 8, PAGE_ARRIVAL.TURN);
     const turned = drawnSince(draws, from);
     // 7 and 8 trade places once each; 9 mounts; 6 leaves.
@@ -1290,7 +1303,7 @@ describe("EngineReader", () => {
     const back = { name: i18n.t("quran.goto.backToRecitation") };
     expect(screen.queryByRole("button", back)).toBeNull();
 
-    await act(() => screen.getByTestId("qvp-page-view").props.onSwipe({ pages: 1 }));
+    await swipeToNext();
     await screen.rerender(chromeReaderAt(stored + 1, MushafVersion.V4));
     expect(screen.getByRole("button", back)).toBeOnTheScreen();
 
@@ -1890,7 +1903,7 @@ describe("EngineReader", () => {
     jest.spyOn(Date, "now").mockReturnValue(0);
     // V1 page 123 opens on engine page 122; a turn to 123 saves it as 123 too.
     await renderLaidOut(chromeReaderAt(123, MushafVersion.V1));
-    await act(() => screen.getByTestId("qvp-page-view").props.onSwipe({ pages: 1 }));
+    await swipeToNext();
     expect(onPageChange).toHaveBeenLastCalledWith(123, 123, PAGE_ARRIVAL.TURN);
     expect(pageInHand()).toBe("file:///v1/123.qvp");
     jest.mocked(Date.now).mockReturnValue(TAP_SETTLE_MS);
@@ -2000,7 +2013,7 @@ describe("EngineReader", () => {
       expect(screen.getByRole("button", offered)).toBeOnTheScreen();
       await act(() => jest.advanceTimersByTime(BACK_PILL_MS));
 
-      await swipe(ENGINE_TEXT_GESTURE.NEXT);
+      await dragGesture(PAGE_TRACK_SWIPE_ID, DEFAULTS.SWIPE_DISTANCE, State.END);
       expect(onPageChange).toHaveBeenLastCalledWith(8, undefined, PAGE_ARRIVAL.TURN);
       await screen.rerender(chromeReaderAt(8, MushafVersion.V4));
       expect(screen.queryByRole("button", offered)).toBeNull();
@@ -2049,7 +2062,7 @@ describe("EngineReader", () => {
       expect(screen.getByRole("button", back)).toBeOnTheScreen();
       expect(savedPage()).toBe(47);
 
-      await act(() => screen.getByTestId("qvp-page-view").props.onSwipe({ pages: 1 }));
+      await swipeToNext();
       expect(onPageChange).toHaveBeenLastCalledWith(48, 48, PAGE_ARRIVAL.TURN);
       await screen.rerender(chromeReaderAt(48, MushafVersion.V4));
       expect(screen.queryByRole("button", back)).toBeNull();

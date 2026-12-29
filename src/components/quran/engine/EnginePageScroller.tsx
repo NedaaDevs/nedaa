@@ -14,6 +14,7 @@ import Animated, {
   withDecay,
 } from "react-native-reanimated";
 
+import { useSheetLeaves } from "@/components/quran/engine/useSheetLeaves";
 import { TouchScrolledContext } from "@/components/quran/engine/TouchScrolledContext";
 import { useScreenReader } from "@/hooks/useScreenReader";
 
@@ -47,8 +48,6 @@ export const scrollClaimFor = (dx: number, dy: number): ScrollClaim => {
 const FLING_STARTS_AT = 50;
 
 type EnginePageScrollerProps = {
-  // The unit in hand; a unit that leaves the screen goes back to its top.
-  current: boolean;
   // A zoomed page pans under the finger, so the scroll waits for it.
   locked?: boolean;
   // Room under the last page, so its foot comes to rest above the home indicator.
@@ -61,7 +60,6 @@ type EnginePageScrollerProps = {
 // it can, so a drag moves the pages itself; a screen reader scrolls a plain
 // scroll view, which its own gestures reach.
 const EnginePageScroller = ({
-  current,
   locked = false,
   footRoom = 0,
   children,
@@ -75,12 +73,12 @@ const EnginePageScroller = ({
   const from = useSharedValue(0);
   const touchScrolled = useSharedValue(false);
 
-  useEffect(() => {
-    if (current) return;
+  // Pages that leave the screen go back to their top.
+  useSheetLeaves(() => {
     cancelAnimation(y);
     y.set(0);
     plain.current?.scrollTo({ y: 0, animated: false });
-  }, [current, y]);
+  });
 
   // A pinch that zooms the page stops a fling under way, where it has got to.
   useEffect(() => {

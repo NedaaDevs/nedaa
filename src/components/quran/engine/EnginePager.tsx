@@ -232,9 +232,7 @@ const EnginePager = ({
                     scrolls
                   )
                 : undefined
-            }
-            accessibilityElementsHidden={!current}
-            importantForAccessibility={current ? "auto" : "no-hide-descendants"}>
+            }>
             {scrolls ? (
               <>
                 <View style={row}>
@@ -252,10 +250,7 @@ const EnginePager = ({
                     />
                   ))}
                 </View>
-                <EnginePageScroller
-                  current={current}
-                  locked={unitZoomed}
-                  footRoom={strip > 0 ? 0 : insets.bottom}>
+                <EnginePageScroller locked={unitZoomed} footRoom={strip > 0 ? 0 : insets.bottom}>
                   <View style={row}>
                     {surround}
                     {pages}

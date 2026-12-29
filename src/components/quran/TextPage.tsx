@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   Platform,
@@ -7,6 +7,7 @@ import {
   Text,
   View,
   StyleSheet,
+  type ScrollViewInstance,
 } from "react-native";
 import { YStack } from "tamagui";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -43,9 +44,12 @@ import { localizedSurahName } from "@/utils/surahName";
 import AyahText from "@/components/quran/AyahText";
 import PageHeader from "@/components/quran/PageHeader";
 import PageNumber from "@/components/quran/PageNumber";
+import { useSheetLeaves } from "@/components/quran/engine/useSheetLeaves";
 
 interface TextPageProps {
   page: number;
+  // The page in hand, not one that waits beside it; only this one is announced.
+  current?: boolean;
   quranTheme: QuranThemeType;
   width: number;
   fontSize: number;
@@ -77,6 +81,7 @@ const flowAlign = () =>
 
 const TextPage = ({
   page,
+  current = true,
   quranTheme,
   width,
   fontSize,
@@ -88,6 +93,9 @@ const TextPage = ({
   selectedAyah,
 }: TextPageProps) => {
   const { t } = useTranslation();
+  const scroll = useRef<ScrollViewInstance>(null);
+  // A page that has slid out of sight opens at its top again.
+  useSheetLeaves(() => scroll.current?.scrollTo({ y: 0, animated: false }));
   const insets = useSafeAreaInsets();
   const themeColors = QURAN_THEME_COLORS[quranTheme];
   // Surah-opening ornament frame: TEXT pages have no baked calligraphy, so the
@@ -108,8 +116,10 @@ const TextPage = ({
   const surahFrameW = room * 0.92;
   const surahFrameH = surahFrameW / (surahFrameAssetMeta?.aspect ?? 5.968);
   const [ayahs, setAyahs] = useState<AyahTextData[]>([]);
-  const [surahName, setSurahName] = useState("");
+  const firstSurah = ayahs[0]?.surahNumber;
+  const surahName = firstSurah ? localizedSurahName(firstSurah) : "";
   const [juz, setJuz] = useState(1);
+  const [loaded, setLoaded] = useState<{ page: number; surah: number } | null>(null);
   const [highlightedAyah, setHighlightedAyah] = useState<{
     surah: number;
     ayah: number;
@@ -176,22 +186,23 @@ const TextPage = ({
       const juzNumber = juzForPage(page);
       setAyahs(pageAyahs);
       setJuz(juzNumber);
-      AccessibilityInfo.announceForAccessibility(
-        t("a11y.quran.pageInfo", {
-          page,
-          surah: localizedSurahName(pageAyahs[0]?.surahNumber ?? 1),
-          juz: juzNumber,
-        })
-      );
-
-      if (pageAyahs.length > 0) {
-        setSurahName(localizedSurahName(pageAyahs[0].surahNumber));
-      }
+      setLoaded({ page, surah: pageAyahs[0]?.surahNumber ?? 1 });
     };
     loadData();
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setHighlightedAyah(null);
-  }, [page, t]);
+  }, [page]);
+
+  useEffect(() => {
+    if (!current || loaded?.page !== page) return;
+    AccessibilityInfo.announceForAccessibility(
+      t("a11y.quran.pageInfo", {
+        page,
+        surah: localizedSurahName(loaded.surah),
+        juz: juzForPage(page),
+      })
+    );
+  }, [current, loaded, page, t]);
 
   const handleLongPress = useCallback(
     (surahNumber: number, ayahNumber: number) => {
@@ -346,6 +357,7 @@ const TextPage = ({
       />
 
       <ScrollView
+        ref={scroll}
         style={styles.scrollView}
         contentContainerStyle={[
           styles.scrollContent,

@@ -9,6 +9,7 @@ import {
   ENGINE_PAGE_TURNER,
   ENGINE_PAGE_WINDOW,
 } from "@/components/quran/engine/EnginePage";
+import { bodySwipeId } from "@/components/quran/engine/BodySwipe";
 import { marginSwipeId } from "@/components/quran/engine/EnginePageMarginTap";
 import { ENGINE_PAGE_SCROLLER } from "@/components/quran/engine/EnginePageScroller";
 import EnginePager, { ENGINE_PAGER_PART } from "@/components/quran/engine/EnginePager";
@@ -216,7 +217,7 @@ const shown = () =>
     .sort((a, b) => a - b);
 
 const swipe = async (page: number, pages: number) => {
-  await act(async () => viewOf(page).props.onSwipe({ pages }));
+  await dragGesture(bodySwipeId(page), pages * DEFAULTS.SWIPE_DISTANCE, State.END);
 };
 
 beforeEach(() => {

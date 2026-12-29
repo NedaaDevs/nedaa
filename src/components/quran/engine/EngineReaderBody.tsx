@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
 import { useWindowDimensions } from "react-native";
-import { Gesture, GestureDetector, Directions } from "react-native-gesture-handler";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
@@ -13,6 +13,7 @@ import SimpleChrome from "@/components/quran/engine/chrome/SimpleChrome";
 import EngineContinuous from "@/components/quran/engine/EngineContinuous";
 import EnginePageSizeChoice from "@/components/quran/engine/EnginePageSizeChoice";
 import EnginePager from "@/components/quran/engine/EnginePager";
+import PageTrack from "@/components/quran/engine/PageTrack";
 import type { AyahJump } from "@/components/quran/engine/sheet/pagePress";
 import HideAyahsBar from "@/components/quran/engine/hide/HideAyahsBar";
 import { HideAyahsContext, useHideAyahs } from "@/components/quran/engine/hide/useHideAyahs";
@@ -24,7 +25,7 @@ import TextPage from "@/components/quran/TextPage";
 import { Card } from "@/components/ui/card";
 import { SpokenStatus } from "@/components/ui/live-region";
 import { VStack } from "@/components/ui/vstack";
-import { TOTAL_PAGES } from "@/constants/Quran";
+import { QURAN_THEME_COLORS, TOTAL_PAGES } from "@/constants/Quran";
 import { BACK_PILL_MS, LANDING_MARK_MS } from "@/constants/QuranEngine";
 import { useQuranReveal } from "@/contexts/QuranRevealContext";
 import { DownloadStatus, MushafVersion, type QuranThemeType } from "@/enums/quran";
@@ -96,47 +97,41 @@ export const ENGINE_READER_PART = {
 } as const;
 
 export const ENGINE_TEXT_GESTURE = {
-  NEXT: "engine-text-next",
-  PREVIOUS: "engine-text-previous",
   TAP: "engine-text-tap",
 } as const;
 
-// A text page that turns by swipe and opens the reader's controls by tap.
+// Text pages that turn with the finger and open the reader's controls by tap.
 const TurningTextPage = ({
   page,
+  jumped,
   onPageChange,
   onTap,
   ...props
 }: {
   page: number;
+  jumped: boolean;
   quranTheme: QuranThemeType;
   width: number;
   fontSize: number;
   onPageChange: (page: number) => void;
   onTap: () => void;
 }) => {
-  const turn = (by: number) => {
-    const next = Math.min(TOTAL_PAGES, Math.max(1, page + by));
-    if (next !== page) onPageChange(next);
-  };
-  // Pages run right to left: a swipe to the right turns forward.
-  const gesture = Gesture.Exclusive(
-    Gesture.Fling()
-      .direction(Directions.RIGHT)
-      .withTestId(ENGINE_TEXT_GESTURE.NEXT)
-      .runOnJS(true)
-      .onEnd(() => turn(1)),
-    Gesture.Fling()
-      .direction(Directions.LEFT)
-      .withTestId(ENGINE_TEXT_GESTURE.PREVIOUS)
-      .runOnJS(true)
-      .onEnd(() => turn(-1)),
-    Gesture.Tap().withTestId(ENGINE_TEXT_GESTURE.TAP).runOnJS(true).onEnd(onTap)
-  );
+  const insets = useSafeAreaInsets();
+  const tap = Gesture.Tap().withTestId(ENGINE_TEXT_GESTURE.TAP).runOnJS(true).onEnd(onTap);
   return (
-    <GestureDetector gesture={gesture}>
+    <GestureDetector gesture={tap}>
       <VStack flex={1}>
-        <TextPage page={page} topInset={8} {...props} />
+        <PageTrack
+          unit={page}
+          total={TOTAL_PAGES}
+          jumped={jumped}
+          width={props.width - insets.left - insets.right}
+          extra={page}
+          gapColor={QURAN_THEME_COLORS[props.quranTheme].canvasOuter}
+          zoomed={false}
+          onTurn={onPageChange}>
+          {(unit, current) => <TextPage page={unit} current={current} topInset={8} {...props} />}
+        </PageTrack>
       </VStack>
     </GestureDetector>
   );
@@ -613,6 +608,7 @@ const EngineReaderBody = ({
   const textPage = (tap: () => void) => (
     <TurningTextPage
       page={currentPage}
+      jumped={turnedTo !== currentPage}
       quranTheme={quranTheme}
       width={width}
       fontSize={fontSize}

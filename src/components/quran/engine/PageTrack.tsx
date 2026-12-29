@@ -1,5 +1,5 @@
-import { memo, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Platform, StyleSheet, View } from "react-native";
+import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { StyleSheet, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   useAnimatedReaction,
@@ -10,10 +10,9 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
-import { PageTurnContext } from "@/components/quran/engine/PageTurnContext";
+import { PageTurnContext, SheetContext } from "@/components/quran/engine/PageTurnContext";
 import { useTurnDrag } from "@/components/quran/engine/usePageSwipe";
 import { SPRING } from "@/constants/Motion";
-import { PlatformType } from "@/enums/app";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { PAGE_TURN_GAP, unitsBetween } from "@/utils/pageTurn";
 import { mountedPages } from "@/utils/pagerWindow";
@@ -37,8 +36,16 @@ const SlidingSheet = memo(({ unit, position, step, current, render }: SlidingShe
   const slide = useAnimatedStyle(() => ({
     transform: [{ translateX: (position.get() - unit) * step }],
   }));
+  const sheet = useMemo(() => ({ unit, position }), [unit, position]);
   return (
-    <Animated.View style={[StyleSheet.absoluteFill, slide]}>{render(unit, current)}</Animated.View>
+    <SheetContext value={sheet}>
+      <Animated.View
+        style={[StyleSheet.absoluteFill, slide]}
+        accessibilityElementsHidden={!current}
+        importantForAccessibility={current ? "auto" : "no-hide-descendants"}>
+        {render(unit, current)}
+      </Animated.View>
+    </SheetContext>
   );
 });
 SlidingSheet.displayName = "SlidingSheet";
@@ -125,14 +132,8 @@ const Track = ({
     onGrab: setRested,
     onTurn: turnByDrag,
   };
-  // Takes the flick that lands where the next page has yet to mount. iOS turns
-  // the body by its native page's own swipe, which this would double.
-  const catchAll = useTurnDrag(
-    PAGE_TRACK_SWIPE_ID,
-    turn,
-    undefined,
-    Platform.OS === PlatformType.ANDROID && !zoomed
-  );
+  // Takes the flick that lands where the next page has yet to mount.
+  const catchAll = useTurnDrag(PAGE_TRACK_SWIPE_ID, turn, undefined, !zoomed);
   return (
     <PageTurnContext value={turn}>
       <GestureDetector gesture={catchAll}>

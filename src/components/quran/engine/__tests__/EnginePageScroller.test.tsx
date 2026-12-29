@@ -11,6 +11,7 @@ import EnginePageScroller, {
   ScrollClaim,
   scrollClaimFor,
 } from "@/components/quran/engine/EnginePageScroller";
+import { SheetContext } from "@/components/quran/engine/PageTurnContext";
 import { useAyahPress } from "@/components/quran/engine/sheet/useAyahPress";
 import { QuranTheme } from "@/enums/quran";
 import { longPressPage } from "@/test-helpers/ayahPress";
@@ -67,9 +68,18 @@ const scrolled = () => {
   return -translateY;
 };
 
-const renderScroller = async (current = true, locked = false, footRoom = 0) => {
+// The pages, slid this share of a turn away from the middle of the screen.
+const slidTo = (away: number) => (
+  <SheetContext value={{ unit: 1, position: { get: () => 1 + away } as never }}>
+    <EnginePageScroller>
+      <Text>page</Text>
+    </EnginePageScroller>
+  </SheetContext>
+);
+
+const renderScroller = async (locked = false, footRoom = 0) => {
   const view = await renderWithTheme(
-    <EnginePageScroller current={current} locked={locked} footRoom={footRoom}>
+    <EnginePageScroller locked={locked} footRoom={footRoom}>
       <Text>page</Text>
     </EnginePageScroller>
   );
@@ -217,7 +227,7 @@ describe("EnginePageScroller", () => {
       const view = await renderScroller();
       await fling();
       await view.rerender(
-        <EnginePageScroller current locked>
+        <EnginePageScroller locked>
           <Text>page</Text>
         </EnginePageScroller>
       );
@@ -239,29 +249,30 @@ describe("EnginePageScroller", () => {
 
   it("brings the foot of the last page to rest above the home indicator", async () => {
     const room = 34;
-    await renderScroller(true, false, room);
+    await renderScroller(false, room);
     expect(StyleSheet.flatten(pages().props.style)).toMatchObject({ paddingBottom: room });
     await dragBy(-2000);
     expect(scrolled()).toBe(FURTHEST + room);
   });
 
   it("goes back to the top once its pages leave the screen", async () => {
-    const view = await renderScroller();
+    const view = await renderWithTheme(slidTo(0));
+    await fireEvent(scroller(), "layout", height(WINDOW));
+    await fireEvent(pages(), "layout", height(PAGE));
     await dragBy(-100);
-    await view.rerender(
-      <EnginePageScroller current={false}>
-        <Text>page</Text>
-      </EnginePageScroller>
-    );
+    // Half out, it still stands where the reader left it.
+    await view.rerender(slidTo(0.5));
+    expect(scrolled()).toBe(100);
+    await view.rerender(slidTo(1));
     expect(scrolled()).toBe(0);
   });
 
   it("leaves the drag to a zoomed page, and scrolls again once it is back at its size", async () => {
-    const view = await renderScroller(true, true);
+    const view = await renderScroller(true);
     await dragBy(-100);
     expect(scrolled()).toBe(0);
     await view.rerender(
-      <EnginePageScroller current>
+      <EnginePageScroller>
         <Text>page</Text>
       </EnginePageScroller>
     );
@@ -272,7 +283,7 @@ describe("EnginePageScroller", () => {
   it("gives a screen reader a plain scroll view its own gestures can scroll", async () => {
     mockScreenReader = true;
     await renderWithTheme(
-      <EnginePageScroller current footRoom={34}>
+      <EnginePageScroller footRoom={34}>
         <Text>page</Text>
       </EnginePageScroller>
     );
@@ -284,17 +295,9 @@ describe("EnginePageScroller", () => {
   it("takes a screen reader's scroll view back to the top once its pages leave the screen", async () => {
     mockScreenReader = true;
     const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo");
-    const view = await renderWithTheme(
-      <EnginePageScroller current>
-        <Text>page</Text>
-      </EnginePageScroller>
-    );
+    const view = await renderWithTheme(slidTo(0));
     expect(scrollTo).not.toHaveBeenCalled();
-    await view.rerender(
-      <EnginePageScroller current={false}>
-        <Text>page</Text>
-      </EnginePageScroller>
-    );
+    await view.rerender(slidTo(1));
     expect(scrollTo).toHaveBeenCalledWith({ y: 0, animated: false });
     scrollTo.mockRestore();
   });
@@ -302,7 +305,7 @@ describe("EnginePageScroller", () => {
   it("holds a screen reader's scroll view still under a zoomed page", async () => {
     mockScreenReader = true;
     await renderWithTheme(
-      <EnginePageScroller current locked>
+      <EnginePageScroller locked>
         <Text>page</Text>
       </EnginePageScroller>
     );
@@ -336,7 +339,7 @@ describe("an ayah press under the scroller", () => {
     resetQvpApi();
     qvpApi.hitTestView.mockResolvedValue(engineHit({ isExact: false }));
     await renderWithTheme(
-      <EnginePageScroller current>
+      <EnginePageScroller>
         <PressablePage />
       </EnginePageScroller>
     );

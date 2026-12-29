@@ -22,7 +22,7 @@ import EngineAyahElements from "@/components/quran/engine/EngineAyahElements";
 import EngineAyahMarks from "@/components/quran/engine/EngineAyahMarks";
 import EnginePageRunningHead from "@/components/quran/engine/EnginePageRunningHead";
 import EnginePageHolder from "@/components/quran/engine/EnginePageHolder";
-import AndroidBodySwipe from "@/components/quran/engine/AndroidBodySwipe";
+import BodySwipe from "@/components/quran/engine/BodySwipe";
 import EnginePageMarginTap from "@/components/quran/engine/EnginePageMarginTap";
 import { BarsArrivingContext } from "@/components/quran/engine/chrome/barsArriving";
 import { PAGE_SCROLLS, PageInkContext, inkAt } from "@/components/quran/engine/hide/pageInk";
@@ -202,7 +202,6 @@ const EnginePage = ({
     (e: LayoutChangeEvent) => setViewHeight(e.nativeEvent.layout.height),
     []
   );
-  const handleSwipe = useCallback((e: { pages: number }) => onSwipe?.(e.pages), [onSwipe]);
   const handleZoom = useCallback(
     (e: { zoom: number }) => {
       setZoom(e.zoom);
@@ -351,7 +350,7 @@ const EnginePage = ({
       accessibilityActions={whole ? ayahPress.accessibilityActions : undefined}
       accessibilityHint={whole ? ayahPress.accessibilityHint : undefined}
       onAccessibilityAction={whole ? ayahPress.onAccessibilityAction : undefined}>
-      <AndroidBodySwipe page={page} onSwipe={onSwipe} zoomed={bandsZoomed}>
+      <BodySwipe page={page} onSwipe={onSwipe} zoomed={bandsZoomed}>
         <View
           testID={pageTapId(page, PAGE_TAP_PART.BODY)}
           style={{ width: box.w, height: box.h }}
@@ -377,7 +376,6 @@ const EnginePage = ({
                 onLandingError ??
                 (() => logQuranDrawError(QuranDrawError.ENGINE, page, landingAyah ?? undefined))
               }
-              onSwipe={handleSwipe}
               onDressChanged={onDressChanged ? (e) => onDressChanged(e.info) : undefined}
               onLayout={handleLayout}
               onZoomChanged={handleZoom}
@@ -389,7 +387,7 @@ const EnginePage = ({
             />
           </GestureDetector>
         </View>
-      </AndroidBodySwipe>
+      </BodySwipe>
       {/* The marks take no touch: a tap on one lands on the body below. */}
       <EngineAyahMarks
         viewRef={viewRef}
