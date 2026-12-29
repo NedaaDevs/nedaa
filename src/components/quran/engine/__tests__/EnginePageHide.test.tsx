@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import type { ComponentProps } from "react";
 
 import { BarsArrivingContext } from "@/components/quran/engine/chrome/barsArriving";
 import EnginePage from "@/components/quran/engine/EnginePage";
@@ -8,6 +9,7 @@ import {
   PageInkContext,
   type ReportInk,
 } from "@/components/quran/engine/hide/pageInk";
+import { PageTextSizeContext } from "@/components/quran/engine/PageTextSizeContext";
 import { HideAyahsContext, type HideAyahs } from "@/components/quran/engine/hide/useHideAyahs";
 import { pageTapId } from "@/components/quran/engine/usePageTap";
 import { ENGINE_BAND, ENGINE_HIGHLIGHT_MODE, RECITED_WORD_INK } from "@/constants/QuranEngine";
@@ -90,31 +92,34 @@ const renderPage = (
   reportInk: ReportInk | null = null,
   head = true,
   arriving = () => false,
-  recitedWord: RecitedWord | null = null
+  recitedWord: RecitedWord | null = null,
+  textSize: ComponentProps<typeof PageTextSizeContext>["value"] = null
 ) =>
   renderWithTheme(
     <BarsArrivingContext value={arriving}>
-      <PageInkContext value={reportInk}>
-        <HideAyahsContext value={hide}>
-          <EnginePage
-            page={PAGE}
-            pageUri={`file:///doc/quran/engine/v0.7.0/0${PAGE}.qvp`}
-            wordsUri={`file:///doc/quran/engine/v0.7.0/0${PAGE}.words.json`}
-            colors={colors}
-            dress={readerDress(SET, colors.ornamentInk)}
-            version={MushafVersion.V4}
-            scheme={EngineScheme.LIGHT}
-            tone={PageTone.NEDAA}
-            box={{ w: 430, h: 766 }}
-            fill={{ fillHeight: true }}
-            side={PageSide.SINGLE}
-            head={head}
-            onTap={onTap}
-            renderPress={renderPress}
-            recitedWord={recitedWord}
-          />
-        </HideAyahsContext>
-      </PageInkContext>
+      <PageTextSizeContext value={textSize}>
+        <PageInkContext value={reportInk}>
+          <HideAyahsContext value={hide}>
+            <EnginePage
+              page={PAGE}
+              pageUri={`file:///doc/quran/engine/v0.7.0/0${PAGE}.qvp`}
+              wordsUri={`file:///doc/quran/engine/v0.7.0/0${PAGE}.words.json`}
+              colors={colors}
+              dress={readerDress(SET, colors.ornamentInk)}
+              version={MushafVersion.V4}
+              scheme={EngineScheme.LIGHT}
+              tone={PageTone.NEDAA}
+              box={{ w: 430, h: 766 }}
+              fill={{ fillHeight: true }}
+              side={PageSide.SINGLE}
+              head={head}
+              onTap={onTap}
+              renderPress={renderPress}
+              recitedWord={recitedWord}
+            />
+          </HideAyahsContext>
+        </PageInkContext>
+      </PageTextSizeContext>
     </BarsArrivingContext>
   );
 
@@ -390,6 +395,24 @@ describe("EnginePage with Hide ayahs", () => {
   it("reports a page that scrolls, not its ink", async () => {
     const report = jest.fn();
     await renderPage(hideWith(null), jest.fn(), undefined, report, false);
+    await waitFor(() => expect(report).toHaveBeenCalledWith(PAGE, PAGE_SCROLLS));
+    await waitFor(() => expect(qvpApi.lines).toHaveBeenCalled());
+    expect(report).not.toHaveBeenCalledWith(PAGE, expect.objectContaining({ kind: PAGE_INK.INK }));
+  });
+});
+
+describe("EnginePage at a larger text size", () => {
+  it("reports that it scrolls, not its ink", async () => {
+    const report = jest.fn();
+    qvpApi.lines.mockResolvedValue([{ isHeader: false, nWords: 1, firstWord: 0 }]);
+    qvpApi.wordBoundsView.mockResolvedValue({ x0: 0, y0: 560, x1: 10, y1: 600 });
+    await renderPage(hideWith(null), jest.fn(), undefined, report, true, () => false, null, {
+      step: 1,
+      touch: jest.fn(),
+      report: jest.fn(),
+      anchorOn: () => null,
+      dropAnchor: jest.fn(),
+    });
     await waitFor(() => expect(report).toHaveBeenCalledWith(PAGE, PAGE_SCROLLS));
     await waitFor(() => expect(qvpApi.lines).toHaveBeenCalled());
     expect(report).not.toHaveBeenCalledWith(PAGE, expect.objectContaining({ kind: PAGE_INK.INK }));

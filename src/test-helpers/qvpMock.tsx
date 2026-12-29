@@ -21,6 +21,8 @@ export const qvpApi = {
   layoutLineSpacingToFill: jest.fn(async (_page?: number) => 1),
   decorations: jest.fn(async (): Promise<unknown[]> => []),
   hitTestView: jest.fn(async (_x: number, _y: number, _opts?: unknown): Promise<unknown> => null),
+  findWord: jest.fn(async (_surah: number, _ayah: number, _word: number) => -1),
+  word: jest.fn(async (_word: number): Promise<unknown> => null),
   wordForm: jest.fn(async (_word: number, _form?: string) => ""),
   // Called with the page the view shows, as layoutLineSpacingToFill is.
   words: jest.fn(async (_page?: number): Promise<unknown[]> => []),
@@ -42,6 +44,8 @@ export const resetQvpApi = (): void => {
   qvpApi.layoutLineSpacingToFill.mockReset().mockResolvedValue(1);
   qvpApi.decorations.mockReset().mockResolvedValue([]);
   qvpApi.hitTestView.mockReset().mockResolvedValue(null);
+  qvpApi.findWord.mockReset().mockResolvedValue(-1);
+  qvpApi.word.mockReset().mockResolvedValue(null);
   qvpApi.wordForm.mockReset().mockResolvedValue("");
   qvpApi.words.mockReset().mockResolvedValue([]);
   qvpApi.hasLetters.mockReset().mockResolvedValue(true);

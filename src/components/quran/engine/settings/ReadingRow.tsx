@@ -8,6 +8,7 @@ import { Text } from "@/components/ui/text";
 import { tokenLine } from "@/components/ui/text/sizing";
 import { VStack } from "@/components/ui/vstack";
 import { FONT_SIZE_MAX, FONT_SIZE_MIN, FONT_SIZE_STEP } from "@/constants/Quran";
+import { ScrollDirection } from "@/enums/quran";
 import { ReadingMode } from "@/enums/quranReader";
 import { useReaderPage } from "@/hooks/useReaderPage";
 import { useTextScale } from "@/hooks/useTextScale";
@@ -63,6 +64,28 @@ const FontSizeRow = () => {
   );
 };
 
+const TEXT_MOVES = Object.values(ScrollDirection);
+const TEXT_MOVE_KEYS = {
+  [ScrollDirection.HORIZONTAL]: "quran.settings.scrollHorizontal",
+  [ScrollDirection.VERTICAL]: "quran.settings.scrollVertical",
+} as const satisfies Record<ScrollDirection, string>;
+
+// Whether the text turns page by page or scrolls.
+const TextMoveRow = () => {
+  const { t } = useTranslation();
+  const direction = useQuranStore((s) => s.scrollDirection);
+  const setDirection = useQuranStore((s) => s.setScrollDirection);
+  return (
+    <SegmentedChoice
+      options={TEXT_MOVES}
+      value={direction}
+      onChange={setDirection}
+      accessibilityLabel={t("quran.settings.scrollDirection")}
+      label={(option) => t(TEXT_MOVE_KEYS[option])}
+    />
+  );
+};
+
 /** Pages, Continuous or Text, and the text size while reading text. */
 const ReadingRow = () => {
   const { t } = useTranslation();
@@ -78,7 +101,12 @@ const ReadingRow = () => {
           label={(option) => t(OFFERED_KEYS[option])}
         />
       </VStack>
-      {readingMode === ReadingMode.TEXT ? <FontSizeRow /> : null}
+      {readingMode === ReadingMode.TEXT ? (
+        <>
+          <TextMoveRow />
+          <FontSizeRow />
+        </>
+      ) : null}
     </VStack>
   );
 };

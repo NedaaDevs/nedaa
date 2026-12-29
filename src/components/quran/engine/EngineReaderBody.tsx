@@ -1,5 +1,13 @@
-import { useCallback, useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
-import { useWindowDimensions } from "react-native";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { useWindowDimensions, type ViewInstance } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
@@ -11,9 +19,16 @@ import PrintChangeNote from "@/components/quran/engine/chrome/PrintChangeNote";
 import ReturnPill, { RETURN_ICON } from "@/components/quran/engine/chrome/ReturnPill";
 import SimpleChrome from "@/components/quran/engine/chrome/SimpleChrome";
 import EngineContinuous from "@/components/quran/engine/EngineContinuous";
+import EngineLargeContinuous from "@/components/quran/engine/EngineLargeContinuous";
+import EngineLargePage from "@/components/quran/engine/EngineLargePage";
+import PageTrack from "@/components/quran/engine/PageTrack";
+import {
+  PageTextSizeContext,
+  usePageTextSize,
+} from "@/components/quran/engine/PageTextSizeContext";
+import { TextRecitationProvider } from "@/components/quran/engine/TextRecitationProvider";
 import EnginePageSizeChoice from "@/components/quran/engine/EnginePageSizeChoice";
 import EnginePager from "@/components/quran/engine/EnginePager";
-import PageTrack from "@/components/quran/engine/PageTrack";
 import type { AyahJump } from "@/components/quran/engine/sheet/pagePress";
 import HideAyahsBar from "@/components/quran/engine/hide/HideAyahsBar";
 import { HideAyahsContext, useHideAyahs } from "@/components/quran/engine/hide/useHideAyahs";
@@ -22,13 +37,15 @@ import { PaperTheme } from "@/components/quran/engine/PaperTheme";
 import MushafOnPhoneRow from "@/components/quran/engine/settings/MushafOnPhoneRow";
 import ViewChooser from "@/components/quran/engine/ViewChooser";
 import TextPage from "@/components/quran/TextPage";
+import { useFontPinch } from "@/components/quran/useFontPinch";
+import VerticalTextReader from "@/components/quran/VerticalTextReader";
 import { Card } from "@/components/ui/card";
 import { SpokenStatus } from "@/components/ui/live-region";
 import { VStack } from "@/components/ui/vstack";
-import { QURAN_THEME_COLORS, TOTAL_PAGES } from "@/constants/Quran";
+import { ENGINE_AUTO_SCROLL_SPEED_PX, QURAN_THEME_COLORS, TOTAL_PAGES } from "@/constants/Quran";
 import { BACK_PILL_MS, LANDING_MARK_MS } from "@/constants/QuranEngine";
 import { useQuranReveal } from "@/contexts/QuranRevealContext";
-import { DownloadStatus, MushafVersion, type QuranThemeType } from "@/enums/quran";
+import { DownloadStatus, MushafVersion, ScrollDirection, type QuranThemeType } from "@/enums/quran";
 import {
   PAGE_ARRIVAL,
   ReaderSurface,
@@ -75,6 +92,7 @@ import { ReaderLayoutMode } from "@/utils/readerSpread";
 import { firstAyahShown, shownPagesOf } from "@/utils/recitationFollow";
 import { selectReaderSurface } from "@/utils/readerSurface";
 import type { PageTapHandler } from "@/utils/readerGestures";
+import { measureInWindow } from "@/utils/measureInWindow";
 
 export type EngineReaderBodyProps = {
   currentPage: number;
@@ -106,6 +124,7 @@ const TurningTextPage = ({
   jumped,
   onPageChange,
   onTap,
+  onFontSizeChange,
   ...props
 }: {
   page: number;
@@ -115,11 +134,17 @@ const TurningTextPage = ({
   fontSize: number;
   onPageChange: (page: number) => void;
   onTap: () => void;
+  onFontSizeChange: (size: number) => void;
 }) => {
   const insets = useSafeAreaInsets();
-  const tap = Gesture.Tap().withTestId(ENGINE_TEXT_GESTURE.TAP).runOnJS(true).onEnd(onTap);
+  const pinch = useFontPinch(props.fontSize, onFontSizeChange);
+  const tap = Gesture.Tap()
+    .withTestId(ENGINE_TEXT_GESTURE.TAP)
+    .runOnJS(true)
+    .requireExternalGestureToFail(pinch)
+    .onEnd(onTap);
   return (
-    <GestureDetector gesture={tap}>
+    <GestureDetector gesture={Gesture.Simultaneous(pinch, tap)}>
       <VStack flex={1}>
         <PageTrack
           unit={page}
@@ -172,6 +197,8 @@ const EngineReaderBody = ({
 
   // One reading state paints the page, the text and the bars alike.
   const reading = useReaderPage();
+  const scrollDirection = useQuranStore((s) => s.scrollDirection);
+  const setFontSize = useQuranStore((s) => s.setFontSize);
   const continuous =
     surface === ReaderSurface.ENGINE && reading.readingMode === ReadingMode.CONTINUOUS;
   const readerView = useReaderView();
@@ -183,6 +210,17 @@ const EngineReaderBody = ({
   );
   useEffect(() => reportAsking(asksView), [asksView]);
   useEffect(() => () => reportAsking(null), []);
+  const textScrolls =
+    surface === ReaderSurface.ENGINE &&
+    reading.readingMode === ReadingMode.TEXT &&
+    scrollDirection === ScrollDirection.VERTICAL;
+  // The views a glide moves: the page column and the scrolling text.
+  const glides = continuous || textScrolls;
+  const screenReader = useScreenReader();
+  const savedStep = useQuranReaderStore((s) => s.pageTextStep);
+  // Only a pinch changes the step, and a screen reader takes the pinch.
+  const textStep = screenReader ? 0 : savedStep;
+  const setTextStep = useQuranReaderStore((s) => s.setPageTextStep);
   const { tone, scheme, theme: quranTheme } = reading;
   // The screen dresses what lies around the page in the paper painted here.
   const paints = waits || surface === ReaderSurface.ENGINE || surface === ReaderSurface.ENGINE_TEXT;
@@ -250,7 +288,8 @@ const EngineReaderBody = ({
   useEffect(() => reportAyahSheet(ayahSheet), [ayahSheet]);
   useEffect(() => () => reportAyahSheet(false), []);
 
-  const spread = !continuous && layout.mode === ReaderLayoutMode.SPREAD;
+  // Larger text shows one page at a time.
+  const spread = !continuous && textStep === 0 && layout.mode === ReaderLayoutMode.SPREAD;
   // Counts jumps, so Continuous lands one to the page in view at its top.
   const [landing, setLanding] = useState(0);
   // The ayah that jump lands on, which Continuous rests where a page's first line rests.
@@ -260,7 +299,6 @@ const EngineReaderBody = ({
     setLandOn(null);
   };
   // The way back after a slider or similar-ayah jump: a while, or a turn with a screen reader.
-  const screenReader = useScreenReader();
   const [backTo, setBackTo] = useState<Landing | null>(null);
   // It counts pages as the bars do, so it goes when their count changes.
   const [countedText, setCountedText] = useState(readsText);
@@ -330,7 +368,8 @@ const EngineReaderBody = ({
     page,
     spread,
     index,
-    enabled: surface === ReaderSurface.ENGINE && reading.readingMode !== ReadingMode.TEXT,
+    // The scrolling text follows the recited line itself.
+    enabled: surface === ReaderSurface.ENGINE && !textScrolls,
     turnsPages,
     held: ayahSheet || columnMoving,
     // A followed page is not one to go back from.
@@ -366,8 +405,8 @@ const EngineReaderBody = ({
   // Another tab or Home keeps the reader mounted: leaving pauses the glide,
   // and coming back leaves it paused.
   const live = useScreenLive();
-  if (scrolling && (!continuous || scrollBlocked || !live)) setScrolling(false);
-  const autoScroll: AutoScrollControls | undefined = continuous
+  if (scrolling && (!glides || scrollBlocked || !live)) setScrolling(false);
+  const autoScroll: AutoScrollControls | undefined = glides
     ? {
         pace,
         playing: scrolling && !scrollBlocked,
@@ -428,7 +467,7 @@ const EngineReaderBody = ({
     turnTo(next);
   };
   const jump = (stored: number, at?: number) => {
-    if (continuous) pauseScroll();
+    if (glides) pauseScroll();
     landAtTop();
     const opens = at ?? beginsOn(stored) ?? stored;
     follow.turned(opens);
@@ -437,7 +476,7 @@ const EngineReaderBody = ({
   };
   // The saved place opens on its own engine page, stored as its ayah's page.
   const placeJump = (to: PlaceOffer) => {
-    if (continuous) pauseScroll();
+    if (glides) pauseScroll();
     landAtTop();
     const savedAs = (index && storedPageOf(index, to, version)) ?? to.page;
     follow.turned(to.page);
@@ -456,8 +495,16 @@ const EngineReaderBody = ({
     }
     readerTurn(next);
   };
+  // The size comes from the page under the fingers, so that page is opened.
+  const sizeFrom = useSteady((at: number, step: number) => {
+    if (at !== page && step !== textStep) readerTurn(at);
+    setTextStep(step);
+  });
+  const readerRef = useRef<ViewInstance>(null);
+  const readerTop = useCallback(async () => (await measureInWindow(readerRef.current))?.y ?? 0, []);
+  const textSize = usePageTextSize(textStep, sizeFrom, readerTop);
   const sliderTurn = (next: number) => {
-    if (continuous) pauseScroll();
+    if (glides) pauseScroll();
     landAtTop();
     if (!isJump(barsPage, next, spread)) return turnPast(next);
     setBackTo({ page: barsPage, ayah: null });
@@ -476,7 +523,7 @@ const EngineReaderBody = ({
   };
   // Lands on an ayah; Continuous marks and says it once its line shows.
   const landOnAyah = (to: Landing & { ayah: AyahRef }) => {
-    if (continuous) pauseScroll();
+    if (glides) pauseScroll();
     landAtTop();
     setLandOn(to);
     readerTurn(to.page);
@@ -579,7 +626,39 @@ const EngineReaderBody = ({
       onTap: tap,
       onFooterTurn: footerTurn,
     };
-    return autoScroll ? (
+    if (textStep > 0) {
+      const largeProps = {
+        ...pageProps,
+        step: textStep,
+        follows: turnsPages && !ayahSheet && !follow.away,
+        landing,
+        landOn,
+        onAyahJump: ayahJump,
+      };
+      return (
+        <PageTextSizeContext value={textSize}>
+          {continuous ? (
+            <EngineLargeContinuous
+              key={`${frame.width}x${frame.height}@${textStep}`}
+              {...largeProps}
+              onLanded={landedOn}
+              pace={pace}
+              playing={autoScroll?.playing ?? false}
+              held={ayahSheet}
+              onPause={pauseScroll}
+              onMoving={setColumnMoving}
+            />
+          ) : (
+            <EngineLargePage
+              key={`${frame.width}x${frame.height}@${textStep}`}
+              {...largeProps}
+              jumped={turnedTo !== currentPage}
+            />
+          )}
+        </PageTextSizeContext>
+      );
+    }
+    const pages = continuous ? (
       <EngineContinuous
         key={`${frame.width}x${frame.height}`}
         {...pageProps}
@@ -587,7 +666,7 @@ const EngineReaderBody = ({
         landOn={landOn}
         onLanded={landedOn}
         pace={pace}
-        playing={autoScroll.playing}
+        playing={autoScroll?.playing ?? false}
         held={ayahSheet}
         onPause={pauseScroll}
         onAyahJump={ayahJump}
@@ -603,19 +682,46 @@ const EngineReaderBody = ({
         onPageLoad={reveal?.drawn}
       />
     );
+    return <PageTextSizeContext value={textSize}>{pages}</PageTextSizeContext>;
   };
 
-  const textPage = (tap: () => void) => (
-    <TurningTextPage
-      page={currentPage}
-      jumped={turnedTo !== currentPage}
-      quranTheme={quranTheme}
-      width={width}
-      fontSize={fontSize}
-      onPageChange={(next) => onPageChange(next, undefined, PAGE_ARRIVAL.TURN)}
-      onTap={tap}
-    />
-  );
+  // A swipe reads on: it keeps no place to go back to.
+  const swipeText = (next: number) => {
+    follow.turned(beginsOn(next) ?? next);
+    onPageChange(next, undefined, PAGE_ARRIVAL.TURN);
+  };
+  const recitedPage = turnsPages && recited && index ? storedPageOf(index, recited, version) : null;
+  const textPage = (tap: () => void) => {
+    const textProps = {
+      quranTheme,
+      width,
+      fontSize,
+      onFontSizeChange: setFontSize,
+      onTap: tap,
+    };
+    const text = textScrolls ? (
+      <VerticalTextReader
+        key={width}
+        {...textProps}
+        currentPage={currentPage}
+        recitedPage={recitedPage}
+        onPageChange={(next) => onPageChange(next, undefined, PAGE_ARRIVAL.TURN)}
+        glide={{
+          playing: autoScroll?.playing ?? false,
+          pxPerSec: ENGINE_AUTO_SCROLL_SPEED_PX[pace],
+          onPause: pauseScroll,
+        }}
+      />
+    ) : (
+      <TurningTextPage
+        {...textProps}
+        page={currentPage}
+        jumped={turnedTo !== currentPage}
+        onPageChange={swipeText}
+      />
+    );
+    return <TextRecitationProvider follows={turnsPages}>{text}</TextRecitationProvider>;
+  };
 
   // Simple's bars offer the page size where the pages take one.
   const sizeChoice =
@@ -680,7 +786,7 @@ const EngineReaderBody = ({
     // The pages are sized from this box: the room the bars leave the page.
     const asksPageSize = !continuous && size.asking;
     const measured = (content: ReactNode) => (
-      <VStack flex={1} onLayout={measureFrame} testID={ENGINE_READER_PART.FRAME}>
+      <VStack ref={readerRef} flex={1} onLayout={measureFrame} testID={ENGINE_READER_PART.FRAME}>
         {frame && size.ready && content}
       </VStack>
     );

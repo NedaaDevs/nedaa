@@ -12,11 +12,15 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withDecay,
+  withTiming,
 } from "react-native-reanimated";
+import { scheduleOnUI } from "react-native-worklets";
 
 import { useSheetLeaves } from "@/components/quran/engine/useSheetLeaves";
 import { TouchScrolledContext } from "@/components/quran/engine/TouchScrolledContext";
+import type { PageLine } from "@/components/quran/engine/useLargeTextReport";
 import { useScreenReader } from "@/hooks/useScreenReader";
+import { followOffset } from "@/utils/followScroll";
 
 export const ENGINE_PAGE_SCROLLER = "engine-page-scroll";
 export const ENGINE_PAGE_SCROLL_GESTURE = "engine-page-scroll-drag";
@@ -47,11 +51,18 @@ export const scrollClaimFor = (dx: number, dy: number): ScrollClaim => {
 // A finger lifted slower than this, in points a second, leaves the page where it is.
 const FLING_STARTS_AT = 50;
 
+/** Where a page opens; `lands` is a jump, which wins over an earlier drag. */
+export type PageOpening = { y: number; lands?: boolean };
+
 type EnginePageScrollerProps = {
   // A zoomed page pans under the finger, so the scroll waits for it.
   locked?: boolean;
   // Room under the last page, so its foot comes to rest above the home indicator.
   footRoom?: number;
+  // The recited line, in the page's own points; the page moves to keep it in view.
+  followLine?: PageLine | null;
+  // Null for the page's top.
+  openAt?: PageOpening | null;
   children: ReactNode;
 };
 
@@ -62,6 +73,8 @@ type EnginePageScrollerProps = {
 const EnginePageScroller = ({
   locked = false,
   footRoom = 0,
+  followLine = null,
+  openAt = null,
   children,
 }: EnginePageScrollerProps) => {
   const screenReader = useScreenReader();
@@ -71,19 +84,50 @@ const EnginePageScroller = ({
   const furthest = Math.max(0, content - window);
   const y = useSharedValue(0);
   const from = useSharedValue(0);
+  const dragging = useSharedValue(false);
+  // Kept past the lift, as a long press may still be reading the page.
   const touchScrolled = useSharedValue(false);
+  // A drag holds the follow until the recited line shows again.
+  const away = useSharedValue(false);
 
   // Pages that leave the screen go back to their top.
   useSheetLeaves(() => {
     cancelAnimation(y);
     y.set(0);
+    away.set(false);
     plain.current?.scrollTo({ y: 0, animated: false });
   });
 
   // A pinch that zooms the page stops a fling under way, where it has got to.
   useEffect(() => {
-    if (locked) cancelAnimation(y);
-  }, [locked, y]);
+    if (!locked) return;
+    cancelAnimation(y);
+    dragging.set(false);
+    // A locked scroll hears no new touch to clear it.
+    touchScrolled.set(false);
+  }, [locked, y, dragging, touchScrolled]);
+
+  useEffect(() => {
+    if (openAt === null) return;
+    const { y: to, lands = false } = openAt;
+    scheduleOnUI(() => {
+      if (away.get() && !lands) return;
+      cancelAnimation(y);
+      y.set(to);
+      away.set(false);
+    });
+  }, [openAt, away, y]);
+  useEffect(() => {
+    if (!followLine || locked) return;
+    const { top, bottom } = followLine;
+    scheduleOnUI(() => {
+      const offset = Math.min(y.get(), furthest);
+      if (top >= offset && bottom <= offset + window) away.set(false);
+      if (away.get() || dragging.get()) return;
+      const to = followOffset({ top, bottom, offset, view: window, end: furthest });
+      if (to !== null) y.set(withTiming(to));
+    });
+  }, [followLine, locked, window, furthest, y, away, dragging]);
 
   const moved = useAnimatedStyle(() => ({
     transform: [{ translateY: -Math.min(y.get(), furthest) }],
@@ -111,11 +155,14 @@ const EnginePageScroller = ({
     // A finger that comes down stops a running fling, whatever it goes on to do.
     .onBegin(() => {
       cancelAnimation(y);
+      touchScrolled.set(false);
     })
     // The pages move from where the scroll takes the drag, not from where the
     // finger went down, so they do not jump by the distance it waited for.
     .onStart((e) => {
+      dragging.set(true);
       touchScrolled.set(true);
+      away.set(true);
       from.set(Math.min(y.get(), furthest) + e.translationY);
     })
     .onUpdate((e) => {
@@ -127,7 +174,7 @@ const EnginePageScroller = ({
       y.set(withDecay({ velocity: -e.velocityY, clamp: [0, furthest] }));
     })
     .onFinalize(() => {
-      touchScrolled.set(false);
+      dragging.set(false);
     });
 
   const measure = (set: (height: number) => void) => (e: LayoutChangeEvent) =>

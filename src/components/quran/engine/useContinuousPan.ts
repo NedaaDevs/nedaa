@@ -31,6 +31,10 @@ export const useContinuousPan = (
   const origin = useSharedValue(0);
   const offset = useSharedValue<number | null>(null);
   const coasting = useSharedValue(false);
+  // What the column above has grown by since the drag began.
+  const grown = useSharedValue(0);
+  const dragging = useSharedValue(false);
+  // Kept past the lift, as a long press may still be reading the page.
   const touchScrolled = useSharedValue(false);
   const glideSpeed = useSharedValue(glide);
   // The coast's last frame, to measure its speed.
@@ -45,31 +49,54 @@ export const useContinuousPan = (
     "worklet";
     cancelAnimation(offset);
     const at = offset.get();
-    if (at !== null) glideTarget.set(at);
+    if (at !== null) glideTarget.set(at + grown.get());
     offset.set(null);
     coasting.set(false);
     interacting.set(false);
   };
 
   useAnimatedReaction(
-    () => offset.get(),
+    () => {
+      const at = offset.get();
+      return at === null ? null : Math.max(0, at + grown.get());
+    },
     (next) => {
       if (next === null) return;
       glideTarget.set(next);
       scrollTo(animatedRef, 0, next, false);
       if (!coasting.get()) return;
       const last = lastFrame.get();
+      // The coast's own offset: what a page above grows by is not its speed.
+      const at = offset.get();
       // The decay's first step does not move the column; measured, it would
       // read as a stop and drop the flick.
-      if (next === last.offset) return;
+      if (at === null || at === last.offset) return;
       const now = Date.now();
-      lastFrame.set({ at: now, offset: next });
+      lastFrame.set({ at: now, offset: at });
       if (
         now > last.at &&
-        coastHandsOver(coastSpeed(next - last.offset, now - last.at), glideSpeed.get())
+        coastHandsOver(coastSpeed(at - last.offset, now - last.at), glideSpeed.get())
       )
         handOver();
     }
+  );
+
+  // Keeps what is in view in place when a page above it takes another height.
+  const shiftBy = useCallback(
+    (delta: number) => {
+      scheduleOnUI(() => {
+        "worklet";
+        if (dragging.get() || coasting.get()) {
+          grown.set(grown.get() + delta);
+          return;
+        }
+        const next = Math.max(0, liveOffset.get() + delta);
+        glideTarget.set(next);
+        liveOffset.set(next);
+        scrollTo(animatedRef, 0, next, false);
+      });
+    },
+    [animatedRef, coasting, dragging, glideTarget, grown, liveOffset]
   );
 
   const stopPan = useCallback(() => {
@@ -78,9 +105,12 @@ export const useContinuousPan = (
       cancelAnimation(offset);
       offset.set(null);
       coasting.set(false);
+      dragging.set(false);
+      // A pan turned off hears no new touch to clear it.
+      touchScrolled.set(false);
       interacting.set(false);
     });
-  }, [coasting, interacting, offset]);
+  }, [coasting, dragging, interacting, offset, touchScrolled]);
 
   useEffect(() => {
     if (!enabled) stopPan();
@@ -95,10 +125,13 @@ export const useContinuousPan = (
     onBegin: () => {
       cancelAnimation(offset);
       coasting.set(false);
+      touchScrolled.set(false);
       interacting.set(true);
     },
     onActivate: (e) => {
+      dragging.set(true);
       touchScrolled.set(true);
+      grown.set(0);
       origin.set(liveOffset.get() + e.translationY);
     },
     onUpdate: (e) => {
@@ -123,9 +156,9 @@ export const useContinuousPan = (
       );
     },
     onFinalize: () => {
-      touchScrolled.set(false);
+      dragging.set(false);
       if (!coasting.get()) interacting.set(false);
     },
   });
-  return { gesture, stopPan, touchScrolled };
+  return { gesture, stopPan, shiftBy, touchScrolled };
 };

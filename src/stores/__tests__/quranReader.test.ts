@@ -469,6 +469,33 @@ describe("hiding the status bar while reading", () => {
   });
 });
 
+describe("the page text size", () => {
+  it.each([
+    { saved: 2, opens: 2 },
+    { saved: 9, opens: 3 },
+    { saved: -1, opens: 0 },
+    { saved: 1.5, opens: 1 },
+    { saved: "2", opens: 0 },
+    { saved: undefined, opens: 0 },
+  ])("saved as $saved opens at step $opens", async ({ saved, opens }) => {
+    store.setState(store.getInitialState());
+    memoryKv.set(
+      QURAN_READER_STORE_KEY,
+      JSON.stringify({ state: { pageTextStep: saved }, version: 4 })
+    );
+    await store.persist.rehydrate();
+    expect(store.getState().pageTextStep).toBe(opens);
+  });
+
+  it("is saved as it is set", () => {
+    store.setState(store.getInitialState());
+    store.getState().setPageTextStep(2);
+    expect(JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY) ?? "null")).toMatchObject({
+      state: { pageTextStep: 2 },
+    });
+  });
+});
+
 describe("two pages on a screen where they fit", () => {
   it("starts on", () => {
     expect(store.getInitialState().twoPages).toBe(true);

@@ -31,7 +31,7 @@ type BandInputs = {
   page: number;
   index: PageIndex;
   colour: string;
-  // Reduce Motion: the band jumps to the next ayah.
+  // The band jumps to the next ayah: Reduce Motion, or a page slow to draw.
   still: boolean;
   word?: RecitedWord | null;
   // The page's words, once the engine has read them.
@@ -61,6 +61,10 @@ const wordTarget = (
   return printsAyah(index, page + 1, word.ayah) ? null : last;
 };
 
+// The iOS view caches drawn ink by band ids, not places, so a band that jumps
+// under one id is not drawn again: each target gets a band of its own.
+const ownBandId = (target: string) => `${ENGINE_BAND.RECITATION}:${target}`;
+
 // One native band tracks the recited word, or the recited ayah where no word
 // applies. The ayah's band is drawn by the page that starts it.
 export const recitationBand = ({
@@ -80,16 +84,13 @@ export const recitationBand = ({
   if (word && onWord !== undefined) {
     if (isWordHidden?.({ ayah: word.ayah, index: onWord })) return null;
     const target = engineWordKey(word.ayah, onWord);
-    // The iOS view caches drawn ink by band ids, not places, so a band moved
-    // under one id is not drawn again: each word gets a band of its own.
-    return { id: `${ENGINE_BAND.RECITATION}:${target}`, target, style: style(0, wordMark) };
+    return { id: ownBandId(target), target, style: style(0, wordMark) };
   }
   if (!playing || index.pageOf(playing.surah, playing.ayah) !== page) return null;
-  return {
-    id: ENGINE_BAND.RECITATION,
-    target: ayahKey(playing),
-    style: style(still ? 0 : RECITATION_GLIDE_MS),
-  };
+  const target = ayahKey(playing);
+  return still
+    ? { id: ownBandId(target), target, style: style(0) }
+    : { id: ENGINE_BAND.RECITATION, target, style: style(RECITATION_GLIDE_MS) };
 };
 
 // The pages on screen: the page alone, or both pages of its spread.

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
-import { View, type ListViewToken } from "react-native";
-import Animated, { useSharedValue } from "react-native-reanimated";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { View, type ListViewToken, type ViewInstance } from "react-native";
+import Animated from "react-native-reanimated";
 import { scheduleOnUI } from "react-native-worklets";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -10,15 +10,23 @@ import { QURAN_THEME_COLORS, TOTAL_PAGES } from "@/constants/Quran";
 import { useQuranStore } from "@/stores/quran";
 import { useAutoScroll } from "@/hooks/useAutoScroll";
 import { useAudioFollowTarget } from "@/hooks/useAudioFollowTarget";
-import { pinchFontSize } from "@/utils/readerMeasure";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { followOffset } from "@/utils/followScroll";
+import { measureInWindow } from "@/utils/measureInWindow";
 import TextPage from "@/components/quran/TextPage";
+import { useFontPinch } from "@/components/quran/useFontPinch";
+import { useTextLayouts } from "@/components/quran/useTextLayouts";
+import { textPageHeight } from "@/utils/textLayouts";
+import { useTextPlace } from "@/components/quran/useTextPlace";
 
 // Every mushaf page number, hoisted so the list data isn't reallocated per render.
 const ALL_PAGES = Array.from({ length: TOTAL_PAGES }, (_, i) => i + 1);
 const pageKey = (page: number) => String(page);
 
 // A page counts as "current" once it fills at least half the viewport.
-const VIEWABILITY_CONFIG = { itemVisiblePercentThreshold: 50 };
+const VIEWABILITY_CONFIG = { viewAreaCoveragePercentThreshold: 50 };
+// A page above the view changing height leaves the view where it is.
+const KEEP_VISIBLE = { minIndexForVisible: 0 };
 // Backdrop gap between stacked pages, so each text page reads as its own card.
 const PAGE_GAP = 10;
 
@@ -34,11 +42,14 @@ interface VerticalTextReaderProps {
   onSurahLongPress?: (surah: number) => void;
   onWaqfPress?: (signId: string) => void;
   selectedAyah?: { surah: number; ayah: number } | null;
+  // The reader's own auto-scroll; without it the 2.x store's.
+  glide?: { playing: boolean; pxPerSec: number; onPause: () => void };
+  // The page being recited, null for none; without it the 2.x glyph lookup's.
+  recitedPage?: number | null;
 }
 
-// Continuous vertical reader for Text mode. Text reflows, so page heights are
-// unknown until layout — no getItemLayout; resume jumps via onScrollToIndexFailed
-// with the list's measured average. Each page keeps its own header/footer over a
+// Continuous vertical reader for Text mode. Text reflows, so a page's height is an
+// estimate until it lays out. Each page keeps its own header/footer over a
 // backdrop gap, so pages stay visually distinct rather than one endless column.
 const VerticalTextReader = ({
   width,
@@ -52,26 +63,38 @@ const VerticalTextReader = ({
   onSurahLongPress,
   onWaqfPress,
   selectedAyah,
+  glide,
+  recitedPage,
 }: VerticalTextReaderProps) => {
   const insets = useSafeAreaInsets();
+  const { getItemLayout, layoutOf, onHeight } = useTextLayouts({
+    pages: ALL_PAGES.length,
+    size: fontSize,
+    start: insets.top,
+    gap: PAGE_GAP,
+    estimate: textPageHeight({ size: fontSize, width }),
+  });
   const themeColors = QURAN_THEME_COLORS[quranTheme];
 
   // Auto-scroll glide: driven on the UI thread. A manual drag only pauses it while
   // touched (auto-resumes); reaching the end stops it. The animated ref doubles as
   // the list ref used for resume-jump scrolling below.
-  const playing = useQuranStore((s) => s.autoScrollPlaying);
-  const pxPerSec = useQuranStore((s) => s.autoScrollSpeed);
+  const storePlaying = useQuranStore((s) => s.autoScrollPlaying);
+  const storeSpeed = useQuranStore((s) => s.autoScrollSpeed);
+  const playing = glide ? glide.playing : storePlaying;
+  const pxPerSec = glide ? glide.pxPerSec : storeSpeed;
   const setAutoScrollPlaying = useQuranStore((s) => s.setAutoScrollPlaying);
   const pause = useCallback(() => setAutoScrollPlaying(false), [setAutoScrollPlaying]);
-  const { animatedRef, scrollHandler, syncToLive, maxOffset } = useAutoScroll<number>({
-    playing,
-    pxPerSec,
-    onReachEnd: pause,
-  });
+  const { animatedRef, scrollHandler, syncToLive, maxOffset, liveOffset, interacting } =
+    useAutoScroll<number>({
+      playing,
+      pxPerSec,
+      onReachEnd: glide ? glide.onPause : pause,
+    });
 
-  // Index-based jumps can't pre-compute a pixel offset (variable page heights), so
-  // after any jump the glide re-seeds from the list's settled position — otherwise
-  // auto-scroll drags the view back to where it was.
+  // Page heights are estimates until laid out, so after any jump the glide
+  // re-seeds from the list's settled position — otherwise auto-scroll drags the
+  // view back to where it was.
   const settleGlide = useCallback(() => {
     setTimeout(syncToLive, 120);
   }, [syncToLive]);
@@ -79,63 +102,99 @@ const VerticalTextReader = ({
   // Read-along follow: text reflows, so there's no pixel target for a line — the
   // reliable unit is the page. When the recited verse moves onto a page that isn't
   // the one on screen, flip to it; within a page the verse tint tracks position.
-  const followTarget = useAudioFollowTarget();
-  const retriedIndexRef = useRef(-1);
+  const looksUp = recitedPage === undefined;
+  const lookedUp = useAudioFollowTarget(looksUp);
+  const followPage = looksUp ? (lookedUp?.page ?? null) : recitedPage;
+  const reduced = useReducedMotion();
   const visiblePageRef = useRef(currentPage);
+  // The page a jump is on its way to; the pages passed on the way go unreported.
+  const landing = useRef<number | null>(currentPage);
   const lastFollowPageRef = useRef(0);
+  const away = useRef(false);
+  // The 2.x view may follow with no line told, so its page ends the hold.
+  const resumesOn = useRef<number | null>(null);
+  useEffect(() => {
+    resumesOn.current = looksUp ? followPage : null;
+  }, [looksUp, followPage]);
   useEffect(() => {
     // While recitation drives the view the teleprompter creep parks entirely —
     // the page flips below do all the movement (stop → flip → stop).
-    const parked = !!followTarget;
+    const parked = followPage !== null;
     scheduleOnUI(() => {
       "worklet";
       maxOffset.set(parked ? 0 : Number.MAX_SAFE_INTEGER);
     });
-    if (!followTarget) {
+    if (followPage === null) {
       lastFollowPageRef.current = 0;
+      away.current = false;
       return;
     }
-    const page = followTarget.page;
-    if (page === lastFollowPageRef.current) return; // already handled this page
+    const page = followPage;
+    if (page === lastFollowPageRef.current || away.current) return;
     lastFollowPageRef.current = page;
     if (page === visiblePageRef.current) return; // recited verse already on screen
-    retriedIndexRef.current = -1;
-    animatedRef.current?.scrollToIndex({ index: page - 1, animated: true, viewPosition: 0 });
+    animatedRef.current?.scrollToIndex({ index: page - 1, animated: !reduced, viewPosition: 0 });
     settleGlide();
-  }, [followTarget, animatedRef, settleGlide, maxOffset]);
+  }, [followPage, reduced, animatedRef, settleGlide, maxOffset]);
+
+  const [openedAt] = useState(() => Math.max(0, currentPage - 1));
+  const listRef = useRef<ViewInstance>(null);
+  const contentRef = useRef<ViewInstance>(null);
+  const textPlace = useTextPlace({
+    view: listRef,
+    content: contentRef,
+    layoutOf,
+    scrollTo: useCallback(
+      (offset: number) => {
+        animatedRef.current?.scrollToOffset({ offset, animated: false });
+        settleGlide();
+      },
+      [animatedRef, settleGlide]
+    ),
+  });
+  const { pageRef, onPageLayout, holdPage, release: releasePlace } = textPlace;
+
+  // A drag holds the follow until the recited line shows again.
+  const onDrag = useCallback(() => {
+    releasePlace();
+    landing.current = null;
+    away.current = followPage !== null;
+  }, [followPage, releasePlace]);
+
+  // Within a page, the list keeps the recited line in the reading band until
+  // the reader drags away from it.
+  const onRecitedLine = useCallback(
+    (line: { top: number; bottom: number }) => {
+      void measureInWindow(listRef.current).then((box) => {
+        if (!box) return;
+        const { y, height: view } = box;
+        const offset = liveOffset.get();
+        const top = offset + line.top - y;
+        const bottom = offset + line.bottom - y;
+        const shows = top >= offset && bottom <= offset + view;
+        if (interacting.get()) away.current = true;
+        else if (shows) away.current = false;
+        if (away.current) return;
+        const to = followOffset({ top, bottom, offset, view, end: Number.MAX_SAFE_INTEGER });
+        if (to === null) return;
+        animatedRef.current?.scrollToOffset({ offset: to, animated: !reduced });
+        settleGlide();
+      });
+    },
+    [animatedRef, liveOffset, interacting, settleGlide, reduced]
+  );
+
+  const pinchGesture = useFontPinch(fontSize, onFontSizeChange);
 
   // A single tap toggles the reader chrome (top bar / page slider), same as the
   // page-turn reader. Runs on JS so it can call the prop directly; coexists with
-  // the list's native scroll (fires only on a tap, not a drag).
-  const tapGesture = useMemo(
-    () =>
-      Gesture.Tap()
-        .runOnJS(true)
-        .onEnd(() => onTap?.()),
-    [onTap]
-  );
-
-  // Pinch scales the reading size against the size the pinch began at, snapped to
-  // the same steps the +/− buttons use; lastApplied throttles a drag to one
-  // update per step rather than one per frame.
-  // Plain values (not useMemo): the React Compiler memoizes them.
-  const pinchBase = useSharedValue(fontSize);
-  const lastApplied = useSharedValue(fontSize);
-  const pinchGesture = Gesture.Pinch()
+  // the list's native scroll (fires only on a tap, not a drag or a pinch).
+  const tapGesture = Gesture.Tap()
     .runOnJS(true)
-    .onBegin(() => {
-      pinchBase.set(fontSize);
-      lastApplied.set(fontSize);
-    })
-    .onUpdate((e) => {
-      const next = pinchFontSize(pinchBase.get(), e.scale);
-      if (next === lastApplied.get()) return;
-      lastApplied.set(next);
-      onFontSizeChange?.(next);
-    });
+    .requireExternalGestureToFail(pinchGesture)
+    .onEnd(() => onTap?.());
 
-  // Simultaneous, not exclusive: a pinch must not have to beat the chrome tap,
-  // and the list keeps its own scroll either way.
+  // Simultaneous: the list keeps its own scroll through either.
   const readerGestures = Gesture.Simultaneous(tapGesture, pinchGesture);
 
   // Report the top visible page so the store (header + resume) stays in sync.
@@ -148,47 +207,40 @@ const VerticalTextReader = ({
   const onViewableItemsChanged = useMemo(
     () =>
       ({ viewableItems }: { viewableItems: ListViewToken[] }) => {
+        const target = landing.current;
+        if (target !== null) {
+          if (!viewableItems.some(({ index }) => index === target - 1)) return;
+          landing.current = null;
+          settleGlide();
+          visiblePageRef.current = target;
+          onPageChangeRef.current(target);
+          return;
+        }
         const top = viewableItems[0]?.index;
         if (top != null) {
+          if (top + 1 === resumesOn.current) away.current = false;
           visiblePageRef.current = top + 1;
           onPageChangeRef.current(top + 1);
         }
       },
-    []
+    [settleGlide]
   );
 
   // External page jumps (search, goto, slider) command currentPage from outside;
   // scroll to them. Self-reported pages (the user scrolling) echo back as the same
   // value as visiblePageRef and are ignored, so the list never fights a drag.
   useEffect(() => {
-    if (currentPage === visiblePageRef.current) return;
-    retriedIndexRef.current = -1; // fresh jump → allow one exact-position retry
+    if (currentPage === (landing.current ?? visiblePageRef.current)) return;
+    landing.current = currentPage;
+    holdPage(currentPage);
     animatedRef.current?.scrollToIndex({ index: currentPage - 1, animated: false });
     settleGlide();
-  }, [currentPage, animatedRef, settleGlide]);
+  }, [currentPage, animatedRef, settleGlide, holdPage]);
 
-  // Resume jump: with variable heights the target isn't measured yet, so land on
-  // the list's estimated offset, then settle onto the exact page once it renders.
-  // One retry per jumped-to index — a still-unmeasured target after that keeps the
-  // estimated landing rather than re-firing this handler forever.
-  const onScrollToIndexFailed = useCallback(
-    (info: { index: number; averageItemLength: number }) => {
-      animatedRef.current?.scrollToOffset({
-        offset: info.averageItemLength * info.index,
-        animated: false,
-      });
-      if (retriedIndexRef.current === info.index) {
-        settleGlide();
-        return;
-      }
-      retriedIndexRef.current = info.index;
-      setTimeout(() => {
-        animatedRef.current?.scrollToIndex({ index: info.index, animated: false });
-        settleGlide();
-      }, 350);
-    },
-    [animatedRef, settleGlide]
-  );
+  // The page the reader opens at stays at the top while the text lays out.
+  useEffect(() => {
+    if (landing.current !== null) holdPage(landing.current);
+  }, [holdPage]);
 
   const separator = useCallback(
     () => <View style={{ height: PAGE_GAP, backgroundColor: themeColors.canvasOuter }} />,
@@ -197,43 +249,72 @@ const VerticalTextReader = ({
 
   const renderItem = useCallback(
     ({ item }: { item: number }) => (
-      <TextPage
-        page={item}
-        width={width}
-        quranTheme={quranTheme}
-        fontSize={fontSize}
-        flow
-        onAyahLongPress={onAyahLongPress}
-        onSurahLongPress={onSurahLongPress}
-        onWaqfPress={onWaqfPress}
-        selectedAyah={selectedAyah}
-      />
+      <View
+        ref={pageRef(item)}
+        collapsable={false}
+        onLayout={(e) => {
+          onHeight(item, e.nativeEvent.layout.height);
+          onPageLayout();
+        }}>
+        <TextPage
+          page={item}
+          current={item === currentPage}
+          width={width}
+          quranTheme={quranTheme}
+          fontSize={fontSize}
+          flow
+          onAyahLongPress={onAyahLongPress}
+          onSurahLongPress={onSurahLongPress}
+          onWaqfPress={onWaqfPress}
+          selectedAyah={selectedAyah}
+          onRecitedLine={onRecitedLine}
+        />
+      </View>
     ),
-    [width, quranTheme, fontSize, onAyahLongPress, onSurahLongPress, onWaqfPress, selectedAyah]
+    [
+      currentPage,
+      width,
+      quranTheme,
+      fontSize,
+      onAyahLongPress,
+      onSurahLongPress,
+      onWaqfPress,
+      selectedAyah,
+      onRecitedLine,
+      pageRef,
+      onPageLayout,
+      onHeight,
+    ]
   );
 
   return (
     <GestureDetector gesture={readerGestures}>
-      <Animated.FlatList
-        ref={animatedRef}
-        data={ALL_PAGES}
-        keyExtractor={pageKey}
-        renderItem={renderItem}
-        ItemSeparatorComponent={separator}
-        initialScrollIndex={Math.max(0, currentPage - 1)}
-        onScroll={scrollHandler}
-        scrollEventThrottle={16}
-        onScrollToIndexFailed={onScrollToIndexFailed}
-        onViewableItemsChanged={onViewableItemsChanged}
-        viewabilityConfig={VIEWABILITY_CONFIG}
-        showsVerticalScrollIndicator={false}
-        style={{ backgroundColor: themeColors.canvasOuter }}
-        contentContainerStyle={{ paddingTop: insets.top, paddingBottom: insets.bottom }}
-        windowSize={5}
-        initialNumToRender={2}
-        maxToRenderPerBatch={2}
-        removeClippedSubviews
-      />
+      <View ref={listRef} style={{ flex: 1 }}>
+        <Animated.FlatList
+          innerViewRef={contentRef}
+          ref={animatedRef}
+          data={ALL_PAGES}
+          keyExtractor={pageKey}
+          renderItem={renderItem}
+          ItemSeparatorComponent={separator}
+          initialScrollIndex={openedAt}
+          onScroll={scrollHandler}
+          onContentSizeChange={onPageLayout}
+          onScrollBeginDrag={onDrag}
+          scrollEventThrottle={16}
+          getItemLayout={getItemLayout}
+          maintainVisibleContentPosition={KEEP_VISIBLE}
+          onViewableItemsChanged={onViewableItemsChanged}
+          viewabilityConfig={VIEWABILITY_CONFIG}
+          showsVerticalScrollIndicator={false}
+          style={{ backgroundColor: themeColors.canvasOuter }}
+          contentContainerStyle={{ paddingTop: insets.top, paddingBottom: insets.bottom }}
+          windowSize={5}
+          initialNumToRender={2}
+          maxToRenderPerBatch={2}
+          removeClippedSubviews
+        />
+      </View>
     </GestureDetector>
   );
 };

@@ -8,6 +8,7 @@ import {
   within,
 } from "@testing-library/react-native";
 import type { Dress } from "@quran.ws/qvp-react-native";
+import { cloneElement, useState } from "react";
 import { Animated, PixelRatio, Platform, processColor } from "react-native";
 
 import { BOOKMARK_RIBBON_TAB } from "@/components/quran/BookmarkRibbonTab";
@@ -21,6 +22,10 @@ import EnginePage, { ENGINE_PAGE_READER } from "@/components/quran/engine/Engine
 import { MUTASHABIHAT_DOT, QURAN_THEME_COLORS } from "@/constants/Quran";
 import { TAJWEED_BODY_PART, TAJWEED_FAMILY, type TajweedEntry } from "@/constants/tajweedFamilies";
 import { MADINAH_KABIR_CROWN } from "@/utils/engineDress";
+import {
+  PageTextSizeContext,
+  usePageTextSize,
+} from "@/components/quran/engine/PageTextSizeContext";
 import { pageBookmarksLabel, usePageBookmarks } from "@/components/quran/engine/usePageBookmarks";
 import { pageTapId } from "@/components/quran/engine/usePageTap";
 import { BookmarkColor, MushafVersion } from "@/enums/quran";
@@ -31,6 +36,7 @@ import { useEngineDevAids } from "@/stores/engineDevAids";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
 import { useBookmarkStore, type Bookmark } from "@/stores/quranBookmarks";
+import { touchPage } from "@/test-helpers/ayahPress";
 import { touchTap } from "@/test-helpers/pageTap";
 import { qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
 import { renderWithTheme } from "@/test-helpers/theme";
@@ -290,6 +296,55 @@ describe("EnginePage bookmarks", () => {
     expect(lastFade()).toEqual(expect.objectContaining({ toValue: 1 }));
     expect(screen.getByTestId(BOOKMARK_RIBBON_TAB).props.d).toBe(at);
     timing.mockRestore();
+  });
+
+  it("takes the text size from the page under the fingers, current or not", async () => {
+    const sizes: number[] = [];
+    const Pages = () => {
+      const [step, setStep] = useState(0);
+      const size = usePageTextSize(
+        step,
+        (_, next) => {
+          sizes.push(next);
+          setStep(next);
+        },
+        async () => 0
+      );
+      return (
+        <PageTextSizeContext value={size}>
+          {cloneElement(enginePage(50), { active: true })}
+          {cloneElement(enginePage(51), { active: false })}
+        </PageTextSizeContext>
+      );
+    };
+    await renderWithTheme(<Pages />);
+    const zoomed = (at: number, step: number) =>
+      act(async () =>
+        screen
+          .getAllByTestId("qvp-page-view")
+          [at].props.onZoomChanged({ mode: "stepped", step, zoom: 1.4 })
+      );
+    await touchPage(51);
+    await zoomed(1, 1);
+    await zoomed(1, 2);
+    // The other page tells of the first step only now.
+    await zoomed(0, 1);
+    expect(sizes).toEqual([1, 2]);
+  });
+
+  it("asks for the word between two fingers as the second lands", async () => {
+    const size = { step: 1, touch: jest.fn(), report: jest.fn(), anchorOn: () => null };
+    await renderWithTheme(
+      <PageTextSizeContext value={{ ...size, dropAnchor: jest.fn() }}>
+        {enginePage(50)}
+      </PageTextSizeContext>
+    );
+    await touchPage(50, [
+      { x: 100, y: 200, absoluteY: 260 },
+      { x: 200, y: 400, absoluteY: 460 },
+    ]);
+    expect(size.touch).toHaveBeenCalledTimes(2);
+    expect(qvpApi.hitTestView).toHaveBeenLastCalledWith(150, 300, { maxDistance: 0 });
   });
 
   it("keeps the marks at a zoom that settles a hair off 1", async () => {
@@ -574,5 +629,27 @@ describe("usePageBookmarks with the atlas late", () => {
     });
     expect(result.current.map((b) => b.ayah)).toEqual([5]);
     atlas.mockRestore();
+  });
+});
+
+describe("EnginePage's top line at a larger text size", () => {
+  const drawn = async (step: number) => {
+    const size = {
+      step,
+      touch: jest.fn(),
+      report: jest.fn(),
+      anchorOn: () => null,
+      dropAnchor: jest.fn(),
+    };
+    await renderWithTheme(<PageTextSizeContext value={size}>{enginePage(1)}</PageTextSizeContext>);
+    return screen.getByTestId("qvp-page-view").props.padTop;
+  };
+
+  it("keeps room for a surah frame above it", async () => {
+    expect(await drawn(1)).toBeGreaterThan(0);
+  });
+
+  it("keeps none on the printed page", async () => {
+    expect(await drawn(0)).toBeUndefined();
   });
 });

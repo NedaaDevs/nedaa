@@ -1,24 +1,25 @@
 import type { Dress, DressInfo, PageInfo } from "@quran.ws/qvp-react-native";
-import { memo, use, useCallback, useState } from "react";
+import { memo, useCallback, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useRecitedWordOn } from "@/components/quran/engine/useEngineRecitationWord";
 import EnginePage from "@/components/quran/engine/EnginePage";
 import EnginePageRunningHead from "@/components/quran/engine/EnginePageRunningHead";
+import { useTextAnchor } from "@/components/quran/engine/PageTextSizeContext";
 import EnginePageScroller from "@/components/quran/engine/EnginePageScroller";
 import EnginePageSurround from "@/components/quran/engine/EnginePageSurround";
 import PageSpine from "@/components/quran/engine/PageSpine";
 import PageTrack from "@/components/quran/engine/PageTrack";
-import { HideAyahsContext } from "@/components/quran/engine/hide/useHideAyahs";
+import { useHideStrip } from "@/components/quran/engine/hide/useHideStrip";
 import type { AyahJump } from "@/components/quran/engine/sheet/pagePress";
 import { showPressSheet } from "@/components/quran/engine/sheet/showPressSheet";
-import { spaceValue } from "@/components/ui/media";
 import type { MushafVersion } from "@/enums/quran";
 import type { EnginePageSize, EngineScheme, PageTone, ReaderView } from "@/enums/quranReader";
 import { legacyThemeFor, type EngineThemeColors } from "@/utils/engineTheme";
 import { QURAN_THEME_COLORS, TOTAL_PAGES } from "@/constants/Quran";
 import {
+  ENGINE_PAGE_HEADER,
   ENGINE_SPREAD_GUTTER,
   engineFillFor,
   enginePageFrame,
@@ -30,7 +31,7 @@ import {
   spacingSourcePage,
   unitPages,
 } from "@/utils/enginePageBox";
-import { hidePillFoot, hideStripHeight } from "@/utils/hidePill";
+import { anchorOffset } from "@/utils/textAnchor";
 import type { PageTapHandler } from "@/utils/readerGestures";
 import {
   pagesOfSpread,
@@ -77,6 +78,9 @@ type EnginePagerProps = {
 
 export const ENGINE_PAGER_PART = { SPREAD: "engine-spread", STRIP: "engine-hide-strip" } as const;
 
+// A page that scrolls starts this far down the screen, under its pinned header.
+const SCROLL_TOP = SPREAD_TOP_PAD + ENGINE_PAGE_HEADER;
+
 // Engine pages, one at a time or as facing spreads, turned by the engine's
 // own swipe. The unit in hand and its neighbours stay mounted and drawn.
 const EnginePager = ({
@@ -99,9 +103,7 @@ const EnginePager = ({
 }: EnginePagerProps) => {
   const insets = useSafeAreaInsets();
   // While Hide ayahs is on, a scrolling page ends above the pill's strip.
-  const strip = use(HideAyahsContext)?.hiding
-    ? hideStripHeight(hidePillFoot(insets.bottom, spaceValue("$inline")))
-    : 0;
+  const strip = useHideStrip();
   const wordOn = useRecitedWordOn();
   const isSpread = layout.mode === ReaderLayoutMode.SPREAD;
   const pageFrame = enginePageFrame({
@@ -160,6 +162,11 @@ const EnginePager = ({
     [turnTo, onFooterTurn, onPageChange]
   );
   const screenReader = useScreenReader();
+  // The word a pinch was on goes back to where it was on the screen.
+  const { anchor, release, hidden } = useTextAnchor(page);
+  const [openAt, setOpenAt] = useState<{ unit: number; y: number } | null>(null);
+  // Used once: a later turn back opens the page at its top.
+  if (openAt && openAt.unit !== unit) setOpenAt(null);
 
   return (
     // Units count pages or spreads, so a new layout starts a new track.
@@ -207,6 +214,11 @@ const EnginePager = ({
             onDressChanged={p === page ? onDressChanged : undefined}
             onZoomed={handleZoomed}
             spreadZoomed={unitZoomed}
+            anchorWord={scrolls && anchor?.page === p ? anchor : null}
+            onAnchorLine={(_, line) => {
+              if (anchor) setOpenAt({ unit: u, y: anchorOffset(line, anchor.y - SCROLL_TOP) });
+              release();
+            }}
             {...look}
           />
         ));
@@ -250,8 +262,11 @@ const EnginePager = ({
                     />
                   ))}
                 </View>
-                <EnginePageScroller locked={unitZoomed} footRoom={strip > 0 ? 0 : insets.bottom}>
-                  <View style={row}>
+                <EnginePageScroller
+                  locked={unitZoomed}
+                  openAt={openAt?.unit === u ? openAt : null}
+                  footRoom={strip > 0 ? 0 : insets.bottom}>
+                  <View style={[row, current && hidden]}>
                     {surround}
                     {pages}
                   </View>

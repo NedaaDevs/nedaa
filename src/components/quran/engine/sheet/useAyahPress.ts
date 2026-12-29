@@ -1,10 +1,12 @@
-import { DECORATION, type Hit, type QvpPageViewHandle } from "@quran.ws/qvp-react-native";
+import { DECORATION, type QvpPageViewHandle } from "@quran.ws/qvp-react-native";
 import { use, useCallback, useEffect, useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import type { AccessibilityActionEvent } from "react-native";
 import { useLongPressGesture } from "react-native-gesture-handler";
 
+import type { Finger } from "@/components/quran/engine/textAnchorUnder";
 import { TouchScrolledContext } from "@/components/quran/engine/TouchScrolledContext";
+import { decorationOf } from "@/components/quran/engine/decorationOf";
 import { PAGE_PRESS, type PagePress } from "@/components/quran/engine/sheet/pagePress";
 import { usePagePress } from "@/components/quran/engine/sheet/pressHost";
 import { AYAH_ACTION, AYAH_PRESS_MS, ENGINE_WORD_FORM } from "@/constants/QuranEngine";
@@ -24,13 +26,6 @@ export const ayahPressId = (page: number) => `engine-ayah-press-${page}`;
 const PRESS_HIT = { maxDistance: 6 };
 
 const log = AppLogger.create("quran-engine");
-
-// The decoration a hit landed on; both native sides send -1 for none.
-const decorationOf = async (api: QvpPageViewHandle, hit: Hit) => {
-  if (hit.decoration < 0) return null;
-  const decorations = await api.decorations();
-  return decorations.find((d) => d.index === hit.decoration) ?? null;
-};
 
 // The press under a point of the view, or null where it finds no ayah.
 const pressAt = async (api: QvpPageViewHandle, x: number, y: number): Promise<PagePress | null> => {
@@ -63,6 +58,7 @@ export const useAyahPress = ({
   active = true,
   hidden,
   arriving,
+  onFingers,
 }: {
   page: number;
   viewRef: RefObject<QvpPageViewHandle | null>;
@@ -75,6 +71,9 @@ export const useAyahPress = ({
   hidden?: (ref: AyahRef) => boolean;
   // Whether the press's touch went down aimed at bars still arriving.
   arriving?: () => boolean;
+  // Every finger on the page, as each lands. The page's own touch events
+  // leave out a pinch's second finger on iOS.
+  onFingers?: (fingers: readonly Finger[]) => void;
 }) => {
   const { t } = useTranslation();
   const { press, pressKey, setPress, close } = usePagePress(page);
@@ -103,6 +102,7 @@ export const useAyahPress = ({
     enabled,
     minDuration: AYAH_PRESS_MS,
     runOnJS: true,
+    onTouchesDown: onFingers && (({ allTouches }) => onFingers(allTouches)),
     // Judged as it lands: by then the page has heard its touch's down, and a
     // scroller has said whether this touch scrolled it.
     onActivate: ({ x, y }) => {
