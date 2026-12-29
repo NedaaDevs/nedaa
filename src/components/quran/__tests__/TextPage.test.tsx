@@ -3,7 +3,7 @@ import { AccessibilityInfo, Platform, ScrollView, StyleSheet } from "react-nativ
 
 import { SheetContext } from "@/components/quran/engine/PageTurnContext";
 import TextPage from "@/components/quran/TextPage";
-import { PlatformType } from "@/enums/app";
+import { AppLocale, PlatformType } from "@/enums/app";
 import { SURAH_NAMES, SURAH_NAMES_LATIN } from "@/constants/Quran";
 import { QuranTheme } from "@/enums/quran";
 import i18n from "@/localization/i18n";
@@ -84,10 +84,10 @@ describe("TextPage", () => {
 
   it("names its surah in the app's language after a switch", async () => {
     const language = i18n.language;
-    await act(async () => void (await i18n.changeLanguage("en")));
+    await act(async () => void (await i18n.changeLanguage(AppLocale.EN)));
     await renderPage(112, BODY);
     expect(await screen.findByText(SURAH_NAMES_LATIN[112])).toBeOnTheScreen();
-    await act(async () => void (await i18n.changeLanguage("ar")));
+    await act(async () => void (await i18n.changeLanguage(AppLocale.AR)));
     expect(await screen.findByText(SURAH_NAMES[112])).toBeOnTheScreen();
     await act(async () => void (await i18n.changeLanguage(language)));
   });
