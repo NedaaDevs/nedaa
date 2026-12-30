@@ -1,8 +1,10 @@
 import { act, render, screen } from "@testing-library/react-native";
 import type { QvpOrnaments } from "@quran.ws/qvp-react-native";
+import { PixelRatio, Platform } from "react-native";
 
 import { OrnateShareCard } from "@/components/quran/OrnateShareCard";
 import { ORNATE_PART, SHARE_CANVAS } from "@/constants/ShareCard";
+import { PlatformType } from "@/enums/app";
 import { ShareLook, ShareSize } from "@/enums/quran";
 import { qvpApi, qvpPassage, resetQvpApi } from "@/test-helpers/qvpMock";
 import { styleOf } from "@/test-helpers/text";
@@ -19,6 +21,7 @@ jest.mock("@/services/quran-engine/engineData", () => ({
 
 const BOX = SHARE_CANVAS[ShareSize.SQUARE].box;
 const HIDDEN = { includeHiddenElements: true } as const;
+const HEX = /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i;
 const set = { id: 1, list: [] } as unknown as QvpOrnaments;
 const onDrawn = jest.fn();
 const onFailed = jest.fn();
@@ -72,6 +75,38 @@ describe("OrnateShareCard", () => {
       from: 255,
       to: 255,
     });
+  });
+
+  // The engine's Android page view throws on any other spelling of a colour.
+  it("gives the engine only hex colours", async () => {
+    await render(card());
+    await settle();
+    const page = screen.getByTestId("qvp-page-view", HIDDEN).props;
+    const verse = passage().props;
+    expect(page.defaultInk).toMatch(HEX);
+    expect(verse.ink).toMatch(HEX);
+    for (const paper of [page.paperColor, verse.paperColor]) {
+      expect(paper ?? "#000000").toMatch(HEX);
+    }
+  });
+
+  it("puts the band in its window when the engine reports pixels", async () => {
+    const placed = async () => {
+      const { unmount } = await render(card());
+      await settle();
+      const { left, top } = styleOf(screen.getByTestId("qvp-page-view", HIDDEN));
+      await unmount();
+      return { left, top };
+    };
+    jest.replaceProperty(Platform, "OS", PlatformType.IOS);
+    const inPoints = await placed();
+    jest.replaceProperty(Platform, "OS", PlatformType.ANDROID);
+    const ratio = PixelRatio.get();
+    qvpApi.surahHeadersView.mockResolvedValue([
+      { surah: 2, x0: 50 * ratio, y0: 100 * ratio, x1: 838 * ratio, y1: 180 * ratio },
+    ]);
+    expect(await placed()).toEqual(inPoints);
+    jest.restoreAllMocks();
   });
 
   it("draws a run that fits at the largest line, on one card", async () => {

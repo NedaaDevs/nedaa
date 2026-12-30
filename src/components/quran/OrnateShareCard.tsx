@@ -12,6 +12,7 @@ import { ShareCardFrame, type ShareCardFrameProps } from "@/components/quran/Sha
 import { ORNATE_PART, SHARE_CANVAS } from "@/constants/ShareCard";
 import { EngineData } from "@/services/quran-engine/engineData";
 import { bandDress } from "@/utils/engineDress";
+import { headersInPoints } from "@/utils/engineHeaderView";
 import { ENGINE_PAGE_ASPECT } from "@/utils/enginePageBox";
 import {
   advanceRun,
@@ -29,7 +30,6 @@ import { inkOverBand } from "@/utils/shareCard";
 const BAND_GAP = 36;
 /** The longest wait for the engine before the card counts as failed. */
 const DRAW_WAIT_MS = 8000;
-const CLEAR = "transparent";
 
 type Props = ShareCardFrameProps & {
   /** Complete ayahs of one surah. */
@@ -102,7 +102,7 @@ export const OrnateShareCard = ({
     const headers = (await pageRef.current?.surahHeadersView().catch(() => null)) ?? [];
     // The card left while its band was being measured.
     if (!pageRef.current) return;
-    const next = bandClip(headers, run.surah, band.pageWidth * u);
+    const next = bandClip(headersInPoints(headers), run.surah, band.pageWidth * u);
     if (next) setClip((known) => known ?? next);
     else if (!clip) fail();
   };
@@ -170,7 +170,6 @@ export const OrnateShareCard = ({
               }}
               pageUri={EngineData.pageUri(pages.band)}
               wordsUri={EngineData.wordsUri(pages.band)}
-              paperColor={CLEAR}
               defaultInk={ink.verse}
               dress={dress}
               zoomEnabled={false}
@@ -211,7 +210,6 @@ export const OrnateShareCard = ({
                       lineHeight={layout.line * u}
                       align="center"
                       ink={ink.verse}
-                      paperColor={CLEAR}
                       onPassageLayout={(laid) => settle(part, laid)}
                       onError={fail}
                     />
