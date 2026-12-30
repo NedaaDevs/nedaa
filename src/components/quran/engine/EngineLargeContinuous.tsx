@@ -28,9 +28,11 @@ import { PlatformType } from "@/enums/app";
 import type { AutoScrollSpeed } from "@/enums/quran";
 import { PageSide } from "@/enums/quranReader";
 import { useAutoScroll } from "@/hooks/useAutoScroll";
+import { useRecitation } from "@/hooks/useRecitation";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useSteady } from "@/hooks/useSteady";
 import { useScreenReader } from "@/hooks/useScreenReader";
+import { getEnginePageIndex } from "@/services/quran-engine/engineAtlas";
 import { continuousSlots } from "@/utils/continuousPage";
 import { ENGINE_PAGE_FOOTER, ENGINE_PAGE_HEADER, ordinaryFillSpacing } from "@/utils/enginePageBox";
 import { followOffset, showsIn } from "@/utils/followScroll";
@@ -44,7 +46,7 @@ import {
 import type { AyahRef } from "@/utils/mushafAddress";
 import { anchorOffset } from "@/utils/textAnchor";
 import { mountedPages } from "@/utils/pagerWindow";
-import type { RecitedWord } from "@/utils/recitationFollow";
+import { printsAyah, type RecitedWord } from "@/utils/recitationFollow";
 
 const PAGES = Array.from({ length: TOTAL_PAGES }, (_, i) => i + 1);
 const pageKey = (page: number) => String(page);
@@ -272,6 +274,11 @@ const EngineLargeContinuous = ({
   };
 
   const wordOn = useRecitedWordOn();
+  const reciting = useRecitation();
+  const index = getEnginePageIndex();
+  // Where no word is marked, the page tells the line of the ayah that plays.
+  const recitedOn = (at: number) =>
+    wordOn(at) !== null || (index !== null && reciting !== null && printsAyah(index, at, reciting));
   // The last line told, for a follow that comes on between two lines.
   const told = useRef<{ at: number; line: PageLine } | null>(null);
   const placeOf = useCallback((at: number, line: PageLine) => {
@@ -281,7 +288,7 @@ const EngineLargeContinuous = ({
   // A move that ends with the recited line in view lets the follow go on.
   const settle = useSteady(() => {
     const last = told.current;
-    if (!last || !wordOn(last.at)) return;
+    if (!last || !recitedOn(last.at)) return;
     const line = placeOf(last.at, last.line);
     scheduleOnUI(() => {
       if (interacting.get()) return;
@@ -364,7 +371,7 @@ const EngineLargeContinuous = ({
   };
   const resume = useEffectEvent(() => {
     const last = told.current;
-    if (last && wordOn(last.at)) follow(last.at, last.line);
+    if (last && recitedOn(last.at)) follow(last.at, last.line);
   });
   useEffect(() => {
     if (follows) resume();

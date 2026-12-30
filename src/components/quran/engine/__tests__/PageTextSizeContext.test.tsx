@@ -125,6 +125,48 @@ describe("a size reported before the word is found", () => {
     expect((await opens(42)).result.current.anchor).toBeNull();
   });
 
+  it.each([
+    ["the page it was opened from", [43, 41], 41],
+    ["the pinched page", [43, 42], 42],
+    ["the page before, by way of the pinched one", [42, 41], 41],
+  ])("leaves a reader who went away and back to %s", async (_, turns, ends) => {
+    const { size, onStep, opens, turnsTo } = await sizeHook();
+    await turnsTo(41);
+    const late = Promise.withResolvers<TextAnchor | null>();
+    size.touch(42, late.promise);
+    size.report(42, 2);
+    for (const page of turns) await turnsTo(page);
+    await act(async () => late.resolve(anchor));
+    expect(onStep.mock.calls).toEqual([[ends, 2]]);
+    expect((await opens(42)).result.current.anchor).toBeNull();
+  });
+
+  it("keeps the place when the reader only comes to the pinched page", async () => {
+    const { size, onStep, opens, turnsTo } = await sizeHook();
+    await turnsTo(41);
+    const late = Promise.withResolvers<TextAnchor | null>();
+    size.touch(42, late.promise);
+    size.report(42, 2);
+    await turnsTo(42);
+    await act(async () => late.resolve(anchor));
+    expect(onStep.mock.calls).toEqual([[42, 2]]);
+    expect((await opens(42)).result.current.anchor).toEqual(placed);
+  });
+
+  it("keeps the pinched page when its new size shows the page above it", async () => {
+    const { size, onStep, lands, turnsTo } = await sizeHook();
+    await turnsTo(41);
+    await lands(42, anchor);
+    size.report(42, 2);
+    await turnsTo(42);
+    await turnsTo(41);
+    size.report(42, 3);
+    expect(onStep.mock.calls).toEqual([
+      [42, 2],
+      [42, 3],
+    ]);
+  });
+
   it("opens the pinched page beside the reader's own", async () => {
     const { size, onStep, opens, turnsTo } = await sizeHook();
     await turnsTo(41);

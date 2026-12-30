@@ -20,6 +20,7 @@ import { ENGINE_PAGE_FOOTER, ENGINE_PAGE_HEADER } from "@/utils/enginePageBox";
 import { engineThemeFor } from "@/utils/engineTheme";
 import { SPREAD_TOP_PAD } from "@/utils/readerSpread";
 import { FOLLOW_BAND } from "@/utils/followScroll";
+import type { AyahRef } from "@/utils/mushafAddress";
 import type { TextAnchor } from "@/utils/textAnchor";
 
 type PageProps = ComponentProps<typeof EnginePage>;
@@ -29,6 +30,7 @@ const mockShiftBy = jest.fn();
 const mockScrollToOffset = jest.fn();
 let mockStill = false;
 let mockRecitedPage: number | null = null;
+let mockPlaying: AyahRef | null = null;
 let mockInteracting: { set: (next: boolean) => void };
 let mockOffset: { set: (next: number) => void };
 
@@ -55,6 +57,12 @@ jest.mock("@/components/quran/engine/EnginePage", () => ({
 }));
 jest.mock("@/components/quran/engine/useEngineRecitationWord", () => ({
   useRecitedWordOn: () => (page: number) => (page === mockRecitedPage ? {} : null),
+}));
+jest.mock("@/hooks/useRecitation", () => ({ useRecitation: () => mockPlaying }));
+// Each page prints one ayah, numbered as the page is.
+jest.mock("@/services/quran-engine/engineAtlas", () => ({
+  ...jest.requireActual("@/test-helpers/engineAtlasMock"),
+  getEnginePageIndex: () => ({ ayahsOn: (page: number) => [{ surah: 9, ayah: page }] }),
 }));
 jest.mock("@/hooks/useAutoScroll", () => {
   const { useSharedValue } = jest.requireActual("@/test-helpers/reanimatedMock");
@@ -137,6 +145,7 @@ beforeEach(() => {
   mockScrollToOffset.mockClear();
   mockStill = false;
   mockRecitedPage = null;
+  mockPlaying = null;
 });
 
 describe("one larger page", () => {
@@ -356,6 +365,14 @@ describe("the column under the recitation", () => {
     expect(mockScrollToOffset).toHaveBeenCalledTimes(1);
   });
 
+  it("goes to the verse's line where no word is marked", async () => {
+    mockPlaying = { surah: 9, ayah: PAGE };
+    const view = await renderWithTheme(column({ follows: false }));
+    await recited();
+    await view.rerender(column());
+    expect(mockScrollToOffset).toHaveBeenCalledTimes(1);
+  });
+
   it("leaves a line on a page no longer recited", async () => {
     mockRecitedPage = PAGE + 1;
     const view = await renderWithTheme(column({ follows: false }));
@@ -397,6 +414,24 @@ describe("the column under the recitation", () => {
       expect(mockScrollToOffset).not.toHaveBeenCalled();
       await tellNext();
       expect(mockScrollToOffset).toHaveBeenCalledTimes(1);
+    });
+
+    it("follows the next line where only the verse is marked", async () => {
+      mockPlaying = { surah: 9, ayah: PAGE };
+      await renderWithTheme(column());
+      await recited();
+      await dragTo(topOf(PAGE) + line.top - 700);
+      await tellNext();
+      expect(mockScrollToOffset).toHaveBeenCalledTimes(1);
+    });
+
+    it("holds when the verse being recited is on another page", async () => {
+      mockPlaying = { surah: 9, ayah: PAGE + 1 };
+      await renderWithTheme(column());
+      await recited();
+      await dragTo(topOf(PAGE) + line.top - 700);
+      await tellNext();
+      expect(mockScrollToOffset).not.toHaveBeenCalled();
     });
 
     it("holds when the last line is out of view", async () => {
