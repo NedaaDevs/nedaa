@@ -481,4 +481,17 @@ describe("the printed page after a pinch in", () => {
     expect(mockJumpTo).toHaveBeenCalledTimes(1);
     expect(mockJumpTo.mock.calls[0][0]).toBeGreaterThan(0);
   });
+
+  it("stays under the finger when the word's line comes with the touch", async () => {
+    await column(700);
+    mockJumpTo.mockClear();
+    const { onAnchorLine } = pageProps(PAGE);
+    const list = screen.container.queryAll((node) => Boolean(node.props.onTouchStart))[0];
+    // Both in one act: the line arrives before the touch is rendered.
+    await act(async () => {
+      list.props.onTouchStart();
+      onAnchorLine?.(PAGE, line);
+    });
+    expect(mockJumpTo).not.toHaveBeenCalled();
+  });
 });
