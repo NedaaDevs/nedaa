@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, userEvent, waitFor, within } from "@testing-library/react-native";
 import * as EnginePageModule from "@/components/quran/engine/EnginePage";
 import { cloneElement, type ReactElement, type ReactNode } from "react";
-import { AccessibilityInfo, StyleSheet, Text } from "react-native";
+import { AccessibilityInfo, Platform, StyleSheet, Text } from "react-native";
 import { DEFAULTS } from "@quran.ws/qvp-react-native";
 import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
@@ -27,7 +27,7 @@ import {
   ENGINE_READER_PART,
   ENGINE_TEXT_GESTURE,
 } from "@/components/quran/engine/EngineReaderBody";
-import { AppMode, TextSize } from "@/enums/app";
+import { AppMode, PlatformType, TextSize } from "@/enums/app";
 import {
   AutoScrollSpeed,
   DownloadStatus,
@@ -1280,6 +1280,36 @@ describe("EngineReader", () => {
       .map((view) => view.props.zoomStep);
     expect(new Set(steps)).toEqual(new Set([0]));
     expect(useQuranReaderStore.getState().pageTextStep).toBe(1);
+  });
+
+  describe("on Android", () => {
+    let os: ReturnType<typeof jest.replaceProperty>;
+    beforeEach(() => {
+      os = jest.replaceProperty(Platform, "OS", PlatformType.ANDROID);
+    });
+    afterEach(() => os.restore());
+
+    // The engine cuts a tall page short there, so a pinch only magnifies.
+    it.each([ScrollDirection.HORIZONTAL, ScrollDirection.VERTICAL])(
+      "keeps the printed size and the saved one through a pinch, turning %s",
+      async (scrollDirection) => {
+        mockState.status = DownloadStatus.COMPLETE;
+        useQuranStore.setState({ scrollDirection });
+        useQuranReaderStore.setState({ pageTextStep: 2 });
+        await renderLaidOut(readerAt(7, true, MushafVersion.V4, true));
+        const all = { includeHiddenElements: true };
+        const views = screen.getAllByTestId("qvp-page-view", all);
+        expect(new Set(views.map((view) => view.props.zoomStep))).toEqual(new Set([undefined]));
+        expect(views.every((view) => view.props.zoomEnabled)).toBe(true);
+
+        await touchPage(7);
+        const held = views.findIndex((view) => String(view.props.pageUri).includes("007"));
+        await act(async () =>
+          views[held].props.onZoomChanged({ mode: "stepped", step: 1, zoom: 1.4 })
+        );
+        expect(useQuranReaderStore.getState().pageTextStep).toBe(2);
+      }
+    );
   });
 
   // One slot: leaving a recitation offers the way back to it, not to the page.
