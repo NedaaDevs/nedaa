@@ -7,6 +7,7 @@ import EngineLargeContinuous from "@/components/quran/engine/EngineLargeContinuo
 import EngineLargePage from "@/components/quran/engine/EngineLargePage";
 import type EnginePage from "@/components/quran/engine/EnginePage";
 import EnginePager from "@/components/quran/engine/EnginePager";
+import type { PageWord } from "@/components/quran/engine/useLargeTextReport";
 import { ENGINE_PAGE_SCROLLER } from "@/components/quran/engine/EnginePageScroller";
 import {
   PageTextSizeContext,
@@ -31,6 +32,7 @@ const mockScrollToOffset = jest.fn();
 let mockStill = false;
 let mockRecitedPage: number | null = null;
 let mockPlaying: AyahRef | null = null;
+let mockWord: PageWord;
 let mockInteracting: { set: (next: boolean) => void };
 let mockOffset: { set: (next: number) => void };
 
@@ -56,14 +58,9 @@ jest.mock("@/components/quran/engine/EnginePage", () => ({
   },
 }));
 jest.mock("@/components/quran/engine/useEngineRecitationWord", () => ({
-  useRecitedWordOn: () => (page: number) => (page === mockRecitedPage ? {} : null),
+  useRecitedWordOn: () => (page: number) => (page === mockRecitedPage ? mockWord : null),
 }));
 jest.mock("@/hooks/useRecitation", () => ({ useRecitation: () => mockPlaying }));
-// Each page prints one ayah, numbered as the page is.
-jest.mock("@/services/quran-engine/engineAtlas", () => ({
-  ...jest.requireActual("@/test-helpers/engineAtlasMock"),
-  getEnginePageIndex: () => ({ ayahsOn: (page: number) => [{ surah: 9, ayah: page }] }),
-}));
 jest.mock("@/hooks/useAutoScroll", () => {
   const { useSharedValue } = jest.requireActual("@/test-helpers/reanimatedMock");
   return {
@@ -101,6 +98,9 @@ const PAGE = 187;
 const FRAME = { width: 393, height: 852 };
 const anchor: TextAnchor = { page: PAGE, ayah: { surah: 9, ayah: 3 }, index: 5, y: 400 };
 const line = { top: 1500, bottom: 1540 };
+const verse: AyahRef = { surah: 9, ayah: 3 };
+const nextVerse: AyahRef = { surah: 9, ayah: 4 };
+const word: PageWord = { ayah: verse, index: 1 };
 // The line's middle under the page's header, back at the fingers' height.
 const ON_LINE = 1520 + ENGINE_PAGE_HEADER - anchor.y;
 
@@ -136,7 +136,8 @@ const measured = async (page: number) => {
   const { box, onContentHeight } = pageProps(page);
   await act(async () => onContentHeight?.(page, box.h));
 };
-const linePlaced = (page: number) => act(async () => pageProps(page).onAnchorLine?.(page, line));
+const linePlaced = (page: number) =>
+  act(async () => pageProps(page).onAnchorLine?.(page, line, word));
 
 beforeEach(() => {
   mockPages.clear();
@@ -146,6 +147,7 @@ beforeEach(() => {
   mockStill = false;
   mockRecitedPage = null;
   mockPlaying = null;
+  mockWord = word;
 });
 
 describe("one larger page", () => {
@@ -218,7 +220,8 @@ describe("one larger page", () => {
     const view = await renderWithTheme(<EngineLargePage {...reader} page={PAGE} />);
     await fireEvent(scroller(), "layout", height(800));
     await fireEvent(pages(), "layout", height(3000));
-    await act(async () => pageProps(PAGE).onRecitedLine?.(PAGE, line));
+    mockPlaying = verse;
+    await act(async () => pageProps(PAGE).onRecitedLine?.(PAGE, line, word));
     expect(scrolled()).toBeGreaterThan(0);
     await view.rerender(<EngineLargePage {...reader} page={PAGE} landing={1} landOn={null} />);
     expect(scrolled()).toBe(0);
@@ -228,10 +231,22 @@ describe("one larger page", () => {
     const view = await renderWithTheme(<EngineLargePage {...reader} follows={false} page={PAGE} />);
     await fireEvent(scroller(), "layout", height(800));
     await fireEvent(pages(), "layout", height(3000));
-    await act(async () => pageProps(PAGE).onRecitedLine?.(PAGE, line));
+    mockPlaying = verse;
+    await act(async () => pageProps(PAGE).onRecitedLine?.(PAGE, line, word));
     expect(scrolled()).toBe(0);
     await view.rerender(<EngineLargePage {...reader} page={PAGE} />);
     expect(scrolled()).toBe(line.top + ENGINE_PAGE_HEADER - 800 * FOLLOW_BAND.REST);
+  });
+
+  it("leaves the line of a verse already over", async () => {
+    const view = await renderWithTheme(<EngineLargePage {...reader} follows={false} page={PAGE} />);
+    await fireEvent(scroller(), "layout", height(800));
+    await fireEvent(pages(), "layout", height(3000));
+    mockPlaying = verse;
+    await act(async () => pageProps(PAGE).onRecitedLine?.(PAGE, line, word));
+    mockPlaying = nextVerse;
+    await view.rerender(<EngineLargePage {...reader} page={PAGE} />);
+    expect(scrolled()).toBe(0);
   });
 });
 
@@ -283,7 +298,7 @@ describe("the larger pages in one column", () => {
     const grown = pageProps(PAGE).box.h + 90;
     await act(async () => {
       pageProps(PAGE).onContentHeight?.(PAGE - 1, grown);
-      pageProps(PAGE).onAnchorLine?.(PAGE, line);
+      pageProps(PAGE).onAnchorLine?.(PAGE, line, word);
     });
     expect(mockJumpTo).toHaveBeenLastCalledWith(top + 90 + ON_LINE);
     expect(mockShiftBy).not.toHaveBeenCalled();
@@ -325,7 +340,7 @@ describe("the column under the recitation", () => {
       {...props}
     />
   );
-  const recited = () => act(async () => pageProps(PAGE).onRecitedLine?.(PAGE, line));
+  const recited = () => act(async () => pageProps(PAGE).onRecitedLine?.(PAGE, line, word));
   const drag = async () => {
     await act(async () => mockInteracting.set(true));
     await act(async () => mockInteracting.set(false));
@@ -366,11 +381,20 @@ describe("the column under the recitation", () => {
   });
 
   it("goes to the verse's line where no word is marked", async () => {
-    mockPlaying = { surah: 9, ayah: PAGE };
+    mockPlaying = verse;
     const view = await renderWithTheme(column({ follows: false }));
     await recited();
     await view.rerender(column());
     expect(mockScrollToOffset).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the line of a verse already over", async () => {
+    mockPlaying = verse;
+    const view = await renderWithTheme(column({ follows: false }));
+    await recited();
+    mockPlaying = nextVerse;
+    await view.rerender(column());
+    expect(mockScrollToOffset).not.toHaveBeenCalled();
   });
 
   it("leaves a line on a page no longer recited", async () => {
@@ -401,7 +425,7 @@ describe("the column under the recitation", () => {
       await act(async () => mockInteracting.set(false));
       mockScrollToOffset.mockClear();
     };
-    const tellNext = () => act(async () => pageProps(PAGE).onRecitedLine?.(PAGE, next));
+    const tellNext = () => act(async () => pageProps(PAGE).onRecitedLine?.(PAGE, next, word));
 
     it("follows the next line when the last one shows, and moves nothing itself", async () => {
       mockRecitedPage = PAGE;
@@ -417,7 +441,7 @@ describe("the column under the recitation", () => {
     });
 
     it("follows the next line where only the verse is marked", async () => {
-      mockPlaying = { surah: 9, ayah: PAGE };
+      mockPlaying = verse;
       await renderWithTheme(column());
       await recited();
       await dragTo(topOf(PAGE) + line.top - 700);
@@ -425,13 +449,39 @@ describe("the column under the recitation", () => {
       expect(mockScrollToOffset).toHaveBeenCalledTimes(1);
     });
 
-    it("holds when the verse being recited is on another page", async () => {
-      mockPlaying = { surah: 9, ayah: PAGE + 1 };
+    it("holds when the verse being recited is not the one told", async () => {
+      mockPlaying = nextVerse;
       await renderWithTheme(column());
       await recited();
       await dragTo(topOf(PAGE) + line.top - 700);
       await tellNext();
       expect(mockScrollToOffset).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["verse", null, () => (mockPlaying = nextVerse)],
+      ["word", PAGE, () => (mockWord = { ayah: nextVerse, index: 1 })],
+    ])("holds when the %s moved on and its line is not told", async (_, wordPage, moveOn) => {
+      mockPlaying = verse;
+      mockRecitedPage = wordPage;
+      const view = await renderWithTheme(column());
+      await recited();
+      moveOn();
+      await view.rerender(column());
+      await dragTo(topOf(PAGE) + line.top - 700);
+      await tellNext();
+      expect(mockScrollToOffset).not.toHaveBeenCalled();
+    });
+
+    it("follows on at a word of the verse that has no line of its own", async () => {
+      mockRecitedPage = PAGE;
+      const view = await renderWithTheme(column());
+      await recited();
+      mockWord = { ayah: verse, index: 99 };
+      await view.rerender(column());
+      await dragTo(topOf(PAGE) + line.top - 700);
+      await tellNext();
+      expect(mockScrollToOffset).toHaveBeenCalledTimes(1);
     });
 
     it("holds when the last line is out of view", async () => {
@@ -578,7 +628,7 @@ describe("the printed page after a pinch in", () => {
     // Both in one act: the line arrives before the touch is rendered.
     await act(async () => {
       list.props.onTouchStart();
-      onAnchorLine?.(PAGE, line);
+      onAnchorLine?.(PAGE, line, word);
     });
     expect(mockJumpTo).not.toHaveBeenCalled();
   });
