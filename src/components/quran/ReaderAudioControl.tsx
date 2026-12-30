@@ -16,7 +16,7 @@ import { useTranslation } from "react-i18next";
 
 import { Text } from "@/components/ui/text";
 import { Spinner } from "@/components/ui/spinner";
-import { QuranThemeType } from "@/enums/quran";
+import { DownloadStatus, type MushafVersion, QuranThemeType } from "@/enums/quran";
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranAudioStore } from "@/stores/quranAudio";
@@ -45,6 +45,20 @@ const rowPoints = (scale: keyof typeof ROW_SIZES): RowPoints => {
   const at = (token: typeof icon | typeof follow | typeof play): number =>
     getTokenValue(token, "size");
   return { icon: at(icon), follow: at(follow), play: at(play) };
+};
+
+type PageAyah = { surahNumber: number; ayahNumber: number };
+
+// The first ayah on a page. An edition that is not installed has no glyph
+// bounds to read, so the Quran text gives it.
+const firstAyahOn = async (
+  page: number,
+  version: MushafVersion,
+  installed: boolean
+): Promise<PageAyah | undefined> => {
+  if (!installed) return (await QuranContentDB.getAyahsForPage(page))[0];
+  const glyphs = await QuranContentDB.getGlyphBounds(version, page);
+  return glyphs.find((glyph) => !glyph.isMarker);
 };
 
 // How far the row's frame reaches past its controls: the smallest one's box
@@ -112,6 +126,9 @@ const ReaderAudioControl = ({
   const toggleReadAlong = useQuranStore((s) => s.toggleReadAlong);
   const currentPage = useQuranStore((s) => s.currentPage);
   const version = useQuranStore((s) => s.currentVersion);
+  const installed = useQuranStore(
+    (s) => s.versionDownloads[s.currentVersion]?.status === DownloadStatus.COMPLETE
+  );
   const playerState = useQuranAudioStore((s) => s.playerState);
   const queueKind = useQuranAudioStore((s) => s.queue?.kind);
   const readerRecitationId = useQuranAudioStore((s) => s.readerRecitationId);
@@ -133,28 +150,31 @@ const ReaderAudioControl = ({
   // unreliable, so the reader lets you pull a surah's bundle for local playback.
   const [dl, setDl] = useState<"idle" | "busy" | "done">("idle");
 
-  const resolveTarget = useCallback(async () => {
-    const glyphs = await QuranContentDB.getGlyphBounds(version, currentPage);
-    const first = glyphs.find((g) => !g.isMarker);
-    if (!first) return null;
-    const [recitation, surahMeta, manifest] = await Promise.all([
-      quranReciterRegistry.getRecitationById(readerRecitationId),
-      QuranContentDB.getSurah(first.surahNumber),
-      QuranManifestService.fetchManifest(),
-    ]);
-    if (!recitation || !surahMeta || !manifest) return null;
-    return {
-      recitation,
-      surah: first.surahNumber,
-      ayahCount: surahMeta.ayahCount,
-      baseUrl: manifest.baseUrl,
-    };
-  }, [version, currentPage, readerRecitationId]);
+  const findFirstAyah = useCallback(
+    () => firstAyahOn(currentPage, version, installed),
+    [currentPage, version, installed]
+  );
+
+  const resolveTarget = useCallback(
+    async (surah: number) => {
+      const [recitation, surahMeta, manifest] = await Promise.all([
+        quranReciterRegistry.getRecitationById(readerRecitationId),
+        QuranContentDB.getSurah(surah),
+        QuranManifestService.fetchManifest(),
+      ]);
+      if (!recitation || !surahMeta || !manifest) return null;
+      return { recitation, surah, ayahCount: surahMeta.ayahCount, baseUrl: manifest.baseUrl };
+    },
+    [readerRecitationId]
+  );
 
   // Reflect whether the current page's surah is already saved.
   useEffect(() => {
     let alive = true;
-    resolveTarget().then(async (tgt) => {
+    const reflect = async () => {
+      const first = await findFirstAyah();
+      if (!alive) return;
+      const tgt = first ? await resolveTarget(first.surahNumber) : null;
       if (!alive) return;
       if (!tgt) {
         setDl("idle");
@@ -167,15 +187,17 @@ const ReaderAudioControl = ({
         tgt.recitation.fileFormat
       );
       if (alive) setDl(has ? "done" : "idle");
-    });
+    };
+    void reflect();
     return () => {
       alive = false;
     };
-  }, [resolveTarget]);
+  }, [findFirstAyah, resolveTarget]);
 
   const onDownload = async () => {
     if (dl !== "idle") return;
-    const tgt = await resolveTarget();
+    const first = await findFirstAyah();
+    const tgt = first ? await resolveTarget(first.surahNumber) : null;
     if (!tgt) return;
     setDl("busy");
     await quranAudioDownload.downloadSurah(tgt.recitation, tgt.surah, tgt.ayahCount, tgt.baseUrl);
@@ -206,8 +228,7 @@ const ReaderAudioControl = ({
     }
     // Idle → start from the first ayah on the current page (the ayah action sheet
     // is the way to start from a specific ayah).
-    const glyphs = await QuranContentDB.getGlyphBounds(version, currentPage);
-    const first = glyphs.find((g) => !g.isMarker);
+    const first = await findFirstAyah();
     if (first) void quranAudioPlayer.playFromHere(first.surahNumber, first.ayahNumber);
   };
 

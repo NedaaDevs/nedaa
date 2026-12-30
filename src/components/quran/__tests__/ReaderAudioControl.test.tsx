@@ -1,11 +1,12 @@
 import { StyleSheet } from "react-native";
 import { getTokenValue } from "tamagui";
-import { screen } from "@testing-library/react-native";
+import { act, screen, userEvent } from "@testing-library/react-native";
 
 import ReaderAudioControl, { RECITER_HEIGHT } from "@/components/quran/ReaderAudioControl";
-import { QuranTheme } from "@/enums/quran";
+import { DownloadStatus, MushafVersion, QuranTheme } from "@/enums/quran";
 import i18n from "@/localization/i18n";
 import { usePreferencesStore } from "@/stores/preferences";
+import { useQuranStore } from "@/stores/quran";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { renderWithTheme } from "@/test-helpers/theme";
 import {
@@ -18,19 +19,45 @@ jest.mock("moti", () => {
   const { View } = jest.requireActual("react-native");
   return { MotiView: View };
 });
+const mockGetRecitation = jest.fn();
+const mockGetGlyphBounds = jest.fn();
+const mockGetAyahsForPage = jest.fn();
+const mockPlayFromHere = jest.fn();
+const mockHasSurah = jest.fn();
+const mockFetchManifest = jest.fn();
 jest.mock("@/services/quran-audio/quranReciterRegistry", () => ({
   quranReciterRegistry: {
     reciterOf: () => Promise.resolve(null),
-    getRecitationById: () => Promise.resolve(null),
+    getRecitationById: (...args: unknown[]) => mockGetRecitation(...args),
   },
 }));
 jest.mock("@/services/quran-content-db", () => ({
-  QuranContentDB: { getGlyphBounds: () => Promise.resolve([]) },
+  QuranContentDB: {
+    getGlyphBounds: (...args: unknown[]) => mockGetGlyphBounds(...args),
+    getAyahsForPage: (...args: unknown[]) => mockGetAyahsForPage(...args),
+    getSurah: () => Promise.resolve({ ayahCount: 286 }),
+  },
 }));
-jest.mock("@/services/quran-audio/quranAudioPlayer", () => ({ quranAudioPlayer: {} }));
-jest.mock("@/services/quran-audio/quranAudioDownload", () => ({ quranAudioDownload: {} }));
-jest.mock("@/services/quran-manifest", () => ({ QuranManifestService: {} }));
+jest.mock("@/services/quran-audio/quranAudioPlayer", () => ({
+  quranAudioPlayer: { playFromHere: (...args: unknown[]) => mockPlayFromHere(...args) },
+}));
+jest.mock("@/services/quran-audio/quranAudioDownload", () => ({
+  quranAudioDownload: { hasSurah: (...args: unknown[]) => mockHasSurah(...args) },
+}));
+jest.mock("@/services/quran-manifest", () => ({
+  QuranManifestService: { fetchManifest: () => mockFetchManifest() },
+}));
 jest.mock("@/components/quran/ReaderReciterSheet", () => ({ ReaderReciterSheet: () => null }));
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockGetRecitation.mockResolvedValue(null);
+  mockGetGlyphBounds.mockResolvedValue([]);
+  mockGetAyahsForPage.mockResolvedValue([]);
+  mockHasSurah.mockResolvedValue(false);
+  mockFetchManifest.mockResolvedValue({ baseUrl: "https://cdn.test" });
+  useQuranStore.setState({ versionDownloads: {} });
+});
 
 type Style = Parameters<typeof StyleSheet.flatten>[0];
 
@@ -200,4 +227,59 @@ describe.each(SCALES)("ReaderAudioControl, $scale controls", ({ big, ...want }) 
 
 it("reads no box whose margins differ on one axis", () => {
   expect(() => box({ marginLeft: -4, marginRight: 0 })).toThrow("marginLeft -4");
+});
+
+describe("the page's first ayah", () => {
+  const PAGE = 43;
+  const RECITATION = { id: "reciter", fileFormat: "mp3" };
+
+  const PAGE_TEXT = [
+    { surahNumber: 2, ayahNumber: 258, text: "" },
+    { surahNumber: 2, ayahNumber: 259, text: "" },
+  ];
+
+  const renderIdle = async (installed: boolean, pageText = Promise.resolve(PAGE_TEXT)) => {
+    useQuranStore.setState({
+      currentPage: PAGE,
+      currentVersion: MushafVersion.V1,
+      versionDownloads: installed
+        ? { [MushafVersion.V1]: { status: DownloadStatus.COMPLETE, progress: null } }
+        : {},
+    });
+    useQuranAudioStore.setState({ playerState: QURAN_PLAYER_STATE.IDLE, queue: null });
+    mockGetRecitation.mockResolvedValue(RECITATION);
+    mockGetGlyphBounds.mockResolvedValue([
+      { surahNumber: 2, ayahNumber: 256, isMarker: true },
+      { surahNumber: 2, ayahNumber: 257, isMarker: false },
+    ]);
+    mockGetAyahsForPage.mockReturnValue(pageText);
+    return renderWithTheme(<ReaderAudioControl quranTheme={QuranTheme.SEPIA} visible />);
+  };
+
+  it("comes from the Quran text when the edition is not installed", async () => {
+    await renderIdle(false);
+    await userEvent.press(control("a11y.quran.listen.play"));
+    expect(mockGetAyahsForPage).toHaveBeenCalledWith(PAGE);
+    expect(mockPlayFromHere).toHaveBeenCalledWith(2, 258);
+    expect(mockHasSurah).toHaveBeenCalledWith(RECITATION.id, 2, 286, RECITATION.fileFormat);
+    expect(mockGetGlyphBounds).not.toHaveBeenCalled();
+  });
+
+  it("comes from the edition's own page when it is installed", async () => {
+    await renderIdle(true);
+    await userEvent.press(control("a11y.quran.listen.play"));
+    expect(mockGetGlyphBounds).toHaveBeenCalledWith(MushafVersion.V1, PAGE);
+    expect(mockPlayFromHere).toHaveBeenCalledWith(2, 257);
+    expect(mockGetAyahsForPage).not.toHaveBeenCalled();
+  });
+
+  it("asks for no recitation or manifest once the card has gone", async () => {
+    const { promise, resolve } = Promise.withResolvers<typeof PAGE_TEXT>();
+    const view = await renderIdle(false, promise);
+    await view.unmount();
+    await act(async () => resolve(PAGE_TEXT));
+    expect(mockGetAyahsForPage).toHaveBeenCalledTimes(1);
+    expect(mockGetRecitation).not.toHaveBeenCalled();
+    expect(mockFetchManifest).not.toHaveBeenCalled();
+  });
 });
