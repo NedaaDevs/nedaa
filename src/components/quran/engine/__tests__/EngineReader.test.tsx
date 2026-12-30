@@ -1289,7 +1289,7 @@ describe("EngineReader", () => {
     });
     afterEach(() => os.restore());
 
-    // The engine cuts a tall page short there, so a pinch only magnifies.
+    // The engine cuts a tall page short there, so a pinched size is not kept.
     it.each([ScrollDirection.HORIZONTAL, ScrollDirection.VERTICAL])(
       "keeps the printed size and the saved one through a pinch, turning %s",
       async (scrollDirection) => {

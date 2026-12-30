@@ -1,6 +1,7 @@
 import { createContext, use, useCallback, useEffect, useMemo, useState } from "react";
 
 import { LANDING_READY_CAP_MS, WORD_UNDER_FINGERS_CAP_MS } from "@/constants/QuranEngine";
+import { useSteady } from "@/hooks/useSteady";
 import type { TextAnchor } from "@/utils/textAnchor";
 
 export type PageTextSize = {
@@ -17,12 +18,14 @@ export type PageTextSize = {
 
 const HIDDEN = { opacity: 0 } as const;
 
-/** The page text size a pinch sets; null where a pinch only magnifies. */
+/** The page text size a pinch sets; null where a pinched size is not kept. */
 export const PageTextSizeContext = createContext<PageTextSize | null>(null);
 
 // The page and word under the latest fingers, and the word a new size opens on.
 const createTouchHold = () => {
   let touched: number | null = null;
+  // The reader's page as the fingers landed; the touched one may be beside it.
+  let openPage: number | null = null;
   let touches = 0;
   let found: TextAnchor | null = null;
   let anchor: TextAnchor | null = null;
@@ -41,11 +44,13 @@ const createTouchHold = () => {
     touch: (
       page: number,
       finding: Promise<TextAnchor | null>,
-      readerTop: () => Promise<number>
+      readerTop: () => Promise<number>,
+      readerPage: number
     ) => {
       give();
       const touch = ++touches;
       touched = page;
+      openPage = readerPage;
       found = null;
       anchor = null;
       finds = true;
@@ -63,6 +68,8 @@ const createTouchHold = () => {
       waiting = size;
     },
     isTouched: (page: number) => page === touched,
+    // Whether the reader has gone to another page since the fingers landed.
+    hasTurned: (readerPage: number) => readerPage !== touched && readerPage !== openPage,
     // Each touch's word is given once.
     hold: () => {
       anchor = found ?? anchor;
@@ -81,26 +88,32 @@ const createTouchHold = () => {
  */
 export const usePageTextSize = (
   step: number,
+  readerPage: number,
   onStep: (page: number, step: number) => void,
   // Where the reader starts in the window; the views place a word from there.
   readerTop: () => Promise<number>
 ): PageTextSize => {
-  const [{ touch: holdTouch, isTouched, onceFound, hold, anchorOn, dropAnchor }] =
+  const [{ touch: holdTouch, isTouched, hasTurned, onceFound, hold, anchorOn, dropAnchor }] =
     useState(createTouchHold);
+  const pageNow = useSteady(() => readerPage);
   const touch = useCallback(
-    (page: number, finding: Promise<TextAnchor | null>) => holdTouch(page, finding, readerTop),
-    [holdTouch, readerTop]
+    (page: number, finding: Promise<TextAnchor | null>) =>
+      holdTouch(page, finding, readerTop, pageNow()),
+    [holdTouch, readerTop, pageNow]
   );
   const report = useCallback(
     (page: number, next: number) => {
       if (!isTouched(page)) return;
       onceFound(() => {
+        // The size is kept, but the reader stays on the page they went to.
+        const now = pageNow();
+        if (hasTurned(now)) return onStep(now, next);
         // A view's own report of the size it opened at is no new size.
         if (next !== step) hold();
         onStep(page, next);
       });
     },
-    [isTouched, onceFound, hold, onStep, step]
+    [isTouched, hasTurned, pageNow, onceFound, hold, onStep, step]
   );
   return useMemo(
     () => ({ step, touch, report, anchorOn, dropAnchor }),

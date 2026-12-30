@@ -18,7 +18,12 @@ const placed = { ...anchor, y: anchor.y - READER_TOP };
 
 const sizeHook = async () => {
   const onStep = jest.fn();
-  const size = (await renderHook(() => usePageTextSize(1, onStep, readerTop))).result.current;
+  const hook = await renderHook(
+    ({ page }: { page: number }) => usePageTextSize(1, page, onStep, readerTop),
+    { initialProps: { page: 42 } }
+  );
+  const size = hook.result.current;
+  const turnsTo = (page: number) => hook.rerender({ page });
   const opens = async (page: number) => {
     const wrapper = ({ children }: { children: ReactNode }) => (
       <PageTextSizeContext value={size}>{children}</PageTextSizeContext>
@@ -27,7 +32,7 @@ const sizeHook = async () => {
   };
   const lands = (page: number, found: TextAnchor | null) =>
     act(async () => size.touch(page, Promise.resolve(found)));
-  return { size, onStep, opens, lands };
+  return { size, onStep, opens, lands, turnsTo };
 };
 
 it("hands the word under the fingers to the view the new size opens, once", async () => {
@@ -109,6 +114,28 @@ describe("a size reported before the word is found", () => {
     expect((await opens(42)).result.current.anchor).toBeNull();
   });
 
+  it("keeps the size but not the place when the reader turns the page meanwhile", async () => {
+    const { size, onStep, opens, turnsTo } = await sizeHook();
+    const late = Promise.withResolvers<TextAnchor | null>();
+    size.touch(42, late.promise);
+    size.report(42, 2);
+    await turnsTo(43);
+    await act(async () => late.resolve(anchor));
+    expect(onStep.mock.calls).toEqual([[43, 2]]);
+    expect((await opens(42)).result.current.anchor).toBeNull();
+  });
+
+  it("opens the pinched page beside the reader's own", async () => {
+    const { size, onStep, opens, turnsTo } = await sizeHook();
+    await turnsTo(41);
+    const late = Promise.withResolvers<TextAnchor | null>();
+    size.touch(42, late.promise);
+    size.report(42, 2);
+    await act(async () => late.resolve(anchor));
+    expect(onStep.mock.calls).toEqual([[42, 2]]);
+    expect((await opens(42)).result.current.anchor).toEqual(placed);
+  });
+
   it("is still given when fingers land again", async () => {
     const { size, onStep } = await sizeHook();
     size.touch(42, new Promise(() => {}));
@@ -121,7 +148,7 @@ describe("a size reported before the word is found", () => {
 it("keeps a word found too late for a step for the pinch's next step", async () => {
   jest.useFakeTimers();
   const hook = await renderHook(
-    ({ step }: { step: number }) => usePageTextSize(step, jest.fn(), readerTop),
+    ({ step }: { step: number }) => usePageTextSize(step, 42, jest.fn(), readerTop),
     {
       initialProps: { step: 1 },
     }

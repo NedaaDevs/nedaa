@@ -376,6 +376,59 @@ describe("the column under the recitation", () => {
     expect(onMoving).not.toHaveBeenCalled();
   });
 
+  describe("once a drag ends", () => {
+    const next = { top: 3000, bottom: 3040 };
+    const dragTo = async (offset: number) => {
+      await act(async () => mockInteracting.set(true));
+      await act(async () => mockOffset.set(offset));
+      await act(async () => mockInteracting.set(false));
+      mockScrollToOffset.mockClear();
+    };
+    const tellNext = () => act(async () => pageProps(PAGE).onRecitedLine?.(PAGE, next));
+
+    it("follows the next line when the last one shows, and moves nothing itself", async () => {
+      mockRecitedPage = PAGE;
+      await renderWithTheme(column());
+      await recited();
+      await act(async () => mockInteracting.set(true));
+      await act(async () => mockOffset.set(topOf(PAGE) + line.top - 700));
+      mockScrollToOffset.mockClear();
+      await act(async () => mockInteracting.set(false));
+      expect(mockScrollToOffset).not.toHaveBeenCalled();
+      await tellNext();
+      expect(mockScrollToOffset).toHaveBeenCalledTimes(1);
+    });
+
+    it("holds when the last line is out of view", async () => {
+      mockRecitedPage = PAGE;
+      await renderWithTheme(column());
+      await recited();
+      await dragTo(topOf(PAGE));
+      await tellNext();
+      expect(mockScrollToOffset).not.toHaveBeenCalled();
+    });
+
+    it("holds when a line told during the drag has left the view", async () => {
+      mockRecitedPage = PAGE;
+      await renderWithTheme(column());
+      await act(async () => mockInteracting.set(true));
+      await act(async () => mockOffset.set(topOf(PAGE) + line.top - 700));
+      await recited();
+      await act(async () => mockOffset.set(topOf(PAGE)));
+      await act(async () => mockInteracting.set(false));
+      await tellNext();
+      expect(mockScrollToOffset).not.toHaveBeenCalled();
+    });
+
+    it("holds when the line in view is no longer recited", async () => {
+      await renderWithTheme(column());
+      await recited();
+      await dragTo(topOf(PAGE) + line.top - 700);
+      await tellNext();
+      expect(mockScrollToOffset).not.toHaveBeenCalled();
+    });
+  });
+
   it("holds after a drag, until a landing", async () => {
     const view = await renderWithTheme(column());
     await drag();

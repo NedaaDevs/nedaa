@@ -652,10 +652,13 @@ describe("a jump that lands on an ayah", () => {
         <Reader start={200} landing={0} onPageChange={jest.fn()} />
       </PageTextSizeContext>
     );
-    await act(() => mockList.onTouchStart?.());
-    await act(async () =>
-      mockDrawn.anchorLines.get(200)?.(200, { top: PHONE.height, bottom: PHONE.height + 40 })
-    );
+    // The callback the page holds as the finger lands, before the next render.
+    const placeWord = mockDrawn.anchorLines.get(200);
+    if (!placeWord) throw new Error("page 200 takes no anchor line");
+    await act(async () => {
+      mockList.onTouchStart?.();
+      placeWord(200, { top: PHONE.height, bottom: PHONE.height + 40 });
+    });
     expect(mockJumpTo).not.toHaveBeenCalled();
   });
 

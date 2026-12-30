@@ -307,6 +307,33 @@ describe("a drag while the pages above take another height", () => {
   });
 });
 
+describe("a drag after a coast past a page that got taller", () => {
+  const coastedOn = async () => {
+    const column = await setUp(null);
+    column.flick(10, -2000);
+    column.shiftBy(300);
+    column.coast(1000);
+    column.runOut();
+    const shown = column.scroll.glideTarget.get();
+    column.scroll.liveOffset.set(shown);
+    column.pan.onBegin();
+    column.pan.onActivate({ translationY: 0 });
+    return { ...column, shown };
+  };
+
+  it("starts from where the column shows", async () => {
+    const { scroll, shown } = await coastedOn();
+    expect(scroll.glideTarget.get()).toBe(shown);
+  });
+
+  it("coasts from there when let go before it moves", async () => {
+    const { scroll, pan, coast, shown } = await coastedOn();
+    pan.onDeactivate({ canceled: false, velocityY: -2000 });
+    coast(1000);
+    expect(scroll.glideTarget.get()).toBe(shown + FRAME_MS);
+  });
+});
+
 describe("the touch in hand", () => {
   it("says it scrolled from the drag's start until the next touch", async () => {
     const { pan, touchScrolled } = await setUp(null);

@@ -29,10 +29,11 @@ import type { AutoScrollSpeed } from "@/enums/quran";
 import { PageSide } from "@/enums/quranReader";
 import { useAutoScroll } from "@/hooks/useAutoScroll";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { useSteady } from "@/hooks/useSteady";
 import { useScreenReader } from "@/hooks/useScreenReader";
 import { continuousSlots } from "@/utils/continuousPage";
 import { ENGINE_PAGE_FOOTER, ENGINE_PAGE_HEADER, ordinaryFillSpacing } from "@/utils/enginePageBox";
-import { followOffset } from "@/utils/followScroll";
+import { followOffset, showsIn } from "@/utils/followScroll";
 import {
   firstLargeHeight,
   largePageInView,
@@ -270,6 +271,24 @@ const EngineLargeContinuous = ({
     release();
   };
 
+  const wordOn = useRecitedWordOn();
+  // The last line told, for a follow that comes on between two lines.
+  const told = useRef<{ at: number; line: PageLine } | null>(null);
+  const placeOf = useCallback((at: number, line: PageLine) => {
+    const top = latest.current.tops[at - 1] + ENGINE_PAGE_HEADER + line.top;
+    return { top, bottom: top + line.bottom - line.top };
+  }, []);
+  // A move that ends with the recited line in view lets the follow go on.
+  const settle = useSteady(() => {
+    const last = told.current;
+    if (!last || !wordOn(last.at)) return;
+    const line = placeOf(last.at, last.line);
+    scheduleOnUI(() => {
+      if (interacting.get()) return;
+      if (showsIn(line, liveOffset.get(), layoutH.get() || room)) away.set(false);
+    });
+  });
+
   const gone = useRef(false);
   const moving = useRef(false);
   const [reportInView] = useState(() => (next: number) => {
@@ -287,6 +306,7 @@ const EngineLargeContinuous = ({
     if (gone.current) return;
     moving.current = next;
     if (next) holds.current = null;
+    else settle();
     latest.current.onMoving?.(next);
   });
   useAnimatedReaction(
@@ -309,27 +329,35 @@ const EngineLargeContinuous = ({
   const still = useReducedMotion();
   const follow = useCallback(
     (at: number, line: PageLine) => {
-      const top = latest.current.tops[at - 1] + ENGINE_PAGE_HEADER + line.top;
-      const bottom = top + line.bottom - line.top;
+      const { top, bottom } = placeOf(at, line);
       const scrollOn = (offset: number) =>
         animatedRef.current?.scrollToOffset({ offset, animated: !still });
       scheduleOnUI(() => {
+        if (interacting.get()) return;
         const offset = liveOffset.get();
         const height = layoutH.get() || room;
-        if (top >= offset && bottom <= offset + height) away.set(false);
-        if (away.get() || interacting.get()) return;
+        if (showsIn({ top, bottom }, offset, height)) away.set(false);
+        if (away.get()) return;
         const to = followOffset({ top, bottom, offset, view: height, end: endOffset });
         if (to === null) return;
         glideTarget.set(to);
         scheduleOnRN(scrollOn, to);
       });
     },
-    [still, animatedRef, liveOffset, layoutH, room, endOffset, interacting, glideTarget, away]
+    [
+      placeOf,
+      still,
+      animatedRef,
+      liveOffset,
+      layoutH,
+      room,
+      endOffset,
+      interacting,
+      glideTarget,
+      away,
+    ]
   );
 
-  const wordOn = useRecitedWordOn();
-  // The last line told, for a follow that comes on between two lines.
-  const told = useRef<{ at: number; line: PageLine } | null>(null);
   const onRecitedLine = (at: number, line: PageLine) => {
     told.current = { at, line };
     if (follows) follow(at, line);
