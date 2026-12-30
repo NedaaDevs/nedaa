@@ -42,6 +42,16 @@ type BandInputs = {
   wordMark?: RecitedWordMark;
 };
 
+/** Whether a line told for `told` is still the recited ayah's. */
+export const isStillRecited = (
+  told: AyahRef,
+  word: RecitedWord | null,
+  playing: AyahRef | null
+): boolean => {
+  const now = word?.ayah ?? playing;
+  return now?.surah === told.surah && now.ayah === told.ayah;
+};
+
 /** Whether the page prints any of the ayah. */
 export const printsAyah = (index: PageIndex, page: number, ayah: AyahRef) =>
   index.ayahsOn(page).some((at) => at.surah === ayah.surah && at.ayah === ayah.ayah);

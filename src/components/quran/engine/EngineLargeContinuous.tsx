@@ -21,7 +21,7 @@ import { TouchScrolledContext } from "@/components/quran/engine/TouchScrolledCon
 import { useContinuousPan } from "@/components/quran/engine/useContinuousPan";
 import { useRecitedWordOn } from "@/components/quran/engine/useEngineRecitationWord";
 import { useTextAnchor } from "@/components/quran/engine/PageTextSizeContext";
-import type { PageLine, PageWord } from "@/components/quran/engine/useLargeTextReport";
+import type { PageLine, PageWord, SayLine } from "@/components/quran/engine/useLargeTextReport";
 import { Divider } from "@/components/ui/divider";
 import { ENGINE_AUTO_SCROLL_SPEED_PX, TOTAL_PAGES } from "@/constants/Quran";
 import { PlatformType } from "@/enums/app";
@@ -32,7 +32,6 @@ import { useRecitation } from "@/hooks/useRecitation";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useSteady } from "@/hooks/useSteady";
 import { useScreenReader } from "@/hooks/useScreenReader";
-import { getEnginePageIndex } from "@/services/quran-engine/engineAtlas";
 import { continuousSlots } from "@/utils/continuousPage";
 import { ENGINE_PAGE_FOOTER, ENGINE_PAGE_HEADER, ordinaryFillSpacing } from "@/utils/enginePageBox";
 import { followOffset, showsIn } from "@/utils/followScroll";
@@ -46,7 +45,7 @@ import {
 import type { AyahRef } from "@/utils/mushafAddress";
 import { anchorOffset } from "@/utils/textAnchor";
 import { mountedPages } from "@/utils/pagerWindow";
-import { printsAyah, type RecitedWord } from "@/utils/recitationFollow";
+import { isStillRecited, type RecitedWord } from "@/utils/recitationFollow";
 
 const PAGES = Array.from({ length: TOTAL_PAGES }, (_, i) => i + 1);
 const pageKey = (page: number) => String(page);
@@ -275,20 +274,20 @@ const EngineLargeContinuous = ({
 
   const wordOn = useRecitedWordOn();
   const reciting = useRecitation();
-  const index = getEnginePageIndex();
-  // Where no word is marked, the page tells the line of the ayah that plays.
-  const recitedOn = (at: number) =>
-    wordOn(at) !== null || (index !== null && reciting !== null && printsAyah(index, at, reciting));
   // The last line told, for a follow that comes on between two lines.
-  const told = useRef<{ at: number; line: PageLine } | null>(null);
+  const told = useRef<{ at: number; line: PageLine; ayah: AyahRef } | null>(null);
+  const toldNow = () => {
+    const last = told.current;
+    return last && isStillRecited(last.ayah, wordOn(last.at), reciting) ? last : null;
+  };
   const placeOf = useCallback((at: number, line: PageLine) => {
     const top = latest.current.tops[at - 1] + ENGINE_PAGE_HEADER + line.top;
     return { top, bottom: top + line.bottom - line.top };
   }, []);
   // A move that ends with the recited line in view lets the follow go on.
   const settle = useSteady(() => {
-    const last = told.current;
-    if (!last || !recitedOn(last.at)) return;
+    const last = toldNow();
+    if (!last) return;
     const line = placeOf(last.at, last.line);
     scheduleOnUI(() => {
       if (interacting.get()) return;
@@ -365,13 +364,13 @@ const EngineLargeContinuous = ({
     ]
   );
 
-  const onRecitedLine = (at: number, line: PageLine) => {
-    told.current = { at, line };
+  const onRecitedLine: SayLine = (at, line, { ayah }) => {
+    told.current = { at, line, ayah };
     if (follows) follow(at, line);
   };
   const resume = useEffectEvent(() => {
-    const last = told.current;
-    if (last && recitedOn(last.at)) follow(last.at, last.line);
+    const last = toldNow();
+    if (last) follow(last.at, last.line);
   });
   useEffect(() => {
     if (follows) resume();

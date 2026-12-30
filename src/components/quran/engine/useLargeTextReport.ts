@@ -11,18 +11,21 @@ export type PageLine = { top: number; bottom: number };
 /** A word by its place in its ayah, from 1. */
 export type PageWord = { ayah: AyahRef; index: number };
 
+/** Tells where a word's line is on its page. */
+export type SayLine = (page: number, line: PageLine, word: PageWord) => void;
+
 type LineInputs = {
   viewRef: RefObject<QvpPageViewHandle | null>;
   page: number;
   ready: boolean;
   layoutKey: string;
   word: PageWord | null;
-  onLine?: (page: number, line: PageLine) => void;
+  onLine?: SayLine;
 };
 
 // Reports where a word's line is, and again as the page is laid out anew.
 const useWordLine = ({ viewRef, page, ready, layoutKey, word, onLine }: LineInputs) => {
-  const sayLine = useEffectEvent((line: PageLine) => onLine?.(page, line));
+  const sayLine = useEffectEvent((line: PageLine, at: PageWord) => onLine?.(page, line, at));
   const wanted = onLine !== undefined;
   const surah = word?.ayah.surah;
   const ayah = word?.ayah.ayah;
@@ -35,7 +38,9 @@ const useWordLine = ({ viewRef, page, ready, layoutKey, word, onLine }: LineInpu
     const read = async () => {
       const at = await api.findWord(surah, ayah, index);
       const box = at === null || at < 0 ? null : await api.wordBoundsView(at);
-      if (live && box) sayLine({ top: box.y0, bottom: box.y1 });
+      if (live && box) {
+        sayLine({ top: box.y0, bottom: box.y1 }, { ayah: { surah, ayah }, index });
+      }
     };
     read().catch((error: unknown) =>
       log.w("Large", `No line for ${surah}:${ayah} on page ${page}: ${String(error)}`)
@@ -58,8 +63,8 @@ type Inputs = {
   // The word the page opens on after a size change.
   anchor?: PageWord | null;
   onContentHeight?: (page: number, height: number) => void;
-  onRecitedLine?: (page: number, line: PageLine) => void;
-  onAnchorLine?: (page: number, line: PageLine) => void;
+  onRecitedLine?: SayLine;
+  onAnchorLine?: SayLine;
 };
 
 /** Reports a reflowed page's full height, and where its recited and anchor lines are. */

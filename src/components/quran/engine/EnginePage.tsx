@@ -36,8 +36,8 @@ import { PageTextSizeContext } from "@/components/quran/engine/PageTextSizeConte
 import { useLandingShift } from "@/components/quran/engine/useLandingShift";
 import {
   useLargeTextReport,
-  type PageLine,
   type PageWord,
+  type SayLine,
 } from "@/components/quran/engine/useLargeTextReport";
 import { textAnchorUnder } from "@/components/quran/engine/textAnchorUnder";
 import { usePageLastWords } from "@/components/quran/engine/usePageLastWords";
@@ -121,10 +121,10 @@ type EnginePageProps = {
   onLandingShift?: (shift: number | null) => void;
   // At a larger text size: the page's full height, and its recited line.
   onContentHeight?: (page: number, height: number) => void;
-  onRecitedLine?: (page: number, line: PageLine) => void;
+  onRecitedLine?: SayLine;
   // The word the page opens on after a size change, and where its line is.
   anchorWord?: PageWord | null;
-  onAnchorLine?: (page: number, line: PageLine) => void;
+  onAnchorLine?: SayLine;
 };
 
 export const ENGINE_PAGE_WINDOW = "engine-page-window";

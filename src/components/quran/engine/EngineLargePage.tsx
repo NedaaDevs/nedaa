@@ -14,11 +14,13 @@ import { useRecitedWordOn } from "@/components/quran/engine/useEngineRecitationW
 import type { PageLine } from "@/components/quran/engine/useLargeTextReport";
 import { QURAN_THEME_COLORS, TOTAL_PAGES } from "@/constants/Quran";
 import { PageSide } from "@/enums/quranReader";
+import { useRecitation } from "@/hooks/useRecitation";
 import { continuousSlots } from "@/utils/continuousPage";
 import { ENGINE_PAGE_HEADER, ordinaryFillSpacing } from "@/utils/enginePageBox";
 import { firstLargeHeight } from "@/utils/largeSlots";
 import { legacyThemeFor } from "@/utils/engineTheme";
-import type { RecitedWord } from "@/utils/recitationFollow";
+import type { AyahRef } from "@/utils/mushafAddress";
+import { isStillRecited, type RecitedWord } from "@/utils/recitationFollow";
 import { anchorOffset } from "@/utils/textAnchor";
 
 const underHeader = ({ top, bottom }: PageLine): PageLine => ({
@@ -57,7 +59,9 @@ const LargeSheet = ({
   const strip = useHideStrip();
   const { box } = continuousSlots(frame, foot);
   const [height, setHeight] = useState<number | null>(null);
-  const [line, setLine] = useState<PageLine | null>(null);
+  const [told, setTold] = useState<{ line: PageLine; ayah: AyahRef } | null>(null);
+  const reciting = useRecitation();
+  const line = told && isStillRecited(told.ayah, recitedWord, reciting) ? told.line : null;
   // The word a pinch was on goes back to where it was on the screen.
   const { anchor, release, hidden } = useTextAnchor(page);
   const [openAt, setOpenAt] = useState<PageOpening | null>(null);
@@ -102,7 +106,7 @@ const LargeSheet = ({
               onTap={current ? onTap : undefined}
               onTurn={current ? footerTurn : undefined}
               onContentHeight={(_, next) => setHeight(next)}
-              onRecitedLine={(_, at) => setLine(underHeader(at))}
+              onRecitedLine={(_, at, { ayah }) => setTold({ line: underHeader(at), ayah })}
               // Its lines settle once the page has its own height.
               anchorWord={height === null ? null : anchor}
               onAnchorLine={(_, at) => {
