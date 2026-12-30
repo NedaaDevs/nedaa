@@ -369,10 +369,12 @@ const EngineContinuous = ({
   // The word a pinch was on stays in view: a page that shows it from its top
   // rests there, and a taller one brings it back to the fingers' height.
   const { anchor, release } = useTextAnchor(page);
+  // A touch takes the place at once, ahead of the render that drops the word.
+  const touched = useRef(false);
   const onAnchorLine = useCallback(
     (at: number, { top, bottom }: PageLine) => {
       const from = (at - 1) * length + ENGINE_PAGE_HEADER;
-      if (anchor && ENGINE_PAGE_HEADER + bottom > viewHeight) {
+      if (anchor && !touched.current && ENGINE_PAGE_HEADER + bottom > viewHeight) {
         const to = anchorOffset({ top: from + top, bottom: from + bottom }, anchor.y);
         jumpTo(Math.min(endOffset, to));
       }
@@ -532,6 +534,7 @@ const EngineContinuous = ({
       onScroll={scrollHandler}
       onTouchStart={() => {
         position.current.pending = null;
+        touched.current = true;
         release();
         // A touch while a landing waits keeps the reader on the page in view.
         if (!landingNow.current.place) return;
