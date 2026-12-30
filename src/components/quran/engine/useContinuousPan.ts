@@ -136,7 +136,10 @@ export const useContinuousPan = (
     onActivate: (e) => {
       dragging.set(true);
       touchScrolled.set(true);
+      // Null first: a coast's old offset without its growth would scroll back.
+      offset.set(null);
       grown.set(0);
+      offset.set(liveOffset.get());
       origin.set(liveOffset.get() + e.translationY);
     },
     onUpdate: (e) => {

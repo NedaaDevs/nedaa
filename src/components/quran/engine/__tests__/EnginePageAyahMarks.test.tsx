@@ -304,6 +304,7 @@ describe("EnginePage bookmarks", () => {
       const [step, setStep] = useState(0);
       const size = usePageTextSize(
         step,
+        50,
         (_, next) => {
           sizes.push(next);
           setStep(next);

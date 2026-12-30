@@ -220,7 +220,7 @@ const EngineReaderBody = ({
   const screenReader = useScreenReader();
   const savedStep = useQuranReaderStore((s) => s.pageTextStep);
   // Android's engine draws no ink past 4096 px of a page, too short for larger
-  // text, so a pinch there only magnifies the page.
+  // text, so a pinched size there is not kept.
   const pinchSizesText = Platform.OS !== PlatformType.ANDROID;
   // Only a pinch changes the step, and a screen reader takes the pinch.
   const textStep = screenReader || !pinchSizesText ? 0 : savedStep;
@@ -506,7 +506,7 @@ const EngineReaderBody = ({
   });
   const readerRef = useRef<ViewInstance>(null);
   const readerTop = useCallback(async () => (await measureInWindow(readerRef.current))?.y ?? 0, []);
-  const textSize = usePageTextSize(textStep, sizeFrom, readerTop);
+  const textSize = usePageTextSize(textStep, page, sizeFrom, readerTop);
   const sliderTurn = (next: number) => {
     if (glides) pauseScroll();
     landAtTop();
