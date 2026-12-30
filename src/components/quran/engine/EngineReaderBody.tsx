@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useWindowDimensions, type ViewInstance } from "react-native";
+import { Platform, useWindowDimensions, type ViewInstance } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
@@ -45,6 +45,7 @@ import { VStack } from "@/components/ui/vstack";
 import { ENGINE_AUTO_SCROLL_SPEED_PX, QURAN_THEME_COLORS, TOTAL_PAGES } from "@/constants/Quran";
 import { BACK_PILL_MS, LANDING_MARK_MS } from "@/constants/QuranEngine";
 import { useQuranReveal } from "@/contexts/QuranRevealContext";
+import { PlatformType } from "@/enums/app";
 import { DownloadStatus, MushafVersion, ScrollDirection, type QuranThemeType } from "@/enums/quran";
 import {
   PAGE_ARRIVAL,
@@ -218,8 +219,11 @@ const EngineReaderBody = ({
   const glides = continuous || textScrolls;
   const screenReader = useScreenReader();
   const savedStep = useQuranReaderStore((s) => s.pageTextStep);
+  // Android's engine draws no ink past 4096 px of a page, too short for larger
+  // text, so a pinch there only magnifies the page.
+  const pinchSizesText = Platform.OS !== PlatformType.ANDROID;
   // Only a pinch changes the step, and a screen reader takes the pinch.
-  const textStep = screenReader ? 0 : savedStep;
+  const textStep = screenReader || !pinchSizesText ? 0 : savedStep;
   const setTextStep = useQuranReaderStore((s) => s.setPageTextStep);
   const { tone, scheme, theme: quranTheme } = reading;
   // The screen dresses what lies around the page in the paper painted here.
@@ -682,7 +686,9 @@ const EngineReaderBody = ({
         onPageLoad={reveal?.drawn}
       />
     );
-    return <PageTextSizeContext value={textSize}>{pages}</PageTextSizeContext>;
+    return (
+      <PageTextSizeContext value={pinchSizesText ? textSize : null}>{pages}</PageTextSizeContext>
+    );
   };
 
   // A swipe reads on: it keeps no place to go back to.
