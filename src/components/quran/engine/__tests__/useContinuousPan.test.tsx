@@ -8,7 +8,10 @@ import { useContinuousPan } from "@/components/quran/engine/useContinuousPan";
 // reports its value on every step, moved or not; its first step, after the
 // gesture's callback returns, has not moved it.
 type Value<T> = { get: () => T; set: (next: T | Decay) => void };
-type Decay = { decay: { velocity: number }; done: (finished: boolean) => void };
+type Decay = {
+  decay: { velocity: number; clamp: [number, number] };
+  done: (finished: boolean) => void;
+};
 type Reaction = { reads: Set<object>; run: () => void };
 const mockReactions: Reaction[] = [];
 const mockDecays = new Map<object, Decay>();
@@ -54,7 +57,7 @@ jest.mock("react-native-reanimated", () => {
         mockReactions.push(reaction);
       });
     },
-    withDecay: (decay: { velocity: number }, done: (finished: boolean) => void) => ({
+    withDecay: (decay: Decay["decay"], done: (finished: boolean) => void) => ({
       decay,
       done,
     }),
@@ -237,6 +240,71 @@ it("coasts on as a page above gets a little taller", async () => {
   shiftBy(0.5);
   coast(900);
   expect(coasting()).toBe(true);
+});
+
+describe("a drag while the pages above take another height", () => {
+  it("reaches the column's end after they get shorter, and no further", async () => {
+    const { scroll, pan, shiftBy } = await setUp(null, END - 100);
+    pan.onBegin();
+    pan.onActivate({ translationY: 0 });
+    shiftBy(-300);
+    pan.onUpdate({ translationY: -5000 });
+    expect(scroll.glideTarget.get()).toBe(END);
+  });
+
+  it("stops at the column's end after they get taller", async () => {
+    const { scroll, pan, shiftBy } = await setUp(null, END - 100);
+    pan.onBegin();
+    pan.onActivate({ translationY: 0 });
+    shiftBy(300);
+    pan.onUpdate({ translationY: -5000 });
+    expect(scroll.glideTarget.get()).toBe(END);
+  });
+
+  it("reaches the column's top after they get taller", async () => {
+    const { scroll, pan, shiftBy } = await setUp(null, 100);
+    pan.onBegin();
+    pan.onActivate({ translationY: 0 });
+    shiftBy(300);
+    pan.onUpdate({ translationY: 5000 });
+    expect(scroll.glideTarget.get()).toBe(0);
+  });
+
+  it("coasts to the column's own end", async () => {
+    const { pan, shiftBy } = await setUp(null, 5000);
+    pan.onBegin();
+    pan.onActivate({ translationY: 0 });
+    shiftBy(300);
+    pan.onUpdate({ translationY: -10 });
+    pan.onDeactivate({ canceled: false, velocityY: -2000 });
+    const [[, coasting]] = [...mockDecays.entries()];
+    expect(coasting.decay.clamp[1]).toBe(END - 300);
+  });
+
+  it("coasts to the top past a page that gets taller on the way, and stops there", async () => {
+    const { scroll, flick, coast, shiftBy, coasting } = await setUp(null, 200);
+    flick(-10, 2000);
+    shiftBy(300);
+    coast(-15_000);
+    expect(scroll.glideTarget.get()).toBe(250);
+    expect(coasting()).toBe(true);
+    const [[, running]] = [...mockDecays.entries()];
+    expect(running.decay.clamp[0]).toBeLessThanOrEqual(-300);
+    coast(-20_000);
+    expect(scroll.glideTarget.get()).toBe(0);
+    expect(coasting()).toBe(false);
+    expect(scroll.interacting.get()).toBe(false);
+  });
+
+  it("hands the glide an offset inside the column", async () => {
+    const { scroll, pan, shiftBy } = await setUp(20, 100);
+    pan.onBegin();
+    pan.onActivate({ translationY: 0 });
+    pan.onUpdate({ translationY: 50 });
+    shiftBy(-300);
+    pan.onDeactivate({ canceled: false, velocityY: 0 });
+    expect(scroll.glideTarget.get()).toBe(0);
+  });
 });
 
 describe("the touch in hand", () => {

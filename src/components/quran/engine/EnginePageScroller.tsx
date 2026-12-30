@@ -4,6 +4,8 @@ import {
   StyleSheet,
   View,
   type LayoutChangeEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   type ScrollViewInstance,
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -19,8 +21,9 @@ import { scheduleOnUI } from "react-native-worklets";
 import { useSheetLeaves } from "@/components/quran/engine/useSheetLeaves";
 import { TouchScrolledContext } from "@/components/quran/engine/TouchScrolledContext";
 import type { PageLine } from "@/components/quran/engine/useLargeTextReport";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useScreenReader } from "@/hooks/useScreenReader";
-import { followOffset } from "@/utils/followScroll";
+import { followOffset, liftFlings, showsIn } from "@/utils/followScroll";
 
 export const ENGINE_PAGE_SCROLLER = "engine-page-scroll";
 export const ENGINE_PAGE_SCROLL_GESTURE = "engine-page-scroll-drag";
@@ -66,19 +69,97 @@ type EnginePageScrollerProps = {
   children: ReactNode;
 };
 
-// One vertical scroll for a page, or for both pages of a spread, taller than
-// the screen. The engine view takes a finger drag before a scroll view above
-// it can, so a drag moves the pages itself; a screen reader scrolls a plain
-// scroll view, which its own gestures reach.
-const EnginePageScroller = ({
+const heightTo = (set: (height: number) => void) => (e: LayoutChangeEvent) =>
+  set(e.nativeEvent.layout.height);
+
+// A plain scroll view, which a screen reader's own gestures reach.
+const PlainPageScroller = ({
   locked = false,
   footRoom = 0,
   followLine = null,
   openAt = null,
   children,
 }: EnginePageScrollerProps) => {
-  const screenReader = useScreenReader();
-  const plain = useRef<ScrollViewInstance>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const offset = useRef(0);
+  const dragging = useRef(false);
+  // A drag holds the follow until the recited line shows again.
+  const away = useRef(false);
+  const [window, setWindow] = useState(0);
+  const [content, setContent] = useState(0);
+  const furthest = Math.max(0, content - window);
+  const reduced = useReducedMotion();
+
+  useSheetLeaves(() => {
+    away.current = false;
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  });
+
+  useEffect(() => {
+    if (openAt === null) return;
+    if (away.current && !openAt.lands) return;
+    away.current = false;
+    scroll.current?.scrollTo({ y: openAt.y, animated: false });
+  }, [openAt]);
+
+  const settle = () => {
+    if (followLine && showsIn(followLine, offset.current, window)) away.current = false;
+  };
+  useEffect(() => {
+    if (!followLine || locked) return;
+    if (showsIn(followLine, offset.current, window)) away.current = false;
+    if (away.current || dragging.current) return;
+    const to = followOffset({
+      ...followLine,
+      offset: offset.current,
+      view: window,
+      end: furthest,
+    });
+    if (to !== null) scroll.current?.scrollTo({ y: to, animated: !reduced });
+  }, [followLine, locked, window, furthest, reduced]);
+
+  const track = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    offset.current = e.nativeEvent.contentOffset.y;
+  };
+  return (
+    <ScrollView
+      ref={scroll}
+      testID={ENGINE_PAGE_SCROLLER}
+      style={styles.fill}
+      contentContainerStyle={{ paddingBottom: footRoom }}
+      scrollEnabled={!locked}
+      scrollEventThrottle={16}
+      onLayout={heightTo(setWindow)}
+      onContentSizeChange={(_, height) => setContent(height)}
+      onScroll={track}
+      onScrollBeginDrag={() => {
+        away.current = true;
+        dragging.current = true;
+      }}
+      onScrollEndDrag={(e) => {
+        track(e);
+        dragging.current = false;
+        if (!liftFlings(e)) settle();
+      }}
+      onMomentumScrollEnd={(e) => {
+        track(e);
+        settle();
+      }}>
+      {children}
+    </ScrollView>
+  );
+};
+
+// One vertical scroll for a page, or for both pages of a spread, taller than
+// the screen. The engine view takes a finger drag before a scroll view above
+// it can, so a drag moves the pages itself.
+const DraggedPageScroller = ({
+  locked = false,
+  footRoom = 0,
+  followLine = null,
+  openAt = null,
+  children,
+}: EnginePageScrollerProps) => {
   const [window, setWindow] = useState(0);
   const [content, setContent] = useState(0);
   const furthest = Math.max(0, content - window);
@@ -89,13 +170,15 @@ const EnginePageScroller = ({
   const touchScrolled = useSharedValue(false);
   // A drag holds the follow until the recited line shows again.
   const away = useSharedValue(false);
+  const flinging = useSharedValue(false);
+  // The line last told, to look for again when the page comes to rest.
+  const recited = useSharedValue<PageLine | null>(null);
 
   // Pages that leave the screen go back to their top.
   useSheetLeaves(() => {
     cancelAnimation(y);
     y.set(0);
     away.set(false);
-    plain.current?.scrollTo({ y: 0, animated: false });
   });
 
   // A pinch that zooms the page stops a fling under way, where it has got to.
@@ -118,11 +201,14 @@ const EnginePageScroller = ({
     });
   }, [openAt, away, y]);
   useEffect(() => {
+    recited.set(followLine);
+  }, [followLine, recited]);
+  useEffect(() => {
     if (!followLine || locked) return;
     const { top, bottom } = followLine;
     scheduleOnUI(() => {
       const offset = Math.min(y.get(), furthest);
-      if (top >= offset && bottom <= offset + window) away.set(false);
+      if (showsIn({ top, bottom }, offset, window)) away.set(false);
       if (away.get() || dragging.get()) return;
       const to = followOffset({ top, bottom, offset, view: window, end: furthest });
       if (to !== null) y.set(withTiming(to));
@@ -133,18 +219,11 @@ const EnginePageScroller = ({
     transform: [{ translateY: -Math.min(y.get(), furthest) }],
   }));
 
-  if (screenReader) {
-    return (
-      <ScrollView
-        ref={plain}
-        testID={ENGINE_PAGE_SCROLLER}
-        style={styles.fill}
-        contentContainerStyle={{ paddingBottom: footRoom }}
-        scrollEnabled={!locked}>
-        {children}
-      </ScrollView>
-    );
-  }
+  const settle = () => {
+    "worklet";
+    const line = recited.get();
+    if (line && showsIn(line, Math.min(y.get(), furthest), window)) away.set(false);
+  };
 
   const drag = Gesture.Pan()
     .withTestId(ENGINE_PAGE_SCROLL_GESTURE)
@@ -171,25 +250,32 @@ const EnginePageScroller = ({
     // A drag taken over by a pinch or the engine ends without a fling.
     .onEnd((e, success) => {
       if (!success || Math.abs(e.velocityY) < FLING_STARTS_AT) return;
-      y.set(withDecay({ velocity: -e.velocityY, clamp: [0, furthest] }));
+      flinging.set(true);
+      y.set(
+        withDecay({ velocity: -e.velocityY, clamp: [0, furthest] }, (finished) => {
+          flinging.set(false);
+          if (finished) settle();
+        })
+      );
     })
     .onFinalize(() => {
       dragging.set(false);
+      if (!flinging.get()) settle();
     });
-
-  const measure = (set: (height: number) => void) => (e: LayoutChangeEvent) =>
-    set(e.nativeEvent.layout.height);
 
   return (
     <GestureDetector gesture={drag}>
-      <View testID={ENGINE_PAGE_SCROLLER} style={styles.window} onLayout={measure(setWindow)}>
-        <Animated.View style={[moved, { paddingBottom: footRoom }]} onLayout={measure(setContent)}>
+      <View testID={ENGINE_PAGE_SCROLLER} style={styles.window} onLayout={heightTo(setWindow)}>
+        <Animated.View style={[moved, { paddingBottom: footRoom }]} onLayout={heightTo(setContent)}>
           <TouchScrolledContext value={touchScrolled}>{children}</TouchScrolledContext>
         </Animated.View>
       </View>
     </GestureDetector>
   );
 };
+
+const EnginePageScroller = (props: EnginePageScrollerProps) =>
+  useScreenReader() ? <PlainPageScroller {...props} /> : <DraggedPageScroller {...props} />;
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },

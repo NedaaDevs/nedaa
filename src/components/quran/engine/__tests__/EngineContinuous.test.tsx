@@ -11,6 +11,11 @@ import { AutoScrollSpeed, MushafVersion } from "@/enums/quran";
 import { EngineScheme, PageTone } from "@/enums/quranReader";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { continuousSlots, landingShift } from "@/utils/continuousPage";
+import {
+  PageTextSizeContext,
+  type PageTextSize,
+} from "@/components/quran/engine/PageTextSizeContext";
+import type { PageLine } from "@/components/quran/engine/useLargeTextReport";
 import { ENGINE_PAGE_ASPECT, ENGINE_PAGE_FOOTER, ENGINE_PAGE_HEADER } from "@/utils/enginePageBox";
 import { engineThemeFor } from "@/utils/engineTheme";
 import type { AyahRef } from "@/utils/mushafAddress";
@@ -102,6 +107,8 @@ const mockDrawn: {
   // The ayah each page is asked to place, and where it reports the shift.
   landings: Map<number, unknown>;
   shifts: Map<number, ((shift: number | null) => void) | undefined>;
+  // Where each page reports the line of a pinch's word.
+  anchorLines: Map<number, ((page: number, line: PageLine) => void) | undefined>;
   // A list slot's page load, by page; the probe reports none.
   loads: Map<number, () => void>;
 } = {
@@ -110,6 +117,7 @@ const mockDrawn: {
   turns: new Map(),
   landings: new Map(),
   shifts: new Map(),
+  anchorLines: new Map(),
   loads: new Map(),
 };
 jest.mock("@/components/quran/engine/EnginePage", () => {
@@ -123,6 +131,7 @@ jest.mock("@/components/quran/engine/EnginePage", () => {
       onTurn,
       landingAyah,
       onLandingShift,
+      onAnchorLine,
       onPageLoad,
     }: {
       page: number;
@@ -131,6 +140,7 @@ jest.mock("@/components/quran/engine/EnginePage", () => {
       onTurn?: (by: number) => void;
       landingAyah?: unknown;
       onLandingShift?: (shift: number | null) => void;
+      onAnchorLine?: (page: number, line: PageLine) => void;
       onPageLoad?: (info: { page: number }) => void;
     }) => {
       mockZoom.onZoomed = onZoomed;
@@ -139,6 +149,7 @@ jest.mock("@/components/quran/engine/EnginePage", () => {
       mockDrawn.turns.set(page, onTurn);
       mockDrawn.landings.set(page, landingAyah ?? null);
       mockDrawn.shifts.set(page, onLandingShift);
+      mockDrawn.anchorLines.set(page, onAnchorLine);
       if (onPageLoad) mockDrawn.loads.set(page, () => onPageLoad({ page }));
       return <View testID={`mounted-page-${page}`} />;
     },
@@ -625,6 +636,27 @@ describe("a jump that lands on an ayah", () => {
     );
     await see(400);
     expect(onPageChange).not.toHaveBeenCalled();
+  });
+
+  it("stays where a touch found it when a pinch's word is placed after it", async () => {
+    const held = { page: 200, ayah: { surah: 18, ayah: 30 }, index: 2, y: 400 };
+    const size: PageTextSize = {
+      step: 0,
+      touch: jest.fn(),
+      report: jest.fn(),
+      anchorOn: () => held,
+      dropAnchor: jest.fn(),
+    };
+    await renderWithTheme(
+      <PageTextSizeContext value={size}>
+        <Reader start={200} landing={0} onPageChange={jest.fn()} />
+      </PageTextSizeContext>
+    );
+    await act(() => mockList.onTouchStart?.());
+    await act(async () =>
+      mockDrawn.anchorLines.get(200)?.(200, { top: PHONE.height, bottom: PHONE.height + 40 })
+    );
+    expect(mockJumpTo).not.toHaveBeenCalled();
   });
 
   it("names the page in view when a touch comes between the move and its arrival", async () => {

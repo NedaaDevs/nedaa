@@ -153,7 +153,52 @@ describe("VerticalTextReader", () => {
 
   describe("with a recitation", () => {
     const LINE = { top: 700, bottom: 740 };
-    const recite = () => act(async () => pageProps(FAR).onRecitedLine?.(LINE));
+    const HIDDEN = { top: 900, bottom: 940 };
+    // Tells a line, and where a later look finds it.
+    const told = (line: typeof LINE, later = line) =>
+      act(async () => pageProps(FAR).onRecitedLine?.(line, (seen) => seen(later)));
+    const recite = () => told(LINE);
+    const lift = (velocity: number) =>
+      act(async () =>
+        mockList.onScrollEndDrag?.({ nativeEvent: { velocity: { x: 0, y: velocity } } } as never)
+      );
+
+    it("follows the next line once a drag ends with the last one in view", async () => {
+      await renderWithTheme(reader(FAR, FAR));
+      await told(HIDDEN, LINE);
+      mockScrollToOffset.mockClear();
+      await drag();
+      await lift(0);
+      await told(HIDDEN);
+      expect(mockScrollToOffset).toHaveBeenCalledTimes(1);
+    });
+
+    it("waits for a flick to come to rest before it looks", async () => {
+      await renderWithTheme(reader(FAR, FAR));
+      await told(HIDDEN, LINE);
+      mockScrollToOffset.mockClear();
+      await drag();
+      await lift(2);
+      await told(HIDDEN, LINE);
+      expect(mockScrollToOffset).not.toHaveBeenCalled();
+      await act(async () => mockList.onMomentumScrollEnd?.({} as never));
+      await told(HIDDEN);
+      expect(mockScrollToOffset).toHaveBeenCalledTimes(1);
+    });
+
+    it("names no page passed on the way to the recited one", async () => {
+      const { rerender } = await renderWithTheme(reader(1, 1));
+      await show(1);
+      onPageChange.mockClear();
+      await rerender(reader(1, FAR));
+      expect(mockScrollToIndex).toHaveBeenLastCalledWith(
+        expect.objectContaining({ index: FAR - 1 })
+      );
+      await show(6);
+      expect(onPageChange).not.toHaveBeenCalled();
+      await show(FAR);
+      expect(onPageChange).toHaveBeenLastCalledWith(FAR);
+    });
 
     it("looks the page up only when it is not given one", async () => {
       const { rerender } = await renderWithTheme(reader(FAR));

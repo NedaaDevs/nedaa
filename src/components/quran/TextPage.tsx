@@ -45,7 +45,7 @@ import { localizedSurahName } from "@/utils/surahName";
 import AyahText from "@/components/quran/AyahText";
 import { usePageFollowScroll } from "@/components/quran/usePageFollowScroll";
 import { TextRecitationContext } from "@/components/quran/TextRecitationContext";
-import { useRecitedLine } from "@/components/quran/useRecitedLine";
+import { useRecitedLine, type OnRecitedLine } from "@/components/quran/useRecitedLine";
 import PageHeader from "@/components/quran/PageHeader";
 import PageNumber from "@/components/quran/PageNumber";
 
@@ -69,7 +69,7 @@ interface TextPageProps {
   onWaqfPress?: (signId: string) => void;
   selectedAyah?: { surah: number; ayah: number } | null;
   // Where the recited word's line is in the window, told as the word moves.
-  onRecitedLine?: (line: { top: number; bottom: number }) => void;
+  onRecitedLine?: OnRecitedLine;
 }
 
 const BASMALA =
@@ -154,6 +154,8 @@ const TextPage = ({
     onScroll,
     onDrag,
     onDragEnd,
+    onMomentumBegin,
+    onMomentumEnd,
     follow,
     contentRef,
     pageRef,
@@ -414,6 +416,8 @@ const TextPage = ({
         onScroll={onScroll}
         onScrollBeginDrag={onDrag}
         onScrollEndDrag={onDragEnd}
+        onMomentumScrollBegin={onMomentumBegin}
+        onMomentumScrollEnd={onMomentumEnd}
         scrollEventThrottle={16}
         style={styles.scrollView}
         contentContainerStyle={[

@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { View, type ListViewToken, type ViewInstance } from "react-native";
+import {
+  View,
+  type ListViewToken,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  type ViewInstance,
+} from "react-native";
 import Animated from "react-native-reanimated";
 import { scheduleOnUI } from "react-native-worklets";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -11,7 +17,8 @@ import { useQuranStore } from "@/stores/quran";
 import { useAutoScroll } from "@/hooks/useAutoScroll";
 import { useAudioFollowTarget } from "@/hooks/useAudioFollowTarget";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
-import { followOffset } from "@/utils/followScroll";
+import type { LookAgain, WindowLine } from "@/components/quran/useRecitedLine";
+import { followOffset, liftFlings, showsIn } from "@/utils/followScroll";
 import { measureInWindow } from "@/utils/measureInWindow";
 import TextPage from "@/components/quran/TextPage";
 import { useFontPinch } from "@/components/quran/useFontPinch";
@@ -111,32 +118,13 @@ const VerticalTextReader = ({
   const landing = useRef<number | null>(currentPage);
   const lastFollowPageRef = useRef(0);
   const away = useRef(false);
+  const dragging = useRef(false);
+  const lookAgain = useRef<LookAgain | null>(null);
   // The 2.x view may follow with no line told, so its page ends the hold.
   const resumesOn = useRef<number | null>(null);
   useEffect(() => {
     resumesOn.current = looksUp ? followPage : null;
   }, [looksUp, followPage]);
-  useEffect(() => {
-    // While recitation drives the view the teleprompter creep parks entirely —
-    // the page flips below do all the movement (stop → flip → stop).
-    const parked = followPage !== null;
-    scheduleOnUI(() => {
-      "worklet";
-      maxOffset.set(parked ? 0 : Number.MAX_SAFE_INTEGER);
-    });
-    if (followPage === null) {
-      lastFollowPageRef.current = 0;
-      away.current = false;
-      return;
-    }
-    const page = followPage;
-    if (page === lastFollowPageRef.current || away.current) return;
-    lastFollowPageRef.current = page;
-    if (page === visiblePageRef.current) return; // recited verse already on screen
-    animatedRef.current?.scrollToIndex({ index: page - 1, animated: !reduced, viewPosition: 0 });
-    settleGlide();
-  }, [followPage, reduced, animatedRef, settleGlide, maxOffset]);
-
   const [openedAt] = useState(() => Math.max(0, currentPage - 1));
   const listRef = useRef<ViewInstance>(null);
   const contentRef = useRef<ViewInstance>(null);
@@ -159,21 +147,36 @@ const VerticalTextReader = ({
     releasePlace();
     landing.current = null;
     away.current = followPage !== null;
+    dragging.current = true;
   }, [followPage, releasePlace]);
+  const settle = useCallback(() => {
+    lookAgain.current?.((line) => {
+      void measureInWindow(listRef.current).then((box) => {
+        if (box && !dragging.current && showsIn(line, box.y, box.height)) away.current = false;
+      });
+    });
+  }, []);
+  const onDragEnd = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      dragging.current = false;
+      if (!liftFlings(e)) settle();
+    },
+    [settle]
+  );
 
   // Within a page, the list keeps the recited line in the reading band until
   // the reader drags away from it.
   const onRecitedLine = useCallback(
-    (line: { top: number; bottom: number }) => {
+    (line: WindowLine, look: LookAgain) => {
+      lookAgain.current = look;
       void measureInWindow(listRef.current).then((box) => {
         if (!box) return;
         const { y, height: view } = box;
         const offset = liveOffset.get();
         const top = offset + line.top - y;
         const bottom = offset + line.bottom - y;
-        const shows = top >= offset && bottom <= offset + view;
         if (interacting.get()) away.current = true;
-        else if (shows) away.current = false;
+        else if (showsIn(line, y, view)) away.current = false;
         if (away.current) return;
         const to = followOffset({ top, bottom, offset, view, end: Number.MAX_SAFE_INTEGER });
         if (to === null) return;
@@ -242,6 +245,31 @@ const VerticalTextReader = ({
     if (landing.current !== null) holdPage(landing.current);
   }, [holdPage]);
 
+  // Runs after the jumps from outside, which move the same landing.
+  useEffect(() => {
+    // While recitation drives the view the teleprompter creep parks entirely —
+    // the page flips below do all the movement (stop → flip → stop).
+    const parked = followPage !== null;
+    scheduleOnUI(() => {
+      "worklet";
+      maxOffset.set(parked ? 0 : Number.MAX_SAFE_INTEGER);
+    });
+    if (followPage === null) {
+      lastFollowPageRef.current = 0;
+      away.current = false;
+      return;
+    }
+    const page = followPage;
+    if (page === lastFollowPageRef.current || away.current) return;
+    lastFollowPageRef.current = page;
+    // The recited page is on screen, or a jump is on its way to it.
+    if (page === (landing.current ?? visiblePageRef.current)) return;
+    landing.current = page;
+    holdPage(page);
+    animatedRef.current?.scrollToIndex({ index: page - 1, animated: !reduced, viewPosition: 0 });
+    settleGlide();
+  }, [followPage, reduced, animatedRef, settleGlide, maxOffset, holdPage]);
+
   const separator = useCallback(
     () => <View style={{ height: PAGE_GAP, backgroundColor: themeColors.canvasOuter }} />,
     [themeColors.canvasOuter]
@@ -301,6 +329,8 @@ const VerticalTextReader = ({
           onScroll={scrollHandler}
           onContentSizeChange={onPageLayout}
           onScrollBeginDrag={onDrag}
+          onScrollEndDrag={onDragEnd}
+          onMomentumScrollEnd={settle}
           scrollEventThrottle={16}
           getItemLayout={getItemLayout}
           maintainVisibleContentPosition={KEEP_VISIBLE}

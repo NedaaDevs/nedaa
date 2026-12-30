@@ -532,6 +532,7 @@ const EngineContinuous = ({
       onScroll={scrollHandler}
       onTouchStart={() => {
         position.current.pending = null;
+        release();
         // A touch while a landing waits keeps the reader on the page in view.
         if (!landingNow.current.place) return;
         settle(false);

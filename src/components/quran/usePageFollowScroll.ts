@@ -7,9 +7,10 @@ import type {
 } from "react-native";
 
 import { useSheetLeaves } from "@/components/quran/engine/useSheetLeaves";
+import type { LookAgain, WindowLine } from "@/components/quran/useRecitedLine";
 import { useTextPlace } from "@/components/quran/useTextPlace";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
-import { followOffset } from "@/utils/followScroll";
+import { followOffset, liftFlings, showsIn } from "@/utils/followScroll";
 
 /** Keeps the recited line in view in a page that scrolls itself. */
 export const usePageFollowScroll = (enabled: boolean) => {
@@ -33,9 +34,29 @@ export const usePageFollowScroll = (enabled: boolean) => {
     away.current = true;
     dragging.current = true;
   }, [release]);
-  const onDragEnd = useCallback(() => {
-    dragging.current = false;
+  const lookAgain = useRef<LookAgain | null>(null);
+  const settle = useCallback(() => {
+    lookAgain.current?.((line) =>
+      ref.current?.measureInWindow((_x, y, _w, view) => {
+        if (!dragging.current && showsIn(line, y, view)) away.current = false;
+      })
+    );
   }, []);
+  const onDragEnd = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      dragging.current = false;
+      if (!liftFlings(e)) settle();
+    },
+    [settle]
+  );
+  // The reader's own fling moves the page as the finger did.
+  const onMomentumBegin = useCallback(() => {
+    if (away.current) dragging.current = true;
+  }, []);
+  const onMomentumEnd = useCallback(() => {
+    dragging.current = false;
+    settle();
+  }, [settle]);
   // A page that has slid out of sight opens at its top again.
   useSheetLeaves(() => {
     release();
@@ -43,14 +64,15 @@ export const usePageFollowScroll = (enabled: boolean) => {
     ref.current?.scrollTo({ y: 0, animated: false });
   });
   const follow = useCallback(
-    (line: { top: number; bottom: number }) => {
+    (line: WindowLine, look: LookAgain) => {
+      lookAgain.current = look;
       const scroll = ref.current;
       if (!enabled || !scroll) return;
       scroll.measureInWindow((_x, y, _w, view) => {
         const top = offset.current + line.top - y;
         const bottom = offset.current + line.bottom - y;
         if (dragging.current) return;
-        if (line.top >= y && line.bottom <= y + view) away.current = false;
+        if (showsIn(line, y, view)) away.current = false;
         if (away.current) return;
         const to = followOffset({
           top,
@@ -64,5 +86,16 @@ export const usePageFollowScroll = (enabled: boolean) => {
     },
     [enabled, reduced]
   );
-  return { ref, onScroll, onDrag, onDragEnd, follow, contentRef, pageRef, onPageLayout };
+  return {
+    ref,
+    onScroll,
+    onDrag,
+    onDragEnd,
+    onMomentumBegin,
+    onMomentumEnd,
+    follow,
+    contentRef,
+    pageRef,
+    onPageLayout,
+  };
 };
