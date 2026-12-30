@@ -38,6 +38,8 @@ export const LANDING_FADE_MS = 300;
 // How long Continuous waits for a landing's page that never reports ready or
 // failed; past it the list moves to the page's top.
 export const LANDING_READY_CAP_MS = 1500;
+// How long a new text size waits for the word under the fingers.
+export const WORD_UNDER_FINGERS_CAP_MS = 150;
 // How long a landing waits for the list to reach the rest before it names pages again.
 export const REST_REACH_MS = 1000;
 

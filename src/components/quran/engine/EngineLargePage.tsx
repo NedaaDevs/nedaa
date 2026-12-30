@@ -30,6 +30,8 @@ type LargeSheetProps = Omit<LargeReaderProps, "onPageChange" | "landing"> & {
   current: boolean;
   recitedWord: RecitedWord | null;
   onLanded: () => void;
+  // Changes each time the page is asked for at its top.
+  toTop: number;
 };
 
 const LargeSheet = ({
@@ -43,6 +45,7 @@ const LargeSheet = ({
   follows,
   landOn,
   onLanded,
+  toTop,
   recitedWord,
   onAyahJump,
   onFooterTurn,
@@ -58,6 +61,11 @@ const LargeSheet = ({
   // The word a pinch was on goes back to where it was on the screen.
   const { anchor, release, hidden } = useTextAnchor(page);
   const [openAt, setOpenAt] = useState<PageOpening | null>(null);
+  const [topped, setTopped] = useState(toTop);
+  if (toTop !== topped) {
+    setTopped(toTop);
+    if (current) setOpenAt({ y: 0, lands: true });
+  }
   const onLandingShift = useCallback(
     (shift: number | null) => {
       setOpenAt({ y: Math.max(0, shift ?? 0), lands: true });
@@ -128,9 +136,11 @@ const EngineLargePage = ({
   // The jump still to land; one made before a pinch has landed already.
   const [placing, setPlacing] = useState<PageAyah | null>(null);
   const [seen, setSeen] = useState(landing);
+  const [toTop, setToTop] = useState(landing);
   if (landing !== seen) {
     setSeen(landing);
     setPlacing(landOn);
+    if (!landOn) setToTop(landing);
   }
   const onLanded = useCallback(() => setPlacing(null), []);
   return (
@@ -152,6 +162,7 @@ const EngineLargePage = ({
           recitedWord={wordOn(unit)}
           landOn={placing}
           onLanded={onLanded}
+          toTop={toTop}
         />
       )}
     </PageTrack>

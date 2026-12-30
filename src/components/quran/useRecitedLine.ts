@@ -6,12 +6,17 @@ import type { AyahRef } from "@/utils/mushafAddress";
 import { recitedLineIn, type TextLine } from "@/utils/recitedLine";
 import { withoutBasmala } from "@/utils/quranVerse";
 
+export type WindowLine = { top: number; bottom: number };
+// Where the same line is now; tells nothing once the word has moved on.
+export type LookAgain = (seen: (line: WindowLine) => void) => void;
+export type OnRecitedLine = (line: WindowLine, lookAgain: LookAgain) => void;
+
 type Inputs = {
   ayahs: readonly AyahTextData[];
   at: { surah: number | null; ayah: number | null } | null;
   // The recited word, counted from 1.
   word: number;
-  onLine?: (line: { top: number; bottom: number }) => void;
+  onLine?: OnRecitedLine;
 };
 
 /** Tells where the recited word's line is in the window, from the laid-out text. */
@@ -38,9 +43,11 @@ export const useRecitedLine = ({ ayahs, at, word, onLine }: Inputs) => {
     const line = recitedLineIn(own, block, { surah, ayah } satisfies AyahRef, word);
     if (!line) return;
     let live = true;
-    blocks.current.get(surah)?.measureInWindow((_x, y) => {
-      if (live) onLine({ top: y + line.y, bottom: y + line.y + line.height });
-    });
+    const look: LookAgain = (seen) =>
+      blocks.current.get(surah)?.measureInWindow((_x, y) => {
+        if (live) seen({ top: y + line.y, bottom: y + line.y + line.height });
+      });
+    look((now) => onLine(now, look));
     return () => {
       live = false;
     };

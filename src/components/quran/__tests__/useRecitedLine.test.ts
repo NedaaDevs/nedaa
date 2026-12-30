@@ -7,8 +7,9 @@ const SURAH = 112;
 const TOP = 50;
 const ayahs = [{ surahNumber: SURAH, ayahNumber: 1, text: "قل هو الله أحد" }] as never;
 const at = { surah: SURAH, ayah: 1 };
+let mockTop = TOP;
 const block = {
-  measureInWindow: (done: (...box: number[]) => void) => done(0, TOP, 300, 80),
+  measureInWindow: (done: (...box: number[]) => void) => done(0, mockTop, 300, 80),
 } as unknown as TextInstance;
 const layout = {
   nativeEvent: {
@@ -34,12 +35,32 @@ const setUp = async (initial: Props) => {
   return { ...view, onLine, renders: () => renders };
 };
 
+beforeEach(() => {
+  mockTop = TOP;
+});
+
 describe("useRecitedLine", () => {
+  it("finds the line again after a scroll, until the word moves on", async () => {
+    const { result, rerender, onLine } = await setUp({ at, word: 1 });
+    await act(async () => result.current.onBlockLayout(SURAH)(layout));
+    const lookAgain = onLine.mock.lastCall[1];
+    const seen = jest.fn();
+    mockTop = TOP - 30;
+    lookAgain(seen);
+    expect(seen).toHaveBeenLastCalledWith({ top: TOP - 30, bottom: TOP + 10 });
+    await rerender({ at, word: 3 });
+    lookAgain(seen);
+    expect(seen).toHaveBeenCalledTimes(1);
+  });
+
   it("tells the word's line once the text is laid out", async () => {
     const { result, onLine } = await setUp({ at, word: 3 });
     expect(onLine).not.toHaveBeenCalled();
     await act(async () => result.current.onBlockLayout(SURAH)(layout));
-    expect(onLine).toHaveBeenLastCalledWith({ top: TOP + 40, bottom: TOP + 80 });
+    expect(onLine).toHaveBeenLastCalledWith(
+      { top: TOP + 40, bottom: TOP + 80 },
+      expect.any(Function)
+    );
   });
 
   it("draws nothing again for a layout with no recitation on it", async () => {
@@ -53,6 +74,6 @@ describe("useRecitedLine", () => {
     const { result, rerender, onLine } = await setUp({ at: null, word: 1 });
     await act(async () => result.current.onBlockLayout(SURAH)(layout));
     await rerender({ at, word: 1 });
-    expect(onLine).toHaveBeenLastCalledWith({ top: TOP, bottom: TOP + 40 });
+    expect(onLine).toHaveBeenLastCalledWith({ top: TOP, bottom: TOP + 40 }, expect.any(Function));
   });
 });

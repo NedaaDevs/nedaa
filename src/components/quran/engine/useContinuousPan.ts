@@ -49,7 +49,7 @@ export const useContinuousPan = (
     "worklet";
     cancelAnimation(offset);
     const at = offset.get();
-    if (at !== null) glideTarget.set(at + grown.get());
+    if (at !== null) glideTarget.set(Math.max(0, at + grown.get()));
     offset.set(null);
     coasting.set(false);
     interacting.set(false);
@@ -71,6 +71,11 @@ export const useContinuousPan = (
       // The decay's first step does not move the column; measured, it would
       // read as a stop and drop the flick.
       if (at === null || at === last.offset) return;
+      // The column's top, wherever the pages above have moved it to.
+      if (at < last.offset && at + grown.get() <= 0) {
+        handOver();
+        return;
+      }
       const now = Date.now();
       lastFrame.set({ at: now, offset: at });
       if (
@@ -135,7 +140,8 @@ export const useContinuousPan = (
       origin.set(liveOffset.get() + e.translationY);
     },
     onUpdate: (e) => {
-      offset.set(Math.max(0, Math.min(endOffset, origin.get() - e.translationY)));
+      const by = grown.get();
+      offset.set(Math.max(-by, Math.min(endOffset - by, origin.get() - e.translationY)));
     },
     onDeactivate: (e) => {
       const from = offset.get();
@@ -147,12 +153,16 @@ export const useContinuousPan = (
       lastFrame.set({ at: Date.now(), offset: from });
       coasting.set(true);
       offset.set(
-        withDecay({ velocity: -e.velocityY, clamp: [0, endOffset] }, (finished) => {
-          if (finished) {
-            coasting.set(false);
-            interacting.set(false);
+        withDecay(
+          // The reaction above ends a coast at the top, which can move on the way.
+          { velocity: -e.velocityY, clamp: [-Infinity, endOffset - grown.get()] },
+          (finished) => {
+            if (finished) {
+              coasting.set(false);
+              interacting.set(false);
+            }
           }
-        })
+        )
       );
     },
     onFinalize: () => {

@@ -25,19 +25,25 @@ type MockValue = { get: () => number; set: (next: number) => void };
 const mockFling = {
   hold: false,
   value: null as MockValue | null,
-  running: null as { value: MockValue; end: number } | null,
+  running: null as { value: MockValue; end: number; done?: (finished: boolean) => void } | null,
 };
 jest.mock("react-native-reanimated", () => ({
   __esModule: true,
   ...jest.requireActual("@/test-helpers/reanimatedMock"),
   cancelAnimation: jest.fn((value: MockValue) => {
     mockFling.value = value;
-    if (mockFling.running?.value === value) mockFling.running = null;
+    const { running } = mockFling;
+    if (running?.value !== value) return;
+    mockFling.running = null;
+    running.done?.(false);
   }),
-  withDecay: ({ velocity, clamp }: { velocity: number; clamp: [number, number] }) => {
+  withDecay: (
+    { velocity, clamp }: { velocity: number; clamp: [number, number] },
+    done?: (finished: boolean) => void
+  ) => {
     const end = velocity > 0 ? clamp[1] : clamp[0];
     if (!mockFling.hold || !mockFling.value) return end;
-    mockFling.running = { value: mockFling.value, end };
+    mockFling.running = { value: mockFling.value, end, done };
     return mockFling.value.get();
   },
 }));
@@ -46,6 +52,7 @@ const finishFling = () =>
     const fling = mockFling.running;
     mockFling.running = null;
     fling?.value.set(fling.end);
+    fling?.done?.(true);
   });
 
 jest.mock("react-native-worklets", () => ({
@@ -95,12 +102,12 @@ const renderScroller = async (locked = false, footRoom = 0) => {
 const drag = (steps: Record<string, unknown>[]) =>
   act(() => fireGestureHandler(getByGestureTestId(ENGINE_PAGE_SCROLL_GESTURE), steps));
 // A slow drag: the finger stops before it lifts.
-const dragBy = (translationY: number) =>
+const dragBy = (translationY: number, velocityY = 0) =>
   drag([
     { state: State.BEGAN },
     { state: State.ACTIVE, translationY: 0 },
     { state: State.ACTIVE, translationY },
-    { state: State.END, translationY, velocityY: 0 },
+    { state: State.END, translationY, velocityY },
   ]);
 
 beforeEach(() => {
@@ -149,6 +156,35 @@ describe("a page that follows the recited line", () => {
     await dragBy(-60);
     await show({ line: { top: 650, bottom: 690 } });
     expect(scrolled()).toBe(FURTHEST);
+  });
+
+  it("follows the next line after a drag that brought the last one into view", async () => {
+    const show = await render({});
+    await dragBy(-20);
+    await show({ line: LOWER });
+    await dragBy(-180);
+    expect(scrolled()).toBe(200);
+    await show({ line: { top: 910, bottom: 940 } });
+    expect(scrolled()).toBe(FURTHEST);
+  });
+
+  it("holds after a flick that carried the line out of the window", async () => {
+    mockFling.hold = true;
+    const show = await render({ line: { top: 100, bottom: 140 } });
+    await dragBy(-20, -900);
+    await finishFling();
+    await show({ line: { top: 150, bottom: 190 } });
+    expect(scrolled()).toBe(FURTHEST);
+  });
+
+  it("follows the next line after a flick that came to rest on the last one", async () => {
+    mockFling.hold = true;
+    const show = await render({});
+    await dragBy(-20, -900);
+    await show({ line: LOWER });
+    await finishFling();
+    await show({ line: { top: 10, bottom: 40 } });
+    expect(scrolled()).toBe(0);
   });
 
   it("follows again after it has left the screen", async () => {
@@ -370,6 +406,64 @@ describe("EnginePageScroller", () => {
     await view.rerender(slidTo(1));
     expect(scrollTo).toHaveBeenCalledWith({ y: 0, animated: false });
     scrollTo.mockRestore();
+  });
+
+  describe("a screen reader's scroll view", () => {
+    let scrollTo: jest.SpyInstance;
+    beforeEach(() => {
+      mockScreenReader = true;
+      scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo");
+    });
+    afterEach(() => scrollTo.mockRestore());
+
+    type Shown = Pick<React.ComponentProps<typeof EnginePageScroller>, "openAt" | "followLine">;
+    const at = (shown: Shown) => (
+      <EnginePageScroller {...shown}>
+        <Text>page</Text>
+      </EnginePageScroller>
+    );
+    const render = async (shown: Shown = {}) => {
+      const view = await renderWithTheme(at(shown));
+      await fireEvent(scroller(), "layout", height(WINDOW));
+      await fireEvent(scroller(), "contentSizeChange", 500, PAGE);
+      return (next: Shown) => view.rerender(at(next));
+    };
+    const moveTo = (event: string, y: number, velocity = 0) =>
+      fireEvent(scroller(), event, {
+        nativeEvent: { contentOffset: { x: 0, y }, velocity: { x: 0, y: velocity } },
+      });
+
+    it("opens where it is told", async () => {
+      const show = await render();
+      await show({ openAt: { y: 120, lands: true } });
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 120, animated: false });
+    });
+
+    it("moves to the recited line", async () => {
+      const show = await render();
+      await show({ followLine: { top: 700, bottom: 740 } });
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: FURTHEST, animated: true });
+    });
+
+    it("leaves a line in the reading band where it is", async () => {
+      const show = await render();
+      await moveTo("scroll", 200);
+      await show({ followLine: { top: 400, bottom: 440 } });
+      expect(scrollTo).not.toHaveBeenCalled();
+    });
+
+    it("holds the follow from a drag until the line shows again", async () => {
+      const show = await render();
+      await moveTo("scrollBeginDrag", 0);
+      await moveTo("scroll", 20);
+      await moveTo("scrollEndDrag", 20);
+      await show({ followLine: { top: 800, bottom: 840 } });
+      expect(scrollTo).not.toHaveBeenCalled();
+      await moveTo("scroll", 200);
+      await moveTo("momentumScrollEnd", 200);
+      await show({ followLine: { top: 850, bottom: 890 } });
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: FURTHEST, animated: true });
+    });
   });
 
   it("holds a screen reader's scroll view still under a zoomed page", async () => {

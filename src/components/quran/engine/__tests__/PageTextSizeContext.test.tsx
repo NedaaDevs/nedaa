@@ -6,7 +6,7 @@ import {
   usePageTextSize,
   useTextAnchor,
 } from "@/components/quran/engine/PageTextSizeContext";
-import { LANDING_READY_CAP_MS } from "@/constants/QuranEngine";
+import { LANDING_READY_CAP_MS, WORD_UNDER_FINGERS_CAP_MS } from "@/constants/QuranEngine";
 import type { TextAnchor } from "@/utils/textAnchor";
 
 const anchor: TextAnchor = { page: 42, ayah: { surah: 2, ayah: 255 }, index: 3, y: 400 };
@@ -75,7 +75,51 @@ it("drops a word found after a newer touch", async () => {
   expect((await opens(42)).result.current.anchor).toBeNull();
 });
 
-it("keeps a word found after a step's report for the pinch's next step", async () => {
+describe("a size reported before the word is found", () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it("waits for the word", async () => {
+    const { size, onStep, opens } = await sizeHook();
+    const late = Promise.withResolvers<TextAnchor | null>();
+    size.touch(42, late.promise);
+    size.report(42, 2);
+    expect(onStep).not.toHaveBeenCalled();
+    await act(async () => late.resolve(anchor));
+    expect(onStep.mock.calls).toEqual([[42, 2]]);
+    expect((await opens(42)).result.current.anchor).toEqual(placed);
+  });
+
+  it("gives only the last size of a quick pinch", async () => {
+    const { size, onStep } = await sizeHook();
+    const late = Promise.withResolvers<TextAnchor | null>();
+    size.touch(42, late.promise);
+    size.report(42, 2);
+    size.report(42, 3);
+    await act(async () => late.resolve(anchor));
+    expect(onStep.mock.calls).toEqual([[42, 3]]);
+  });
+
+  it("goes on without a word that takes too long", async () => {
+    const { size, onStep, opens } = await sizeHook();
+    size.touch(42, new Promise(() => {}));
+    size.report(42, 2);
+    await act(async () => jest.advanceTimersByTime(WORD_UNDER_FINGERS_CAP_MS));
+    expect(onStep.mock.calls).toEqual([[42, 2]]);
+    expect((await opens(42)).result.current.anchor).toBeNull();
+  });
+
+  it("is still given when fingers land again", async () => {
+    const { size, onStep } = await sizeHook();
+    size.touch(42, new Promise(() => {}));
+    size.report(42, 2);
+    size.touch(43, new Promise(() => {}));
+    expect(onStep.mock.calls).toEqual([[42, 2]]);
+  });
+});
+
+it("keeps a word found too late for a step for the pinch's next step", async () => {
+  jest.useFakeTimers();
   const hook = await renderHook(
     ({ step }: { step: number }) => usePageTextSize(step, jest.fn(), readerTop),
     {
@@ -85,6 +129,8 @@ it("keeps a word found after a step's report for the pinch's next step", async (
   const late = Promise.withResolvers<TextAnchor | null>();
   hook.result.current.touch(42, late.promise);
   hook.result.current.report(42, 2);
+  await act(async () => jest.advanceTimersByTime(WORD_UNDER_FINGERS_CAP_MS));
+  jest.useRealTimers();
   await hook.rerender({ step: 2 });
   await act(async () => late.resolve(anchor));
 

@@ -28,6 +28,7 @@ const mockJumpTo = jest.fn();
 const mockShiftBy = jest.fn();
 const mockScrollToOffset = jest.fn();
 let mockStill = false;
+let mockRecitedPage: number | null = null;
 let mockInteracting: { set: (next: boolean) => void };
 let mockOffset: { set: (next: number) => void };
 
@@ -51,6 +52,9 @@ jest.mock("@/components/quran/engine/EnginePage", () => ({
     mockPages.set(props.page, props);
     return null;
   },
+}));
+jest.mock("@/components/quran/engine/useEngineRecitationWord", () => ({
+  useRecitedWordOn: () => (page: number) => (page === mockRecitedPage ? {} : null),
 }));
 jest.mock("@/hooks/useAutoScroll", () => {
   const { useSharedValue } = jest.requireActual("@/test-helpers/reanimatedMock");
@@ -132,6 +136,7 @@ beforeEach(() => {
   mockShiftBy.mockClear();
   mockScrollToOffset.mockClear();
   mockStill = false;
+  mockRecitedPage = null;
 });
 
 describe("one larger page", () => {
@@ -198,6 +203,16 @@ describe("one larger page", () => {
       await measured(PAGE + 1);
       expect(pageProps(PAGE + 1).landingAyah).toBeNull();
     });
+  });
+
+  it("goes back to its top when asked for the page it is on", async () => {
+    const view = await renderWithTheme(<EngineLargePage {...reader} page={PAGE} />);
+    await fireEvent(scroller(), "layout", height(800));
+    await fireEvent(pages(), "layout", height(3000));
+    await act(async () => pageProps(PAGE).onRecitedLine?.(PAGE, line));
+    expect(scrolled()).toBeGreaterThan(0);
+    await view.rerender(<EngineLargePage {...reader} page={PAGE} landing={1} landOn={null} />);
+    expect(scrolled()).toBe(0);
   });
 
   it("moves with the recited line only while it follows", async () => {
@@ -331,6 +346,34 @@ describe("the column under the recitation", () => {
     await renderWithTheme(column({ follows: false }));
     await recited();
     expect(mockScrollToOffset).not.toHaveBeenCalled();
+  });
+
+  it("goes to the line told before the follow came on", async () => {
+    mockRecitedPage = PAGE;
+    const view = await renderWithTheme(column({ follows: false }));
+    await recited();
+    await view.rerender(column());
+    expect(mockScrollToOffset).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a line on a page no longer recited", async () => {
+    mockRecitedPage = PAGE + 1;
+    const view = await renderWithTheme(column({ follows: false }));
+    await recited();
+    await view.rerender(column());
+    expect(mockScrollToOffset).not.toHaveBeenCalled();
+  });
+
+  it("says it stopped once when it leaves mid-move, and nothing when still", async () => {
+    const onMoving = jest.fn();
+    const moving = await renderWithTheme(column({ onMoving }));
+    await act(async () => mockInteracting.set(true));
+    await moving.unmount();
+    expect(onMoving.mock.calls).toEqual([[true], [false]]);
+    onMoving.mockClear();
+    const still = await renderWithTheme(column({ onMoving }));
+    await still.unmount();
+    expect(onMoving).not.toHaveBeenCalled();
   });
 
   it("holds after a drag, until a landing", async () => {

@@ -2862,7 +2862,7 @@ describe("EngineReader on an iPad held sideways", () => {
     await act(async () =>
       views[facing].props.onZoomChanged({ mode: "stepped", step: 1, zoom: 1.4 })
     );
-    expect(useQuranReaderStore.getState().pageTextStep).toBe(1);
+    await waitFor(() => expect(useQuranReaderStore.getState().pageTextStep).toBe(1));
     expect(onPageChange.mock.lastCall?.[0]).toBe(8);
   });
 

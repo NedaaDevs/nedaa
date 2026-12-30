@@ -2,6 +2,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -269,8 +270,10 @@ const EngineLargeContinuous = ({
     release();
   };
 
+  const gone = useRef(false);
+  const moving = useRef(false);
   const [reportInView] = useState(() => (next: number) => {
-    if (next === place.current.page) return;
+    if (gone.current || next === place.current.page) return;
     place.current = { ...place.current, page: next };
     latest.current.onPageChange(next);
   });
@@ -281,6 +284,8 @@ const EngineLargeContinuous = ({
     }
   );
   const [reportMoving] = useState(() => (next: boolean) => {
+    if (gone.current) return;
+    moving.current = next;
     if (next) holds.current = null;
     latest.current.onMoving?.(next);
   });
@@ -291,12 +296,19 @@ const EngineLargeContinuous = ({
       if (before !== null && next !== before) scheduleOnRN(reportMoving, next);
     }
   );
-  useEffect(() => () => reportMoving(false), [reportMoving]);
+  // A report on its way as the column leaves is dropped; a move ends here.
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      if (moving.current) latest.current.onMoving?.(false);
+      moving.current = false;
+    };
+  }, []);
 
   const still = useReducedMotion();
-  const onRecitedLine = useCallback(
+  const follow = useCallback(
     (at: number, line: PageLine) => {
-      if (!follows) return;
       const top = latest.current.tops[at - 1] + ENGINE_PAGE_HEADER + line.top;
       const bottom = top + line.bottom - line.top;
       const scrollOn = (offset: number) =>
@@ -312,21 +324,23 @@ const EngineLargeContinuous = ({
         scheduleOnRN(scrollOn, to);
       });
     },
-    [
-      follows,
-      still,
-      animatedRef,
-      liveOffset,
-      layoutH,
-      room,
-      endOffset,
-      interacting,
-      glideTarget,
-      away,
-    ]
+    [still, animatedRef, liveOffset, layoutH, room, endOffset, interacting, glideTarget, away]
   );
 
   const wordOn = useRecitedWordOn();
+  // The last line told, for a follow that comes on between two lines.
+  const told = useRef<{ at: number; line: PageLine } | null>(null);
+  const onRecitedLine = (at: number, line: PageLine) => {
+    told.current = { at, line };
+    if (follows) follow(at, line);
+  };
+  const resume = useEffectEvent(() => {
+    const last = told.current;
+    if (last && wordOn(last.at)) follow(last.at, last.line);
+  });
+  useEffect(() => {
+    if (follows) resume();
+  }, [follows]);
   const nearby = mountedPages(page);
   const spacing = ordinaryFillSpacing(box);
   const shared: SlotShared = {
