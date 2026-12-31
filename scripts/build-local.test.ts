@@ -50,16 +50,14 @@ if (args[0] === "build") {
   const apk = flag("--profile").endsWith("apk");
   if (flag("--profile") === "production") writeFileSync(counter, String(Number(readFileSync(counter, "utf8")) + 1));
   if (flag("-p") === "ios") {
-    const archive = (day, name, number, id = "dev.nedaa.app") => {
+    const archive = (day, name) => {
       const dir = process.env.HOME + "/Library/Developer/Xcode/Archives/" + day + "/" + name + ".xcarchive";
       mkdirSync(dir + "/dSYMs/nedaa.app.dSYM", { recursive: true });
       writeFileSync(dir + "/dSYMs/nedaa.app.dSYM/symbols", name);
-      const plist = '<plist version="1.0"><dict><key>ApplicationProperties</key><dict><key>CFBundleIdentifier</key><string>' + id + "</string><key>CFBundleVersion</key><string>" + number + "</string></dict></dict></plist>";
-      writeFileSync(dir + "/Info.plist", plist);
+      writeFileSync(dir + "/Info.plist", "");
     };
-    if (!process.env.FAKE_NO_SYMBOLS) archive("2026-12-31", "this-build", readFileSync(counter, "utf8"));
-    archive("2027-01-01", "other-build", "7");
-    if (process.env.FAKE_OTHER_APP) archive("2027-01-02", "other-app", readFileSync(counter, "utf8"), "com.example.other");
+    if (!process.env.FAKE_NO_SYMBOLS) archive("2026-12-31", "this-build");
+    archive("2027-01-01", "other-build");
   }
   const jsMap = work + (flag("-p") === "ios" ? "/build/ios" : "/build/android/app/build/generated/sourcemaps/react/release");
   const jsMapName = flag("-p") === "ios" ? "/main.jsbundle.map" : "/index.android.bundle.map";
@@ -70,15 +68,21 @@ if (args[0] === "build") {
   const zip = root + "/zip-" + flag("--profile");
   mkdirSync(path.dirname(zip + "/" + manifest), { recursive: true });
   writeFileSync(zip + "/" + manifest, "x");
+  if (flag("-p") === "ios") {
+    mkdirSync(zip + "/Payload/nedaa.app", { recursive: true });
+    writeFileSync(zip + "/Payload/nedaa.app/nedaa", "this-build");
+  }
   await $\`cd \${zip} && zip -qr \${root}/out.zip . && mv \${root}/out.zip \${flag("--output")}\`;
 }
 if (args[0] === "submit" && !existsSync(flag("--path"))) process.exit(1);
 `;
 
-// The macOS tools the script calls, for a machine without them: `plutil -extract KEY raw FILE`
-// and `ditto -c -k --keepParent FOLDER ZIP`.
-const FAKE_PLUTIL = `#!/bin/sh
-sed -n "s:.*<key>\${2##*.}</key><string>\\([^<]*\\)</string>.*:\\1:p" "$4"
+// The macOS tools the script calls, for a machine without them: `ditto -c -k --keepParent
+// FOLDER ZIP` and `dwarfdump --uuid FILE`, where a file's text or a dSYM's symbols stand for its UUID.
+const FAKE_DWARFDUMP = `#!/bin/sh
+file="$2"
+if [ -d "$file" ]; then file="$file/symbols"; fi
+echo "UUID: $(cat "$file") (arm64) $2"
 `;
 const FAKE_DITTO = `#!/bin/sh
 zip="$PWD/$5"
@@ -131,7 +135,7 @@ beforeEach(async () => {
   await mkdir(path.join(root, "bin"));
   await mkdir(path.join(root, "tmp"));
   await setCounters(100, 100);
-  const tools = { eas: FAKE_EAS, plutil: FAKE_PLUTIL, ditto: FAKE_DITTO };
+  const tools = { eas: FAKE_EAS, dwarfdump: FAKE_DWARFDUMP, ditto: FAKE_DITTO };
   for (const [name, script] of Object.entries(tools)) {
     await writeFile(path.join(root, "bin", name), script, { mode: 0o755 });
   }
@@ -201,9 +205,9 @@ describe("files that decode a crash", () => {
     expect(await builds()).toEqual([`nedaa-${VERSION}-101.ipa`, `nedaa-${VERSION}-101.ipa.js.map`]);
   });
 
-  test("another app's archive with the same number is not used", async () => {
-    const env = { FAKE_NO_SYMBOLS: "1", FAKE_OTHER_APP: "1" };
-    expect((await run([IOS, "production"], env)).stderr).toContain("No debug symbols for");
+  test("another build's archive made at the same time is not used", async () => {
+    const { stderr } = await run([IOS, "production"], { FAKE_NO_SYMBOLS: "1" });
+    expect(stderr).toContain("No debug symbols for");
     expect(await builds()).toEqual([`nedaa-${VERSION}-101.ipa`]);
   });
 

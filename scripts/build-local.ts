@@ -110,22 +110,30 @@ const JS_SOURCE_MAP = {
     "build/android/app/build/generated/sourcemaps/react/release/index.android.bundle.map",
 } as const;
 
-/** The Xcode archive this build wrote: this app's, made since it started, with its number. */
-const archiveOf = async (number: number, startedAt: number): Promise<string | undefined> => {
+const APP = "nedaa.app";
+
+/** Names one compiled binary, and the symbols made with it. */
+const uuidOf = async (file: string): Promise<string | undefined> =>
+  (await $`dwarfdump --uuid ${file}`.nothrow().quiet().text()).match(/^UUID: (\S+)/)?.[1];
+
+/** The Xcode archive the IPA was exported from: its symbols carry the UUID of the IPA's binary. */
+const archiveOf = async (
+  ipa: string,
+  workingDir: string,
+  startedAt: number
+): Promise<string | undefined> => {
   const root = path.join(homedir(), "Library/Developer/Xcode/Archives");
   if (!existsSync(root)) return undefined;
+  const binary = path.join(workingDir, "ipa-binary");
+  await $`unzip -p ${ipa} Payload/${APP}/nedaa > ${binary}`.nothrow().quiet();
+  const uuid = await uuidOf(binary);
+  if (uuid === undefined) return undefined;
+
   const lists = new Bun.Glob("*/*.xcarchive/Info.plist").scan({ cwd: root, absolute: true });
   for await (const list of lists) {
     if (Bun.file(list).lastModified < startedAt) continue;
-    const property = async (key: string) =>
-      (
-        await $`plutil -extract ApplicationProperties.${key} raw ${list}`.nothrow().quiet().text()
-      ).trim();
-    if (
-      (await property("CFBundleIdentifier")) === appJson.expo.ios.bundleIdentifier &&
-      (await property("CFBundleVersion")) === String(number)
-    )
-      return path.dirname(list);
+    const archive = path.dirname(list);
+    if ((await uuidOf(path.join(archive, "dSYMs", `${APP}.dSYM`))) === uuid) return archive;
   }
   return undefined;
 };
@@ -133,7 +141,6 @@ const archiveOf = async (number: number, startedAt: number): Promise<string | un
 /** The build is good without these files, so one it cannot save only warns. */
 const saveDecodingFiles = async (
   platform: PlatformTypeValue,
-  number: number,
   workingDir: string,
   output: string,
   startedAt: number
@@ -146,7 +153,7 @@ const saveDecodingFiles = async (
   }
 
   if (platform !== PlatformType.IOS) return;
-  const archive = await archiveOf(number, startedAt);
+  const archive = await archiveOf(output, workingDir, startedAt);
   const savedSymbols = `${output}${DECODING_FILE.SYMBOLS}`;
   const symbolsSaved =
     archive !== undefined &&
@@ -185,7 +192,7 @@ const saveBuild = async (
     await $`cp ${mapping} ${savedMapping}`;
     console.log(`Mapping: ${savedMapping}`);
   }
-  await saveDecodingFiles(platform, number, workingDir, output, startedAt);
+  await saveDecodingFiles(platform, workingDir, output, startedAt);
   return output;
 };
 
