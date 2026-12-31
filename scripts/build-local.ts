@@ -97,24 +97,35 @@ const runBuild = async (
   if (exitCode !== 0) throw new Error(`eas build stopped with code ${exitCode}`);
 };
 
+/** Endings of the files kept beside a build. */
+const DECODING_FILE = {
+  JS_MAP: ".js.map",
+  SYMBOLS: ".dSYMs.zip",
+  R8_MAPPING: ".mapping.txt",
+} as const;
+
 const JS_SOURCE_MAP = {
   [PlatformType.IOS]: "build/ios/main.jsbundle.map",
   [PlatformType.ANDROID]:
     "build/android/app/build/generated/sourcemaps/react/release/index.android.bundle.map",
 } as const;
 
-/** The Xcode archive this build wrote: made since it started, with its number. */
+/** The Xcode archive this build wrote: this app's, made since it started, with its number. */
 const archiveOf = async (number: number, startedAt: number): Promise<string | undefined> => {
   const root = path.join(homedir(), "Library/Developer/Xcode/Archives");
   if (!existsSync(root)) return undefined;
   const lists = new Bun.Glob("*/*.xcarchive/Info.plist").scan({ cwd: root, absolute: true });
   for await (const list of lists) {
     if (Bun.file(list).lastModified < startedAt) continue;
-    const version = await $`plutil -extract ApplicationProperties.CFBundleVersion raw ${list}`
-      .nothrow()
-      .quiet()
-      .text();
-    if (version.trim() === String(number)) return path.dirname(list);
+    const property = async (key: string) =>
+      (
+        await $`plutil -extract ApplicationProperties.${key} raw ${list}`.nothrow().quiet().text()
+      ).trim();
+    if (
+      (await property("CFBundleIdentifier")) === appJson.expo.ios.bundleIdentifier &&
+      (await property("CFBundleVersion")) === String(number)
+    )
+      return path.dirname(list);
   }
   return undefined;
 };
@@ -128,18 +139,22 @@ const saveDecodingFiles = async (
   startedAt: number
 ): Promise<void> => {
   const sourceMap = path.join(workingDir, JS_SOURCE_MAP[platform]);
-  const mapSaved = (await $`cp ${sourceMap} ${output}.js.map`.nothrow()).exitCode === 0;
-  if (!mapSaved)
+  const savedMap = `${output}${DECODING_FILE.JS_MAP}`;
+  if ((await $`cp ${sourceMap} ${savedMap}`.nothrow()).exitCode !== 0) {
+    await rm(savedMap, { force: true });
     console.warn(`WARNING: No source map for ${output}; its JavaScript crashes stay encoded`);
+  }
 
   if (platform !== PlatformType.IOS) return;
   const archive = await archiveOf(number, startedAt);
+  const savedSymbols = `${output}${DECODING_FILE.SYMBOLS}`;
   const symbolsSaved =
     archive !== undefined &&
-    (await $`ditto -c -k --keepParent ${archive}/dSYMs ${output}.dSYMs.zip`.nothrow()).exitCode ===
-      0;
-  if (!symbolsSaved)
+    (await $`ditto -c -k --keepParent ${archive}/dSYMs ${savedSymbols}`.nothrow()).exitCode === 0;
+  if (!symbolsSaved) {
+    await rm(savedSymbols, { force: true });
     console.warn(`WARNING: No debug symbols for ${output}; its native crashes stay encoded`);
+  }
 };
 
 const saveBuild = async (
@@ -155,6 +170,9 @@ const saveBuild = async (
 
   await $`mkdir -p builds`;
   await $`mv ${rawOutput} ${output}`;
+  // A build saved before under this name leaves files that do not decode this one.
+  const oldFiles = Object.values(DECODING_FILE).map((ending) => `${output}${ending}`);
+  await Promise.all(oldFiles.map((file) => rm(file, { force: true })));
   if (platform === PlatformType.ANDROID) {
     const mapping = path.join(
       workingDir,
@@ -163,8 +181,9 @@ const saveBuild = async (
     if (!(await Bun.file(mapping).exists())) {
       throw new Error(`No R8 mapping at ${mapping}; ${output} cannot be deobfuscated`);
     }
-    await $`cp ${mapping} ${output}.mapping.txt`;
-    console.log(`Mapping: ${output}.mapping.txt`);
+    const savedMapping = `${output}${DECODING_FILE.R8_MAPPING}`;
+    await $`cp ${mapping} ${savedMapping}`;
+    console.log(`Mapping: ${savedMapping}`);
   }
   await saveDecodingFiles(platform, number, workingDir, output, startedAt);
   return output;

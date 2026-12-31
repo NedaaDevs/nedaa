@@ -17,9 +17,9 @@ struct DiagnosticPayloadTest {
     }
   }
 
-  static func entries(_ json: String, runs: [RunNote] = []) -> [[String: Any]] {
+  static func entries(_ json: String, runs: [RunNote] = [], current: RunNote? = nil) -> [[String: Any]] {
     DiagnosticPayload.entries(
-      data: Data(json.utf8), token: "T", receivedAt: 5, appBinary: "nedaa", runs: runs)
+      data: Data(json.utf8), token: "T", receivedAt: 5, appBinary: "nedaa", runs: runs, current: current)
   }
 
   static func text(_ entry: [String: Any], _ key: String) -> String {
@@ -112,6 +112,18 @@ struct DiagnosticPayloadTest {
     let placed = entries("{\"hangDiagnostics\":[{\"diagnosticMetaData\":{\(meta)}}]}", runs: [run])
     check("says where the app was", placed.first.map { text($0, "summary") }?
       .hasSuffix("screen=(tabs)/quran state=launching") == true, "\(placed)")
+
+    let live = entries("{\"hangDiagnostics\":[{\"diagnosticMetaData\":{\(meta)}}]}", current: run)
+    check("a hang in this process says where the app is",
+      live.first.map { text($0, "summary").contains("screen=(tabs)/quran") } == true, "\(live)")
+    let died = entries("{\"crashDiagnostics\":[{\"diagnosticMetaData\":{\(meta)}}]}", current: run)
+    check("a crash is never this process",
+      died.first.map { !text($0, "summary").contains("screen=") } == true, "\(died)")
+    let late = entries(
+      "{\"timeStampEnd\":\"1970-01-01T00:00:10Z\",\"crashDiagnostics\":[{\"diagnosticMetaData\":{\(meta)}}]}",
+      runs: [run, RunNote(pid: 6968, startedAt: 60_000, appVersion: "")])
+    check("a late report is matched by its own time",
+      late.first.map { text($0, "summary").contains("screen=(tabs)/quran") } == true, "\(late)")
 
     let limit = entries(#"{"memoryExceptionDiagnostics":[{"diagnosticMetaData":{}}]}"#)
     check("a memory limit report is a memory entry", limit.first.map {

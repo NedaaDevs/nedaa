@@ -93,7 +93,7 @@ final class DiagnosticsInbox: NSObject, MXMetricManagerSubscriber {
 
   // MARK: Drain / ack
 
-  func drain(runs: [RunNote]) -> [[String: Any]] {
+  func drain(runs: [RunNote], current: RunNote) -> [[String: Any]] {
     guard let dir = inboxURL() else { return [] }
     let fm = FileManager.default
     guard let files = try? fm.contentsOfDirectory(
@@ -113,7 +113,8 @@ final class DiagnosticsInbox: NSObject, MXMetricManagerSubscriber {
       let token = file.deletingPathExtension().lastPathComponent
       let entries = ExceptionRecord.entry(data: data, token: token).map { [$0] }
         ?? DiagnosticPayload.entries(
-          data: data, token: token, receivedAt: nowMs(), appBinary: appBinary, runs: runs)
+          data: data, token: token, receivedAt: nowMs(), appBinary: appBinary, runs: runs,
+          current: current)
       if entries.isEmpty {
         quarantine(file)
       } else {
@@ -192,6 +193,10 @@ final class RunJournal {
   // Runs before this one, newest first.
   func earlier() -> [RunNote] {
     queue.sync { saved().filter { $0.fileStem != note.fileStem } }
+  }
+
+  func current() -> RunNote {
+    queue.sync { note }
   }
 
   func ack(_ tokens: [String]) {
@@ -339,7 +344,8 @@ public final class ExpoDiagnosticsModule: Module {
 
     AsyncFunction("drain") { () -> [[String: Any]] in
       let runs = RunJournal.shared.earlier()
-      return self.inbox.drain(runs: runs) + runs.compactMap(\.memoryEntry)
+      return self.inbox.drain(runs: runs, current: RunJournal.shared.current())
+        + runs.compactMap(\.memoryEntry)
     }
 
     AsyncFunction("ack") { (tokens: [String]) in

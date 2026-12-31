@@ -60,9 +60,11 @@ struct RunNote: Codable {
     ]
   }
 
-  // iOS reuses process ids, so the newest run with this one is meant.
-  static func matching(pid: Int, in notes: [RunNote]) -> RunNote? {
-    notes.filter { Int($0.pid) == pid }.max { $0.startedAt < $1.startedAt }
+  // iOS reuses process ids, so only a run started by the report's end can be meant, and two
+  // such runs leave no answer. Report times can be cut to the second.
+  static func matching(pid: Int, at reportEnd: Double, in notes: [RunNote]) -> RunNote? {
+    let runs = notes.filter { Int($0.pid) == pid && $0.startedAt < reportEnd + 1000 }
+    return runs.count == 1 ? runs[0] : nil
   }
 
   // Newest first.

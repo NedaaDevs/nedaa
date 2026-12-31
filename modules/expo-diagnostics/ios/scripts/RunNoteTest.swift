@@ -38,9 +38,14 @@ struct RunNoteTest {
 
     let older = RunNote(pid: 6968, startedAt: 10, appVersion: "2.0")
     let other = RunNote(pid: 7, startedAt: 9999, appVersion: "3.0.1 (596)")
-    check("a reused process id takes the newest run",
-      RunNote.matching(pid: 6968, in: [older, note, other])?.startedAt == 1000)
-    check("an unknown process has no run", RunNote.matching(pid: 1, in: [older]) == nil)
+    let newer = RunNote(pid: 6968, startedAt: 60_000, appVersion: "3.0.1 (596)")
+    check("a late report takes the run that had started by then",
+      RunNote.matching(pid: 6968, at: 5000, in: [older, newer, other])?.startedAt == 10)
+    check("a report two runs could have made has no run",
+      RunNote.matching(pid: 6968, at: 5000, in: [older, note, other]) == nil)
+    check("a run that started within the report's second still matches",
+      RunNote.matching(pid: 7, at: 9000, in: [other])?.startedAt == 9999)
+    check("an unknown process has no run", RunNote.matching(pid: 1, at: 5000, in: [older]) == nil)
 
     let day = 24 * 60 * 60 * 1000.0
     let many = (0..<60).map { RunNote(pid: Int32($0), startedAt: 100 * day + Double($0), appVersion: "") }

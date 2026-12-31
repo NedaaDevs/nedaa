@@ -38,6 +38,8 @@ private fun testTimeWindow() {
     line("1798670000.000", "libc", "hours before")
   ).orEmpty()
   check("keeps a line written as it died", text.contains("+0.425s E libc: just after"), text)
+  val straddling = tail(line("1798677781.000", "T", "again"), line("1798677782.000", "T", "again"))
+  check("keeps a repeat that falls inside the window", straddling?.endsWith("-599.475s E T: again") == true, "$straddling")
   check("drops a later process with the same id", !text.contains("later process"))
   check("drops a line from long before", !text.contains("hours before"))
 }
