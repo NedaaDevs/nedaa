@@ -25,6 +25,7 @@ project.xcworkspace
 
 # Bundle artifacts
 *.jsbundle
+*.jsbundle.map
 
 # CocoaPods
 /Pods/

@@ -3,6 +3,9 @@ plugins {
   id 'expo-module-gradle-plugin'
 }
 
+// The same switch that picks the app's store dependencies.
+def store = (System.getenv("BUILD_VARIANT") ?: "gms") == "hms" ? "huawei" : "google"
+
 group = 'expo.modules.diagnostics'
 version = '1.0.0'
 
@@ -14,6 +17,11 @@ android {
     minSdkVersion 24
     versionCode 1
     versionName '1.0.0'
+    buildConfigField "String", "STORE", "\"${store}\""
+  }
+
+  buildFeatures {
+    buildConfig true
   }
 
   kotlinOptions {

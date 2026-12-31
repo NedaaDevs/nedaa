@@ -24,6 +24,8 @@ const logEntry = (d: NativeDiagnostic): void => {
   const msg = `[at ${when}] ${body}`;
   if (isHighConfidence(d.kind)) {
     log.e(`native-${d.kind}`, msg);
+  } else if (d.kind === NativeDiagnosticKind.EXIT) {
+    log.i(`native-${d.kind}`, msg);
   } else {
     log.w(`native-${d.kind}`, msg);
   }

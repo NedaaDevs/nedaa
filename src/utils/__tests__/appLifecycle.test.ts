@@ -57,6 +57,10 @@ jest.mock("expo-file-system", () => ({
   },
 }));
 
+jest.mock("../../../modules/expo-diagnostics/src", () => ({
+  ExpoDiagnosticsModule: { processId: () => 4242 },
+}));
+
 jest.mock("expo-application", () => ({
   nativeApplicationVersion: "2.10.0",
   nativeBuildVersion: "515",
@@ -165,7 +169,7 @@ describe("installLifecycleLogging", () => {
 
     freshInstall()();
 
-    expect(mockEvent).toHaveBeenCalledWith(LOG_EVENT.LAUNCH_STARTED, { kind });
+    expect(mockEvent).toHaveBeenCalledWith(LOG_EVENT.LAUNCH_STARTED, { kind, pid: 4242 });
   });
 
   it("opens the app and crash files by their LOG_AREA names", () => {

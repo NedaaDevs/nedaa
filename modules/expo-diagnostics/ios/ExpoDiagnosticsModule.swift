@@ -1,6 +1,26 @@
 import ExpoModulesCore
 import MetricKit
+import os
 import UIKit
+
+private func supportDirectory(_ name: String) -> URL? {
+  guard let support = FileManager.default.urls(
+    for: .applicationSupportDirectory, in: .userDomainMask
+  ).first else { return nil }
+  let dir = support.appendingPathComponent(name, isDirectory: true)
+  try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+  return dir
+}
+
+private func nowMs() -> Double { Date().timeIntervalSince1970 * 1000 }
+
+private func bundleValue(_ key: String) -> String {
+  Bundle.main.object(forInfoDictionaryKey: key) as? String ?? ""
+}
+
+private let appBinary = bundleValue("CFBundleExecutable")
+private let appVersion = bundleValue("CFBundleShortVersionString")
+private let appBuild = bundleValue("CFBundleVersion")
 
 // MetricKit subscriber must inherit NSObject (MXMetricManagerSubscriber refines NSObjectProtocol),
 // so it lives in its own NSObject class rather than on the Expo Module (a plain Swift class).
@@ -10,42 +30,62 @@ import UIKit
 // a crash in between replays the payloads instead of losing them. Unreadable or oversized
 // files are quarantined (renamed .bad), never silently destroyed.
 final class DiagnosticsInbox: NSObject, MXMetricManagerSubscriber {
+  private let logger = Logger(subsystem: "ExpoDiagnostics", category: "inbox")
   private let inboxName = "diagnostics-inbox"
-  // A crash payload carries one call stack per thread, around 2.4 KB each, and a hang is
-  // diagnosed from the thread holding what the crashed one waits on — which can be any of
-  // them. Sized so a several-hundred-thread payload survives whole; maxFileBytes still
-  // bounds the file.
-  private let detailCap = 1024 * 1024
   private let maxFileBytes = 4 * 1024 * 1024
   private let maxFilesPerDrain = 32
 
+  private var reports: Task<Void, Never>?
+
+  // One API or the other: both would deliver the same crash twice.
   func start() {
+    #if compiler(>=6.4)
+    if #available(iOS 27.0, *) {
+      reports = Task.detached(priority: .utility) { [weak self] in
+        let manager = MetricManager()
+        for await report in manager.diagnosticReports {
+          self?.save(report)
+        }
+      }
+      return
+    }
+    #endif
     MXMetricManager.shared.add(self)
   }
 
   func stop() {
+    reports?.cancel()
+    reports = nil
     MXMetricManager.shared.remove(self)
   }
 
-  private func inboxURL() -> URL? {
-    guard let support = FileManager.default.urls(
-      for: .applicationSupportDirectory, in: .userDomainMask
-    ).first else { return nil }
-    let dir = support.appendingPathComponent(inboxName, isDirectory: true)
-    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    return dir
+  #if compiler(>=6.4)
+  @available(iOS 27.0, *)
+  private func save(_ report: DiagnosticReport) {
+    guard let data = DiagnosticReportConverter.payload(report) else {
+      logger.error("A diagnostic report of an unknown kind was left out")
+      return
+    }
+    save(data)
+  }
+  #endif
+
+  private func inboxURL() -> URL? { supportDirectory(inboxName) }
+
+  // Atomic so a concurrent drain can never observe (and quarantine) a half-written file.
+  func save(_ data: Data) {
+    guard let dir = inboxURL() else { return }
+    do {
+      try data.write(to: dir.appendingPathComponent("\(UUID().uuidString).json"), options: [.atomic])
+    } catch {
+      logger.error("A diagnostic report could not be saved: \(error.localizedDescription, privacy: .public)")
+    }
   }
 
   // MARK: MXMetricManagerSubscriber
 
   func didReceive(_ payloads: [MXDiagnosticPayload]) {
-    guard let dir = inboxURL() else { return }
-    for payload in payloads {
-      let name = "\(UUID().uuidString).json"
-      let url = dir.appendingPathComponent(name)
-      // Atomic so a concurrent drain can never observe (and quarantine) a half-written file.
-      try? payload.jsonRepresentation().write(to: url, options: [.atomic])
-    }
+    for payload in payloads { save(payload.jsonRepresentation()) }
   }
 
   // MetricKit also delivers metric payloads to this subscriber; ignore them (no telemetry).
@@ -53,7 +93,7 @@ final class DiagnosticsInbox: NSObject, MXMetricManagerSubscriber {
 
   // MARK: Drain / ack
 
-  func drain() -> [[String: Any]] {
+  func drain(runs: [RunNote]) -> [[String: Any]] {
     guard let dir = inboxURL() else { return [] }
     let fm = FileManager.default
     guard let files = try? fm.contentsOfDirectory(
@@ -70,7 +110,10 @@ final class DiagnosticsInbox: NSObject, MXMetricManagerSubscriber {
         quarantine(file)
         continue
       }
-      let entries = self.parse(data: data, token: file.deletingPathExtension().lastPathComponent)
+      let token = file.deletingPathExtension().lastPathComponent
+      let entries = ExceptionRecord.entry(data: data, token: token).map { [$0] }
+        ?? DiagnosticPayload.entries(
+          data: data, token: token, receivedAt: nowMs(), appBinary: appBinary, runs: runs)
       if entries.isEmpty {
         quarantine(file)
       } else {
@@ -97,135 +140,135 @@ final class DiagnosticsInbox: NSObject, MXMetricManagerSubscriber {
     let dest = file.deletingPathExtension().appendingPathExtension("bad")
     try? FileManager.default.moveItem(at: file, to: dest)
   }
+}
 
-  // MXDiagnosticPayload.jsonRepresentation() is an array-of-diagnostics envelope; we key
-  // off the presence of crash/hang diagnostic arrays to classify.
-  private func parse(data: Data, token: String) -> [[String: Any]] {
-    guard
-      let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-    else { return [] }
+// Saves an uncaught Objective-C exception's name and message, which the system's own report
+// can leave out, then hands over to the handler that was there before.
+enum ExceptionRecorder {
+  private static var inbox: DiagnosticsInbox?
+  private static var previous: NSUncaughtExceptionHandler?
 
-    // Prefer the payload's own event time; fall back to drain time only if it's absent.
-    let now = self.eventTimestamp(root: root) ?? Date().timeIntervalSince1970 * 1000
-    var entries: [[String: Any]] = []
-
-    let crashDiags = (root["crashDiagnostics"] as? [[String: Any]]) ?? []
-    for (i, d) in crashDiags.enumerated() {
-      entries.append(self.entry(kind: self.crashKind(d), now: now, diag: d, token: token, index: i))
+  static func install(inbox: DiagnosticsInbox) {
+    // A reload creates the module again; the handler must not end up chained to itself.
+    guard self.inbox == nil else { return }
+    self.inbox = inbox
+    previous = NSGetUncaughtExceptionHandler()
+    NSSetUncaughtExceptionHandler { exception in
+      let record = ExceptionRecord(
+        name: exception.name.rawValue, reason: exception.reason ?? "",
+        pid: ProcessInfo.processInfo.processIdentifier, time: nowMs(),
+        appVersion: appVersion, appBuild: appBuild, stack: exception.callStackSymbols)
+      if let data = record.data { ExceptionRecorder.inbox?.save(data) }
+      ExceptionRecorder.previous?(exception)
     }
-    let hangDiags = (root["hangDiagnostics"] as? [[String: Any]]) ?? []
-    for (i, d) in hangDiags.enumerated() {
-      entries.append(self.entry(kind: "hang", now: now, diag: d, token: token, index: i))
-    }
+  }
+}
 
-    // Fallback: unknown/other diagnostic shapes still surface as a single "other".
-    if entries.isEmpty {
-      entries.append([
-        "id": "\(token)#other",
-        "kind": "other",
-        "timestamp": now,
-        "summary": "MetricKit diagnostic",
-        "detail": self.truncated(String(data: data, encoding: .utf8) ?? ""),
-        "ackToken": token,
-      ])
+// Keeps this run's note on disk. iOS gives no notice before it ends an app, so each change is
+// written as it happens, away from the main thread.
+final class RunJournal {
+  static let shared = RunJournal()
+
+  private let queue = DispatchQueue(label: "dev.nedaa.diagnostics.runs", qos: .utility)
+  private var note = RunNote(
+    pid: ProcessInfo.processInfo.processIdentifier, startedAt: nowMs(),
+    appVersion: "\(appVersion) (\(appBuild))")
+  private var started = false
+
+  func start() {
+    queue.async {
+      guard !self.started else { return }
+      self.started = true
+      self.write(self.note)
+      self.prune()
+      DispatchQueue.main.async { self.observe() }
     }
-    return entries
   }
 
-  // SIGKILL with no termination reason is the OS reclaiming a process, not an app fault: it
-  // ends background-refresh runs it no longer needs and sweeps idle processes for memory.
-  // Every attributable kill — watchdog, RunningBoard, per-process limit — names a reason, so an
-  // unnamed one is reported as `killed` and never raises a crash prompt.
-  // Both facts must hold, so an unreadable signal classifies as `crash`, never as `killed` —
-  // a missed reclaim costs one false prompt, a missed crash costs the report entirely.
-  private func crashKind(_ diag: [String: Any]) -> String {
-    let meta = (diag["diagnosticMetaData"] as? [String: Any]) ?? [:]
-    let signal = meta["signal"] as? Int ?? 0
-    let termination = (meta["terminationReason"] as? String ?? "")
-      .trimmingCharacters(in: .whitespacesAndNewlines)
-    return signal == 9 && termination.isEmpty ? "killed" : "crash"
+  func setScreen(_ screen: String) {
+    update { $0.screen = screen }
   }
 
-  private func entry(
-    kind: String, now: Double, diag: [String: Any], token: String, index: Int
-  ) -> [String: Any] {
-    let meta = (diag["diagnosticMetaData"] as? [String: Any]) ?? [:]
-    let exceptionType = meta["exceptionType"] ?? ""
-    let exceptionCode = meta["exceptionCode"] ?? ""
-    let signal = meta["signal"] ?? ""
-    let termination = meta["terminationReason"] as? String ?? ""
-    let appVersion = meta["appVersion"] as? String ?? ""
-    let osVersion = meta["osVersion"] as? String ?? ""
-    var summary: String
-    if kind == "crash" || kind == "killed" {
-      summary = "\(kind) exc=\(exceptionType)/\(exceptionCode) sig=\(signal) \(termination) v\(appVersion)"
-      if let reason = meta["objectiveCexceptionReason"] as? [String: Any],
-         let composed = reason["composedMessage"] as? String {
-        summary += " reason=\(composed.prefix(200))"
-      }
-    } else {
-      summary = "hang v\(appVersion)"
-      if let duration = meta["hangDuration"] as? [String: Any],
-         let value = duration["value"], let unit = duration["unitDuration"] as? String {
-        summary = "hang \(value)\(unit) v\(appVersion)"
+  // Runs before this one, newest first.
+  func earlier() -> [RunNote] {
+    queue.sync { saved().filter { $0.fileStem != note.fileStem } }
+  }
+
+  func ack(_ tokens: [String]) {
+    queue.sync {
+      for var run in saved() where tokens.contains(run.fileStem) {
+        run.reported = true
+        write(run)
       }
     }
-    if !osVersion.isEmpty { summary += " os=\(osVersion)" }
+  }
 
-    // Compact attributed-thread stack first, then the FULL diagnostic JSON (metadata,
-    // virtual-memory info, every thread) — the cap can only ever truncate the raw tail,
-    // never the crashed thread.
-    var parts: [String] = []
-    if let tree = diag["callStackTree"] as? [String: Any],
-       let compact = CallStackCompactor.attributedStack(tree: tree) {
-      parts.append(compact)
-    }
-    if let diagData = try? JSONSerialization.data(withJSONObject: diag),
-       let diagStr = String(data: diagData, encoding: .utf8) {
-      parts.append(diagStr)
-    }
-
-    var out: [String: Any] = [
-      "id": "\(token)#\(kind)\(index)",
-      "kind": kind,
-      "timestamp": now,
-      "summary": summary,
-      "detail": self.truncated(parts.joined(separator: "\n")),
-      "ackToken": token,
+  private func observe() {
+    let states: [(Notification.Name, String)] = [
+      (UIApplication.didBecomeActiveNotification, "active"),
+      (UIApplication.willResignActiveNotification, "inactive"),
+      (UIApplication.didEnterBackgroundNotification, "background"),
     ]
-    // The build that died. A payload is delivered on the launch after the death, which may be
-    // a later build if the store updated in between, so the reader cannot assume the running
-    // one. Formatted to match `appVersionLabel()` on the JS side.
-    let appBuild = meta["appBuildVersion"] as? String ?? ""
-    if !appVersion.isEmpty {
-      out["appVersion"] = appBuild.isEmpty ? appVersion : "\(appVersion) (\(appBuild))"
+    for (name, state) in states {
+      NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { _ in
+        self.update { $0.state = state }
+      }
     }
-    return out
+    NotificationCenter.default.addObserver(
+      forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: nil
+    ) { _ in
+      let time = nowMs()
+      self.update { $0.warn(at: time, footprintMB: Self.footprintMB()) }
+    }
+    switch UIApplication.shared.applicationState {
+    case .active: update { $0.state = "active" }
+    case .background: update { $0.state = "background" }
+    default: break
+    }
   }
 
-  private func truncated(_ s: String) -> String {
-    let bytes = Array(s.utf8)
-    if bytes.count <= detailCap { return s }
-    let marker = "\n…[truncated]"
-    let keep = detailCap - marker.utf8.count
-    return String(decoding: bytes.prefix(keep), as: UTF8.self) + marker
+  private func update(_ change: @escaping (inout RunNote) -> Void) {
+    queue.async {
+      change(&self.note)
+      self.write(self.note)
+    }
   }
 
-  // MetricKit stamps payloads with timeStampBegin/End; End is the closest available
-  // proxy for the event time (it is the reporting-period endpoint, not the incident
-  // instant). Observed payloads use "2021-06-07 15:59:00 +0000" rather than RFC 3339,
-  // so that format is tried alongside ISO 8601.
-  private func eventTimestamp(root: [String: Any]) -> Double? {
-    guard let s = root["timeStampEnd"] as? String else { return nil }
-    let withFraction = ISO8601DateFormatter()
-    withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    if let d = withFraction.date(from: s) { return d.timeIntervalSince1970 * 1000 }
-    if let d = ISO8601DateFormatter().date(from: s) { return d.timeIntervalSince1970 * 1000 }
-    let metricKit = DateFormatter()
-    metricKit.locale = Locale(identifier: "en_US_POSIX")
-    metricKit.dateFormat = "yyyy-MM-dd HH:mm:ss Z"
-    if let d = metricKit.date(from: s) { return d.timeIntervalSince1970 * 1000 }
-    return nil
+  private func directory() -> URL? { supportDirectory("diagnostics-runs") }
+
+  private func write(_ run: RunNote) {
+    guard let url = directory()?.appendingPathComponent(run.fileStem) else { return }
+    try? run.data?.write(to: url, options: [.atomic])
+  }
+
+  private func saved() -> [RunNote] {
+    let files = directory().flatMap {
+      try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)
+    } ?? []
+    return RunNote.kept(
+      files.compactMap { (try? Data(contentsOf: $0)).flatMap(RunNote.init(data:)) }, now: nowMs())
+  }
+
+  private func prune() {
+    guard let dir = directory() else { return }
+    let kept = Set(saved().map(\.fileStem))
+    let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
+    for name in names where !kept.contains(name) {
+      try? FileManager.default.removeItem(at: dir.appendingPathComponent(name))
+    }
+  }
+
+  // The figure iOS holds against the app's memory limit.
+  private static func footprintMB() -> Int? {
+    var info = task_vm_info_data_t()
+    var count = mach_msg_type_number_t(
+      MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+    let result = withUnsafeMutablePointer(to: &info) {
+      $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+        task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+      }
+    }
+    return result == KERN_SUCCESS ? Int(info.phys_footprint / 1_048_576) : nil
   }
 }
 
@@ -285,6 +328,8 @@ public final class ExpoDiagnosticsModule: Module {
     }
 
     OnCreate {
+      ExceptionRecorder.install(inbox: self.inbox)
+      RunJournal.shared.start()
       self.inbox.start()
     }
 
@@ -293,11 +338,21 @@ public final class ExpoDiagnosticsModule: Module {
     }
 
     AsyncFunction("drain") { () -> [[String: Any]] in
-      self.inbox.drain()
+      let runs = RunJournal.shared.earlier()
+      return self.inbox.drain(runs: runs) + runs.compactMap(\.memoryEntry)
     }
 
     AsyncFunction("ack") { (tokens: [String]) in
       self.inbox.ack(tokens)
+      RunJournal.shared.ack(tokens)
+    }
+
+    AsyncFunction("setScreen") { (screen: String) in
+      RunJournal.shared.setScreen(screen)
+    }
+
+    Function("processId") { () -> Int in
+      Int(ProcessInfo.processInfo.processIdentifier)
     }
 
     AsyncFunction("excludeFromBackup") { (path: String) throws in

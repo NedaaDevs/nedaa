@@ -5,6 +5,7 @@ const mockDrain = jest.fn();
 const mockAck = jest.fn();
 const mockError = jest.fn();
 const mockWarn = jest.fn();
+const mockInfo = jest.fn();
 const mockSentinel = jest.fn();
 const mockFlush = jest.fn();
 
@@ -19,6 +20,7 @@ jest.mock("../../../modules/expo-diagnostics/src", () => ({
     ANR: "anr",
     HANG: "hang",
     MEMORY: "memory",
+    EXIT: "exit",
     OTHER: "other",
   },
 }));
@@ -39,6 +41,7 @@ jest.mock("@/utils/appLogger", () => ({
       return {
         e: (...args: unknown[]) => mockError(...args),
         w: (...args: unknown[]) => mockWarn(...args),
+        i: (...args: unknown[]) => mockInfo(...args),
       };
     },
     flushAllSync: (...args: unknown[]) => mockFlush(...args),
@@ -63,6 +66,7 @@ describe("processNativeDiagnostics", () => {
     mockAck.mockReset();
     mockError.mockReset();
     mockWarn.mockReset();
+    mockInfo.mockReset();
     mockSentinel.mockReset();
     mockFlush.mockReset();
   });
@@ -119,6 +123,16 @@ describe("processNativeDiagnostics", () => {
     await freshProcess()();
     expect(mockSentinel).not.toHaveBeenCalled();
     expect(mockWarn).toHaveBeenCalledWith("native-killed", expect.stringContaining("sig=9"));
+  });
+
+  it("logs a routine close at info, with no sentinel", async () => {
+    mockDrain.mockResolvedValue([
+      { id: "1", kind: "exit", timestamp: 1, summary: "exit reason=10 (user-requested)" },
+    ]);
+    await freshProcess()();
+    expect(mockInfo).toHaveBeenCalledWith("native-exit", expect.stringContaining("user-requested"));
+    expect(mockWarn).not.toHaveBeenCalled();
+    expect(mockSentinel).not.toHaveBeenCalled();
   });
 
   it("does not write a sentinel for hang/memory only", async () => {

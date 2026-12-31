@@ -371,10 +371,10 @@ describe("the log writer", () => {
   describe("a named event", () => {
     test("names itself once on the dev console", async () => {
       await withLogger(({ AppLogger }) => {
-        AppLogger.event(LOG_EVENT.LAUNCH_STARTED, { kind: LAUNCH_KIND.FOREGROUND });
+        AppLogger.event(LOG_EVENT.LAUNCH_STARTED, { kind: LAUNCH_KIND.FOREGROUND, pid: 4242 });
       });
 
-      expect(console.info).toHaveBeenCalledWith("[launch.started]", "kind=foreground");
+      expect(console.info).toHaveBeenCalledWith("[launch.started]", "kind=foreground pid=4242");
     });
   });
 

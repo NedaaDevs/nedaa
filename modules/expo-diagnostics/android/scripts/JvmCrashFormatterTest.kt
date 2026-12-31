@@ -1,7 +1,7 @@
 package expo.modules.diagnostics
 
 // Standalone verification for JvmCrashFormatter (no Android unit-test target in this module).
-// Run: kotlinc ../src/main/java/expo/modules/diagnostics/JvmCrashFormatter.kt JvmCrashFormatterTest.kt -include-runtime -d /tmp/jvm-crash-test.jar && java -cp /tmp/jvm-crash-test.jar expo.modules.diagnostics.JvmCrashFormatterTestKt
+// Run: kotlinc ../src/main/java/expo/modules/diagnostics/{JvmCrashFormatter,RunStamp}.kt JvmCrashFormatterTest.kt -include-runtime -d /tmp/jvm-crash-test.jar && java -cp /tmp/jvm-crash-test.jar expo.modules.diagnostics.JvmCrashFormatterTestKt
 
 private var failures = 0
 
@@ -79,11 +79,56 @@ private fun testFileNamingIsPidExact() {
   val name = JvmCrashFormatter.fileName(123, 999)
   check("file name matches its own prefix", name.startsWith(JvmCrashFormatter.filePrefix(123)))
   check("file name carries the time", name == "jvm-123-999.txt")
+  check("file name gives its pid back", JvmCrashFormatter.pidFromName(name) == 123)
+  check("another file has no pid", JvmCrashFormatter.pidFromName("partial-123-999.txt") == null)
   // A prefix without the trailing separator would match pid 1234 as well as pid 123,
   // which would attach one process's stack to another process's exit record.
   check("prefix does not match a longer pid", !name.startsWith(JvmCrashFormatter.filePrefix(12)))
   check("longer pid does not match this prefix",
     !JvmCrashFormatter.fileName(1234, 999).startsWith(JvmCrashFormatter.filePrefix(123)))
+}
+
+// Below API 30 a record is reported from its own file, with no exit record beside it.
+private fun testSavedRecordBecomesAnEntry() {
+  val text = JvmCrashFormatter.format("main", IllegalArgumentException("Unknown color"), 77, 5000)
+  val entry = JvmCrashFormatter.savedEntry("jvm-77-5000.txt", text, installedAtMs = 4000)
+  check("saved record is a crash", entry?.get("kind") == "crash")
+  check("saved record is dated by its name", entry?.get("timestamp") == 5000L)
+  check("saved record keeps the stack", entry?.get("detail") == text)
+  check("saved record is acknowledged by file name", entry?.get("ackToken") == "jvm-77-5000.txt")
+  check("summary names the error type",
+    entry?.get("summary").toString().contains("java.lang.IllegalArgumentException"))
+  check("summary leaves the message to the stack",
+    !entry?.get("summary").toString().contains("Unknown color"))
+  check("a crash of the running build names no other build", entry != null && "appVersion" !in entry)
+}
+
+// The report prompt is only for the running build, so an older crash must not pass as its own.
+private fun testSavedRecordFromBeforeAnUpdate() {
+  val text = JvmCrashFormatter.format("main", RuntimeException("old"), 77, 3000)
+  val entry = JvmCrashFormatter.savedEntry("jvm-77-3000.txt", text, installedAtMs = 4000)
+  check("older build is named as one", entry?.get("appVersion") == JvmCrashFormatter.EARLIER_BUILD)
+  check("summary says it is an older build",
+    entry?.get("summary").toString().contains(JvmCrashFormatter.EARLIER_BUILD))
+}
+
+private fun testOnlyWholeRecordsAreReported() {
+  check("a partial file is no entry", JvmCrashFormatter.savedEntry("partial-77-3000", "x", 0) == null)
+  check("a malformed name is no entry", JvmCrashFormatter.savedEntry("jvm-77-3-4.txt", "x", 0) == null)
+  check("a record with no stack still reports",
+    JvmCrashFormatter.savedEntry("jvm-77-3000.txt", "", 0)?.get("timestamp") == 3000L)
+}
+
+private const val STAMP = "build=3.0.1 (596) store=huawei screen=quran"
+
+private fun testStampedRecord() {
+  val text = JvmCrashFormatter.format("main", IllegalStateException("boom"), 77, 3000, STAMP)
+  check("the header carries the stamp", text.lineSequence().first().endsWith(" $STAMP"))
+  val entry = JvmCrashFormatter.savedEntry("jvm-77-3000.txt", text, installedAtMs = 4000)
+  check("a stamped record names its own build", entry?.get("appVersion") == "3.0.1 (596)")
+  check("the summary carries the stamp", (entry?.get("summary") as String).endsWith(STAMP))
+  check("the error type survives the stamp",
+    (entry["summary"] as String).contains("error=java.lang.IllegalStateException"))
 }
 
 fun main() {
@@ -95,6 +140,10 @@ fun main() {
   testUntruncatedRecordHasNoMarker()
   testFileNamingIsPidExact()
   testWriteTimeGatesPidReuse()
+  testSavedRecordBecomesAnEntry()
+  testSavedRecordFromBeforeAnUpdate()
+  testOnlyWholeRecordsAreReported()
+  testStampedRecord()
   if (failures > 0) {
     println("$failures check(s) failed")
     kotlin.system.exitProcess(1)

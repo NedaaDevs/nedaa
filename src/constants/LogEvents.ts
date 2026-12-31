@@ -100,7 +100,7 @@ export const LOG_EVENT = {
     name: "launch.started",
     area: LOG_AREA.APP,
     level: LOG_LEVEL.INFO,
-    fields: { kind: LAUNCH_KIND },
+    fields: { kind: LAUNCH_KIND, pid: LOG_FIELD.NUMBER },
   },
   /** What opened the app, and how the native reads ended. */
   LAUNCH_SOURCE: {

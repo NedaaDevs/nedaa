@@ -10,27 +10,67 @@ consumes (Android: cursor advance, iOS: file delete) only when JS calls `ack(tok
 the log write is flushed to disk. A crash between drain and ack replays the records on the
 next launch instead of losing them; entry `id`s are stable across replays for dedup.
 
-- **iOS:** MetricKit `MXCrashDiagnostic` (→ `crash`) and `MXHangDiagnostic` (→ `hang`),
-  persisted atomically to `Application Support/diagnostics-inbox/` on delivery; unreadable
-  or oversized files are quarantined as `.bad`, never silently deleted. Does not fire on
-  Simulator — verify via TestFlight/release.
+- **iOS:** every MetricKit diagnostic in a payload: `MXCrashDiagnostic` (→ `crash`, or
+  `killed` for a SIGKILL with no reason), `MXHangDiagnostic` (→ `hang`), and CPU, disk-write
+  and slow-launch reports (→ `other`). From iOS 27 the reports come from `MetricManager`, which
+  adds the memory-limit report (→ `memory`); `DiagnosticReportConverter` writes them in the older
+  JSON shape, so one reader serves both. Only one of the two APIs is subscribed, so a crash is
+  not reported twice. One payload can carry several kinds, and
+  `DiagnosticPayload` reads each list. Its time is the end of the reporting period, not the
+  moment of the crash; `pid=` in the summary names the process, as `launch.started` does in
+  the app log. Payloads are persisted atomically to
+  `Application Support/diagnostics-inbox/` on delivery; unreadable or oversized files are
+  quarantined as `.bad`, never silently deleted. Does not fire on Simulator — verify via
+  TestFlight/release.
   The detail leads with `CallStackCompactor`'s attributed-thread stack (`#NN binary
 +0xOFFSET (uuid)` — symbolicate offline with the build's dSYMs) followed by the FULL
   diagnostic JSON (metadata, virtual-memory info, all threads), so the 1MB detail cap can
-  only truncate the raw tail, never the crashed thread. Both platforms cap at 1MB, sized to
+  only truncate the raw tail, never the crashed thread. Between the two, `our code by thread`
+  lists the app's own frames on every thread. Both platforms cap at 1MB, sized to
   keep every thread of a several-hundred-thread payload, because a hang is diagnosed from
   the thread holding what the blocked one waits on. Verify with
-  `ios/scripts/CallStackCompactorTest.swift` (standalone swiftc script — no XCTest target).
+  the scripts in `ios/scripts/` (standalone swiftc scripts — no XCTest target).
+
+  **Exception messages.** `ExceptionRecorder` saves an uncaught Objective-C exception's name,
+  message and stack to the same inbox (→ `other`), then calls the handler that was there before.
+  `MessageCleaner` masks addresses, paths and numbers with the rules of `cleanMessage` in
+  `src/utils/logEvent.ts`, here and in MetricKit's own copy of the message. The system's report
+  of the same crash, matched by `pid=`, is the one that raises the prompt.
+
+  **Run notes.** `RunJournal` keeps a small file per process in
+  `Application Support/diagnostics-runs/` (50 newest, 14 days): the route pattern, the app state
+  and the memory warnings. A report whose `pid` matches a note ends with it, such as
+  `screen=(tabs)/quran state=active memory-warnings=2 footprint=1024MB`. An earlier run that had
+  memory warnings gives one `memory` entry.
+
 - **Android:** `ApplicationExitInfo` (API 30+): crash/native-crash/init-failure → `crash`,
-  `REASON_ANR` → `anr`, low-memory and SIGKILL-signalled (LMK fallback) → `memory`,
-  other signals/excessive-resource → `other`. Returns `[]` below API 30. AOSP — works on
-  HMS builds.
+  `REASON_ANR` → `anr`, low-memory, Android 17's memory limiter and SIGKILL-signalled (LMK
+  fallback) → `memory`, routine closes such as a user stop or an app update → `exit`, which
+  is logged at info, and every remaining reason → `other`. No reason is skipped
+  (`ExitReason`). AOSP — works on HMS builds. Below API 30
+  there are no exit records: only uncaught JVM exceptions are reported, from the records the
+  app saves itself (`JvmCrashFormatter.savedEntry`). Native crashes, ANRs and memory kills
+  go unreported there.
+
+  **Each process carries a stamp** (`RunStamp`), such as
+  `build=3.0.1 (596) store=google screen=(tabs)/quran`. `RunState` keeps it in memory for the JVM record and hands it to
+  `setProcessStateSummary` (API 30+, 128 bytes at most), which Android returns on the exit
+  record, so a crash names the build it happened in, even after an update. JS calls
+  `setScreen` with the route PATTERN, never a concrete route. Verify the reasons and the
+  stamp with `android/scripts/ExitReportTest.kt` (standalone kotlinc script).
+
   `getTraceInputStream()` is format-polymorphic: text for ANRs, a binary tombstone protobuf
-  (AOSP `debuggerd/proto/tombstone.proto`) for native crashes. `TombstoneParser` decodes the
+  (AOSP `debuggerd/proto/tombstone.proto`) for native crashes, from API 31. `TombstoneParser` decodes the
   latter into a debuggerd-style summary (signal, abort message, causes, crashing-thread
   backtrace with `rel_pc` + BuildId); unparseable tombstones are kept as base64 for offline
   decoding. Verify the parser with `android/scripts/TombstoneParserTest.kt` (standalone
   kotlinc script — no Android test target in this module).
+
+  **The app's own system log.** A `crash` or `anr` ends with the last lines the dead process
+  wrote to logcat (`SystemLogReader`), which an app may read for its own uid without a
+  permission. `SystemLog` keeps up to 150 lines from the last ten minutes and masks addresses,
+  paths and numbers. A device that refuses the read gives a report without this part. Verify
+  with `android/scripts/SystemLogTest.kt` (standalone kotlinc script).
 
   **JVM crashes carry no platform Java stack.** `REASON_CRASH` (an unhandled Java/Kotlin
   exception) records the exit but attaches no exception stack — a `REASON_CRASH` record can
@@ -54,13 +94,13 @@ next launch instead of losing them; entry `id`s are stable across replays for de
     so a rollback would strand an entry whose stack had already been deleted.
 
   `DiagnosticsInitProvider` (a ContentProvider in this module's manifest) installs the
-  handler at process start, which covers processes launched only for a broadcast or a
+  handler and starts the stamp at process start, which covers processes launched only for a broadcast or a
   widget update, where no React context exists. A future component with an
   `android:process` override would need its own provider entry. Threads that set their own
   uncaught handler bypass this, as Java dispatches to those first.
 
   Verify the record shape with `android/scripts/JvmCrashFormatterTest.kt` (standalone
-  kotlinc script, 24 checks), and the whole path on device with the "JVM crash (Java)"
+  kotlinc script), and the whole path on device with the "JVM crash (Java)"
   trigger on the diagnostics debug screen.
 
   Entry summaries spell out the reason and the importance (`reason=4 (jvm-crash) …

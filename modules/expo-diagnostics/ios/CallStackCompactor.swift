@@ -8,6 +8,7 @@ import Foundation
 // scripts/CallStackCompactorTest.swift.
 enum CallStackCompactor {
   private static let maxFrames = 128
+  private static let maxOwnFrames = 8
   // Walk bound past maxFrames — lets the truncation marker report how many frames were
   // cut without formatting them, while still terminating on pathological trees.
   private static let walkLimit = 4096
@@ -44,10 +45,47 @@ enum CallStackCompactor {
     return (["attributed stack (\(stacks.count) threads):"] + lines).joined(separator: "\n")
   }
 
+  // The app's own frames on every thread, first caller last: in a deadlock or a hang the thread
+  // to look at is often not the attributed one.
+  static func ownFrames(tree: [String: Any], appBinary: String) -> String? {
+    guard let stacks = tree["callStacks"] as? [[String: Any]] else { return nil }
+    // A debug build keeps the app's code in a library beside the executable.
+    let own: Set = [appBinary, "\(appBinary).debug.dylib"]
+    var binaries: [String] = []
+    var lines: [String] = []
+
+    for (index, stack) in stacks.enumerated() {
+      var pending = stack["callStackRootFrames"] as? [[String: Any]] ?? []
+      var shown: [String] = []
+      var total = 0
+      var walked = 0
+      while !pending.isEmpty && walked < walkLimit {
+        let frame = pending.removeFirst()
+        walked += 1
+        pending.insert(contentsOf: frame["subFrames"] as? [[String: Any]] ?? [], at: 0)
+        guard let name = frame["binaryName"] as? String, own.contains(name) else { continue }
+        total += 1
+        if shown.count == maxOwnFrames { continue }
+        shown.append(String(format: "%@ +0x%llx", name, offset(of: frame)))
+        let binary = "\(name) (\(frame["binaryUUID"] as? String ?? "?"))"
+        if !binaries.contains(binary) { binaries.append(binary) }
+      }
+      if shown.isEmpty { continue }
+      let attributed = (stack["threadAttributed"] as? Bool) == true ? " (attributed)" : ""
+      let more = total > shown.count ? " [+\(total - shown.count) more]" : ""
+      lines.append("thread \(index)\(attributed): \(shown.joined(separator: " < "))\(more)")
+    }
+    if lines.isEmpty { return nil }
+    return (["our code by thread:", binaries.joined(separator: ", ")] + lines).joined(separator: "\n")
+  }
+
+  private static func offset(of frame: [String: Any]) -> Int64 {
+    (frame["offsetIntoBinaryTextSegment"] as? NSNumber)?.int64Value ?? 0
+  }
+
   private static func format(frame: [String: Any], index: Int) -> String {
     let name = frame["binaryName"] as? String ?? "<unknown>"
-    let offset = (frame["offsetIntoBinaryTextSegment"] as? NSNumber)?.int64Value ?? 0
     let uuid = frame["binaryUUID"] as? String ?? "?"
-    return String(format: "#%02d %@ +0x%llx (%@)", index, name, offset, uuid)
+    return String(format: "#%02d %@ +0x%llx (%@)", index, name, offset(of: frame), uuid)
   }
 }

@@ -1,7 +1,7 @@
 import Foundation
 
 // Standalone verification for CallStackCompactor (no XCTest target in this module).
-// Run: swiftc ../CallStackCompactor.swift CallStackCompactorTest.swift -o /tmp/callstack-test && /tmp/callstack-test
+// Run: swiftc -parse-as-library ../CallStackCompactor.swift CallStackCompactorTest.swift -o /tmp/callstack-test && /tmp/callstack-test
 
 var failures = 0
 
@@ -102,6 +102,31 @@ let hangTree = tree(from: """
 """)
     let hang = CallStackCompactor.attributedStack(tree: hangTree)
     check("hang: falls back to first stack", (hang ?? "").contains("#00 nedaa +0x10 (HANG-UUID)"), hang ?? "")
+
+    // Every thread's frames from the app itself, whichever thread is attributed.
+    let frame: (String, Int) -> [String: Any] = {
+      ["binaryName": $0, "binaryUUID": "UUID-\($0)", "offsetIntoBinaryTextSegment": $1]
+    }
+    let chain: ([[String: Any]]) -> [String: Any] = { frames in
+      frames.dropLast().reversed().reduce(frames.last!) { inner, outer in
+        outer.merging(["subFrames": [inner]]) { $1 }
+      }
+    }
+    let threads: [String: Any] = ["callStacks": [
+      ["callStackRootFrames": [chain([frame("libsystem", 1), frame("nedaa", 16), frame("nedaa", 32)])]],
+      ["callStackRootFrames": [frame("libsystem", 1)]],
+      ["threadAttributed": true, "callStackRootFrames": [chain([frame("nedaa.debug.dylib", 48)])]],
+      ["callStackRootFrames": [chain((0..<12).map { frame("nedaa", $0) })]],
+    ] as [Any]]
+    let own = CallStackCompactor.ownFrames(tree: threads, appBinary: "nedaa") ?? ""
+    check("own: names the binary and its UUID", own.hasPrefix("our code by thread:\nnedaa (UUID-nedaa)"), own)
+    check("own: frames in order", own.contains("thread 0: nedaa +0x10 < nedaa +0x20\n"), own)
+    check("own: thread without our code left out", !own.contains("thread 1"), own)
+    check("own: attributed thread marked, debug library counts",
+      own.contains("thread 2 (attributed): nedaa.debug.dylib +0x30"), own)
+    check("own: long thread capped", own.contains("nedaa +0x7 [+4 more]"), own)
+    check("own: nothing of ours, nothing written",
+      CallStackCompactor.ownFrames(tree: threads, appBinary: "other") == nil)
 
     // Degenerate inputs return nil, never crash.
     check("empty tree: nil", CallStackCompactor.attributedStack(tree: [:]) == nil)
