@@ -26,6 +26,7 @@ expo-env.d.ts
 .metro-health-check*
 .tamagui/
 *.jsbundle
+*.jsbundle.map
 .yarn/
 
 # --- Native build artifacts (unanchored so they match at any depth, exactly

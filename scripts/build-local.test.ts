@@ -49,6 +49,21 @@ if (args[0] === "build") {
   if (process.env.FAKE_BUILD_FAILS === flag("--profile")) process.exit(1);
   const apk = flag("--profile").endsWith("apk");
   if (flag("--profile") === "production") writeFileSync(counter, String(Number(readFileSync(counter, "utf8")) + 1));
+  if (flag("-p") === "ios") {
+    const archive = (day, name, number) => {
+      const dir = process.env.HOME + "/Library/Developer/Xcode/Archives/" + day + "/" + name + ".xcarchive";
+      mkdirSync(dir + "/dSYMs/nedaa.app.dSYM", { recursive: true });
+      writeFileSync(dir + "/dSYMs/nedaa.app.dSYM/symbols", name);
+      const plist = '<plist version="1.0"><dict><key>ApplicationProperties</key><dict><key>CFBundleVersion</key><string>' + number + "</string></dict></dict></plist>";
+      writeFileSync(dir + "/Info.plist", plist);
+    };
+    if (!process.env.FAKE_NO_SYMBOLS) archive("2026-12-31", "this-build", readFileSync(counter, "utf8"));
+    archive("2027-01-01", "other-build", "7");
+  }
+  const jsMap = work + (flag("-p") === "ios" ? "/build/ios" : "/build/android/app/build/generated/sourcemaps/react/release");
+  const jsMapName = flag("-p") === "ios" ? "/main.jsbundle.map" : "/index.android.bundle.map";
+  mkdirSync(jsMap, { recursive: true });
+  if (!process.env.FAKE_NO_SYMBOLS) writeFileSync(jsMap + jsMapName, "js " + flag("--profile"));
   writeFileSync(mapping + "/mapping.txt", flag("--profile"));
   const manifest = apk ? "AndroidManifest.xml" : "base/manifest/AndroidManifest.xml";
   const zip = root + "/zip-" + flag("--profile");
@@ -68,6 +83,7 @@ const start = (args: string[], env: Record<string, string> = {}) =>
       ...process.env,
       PATH: `${root}/bin:${process.env.PATH}`,
       TMPDIR: `${root}/tmp`,
+      HOME: root,
       FAKE_ROOT: root,
       ...env,
     },
@@ -82,6 +98,8 @@ const run = async (args: string[], env: Record<string, string> = {}) => {
 };
 
 const builds = async () => (await readdir(path.join(root, "builds"))).sort();
+const iosFiles = (number: number) =>
+  ["ipa", "ipa.dSYMs.zip", "ipa.js.map"].map((ext) => `nedaa-${VERSION}-${number}.${ext}`);
 const workFolders = async () =>
   (await readdir(path.join(root, "tmp"))).filter((name) => name.startsWith("nedaa-"));
 const calls = async () => (await Bun.file(path.join(root, "calls")).text()).trim().split("\n");
@@ -111,7 +129,7 @@ afterEach(async () => {
 describe("file names", () => {
   test("carry the number the build was given", async () => {
     expect((await run([IOS, "production"])).exitCode).toBe(0);
-    expect(await builds()).toEqual([`nedaa-${VERSION}-101.ipa`]);
+    expect(await builds()).toEqual(iosFiles(101));
   });
 
   test("an AAB and an APK with one number keep their own mappings", async () => {
@@ -120,14 +138,53 @@ describe("file names", () => {
     const base = `nedaa-${VERSION}-101`;
     expect(await builds()).toEqual([
       `${base}.aab`,
+      `${base}.aab.js.map`,
       `${base}.aab.mapping.txt`,
       `${base}.apk`,
+      `${base}.apk.js.map`,
       `${base}.apk.mapping.txt`,
     ]);
     const mapping = (ext: string) =>
       Bun.file(path.join(root, "builds", `${base}.${ext}.mapping.txt`)).text();
     expect(await mapping("aab")).toBe("production");
     expect(await mapping("apk")).toBe("production-apk");
+  });
+});
+
+describe("files that decode a crash", () => {
+  test("an iOS build keeps its own symbols and source map", async () => {
+    expect((await run([IOS, "production"])).exitCode).toBe(0);
+    const file = path.join(root, "builds", `nedaa-${VERSION}-101.ipa`);
+    const symbols = Bun.spawnSync(["unzip", "-p", `${file}.dSYMs.zip`, "*/symbols"]);
+    expect(symbols.stdout.toString()).toBe("this-build");
+    expect(await Bun.file(`${file}.js.map`).text()).toBe("js production");
+  });
+
+  test("an Android build keeps its source map", async () => {
+    await run([ANDROID, "production"]);
+    const map = path.join(root, "builds", `nedaa-${VERSION}-101.aab.js.map`);
+    expect(await Bun.file(map).text()).toBe("js production");
+  });
+
+  test.each([
+    [IOS, ["debug symbols", "source map"]],
+    [ANDROID, ["source map"]],
+  ] as const)(
+    "a finished %s build without them is kept, with a warning",
+    async (platform, names) => {
+      const { exitCode, stderr } = await run([platform, "production"], { FAKE_NO_SYMBOLS: "1" });
+      expect(exitCode).toBe(0);
+      names.forEach((name) => expect(stderr).toContain(`No ${name} for`));
+    }
+  );
+
+  test("a finished build is kept when its symbols cannot be copied", async () => {
+    const ditto = path.join(root, "bin/ditto");
+    await writeFile(ditto, "#!/bin/sh\nexit 1\n");
+    await chmod(ditto, 0o755);
+    const { exitCode, stderr } = await run([IOS, "production"]);
+    expect(exitCode).toBe(0);
+    expect(stderr).toContain("No debug symbols for");
   });
 });
 
@@ -138,10 +195,12 @@ describe("shared build number", () => {
     const base = `nedaa-${VERSION}-593`;
     expect(await builds()).toEqual([
       `${base}-hms.aab`,
+      `${base}-hms.aab.js.map`,
       `${base}-hms.aab.mapping.txt`,
       `${base}.aab`,
+      `${base}.aab.js.map`,
       `${base}.aab.mapping.txt`,
-      `${base}.ipa`,
+      ...iosFiles(593),
     ]);
     expect(await counters()).toEqual({ ios: "593", android: "593" });
   });
@@ -165,7 +224,7 @@ describe("shared build number", () => {
   testWithPrompt("a number EAS did not store stops before the build", async () => {
     await setCounters(592, 582);
     expect((await run(["all"], { FAKE_SET_IGNORED: "1" })).exitCode).not.toBe(0);
-    expect(await builds()).toEqual([`nedaa-${VERSION}-593.ipa`]);
+    expect(await builds()).toEqual(iosFiles(593));
   });
 
   test("a failed number lookup stops before the build", async () => {

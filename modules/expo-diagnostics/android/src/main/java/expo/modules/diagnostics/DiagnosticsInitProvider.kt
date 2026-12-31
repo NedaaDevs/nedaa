@@ -12,7 +12,11 @@ import android.net.Uri
 // the CRUD methods exist because the base class requires them.
 class DiagnosticsInitProvider : ContentProvider() {
   override fun onCreate(): Boolean {
-    context?.let { JvmCrashRecorder.install(it) }
+    context?.let {
+      JvmCrashRecorder.install(it)
+      // A throw here would stop every launch; a missing stamp costs one line of a report.
+      runCatching { RunState.start(it) }
+    }
     return true
   }
 

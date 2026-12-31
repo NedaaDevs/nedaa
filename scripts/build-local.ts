@@ -1,7 +1,8 @@
 import { $ } from "bun";
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import appJson from "../app.json";
@@ -96,11 +97,57 @@ const runBuild = async (
   if (exitCode !== 0) throw new Error(`eas build stopped with code ${exitCode}`);
 };
 
+const JS_SOURCE_MAP = {
+  [PlatformType.IOS]: "build/ios/main.jsbundle.map",
+  [PlatformType.ANDROID]:
+    "build/android/app/build/generated/sourcemaps/react/release/index.android.bundle.map",
+} as const;
+
+/** The Xcode archive this build wrote: made since it started, with its number. */
+const archiveOf = async (number: number, startedAt: number): Promise<string | undefined> => {
+  const root = path.join(homedir(), "Library/Developer/Xcode/Archives");
+  if (!existsSync(root)) return undefined;
+  const lists = new Bun.Glob("*/*.xcarchive/Info.plist").scan({ cwd: root, absolute: true });
+  for await (const list of lists) {
+    if (Bun.file(list).lastModified < startedAt) continue;
+    const version = await $`plutil -extract ApplicationProperties.CFBundleVersion raw ${list}`
+      .nothrow()
+      .quiet()
+      .text();
+    if (version.trim() === String(number)) return path.dirname(list);
+  }
+  return undefined;
+};
+
+/** The build is good without these files, so one it cannot save only warns. */
+const saveDecodingFiles = async (
+  platform: PlatformTypeValue,
+  number: number,
+  workingDir: string,
+  output: string,
+  startedAt: number
+): Promise<void> => {
+  const sourceMap = path.join(workingDir, JS_SOURCE_MAP[platform]);
+  const mapSaved = (await $`cp ${sourceMap} ${output}.js.map`.nothrow()).exitCode === 0;
+  if (!mapSaved)
+    console.warn(`WARNING: No source map for ${output}; its JavaScript crashes stay encoded`);
+
+  if (platform !== PlatformType.IOS) return;
+  const archive = await archiveOf(number, startedAt);
+  const symbolsSaved =
+    archive !== undefined &&
+    (await $`ditto -c -k --keepParent ${archive}/dSYMs ${output}.dSYMs.zip`.nothrow()).exitCode ===
+      0;
+  if (!symbolsSaved)
+    console.warn(`WARNING: No debug symbols for ${output}; its native crashes stay encoded`);
+};
+
 const saveBuild = async (
   { platform, profile }: Target,
   number: number,
   workingDir: string,
-  rawOutput: string
+  rawOutput: string,
+  startedAt: number
 ): Promise<string> => {
   const ext = platform === PlatformType.IOS ? "ipa" : await androidArtifactOf(rawOutput);
   const suffix = profile.includes("hms") ? "-hms" : "";
@@ -119,6 +166,7 @@ const saveBuild = async (
     await $`cp ${mapping} ${output}.mapping.txt`;
     console.log(`Mapping: ${output}.mapping.txt`);
   }
+  await saveDecodingFiles(platform, number, workingDir, output, startedAt);
   return output;
 };
 
@@ -132,9 +180,10 @@ const buildTarget = async (target: Target, number: number): Promise<string> => {
     stopped = true;
   };
   STOP_SIGNALS.forEach((signal) => process.on(signal, onStopSignal));
+  const startedAt = Date.now();
   try {
     await runBuild(target, workingDir, rawOutput);
-    return await saveBuild(target, number, workingDir, rawOutput);
+    return await saveBuild(target, number, workingDir, rawOutput, startedAt);
   } finally {
     // A stopped build can still be writing here for a moment.
     const removal = { recursive: true, force: true, maxRetries: 5, retryDelay: 500 };

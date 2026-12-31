@@ -1,6 +1,8 @@
 import { AppState, AppStateStatus, Platform } from "react-native";
 import { File, Directory, Paths } from "expo-file-system";
 
+import { ExpoDiagnosticsModule } from "../../modules/expo-diagnostics/src";
+
 import { APP_STATE } from "@/constants/AppState";
 import { LAUNCH_KIND, LOG_AREA, LOG_EVENT } from "@/constants/LogEvents";
 import { AppLogger } from "@/utils/appLogger";
@@ -82,6 +84,7 @@ export const installLifecycleLogging = (): void => {
     Platform.OS === "ios" && AppState.currentState === APP_STATE.BACKGROUND;
   AppLogger.event(LOG_EVENT.LAUNCH_STARTED, {
     kind: launchedInBackground ? LAUNCH_KIND.BACKGROUND : LAUNCH_KIND.FOREGROUND,
+    pid: ExpoDiagnosticsModule.processId(),
   });
   writeSessionState(launchedInBackground ? APP_STATE.BACKGROUND : APP_STATE.ACTIVE, version);
 

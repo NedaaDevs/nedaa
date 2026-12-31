@@ -19,9 +19,11 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.concurrent.thread
 
 // Reads OS-recorded process-exit records and maps them to the shared NativeDiagnostic
-// shape. API 30+ only. Peek/ack protocol: drain() returns records without consuming
+// shape. Below API 30 there are no such records, so only the JVM crashes the app saved
+// itself are reported. Peek/ack protocol: drain() returns records without consuming
 // them; the cursor advances only when JS calls ack() after durably persisting the
 // entries, so a crash in between replays the records instead of losing them.
 class ExpoDiagnosticsModule : Module() {
@@ -33,17 +35,27 @@ class ExpoDiagnosticsModule : Module() {
   // this, because base64 inflates by a third.
   private val detailCap = 1024 * 1024
   // Stack files attached to drained entries, held until ack confirms the entry is
-  // persisted. Keyed by ack token so an un-acked drain replays with its stack intact; the
-  // token is an exit timestamp, which two exits can share, so each key holds a list.
+  // persisted. Keyed by ack token so an un-acked drain replays with its stack intact; an
+  // exit timestamp can be shared by two exits, so each key holds a list.
   private val pendingRecords = ConcurrentHashMap<String, MutableList<File>>()
   // Upper bound on a single trace read; tombstones with memory dumps run to ~1MB.
   private val maxTraceBytes = 2 * 1024 * 1024
+  // Kinds that carry the system log. Memory kills are routine, and their log explains nothing.
+  private val faultKinds = setOf("crash", "anr")
 
   override fun definition() = ModuleDefinition {
     Name("ExpoDiagnostics")
 
-    AsyncFunction("drain") {
-      drain()
+    // On a thread of its own: reading the system log can take seconds, and every async
+    // function in the app shares one handler thread.
+    AsyncFunction("drain") { promise: Promise ->
+      thread(name = "diagnostics-drain") {
+        try {
+          promise.resolve(drain())
+        } catch (e: Exception) {
+          promise.reject(CodedException("ERR_DRAIN", e.message ?: "drain failed", e))
+        }
+      }
     }
 
     AsyncFunction("ack") { tokens: List<String> ->
@@ -80,6 +92,12 @@ class ExpoDiagnosticsModule : Module() {
       readSoundState(context)
     }
 
+    Function("processId") { Process.myPid() }
+
+    AsyncFunction("setScreen") { screen: String ->
+      appContext.reactContext?.let { RunState.showScreen(it, screen) }
+    }
+
     // Raise a real SIGSEGV so debuggerd writes a tombstone and the next launch sees
     // REASON_CRASH_NATIVE — exercises the TombstoneParser path end-to-end. (A JVM
     // throw would record plain REASON_CRASH, which has no tombstone.)
@@ -107,9 +125,9 @@ class ExpoDiagnosticsModule : Module() {
     appContext.reactContext?.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
 
   private fun drain(): List<Map<String, Any?>> {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return emptyList()
-
     val context = appContext.reactContext ?: return emptyList()
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return drainSavedRecords(context)
+
     val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
       ?: return emptyList()
     val prefs = prefs() ?: return emptyList()
@@ -129,53 +147,70 @@ class ExpoDiagnosticsModule : Module() {
     }
 
     val cursor = prefs.getLong(cursorKey, 0L)
+    val installedAt = installedAt(context)
+    val systemLog = lazy { SystemLogReader.read() }
     val out = ArrayList<Map<String, Any?>>()
     for (info in records) {
       if (info.timestamp <= cursor) continue
-      val kind = mapReason(info) ?: continue
-      out.add(toEntry(info, kind))
+      out.add(toEntry(info, installedAt, systemLog))
     }
     return out
   }
 
-  // Advance the cursor past every acknowledged record. Tokens are the entries'
-  // exit timestamps as strings.
+  private fun installedAt(context: Context): Long =
+    context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+
+  // Newest first, the order the platform returns exit records in.
+  private fun drainSavedRecords(context: Context): List<Map<String, Any?>> {
+    JvmCrashRecorder.prune(context)
+    val installedAt = installedAt(context)
+    val systemLog = lazy { SystemLogReader.read() }
+    return JvmCrashRecorder.records(context)
+      .mapNotNull { file ->
+        val text = JvmCrashRecorder.read(file) ?: return@mapNotNull null
+        val entry = JvmCrashFormatter.savedEntry(file.name, text, installedAt)
+          ?: return@mapNotNull null
+        pendingRecords[file.name] = mutableListOf(file)
+        val pid = JvmCrashFormatter.pidFromName(file.name) ?: return@mapNotNull entry
+        entry + ("detail" to withSystemLog(text, systemLog, pid, entry["timestamp"] as Long))
+      }
+      .sortedByDescending { it["timestamp"] as Long }
+  }
+
+  // Tokens are exit timestamps, or file names for records reported on their own.
   private fun ack(tokens: List<String>) {
-    val prefs = prefs() ?: return
-    val maxTs = tokens.mapNotNull { it.toLongOrNull() }.maxOrNull() ?: return
-    // commit(), not apply(): apply() reports no failure and writes the cursor to disk in
-    // the background. If the process died before that landed, the cursor would roll back
-    // to a record whose stack file this method had already deleted.
-    val advanced =
-      maxTs <= prefs.getLong(cursorKey, 0L) || prefs.edit().putLong(cursorKey, maxTs).commit()
-    if (!advanced) return
-    // A stack file is dead weight once its entry is persisted and the cursor stops that
-    // entry from being drained again.
+    if (!advanceCursor(tokens)) return
+    // A stack file is dead weight once its entry is persisted and will not be drained again.
     for (token in tokens) {
       pendingRecords.remove(token)?.forEach { it.delete() }
     }
   }
 
-  private fun mapReason(info: ApplicationExitInfo): String? = when (info.reason) {
-    ApplicationExitInfo.REASON_CRASH -> "crash"
-    ApplicationExitInfo.REASON_CRASH_NATIVE -> "crash"
-    // The process died before it could run — user-visible failure, not benign.
-    ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "crash"
-    ApplicationExitInfo.REASON_ANR -> "anr"
-    ApplicationExitInfo.REASON_LOW_MEMORY -> "memory"
-    // Devices without LMK-death reporting surface low-memory kills as SIGKILL.
-    ApplicationExitInfo.REASON_SIGNALED ->
-      if (info.status == OsConstants.SIGKILL) "memory" else "other"
-    ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "other"
-    else -> null // ignore benign exits (user requested, exit self, dependency died, etc.)
+  // Moves the cursor past every acknowledged exit. True when there is none to move past.
+  private fun advanceCursor(tokens: List<String>): Boolean {
+    val maxTs = tokens.mapNotNull { it.toLongOrNull() }.maxOrNull() ?: return true
+    val prefs = prefs() ?: return false
+    // commit(), not apply(): apply() reports no failure and writes the cursor to disk in
+    // the background. If the process died before that landed, the cursor would roll back
+    // to a record whose stack file this method had already deleted.
+    return maxTs <= prefs.getLong(cursorKey, 0L) || prefs.edit().putLong(cursorKey, maxTs).commit()
   }
 
-  private fun toEntry(info: ApplicationExitInfo, kind: String): Map<String, Any?> {
+  private fun toEntry(
+    info: ApplicationExitInfo,
+    installedAt: Long,
+    systemLog: Lazy<SystemLog>
+  ): Map<String, Any?> {
+    val stamp = RunStamp.read(info.processStateSummary)
+    val version = stamp?.let { RunStamp.versionIn(it) }
+      ?: JvmCrashFormatter.EARLIER_BUILD.takeIf { info.timestamp < installedAt }
     // Reason and importance are spelled out: the bare integers say nothing to whoever
     // reads a shared report, and they decide what the crash even was.
-    val summary = "exit reason=${info.reason} (${reasonName(info.reason)}) " +
+    val summary = "exit reason=${info.reason} (${ExitReason.name(info.reason)}) " +
       "status=${info.status} importance=${info.importance} " +
-      "(${importanceName(info.importance)}) desc=${info.description ?: ""}"
+      "(${importanceName(info.importance)}) pid=${info.pid} " +
+      "${stamp ?: version?.let { "($it)" }.orEmpty()} desc=${info.description ?: ""}"
+    val sigkill = info.status == OsConstants.SIGKILL
     // Any exit may carry an attached trace (e.g. a recovered-ANR dump left on a later
     // exit), so reading is attempted for every kind. ANR and recovered traces are plain
     // text; native-crash traces are a binary tombstone protobuf that must be decoded,
@@ -194,14 +229,33 @@ class ExpoDiagnosticsModule : Module() {
     } catch (e: Exception) {
       null
     }
+    val kind = ExitReason.kind(info.reason, sigkill, info.description)
     return mapOf(
       "id" to "${info.timestamp}:${info.pid}",
       "kind" to kind,
       "timestamp" to info.timestamp,
       "summary" to summary,
-      "detail" to detail,
-      "ackToken" to info.timestamp.toString()
+      "detail" to if (kind in faultKinds) {
+        withSystemLog(detail, systemLog, info.pid, info.timestamp)
+      } else {
+        detail
+      },
+      "ackToken" to info.timestamp.toString(),
+      "appVersion" to version
     )
+  }
+
+  // After the stack, which names the fault: the log only shows what led to it. A long
+  // stack gives up its end, so the log still fits.
+  private fun withSystemLog(
+    detail: String?,
+    systemLog: Lazy<SystemLog>,
+    pid: Int,
+    diedAt: Long
+  ): String? {
+    val log = systemLog.value.tail(pid, diedAt) ?: return detail
+    val room = detailCap - log.toByteArray().size - 1
+    return listOfNotNull(detail?.let { truncate(it, room) }, log).joinToString("\n")
   }
 
   private fun readTrace(info: ApplicationExitInfo): String? =
@@ -216,17 +270,6 @@ class ExpoDiagnosticsModule : Module() {
     val text = JvmCrashRecorder.read(file) ?: return null
     pendingRecords.getOrPut(info.timestamp.toString()) { mutableListOf() }.add(file)
     return truncate(text)
-  }
-
-  private fun reasonName(reason: Int): String = when (reason) {
-    ApplicationExitInfo.REASON_CRASH -> "jvm-crash"
-    ApplicationExitInfo.REASON_CRASH_NATIVE -> "native-crash"
-    ApplicationExitInfo.REASON_ANR -> "anr"
-    ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "init-failure"
-    ApplicationExitInfo.REASON_LOW_MEMORY -> "low-memory"
-    ApplicationExitInfo.REASON_SIGNALED -> "signalled"
-    ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "excessive-resource"
-    else -> "reason-$reason"
   }
 
   // Importance separates a crash the user watched from one in a process the system had
@@ -263,10 +306,10 @@ class ExpoDiagnosticsModule : Module() {
     return out.toByteArray()
   }
 
-  private fun truncate(s: String): String {
+  private fun truncate(s: String, cap: Int = detailCap): String {
     val bytes = s.toByteArray()
-    if (bytes.size <= detailCap) return s
+    if (bytes.size <= cap) return s
     val marker = "\n…[truncated]"
-    return String(bytes, 0, detailCap - marker.toByteArray().size, Charsets.UTF_8) + marker
+    return String(bytes, 0, cap - marker.toByteArray().size, Charsets.UTF_8) + marker
   }
 }

@@ -18,18 +18,18 @@ declare const event: typeof AppLogger.event;
 type Counted = Omit<LogEventSpec, "fields"> & { fields: { count: typeof LOG_FIELD.NUMBER } };
 
 export const typeChecks = () => {
-  event(LOG_EVENT.LAUNCH_STARTED, { kind: LAUNCH_KIND.FOREGROUND });
+  event(LOG_EVENT.LAUNCH_STARTED, { kind: LAUNCH_KIND.FOREGROUND, pid: 1 });
   event(LOG_EVENT.CRASH_UNHANDLED_REJECTION, {}, new Error("x"));
 
   // @ts-expect-error a field the event does not declare
-  event(LOG_EVENT.LAUNCH_STARTED, { kind: LAUNCH_KIND.FOREGROUND, city: "x" });
+  event(LOG_EVENT.LAUNCH_STARTED, { kind: LAUNCH_KIND.FOREGROUND, pid: 1, city: "x" });
 
-  const withPlace = { kind: LAUNCH_KIND.FOREGROUND, place: "x" };
+  const withPlace = { kind: LAUNCH_KIND.FOREGROUND, pid: 1, place: "x" };
   // @ts-expect-error the same, passed through a variable
   event(LOG_EVENT.LAUNCH_STARTED, withPlace);
 
   // @ts-expect-error a word outside the field's set
-  event(LOG_EVENT.LAUNCH_STARTED, { kind: "sideways" });
+  event(LOG_EVENT.LAUNCH_STARTED, { kind: "sideways", pid: 1 });
 
   // @ts-expect-error a declared field left out
   event(LOG_EVENT.LAUNCH_SOURCE, { tap: true, alarm: false });

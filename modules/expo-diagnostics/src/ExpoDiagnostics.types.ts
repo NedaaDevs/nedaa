@@ -6,6 +6,8 @@ export const NativeDiagnosticKind = {
   HANG: "hang",
   MEMORY: "memory",
   OTHER: "other",
+  /** a routine close: the user, an update or system housekeeping ended the process */
+  EXIT: "exit",
 } as const;
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
@@ -22,7 +24,10 @@ export interface NativeDiagnostic {
   detail?: string;
   /** opaque token to pass to ack() once the entry has been durably persisted */
   ackToken?: string;
-  /** build that was running when the event happened, which may predate the build that drains it */
+  /**
+   * build that was running when the event happened, which may predate the build that drains
+   * it; "earlier build" where only that much is known, absent where nothing is
+   */
   appVersion?: string;
 }
 

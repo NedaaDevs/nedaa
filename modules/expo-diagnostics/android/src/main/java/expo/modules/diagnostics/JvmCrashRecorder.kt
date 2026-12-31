@@ -10,7 +10,7 @@ import kotlin.system.exitProcess
 // exception stack — only ANRs and native tombstones carry a trace — so without this a JVM
 // crash reduces to a reason code with no location. Records are written to filesDir keyed
 // by pid, and ExpoDiagnosticsModule matches them back to the exit record on the next
-// launch.
+// launch, or reports them on their own below API 30, where there is no exit record.
 object JvmCrashRecorder {
   private const val DIR_NAME = "diagnostics-jvm"
   // Named apart from the record prefix so a half-written file can never be matched to an
@@ -70,6 +70,8 @@ object JvmCrashRecorder {
       ?.maxByOrNull { it.second }
       ?.first
 
+  fun records(context: Context): List<File> = directory(context).listFiles()?.toList().orEmpty()
+
   fun read(file: File): String? = try {
     file.readText()
   } catch (_: Exception) {
@@ -99,7 +101,7 @@ object JvmCrashRecorder {
     val pid = Process.myPid()
     val now = System.currentTimeMillis()
     val temp = File(dir, "$TEMP_PREFIX$pid-$now")
-    temp.writeText(JvmCrashFormatter.format(thread.name, error, pid, now))
+    temp.writeText(JvmCrashFormatter.format(thread.name, error, pid, now, RunState.stamp))
     if (!temp.renameTo(File(dir, JvmCrashFormatter.fileName(pid, now)))) {
       temp.delete()
     }

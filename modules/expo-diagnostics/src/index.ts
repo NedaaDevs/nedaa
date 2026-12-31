@@ -18,6 +18,8 @@ export type {
 const NativeModule = requireOptionalNativeModule<{
   drain(): Promise<NativeDiagnostic[]>;
   ack?(tokens: string[]): Promise<void>;
+  setScreen?(screen: string): Promise<void>;
+  processId?(): number;
   excludeFromBackup?(path: string): Promise<void>;
   testNativeCrash?(): void;
   testHang?(): void;
@@ -38,6 +40,14 @@ export const ExpoDiagnosticsModule = {
   // that predate the ack API.
   async ack(tokens: string[]): Promise<void> {
     await NativeModule?.ack?.(tokens);
+  },
+  // The route pattern a later crash record names.
+  async setScreen(screen: string): Promise<void> {
+    await NativeModule?.setScreen?.(screen);
+  },
+  // Matches a crash's pid to the session that died. 0 where the build has no reader.
+  processId(): number {
+    return NativeModule?.processId?.() ?? 0;
   },
   // iOS only: Android leaves files out of backup through its manifest rules.
   async excludeFromBackup(path: string): Promise<void> {
