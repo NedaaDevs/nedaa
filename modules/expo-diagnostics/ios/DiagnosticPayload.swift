@@ -23,7 +23,7 @@ enum DiagnosticPayload {
     ("memoryExceptionDiagnostics", "memory", "memory-limit", []),
   ]
 
-  // `receivedAt` stands in for a payload with no readable time of its own. `appBinary` names
+  // `receivedAt` stamps an entry whose payload has no readable time. `appBinary` names
   // the app's executable; `runs` say what the reported process was doing, `current` being
   // the run that reads the payload.
   static func entries(
@@ -39,8 +39,10 @@ enum DiagnosticPayload {
     let root = parsed.mapValues { value in
       (value as? [[String: Any]])?.map(withCleanMessage) ?? value
     }
-    let context = Context(token: token, appBinary: appBinary, runs: runs, current: current)
-    let time = eventTimestamp(root: root) ?? receivedAt
+    let reportEnd = eventTimestamp(root: root)
+    let time = reportEnd ?? receivedAt
+    let context = Context(
+      token: token, appBinary: appBinary, reportEnd: reportEnd, runs: runs, current: current)
     var entries: [[String: Any]] = []
 
     for (i, diag) in list(root, "crashDiagnostics").enumerated() {
@@ -77,6 +79,8 @@ enum DiagnosticPayload {
   private struct Context {
     let token: String
     let appBinary: String
+    // Nil where the payload has no readable end: its receipt time cannot pick a run.
+    let reportEnd: Double?
     let runs: [RunNote]
     let current: RunNote?
   }
@@ -187,7 +191,8 @@ enum DiagnosticPayload {
     // The process that crashed cannot be the one reading its report.
     let ended = kind == "crash" || kind == "killed"
     let runs = context.runs + (ended ? [] : [context.current].compactMap { $0 })
-    if let run = pid.flatMap({ RunNote.matching(pid: $0, at: time, in: runs) }) {
+    if let pid, let reportEnd = context.reportEnd,
+       let run = RunNote.matching(pid: pid, at: reportEnd, in: runs) {
       summary += " \(run.context)"
     }
 

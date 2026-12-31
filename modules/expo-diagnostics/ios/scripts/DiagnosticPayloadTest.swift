@@ -109,14 +109,14 @@ struct DiagnosticPayloadTest {
 
     var run = RunNote(pid: 6968, startedAt: 1, appVersion: "3.0.1 (596)")
     run.screen = "(tabs)/quran"
-    let placed = entries("{\"hangDiagnostics\":[{\"diagnosticMetaData\":{\(meta)}}]}", runs: [run])
+    let placed = entries("{\"timeStampEnd\":\"1970-01-01T00:00:10Z\",\"hangDiagnostics\":[{\"diagnosticMetaData\":{\(meta)}}]}", runs: [run])
     check("says where the app was", placed.first.map { text($0, "summary") }?
       .hasSuffix("screen=(tabs)/quran state=launching") == true, "\(placed)")
 
-    let live = entries("{\"hangDiagnostics\":[{\"diagnosticMetaData\":{\(meta)}}]}", current: run)
+    let live = entries("{\"timeStampEnd\":\"1970-01-01T00:00:10Z\",\"hangDiagnostics\":[{\"diagnosticMetaData\":{\(meta)}}]}", current: run)
     check("a hang in this process says where the app is",
       live.first.map { text($0, "summary").contains("screen=(tabs)/quran") } == true, "\(live)")
-    let died = entries("{\"crashDiagnostics\":[{\"diagnosticMetaData\":{\(meta)}}]}", current: run)
+    let died = entries("{\"timeStampEnd\":\"1970-01-01T00:00:10Z\",\"crashDiagnostics\":[{\"diagnosticMetaData\":{\(meta)}}]}", current: run)
     check("a crash is never this process",
       died.first.map { !text($0, "summary").contains("screen=") } == true, "\(died)")
     let late = entries(
@@ -124,6 +124,14 @@ struct DiagnosticPayloadTest {
       runs: [run, RunNote(pid: 6968, startedAt: 60_000, appVersion: "")])
     check("a late report is matched by its own time",
       late.first.map { text($0, "summary").contains("screen=(tabs)/quran") } == true, "\(late)")
+
+    for end in ["", "\"timeStampEnd\":\"soon\","] {
+      let undated = entries(
+        "{\(end)\"crashDiagnostics\":[{\"diagnosticMetaData\":{\(meta)}}]}", runs: [run])
+      check("a report with no readable end names no run", undated.first.map {
+        !text($0, "summary").contains("screen=") && $0["timestamp"] as? Double == 5
+      } == true, "\(undated)")
+    }
 
     let limit = entries(#"{"memoryExceptionDiagnostics":[{"diagnosticMetaData":{}}]}"#)
     check("a memory limit report is a memory entry", limit.first.map {
