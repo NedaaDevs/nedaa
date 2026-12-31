@@ -58,6 +58,7 @@ export const processNativeDiagnostics = async (): Promise<void> => {
     }
 
     AppLogger.flushAllSync();
+    if (log.hasPending()) return;
     const tokens = entries.map((e) => e.ackToken).filter((t): t is string => Boolean(t));
     if (tokens.length > 0) await ExpoDiagnosticsModule.ack(tokens);
   } catch (error) {

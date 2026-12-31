@@ -3,17 +3,20 @@ package expo.modules.diagnostics
 // The app's own lines from Android's log, kept per process so a crash can show what its
 // process wrote last. Free of Android imports so scripts/SystemLogTest.kt can verify it.
 class SystemLog private constructor(private val byPid: Map<Int, ArrayDeque<Line>>) {
-  private class Line(val timeMs: Long, val text: String, var count: Int = 1)
+  // A repeated line keeps the time of each repeat.
+  private class Line(val times: MutableList<Long>, val text: String)
 
   // Null when the log holds nothing for that process: Android overwrites old lines.
   fun tail(pid: Int, diedAtMs: Long): String? {
     // Android reuses process ids, so a line far from the death belongs to another process.
+    val window = (diedAtMs - WINDOW_BEFORE_MS)..(diedAtMs + WINDOW_AFTER_MS)
     val lines = byPid[pid].orEmpty()
-      .filter { it.timeMs in (diedAtMs - WINDOW_BEFORE_MS)..(diedAtMs + WINDOW_AFTER_MS) }
+      .map { line -> Line(line.times.filterTo(mutableListOf()) { it in window }, line.text) }
+      .filter { it.times.isNotEmpty() }
       .takeLast(MAX_LINES)
     if (lines.isEmpty()) return null
     return lines.joinToString("\n", "system log (last ${lines.size} lines):\n") {
-      offset(it.timeMs - diedAtMs) + " " + it.text + if (it.count > 1) " (×${it.count})" else ""
+      offset(it.times.first() - diedAtMs) + " " + it.text + if (it.times.size > 1) " (×${it.times.size})" else ""
     }
   }
 
@@ -54,11 +57,11 @@ class SystemLog private constructor(private val byPid: Map<Int, ArrayDeque<Line>
         val timeMs = (seconds.toLongOrNull() ?: continue) * 1000 + millis.toLong()
         val text = "$level ${clean(tag)}: ${clean(message)}"
         val last = kept.lastOrNull()
-        if (last?.text == text && timeMs - last.timeMs <= WINDOW_AFTER_MS) {
-          last.count++
+        if (last?.text == text && timeMs - last.times.first() <= WINDOW_AFTER_MS) {
+          last.times.add(timeMs)
           continue
         }
-        kept.addLast(Line(timeMs, text))
+        kept.addLast(Line(mutableListOf(timeMs), text))
         if (kept.size > MAX_KEPT) kept.removeFirst()
       }
       return SystemLog(byPid)

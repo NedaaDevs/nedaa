@@ -24,9 +24,11 @@ enum DiagnosticPayload {
   ]
 
   // `receivedAt` stands in for a payload with no readable time of its own. `appBinary` names
-  // the app's executable; `runs` say what the reported process was doing.
+  // the app's executable; `runs` say what the reported process was doing, `current` being
+  // the run that reads the payload.
   static func entries(
-    data: Data, token: String, receivedAt: Double, appBinary: String, runs: [RunNote]
+    data: Data, token: String, receivedAt: Double, appBinary: String, runs: [RunNote],
+    current: RunNote?
   ) -> [[String: Any]] {
     guard
       let raw = (try? JSONSerialization.jsonObject(with: data))
@@ -37,7 +39,7 @@ enum DiagnosticPayload {
     let root = parsed.mapValues { value in
       (value as? [[String: Any]])?.map(withCleanMessage) ?? value
     }
-    let context = Context(token: token, appBinary: appBinary, runs: runs)
+    let context = Context(token: token, appBinary: appBinary, runs: runs, current: current)
     let time = eventTimestamp(root: root) ?? receivedAt
     var entries: [[String: Any]] = []
 
@@ -76,6 +78,7 @@ enum DiagnosticPayload {
     let token: String
     let appBinary: String
     let runs: [RunNote]
+    let current: RunNote?
   }
 
   // Everything nested past `maxDepth` becomes a short text, which leaves valid JSON.
@@ -181,7 +184,10 @@ enum DiagnosticPayload {
     let pid = meta["pid"] as? Int
     if let pid { summary += " pid=\(pid)" }
     if !osVersion.isEmpty { summary += " os=\(osVersion)" }
-    if let run = pid.flatMap({ RunNote.matching(pid: $0, in: context.runs) }) {
+    // The process that crashed cannot be the one reading its report.
+    let ended = kind == "crash" || kind == "killed"
+    let runs = context.runs + (ended ? [] : [context.current].compactMap { $0 })
+    if let run = pid.flatMap({ RunNote.matching(pid: $0, at: time, in: runs) }) {
       summary += " \(run.context)"
     }
 

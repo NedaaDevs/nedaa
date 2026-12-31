@@ -37,7 +37,7 @@ struct DiagnosticReportConverterTest {
       let report = try JSONDecoder().decode(DiagnosticReport.self, from: Data(json.utf8))
       guard let data = DiagnosticReportConverter.payload(report) else { return [:] }
       return DiagnosticPayload.entries(
-        data: data, token: "T", receivedAt: 5, appBinary: "nedaa", runs: []).first ?? [:]
+        data: data, token: "T", receivedAt: 5, appBinary: "nedaa", runs: [], current: nil).first ?? [:]
     } catch {
       print("could not decode \(key): \(error)")
       return [:]

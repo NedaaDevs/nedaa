@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import appJson from "../app.json";
@@ -50,15 +50,16 @@ if (args[0] === "build") {
   const apk = flag("--profile").endsWith("apk");
   if (flag("--profile") === "production") writeFileSync(counter, String(Number(readFileSync(counter, "utf8")) + 1));
   if (flag("-p") === "ios") {
-    const archive = (day, name, number) => {
+    const archive = (day, name, number, id = "dev.nedaa.app") => {
       const dir = process.env.HOME + "/Library/Developer/Xcode/Archives/" + day + "/" + name + ".xcarchive";
       mkdirSync(dir + "/dSYMs/nedaa.app.dSYM", { recursive: true });
       writeFileSync(dir + "/dSYMs/nedaa.app.dSYM/symbols", name);
-      const plist = '<plist version="1.0"><dict><key>ApplicationProperties</key><dict><key>CFBundleVersion</key><string>' + number + "</string></dict></dict></plist>";
+      const plist = '<plist version="1.0"><dict><key>ApplicationProperties</key><dict><key>CFBundleIdentifier</key><string>' + id + "</string><key>CFBundleVersion</key><string>" + number + "</string></dict></dict></plist>";
       writeFileSync(dir + "/Info.plist", plist);
     };
     if (!process.env.FAKE_NO_SYMBOLS) archive("2026-12-31", "this-build", readFileSync(counter, "utf8"));
     archive("2027-01-01", "other-build", "7");
+    if (process.env.FAKE_OTHER_APP) archive("2027-01-02", "other-app", readFileSync(counter, "utf8"), "com.example.other");
   }
   const jsMap = work + (flag("-p") === "ios" ? "/build/ios" : "/build/android/app/build/generated/sourcemaps/react/release");
   const jsMapName = flag("-p") === "ios" ? "/main.jsbundle.map" : "/index.android.bundle.map";
@@ -72,6 +73,18 @@ if (args[0] === "build") {
   await $\`cd \${zip} && zip -qr \${root}/out.zip . && mv \${root}/out.zip \${flag("--output")}\`;
 }
 if (args[0] === "submit" && !existsSync(flag("--path"))) process.exit(1);
+`;
+
+// The macOS tools the script calls, for a machine without them: `plutil -extract KEY raw FILE`
+// and `ditto -c -k --keepParent FOLDER ZIP`.
+const FAKE_PLUTIL = `#!/bin/sh
+sed -n "s:.*<key>\${2##*.}</key><string>\\([^<]*\\)</string>.*:\\1:p" "$4"
+`;
+const FAKE_DITTO = `#!/bin/sh
+zip="$PWD/$5"
+touch "$FAKE_ROOT/ditto-ran"
+if [ -n "$FAKE_COPY_FAILS" ]; then echo cut > "$zip"; exit 1; fi
+cd "$(dirname "$4")" && zip -qr "$zip" "$(basename "$4")"
 `;
 
 let root = "";
@@ -118,8 +131,10 @@ beforeEach(async () => {
   await mkdir(path.join(root, "bin"));
   await mkdir(path.join(root, "tmp"));
   await setCounters(100, 100);
-  await writeFile(path.join(root, "bin/eas"), FAKE_EAS);
-  await chmod(path.join(root, "bin/eas"), 0o755);
+  const tools = { eas: FAKE_EAS, plutil: FAKE_PLUTIL, ditto: FAKE_DITTO };
+  for (const [name, script] of Object.entries(tools)) {
+    await writeFile(path.join(root, "bin", name), script, { mode: 0o755 });
+  }
 });
 
 afterEach(async () => {
@@ -179,12 +194,24 @@ describe("files that decode a crash", () => {
   );
 
   test("a finished build is kept when its symbols cannot be copied", async () => {
-    const ditto = path.join(root, "bin/ditto");
-    await writeFile(ditto, "#!/bin/sh\nexit 1\n");
-    await chmod(ditto, 0o755);
-    const { exitCode, stderr } = await run([IOS, "production"]);
+    const { exitCode, stderr } = await run([IOS, "production"], { FAKE_COPY_FAILS: "1" });
+    expect(await Bun.file(path.join(root, "ditto-ran")).exists()).toBe(true);
     expect(exitCode).toBe(0);
     expect(stderr).toContain("No debug symbols for");
+    expect(await builds()).toEqual([`nedaa-${VERSION}-101.ipa`, `nedaa-${VERSION}-101.ipa.js.map`]);
+  });
+
+  test("another app's archive with the same number is not used", async () => {
+    const env = { FAKE_NO_SYMBOLS: "1", FAKE_OTHER_APP: "1" };
+    expect((await run([IOS, "production"], env)).stderr).toContain("No debug symbols for");
+    expect(await builds()).toEqual([`nedaa-${VERSION}-101.ipa`]);
+  });
+
+  test("a rebuild does not keep the files of the build it replaces", async () => {
+    await mkdir(path.join(root, "builds"));
+    for (const name of iosFiles(101)) await writeFile(path.join(root, "builds", name), "old");
+    await run([IOS, "production"], { FAKE_NO_SYMBOLS: "1" });
+    expect(await builds()).toEqual([`nedaa-${VERSION}-101.ipa`]);
   });
 });
 
