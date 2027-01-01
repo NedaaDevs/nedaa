@@ -61,7 +61,10 @@ export const bigSky = ({ window, frame, textScale, folded }: BigSkyRoom): BigSky
   const height = Math.min(wanted, Math.floor(inner / 2) + BIG_SKY.bowl.footRise);
   const cardWidth = (inner - CARD_GAPS) / PRAYER_IDS.length;
   const minHeight = clamp(window.height * BIG_SKY.card.share, BIG_SKY.card);
-  const { upright, turned } = BIG_SKY.other.most;
+  const {
+    gap,
+    most: { upright, turned },
+  } = BIG_SKY.other;
 
   return {
     column,
@@ -74,7 +77,7 @@ export const bigSky = ({ window, frame, textScale, folded }: BigSkyRoom): BigSky
         1,
         Math.min(
           window.width > window.height ? turned : upright,
-          Math.floor(inner / (BIG_SKY.other.column * textScale))
+          Math.floor((inner + gap.points) / (BIG_SKY.other.column * textScale + gap.points))
         )
       ),
     },
