@@ -1,3 +1,4 @@
+import { DEVICE_CLASS, resolveDeviceClass } from "@/hooks/useDeviceClass";
 import { UMRAH_LARGE } from "@/constants/UmrahLarge";
 import { bigSky } from "@/utils/bigSky";
 import { isSquat, umrahLarge } from "@/utils/umrahLarge";
@@ -72,6 +73,11 @@ describe("isSquat", () => {
   ])("leaves a phone as it is, upright and turned: $width x $height", (phone) => {
     expect(isSquat(phone)).toBe(false);
     expect(isSquat(turned(phone))).toBe(false);
+  });
+
+  it.each(WINDOW_ROWS)("leaves a large window alone: $name $orientation", (window) => {
+    if (resolveDeviceClass(window) !== DEVICE_CLASS.EXPANDED) return;
+    expect(isSquat(window)).toBe(false);
   });
 
   it("leaves a turned window to its two panes", () => {

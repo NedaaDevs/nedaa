@@ -37,23 +37,25 @@ type Props = {
   audience: Gender | null;
   /** Draws one lap's way: its end filled, one arrow, the hills named. */
   toward?: SaiDirection;
-} & Pick<DrawingLook, "width">;
+} & DrawingLook;
 
 /** The Mas'a from Safa to Marwa; Safa sits where reading starts. */
 // The green markers and their key are for a man, and for "show both".
-export const Masa = ({ audience, toward, width }: Props) => {
+export const Masa = ({ audience, toward, width, decorative = false }: Props) => {
   const { t } = useTranslation();
   const { isRTL } = useRTL();
   const ink = useDrawingInk();
   const men = showsMen(audience);
   const at = (x: number) => (isRTL ? VIEW_BOX[2] - x : x);
   const spots = men ? [SPOT.SAFA, SPOT.MARKERS, SPOT.MARWA] : [SPOT.SAFA, SPOT.MARWA];
-  const badges = toward ? [] : spots.map((x, i) => ({ n: i + 1, x: at(x), y: BADGE_Y }));
+  const badges =
+    toward || decorative ? [] : spots.map((x, i) => ({ n: i + 1, x: at(x), y: BADGE_Y }));
   const toMarwa = toward === SAI_DIRECTION.SAFA_TO_MARWA;
   const toSafa = toward === SAI_DIRECTION.MARWA_TO_SAFA;
-  const label = toward
+  const spoken = toward
     ? t(WAY_TEXT[toward])
     : t(men ? "a11y.umrah.drawing.masaMen" : "a11y.umrah.drawing.masa");
+  const label = decorative ? undefined : spoken;
 
   const drawing = (
     <Drawing name="masa" viewBox={VIEW_BOX} width={width ?? WIDTH} label={label} badges={badges}>

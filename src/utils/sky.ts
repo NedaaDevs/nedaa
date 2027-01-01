@@ -212,7 +212,7 @@ export type SkySides = { left: number; right: number };
 const NO_SIDES: SkySides = { left: 0, right: 0 };
 
 /**
- * The camera column beside the page, in the sky's own points. An even pair of insets is
+ * The wider side inset, such as a camera column, in the sky's own points. An even pair of insets is
  * a turned phone's: its camera sits mid-edge, clear of the corners.
  */
 export const sideColumns = (
@@ -227,10 +227,32 @@ export const sideColumns = (
   };
 };
 
+/** Spreads what lies past `limit`, up to `from`, so that it ends at `to`. */
+const spreadPast = (cx: number, limit: number, from: number, to: number) =>
+  limit + ((cx - limit) * (to - limit)) / (from - limit);
+
+/**
+ * An arc's centre across a window with side columns: in the room between them until the
+ * disc meets its edge, then on past it, so the body still rises and sets off screen.
+ */
+const acrossSides = (inRoom: number, radius: number, width: number, { left, right }: SkySides) => {
+  const room = width - left - right;
+  const cx = left + inRoom;
+  const first = left + radius;
+  if (cx < first) {
+    return spreadPast(cx, first, left + SKY_ARC.start * room, SKY_ARC.start * width);
+  }
+  const last = width - right - radius;
+  if (cx > last) {
+    return spreadPast(cx, last, left + SKY_ARC.end * room, SKY_ARC.end * width);
+  }
+  return cx;
+};
+
 /**
  * A body's disc centre: on its arc while the body is up, else its corner. With
  * `clearTop`, the status bar's bottom edge, the disc never rises above it. With `sides`,
- * both lie in the room between the side columns.
+ * the corner is clear of the side columns, and the arc crosses them only at its low ends.
  */
 export const bodyCentre = (
   body: CelestialBody,
@@ -243,11 +265,15 @@ export const bodyCentre = (
   sides: SkySides = NO_SIDES
 ) => {
   const room = width - sides.left - sides.right;
-  const { cx, cy } =
-    position?.body === body
-      ? arcCentre(position.progress, room, height, isRTL)
-      : centreOf(disc, room);
-  return { cx: sides.left + cx, cy: Math.max(cy, clearTop + BODY_RADIUS[body]) };
+  const radius = BODY_RADIUS[body];
+  const onArc = position?.body === body;
+  const { cx, cy } = onArc
+    ? arcCentre(position.progress, room, height, isRTL)
+    : centreOf(disc, room);
+  return {
+    cx: onArc ? acrossSides(cx, radius, width, sides) : sides.left + cx,
+    cy: Math.max(cy, clearTop + radius),
+  };
 };
 
 /** The scene's layers, front first: the order `skyBackgroundImage` paints them in. */
