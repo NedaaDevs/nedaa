@@ -2,20 +2,18 @@ import { useEffect, useRef, useState } from "react";
 import type { HostInstance } from "react-native";
 import { useTranslation } from "react-i18next";
 
+import EngineDownloadControls from "@/components/quran/engine/settings/EngineDownloadControls";
 import { Button } from "@/components/ui/button";
 import { BUTTON_INTENT } from "@/components/ui/button/intents";
 import { ButtonPair } from "@/components/ui/button-pair";
-import { Progress, ProgressFilledTrack } from "@/components/ui/progress";
 import { Text } from "@/components/ui/text";
 import { HStack } from "@/components/ui/hstack";
 import { TextAction } from "@/components/ui/text-action";
 import { VStack } from "@/components/ui/vstack";
+import { engineOfflineCopy } from "@/constants/EngineMushafs";
 import { DownloadStatus } from "@/enums/quran";
 import { focusOn } from "@/utils/accessibilityFocus";
-import { formatFileSizeLocale, wholeMegabytes } from "@/utils/number";
-
-// Nothing is under way, so nothing carries on once back online.
-const STARTS_ON_TAP: readonly DownloadStatus[] = [DownloadStatus.IDLE, DownloadStatus.ERROR];
+import { formatFileSizeLocale, wholeMegabytes, wholeMegabytesLabel } from "@/utils/number";
 
 type MushafOnPhoneRowProps = {
   // The mushaf's name, where more than one can be on the phone.
@@ -57,7 +55,7 @@ const MushafOnPhoneRow = ({
 }: MushafOnPhoneRowProps) => {
   const { t } = useTranslation();
   const heading = name ?? t("quran.engine.onPhone");
-  const size = sizeBytes ? formatFileSizeLocale(sizeBytes, t) : "";
+  const size = sizeBytes ? wholeMegabytesLabel(sizeBytes, t) : "";
   const [confirming, setConfirming] = useState(false);
   // The ask ends once the pages leave the phone, so it never comes back stale.
   if (confirming && status !== DownloadStatus.COMPLETE) setConfirming(false);
@@ -68,6 +66,16 @@ const MushafOnPhoneRow = ({
     if (asked.current && !confirming) focusOn(title.current);
     asked.current = confirming;
   }, [confirming]);
+
+  const line = (() => {
+    if (status === DownloadStatus.PAUSED) return t("quran.download.paused");
+    if (status === DownloadStatus.ERROR) return t("quran.engine.failed");
+    if (status !== DownloadStatus.DOWNLOADING || !sizeBytes) return null;
+    return t("quran.download.sizeProgress", {
+      downloaded: wholeMegabytes(sizeBytes * progress),
+      total: wholeMegabytes(sizeBytes),
+    });
+  })();
 
   const body = (() => {
     if (status === DownloadStatus.COMPLETE && confirming) {
@@ -110,46 +118,21 @@ const MushafOnPhoneRow = ({
         </HStack>
       );
     }
-    if (status === DownloadStatus.DOWNLOADING) {
+    if (status !== DownloadStatus.IDLE) {
       return (
-        <>
-          <Progress
-            value={Math.round(progress * 100)}
-            size="sm"
-            accessible
-            accessibilityLabel={heading}>
-            <ProgressFilledTrack />
-          </Progress>
-          {sizeBytes ? (
-            <Text size="sm" color="$muted">
-              {t("quran.download.sizeProgress", {
-                downloaded: wholeMegabytes(sizeBytes * progress),
-                total: wholeMegabytes(sizeBytes),
-              })}
+        <EngineDownloadControls
+          name={heading}
+          status={status}
+          progress={progress}
+          sizeBytes={sizeBytes}
+          start={download}
+          pause={pause}>
+          {line ? (
+            <Text size="sm" color={status === DownloadStatus.ERROR ? "$fg" : "$muted"}>
+              {line}
             </Text>
           ) : null}
-          <TextAction label={t("quran.download.pause")} onPress={pause} />
-        </>
-      );
-    }
-    if (status === DownloadStatus.PAUSED) {
-      return (
-        <>
-          <Text size="sm" color="$muted">
-            {t("quran.download.paused")}
-          </Text>
-          <TextAction label={t("quran.download.resume")} onPress={download} />
-        </>
-      );
-    }
-    if (status === DownloadStatus.ERROR) {
-      return (
-        <>
-          <Text size="sm" color="$fg">
-            {t("quran.engine.failed")}
-          </Text>
-          <TextAction label={t("quran.download.retry")} onPress={download} />
-        </>
+        </EngineDownloadControls>
       );
     }
     const label = size ? t("quran.engine.download", { size }) : t("quran.engine.onPhone");
@@ -182,14 +165,9 @@ const MushafOnPhoneRow = ({
           {note}
         </Text>
       ) : null}
-      {offline && resumesOnline ? (
+      {offline && status !== DownloadStatus.COMPLETE ? (
         <Text size="sm" color="$muted">
-          {t("quran.engine.offline")}
-        </Text>
-      ) : null}
-      {offline && STARTS_ON_TAP.includes(status) ? (
-        <Text size="sm" color="$muted">
-          {t("quran.engine.needsConnection")}
+          {t(engineOfflineCopy(resumesOnline))}
         </Text>
       ) : null}
       {body}

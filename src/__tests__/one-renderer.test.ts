@@ -1561,6 +1561,25 @@ const ONE_RENDERER: readonly Rule[] = [
       text: 't("quran.engine.saved", { size })',
     },
   },
+  // The pages on the phone and the Mushaf choice share the controls.
+  {
+    concept: "a Mushaf download's bar and its action",
+    shows: /<EngineDownloadControls\b/,
+    within: /^components\/quran\/engine\/settings\//,
+    drawsWith: /<EngineDownloadControls\b/,
+    home: "components/quran/engine/settings/EngineDownloadControls.tsx",
+    never: /"quran\.download\.(pause|resume|retry)"|<ProgressFilledTrack\b/,
+    fails: [
+      {
+        path: "components/quran/engine/settings/Fixture.tsx",
+        text: '<TextAction label={t("quran.download.pause")} onPress={pause} />',
+      },
+      {
+        path: "components/quran/engine/settings/Bar.tsx",
+        text: "<Progress value={40}>\n  <ProgressFilledTrack />\n</Progress>",
+      },
+    ],
+  },
   {
     concept: "the Athkar session list",
     shows: /"athkar\.session\.current"|<SessionList\b/,

@@ -1,12 +1,12 @@
 import { useTranslation } from "react-i18next";
 
-import { ENGINE_MUSHAF_COPY } from "@/constants/EngineMushafs";
+import { ENGINE_MUSHAF_COPY, engineOfflineCopy } from "@/constants/EngineMushafs";
 import { DownloadStatus } from "@/enums/quran";
 import type { EngineMushafChoice } from "@/hooks/useEngineMushafs";
 import { useIsOffline } from "@/hooks/useIsOffline";
 import { useSpendsMobileData } from "@/hooks/useSpendsMobileData";
 import { resumesWhenOnline } from "@/services/quran-engine/engineDataPlan";
-import { wholeMegabytes } from "@/utils/number";
+import { wholeMegabytes, wholeMegabytesLabel } from "@/utils/number";
 
 const { COMPLETE, DOWNLOADING, PAUSED, ERROR } = DownloadStatus;
 
@@ -27,19 +27,18 @@ export const useMushafDetail = (mushafs: readonly EngineMushafChoice[]) => {
         : t("quran.mushaf.saved", { print });
     }
     if (offline && mushaf === awaited?.mushaf) {
-      return t(resumesWhenOnline(state) ? "quran.engine.offline" : "quran.engine.needsConnection");
+      return t(engineOfflineCopy(resumesWhenOnline(state)));
     }
     if (status === PAUSED) return t("quran.download.paused");
     if (status === ERROR) return t("quran.engine.failed");
     if (sizeBytes === null) return print;
-    const total = wholeMegabytes(sizeBytes);
     if (status === DOWNLOADING) {
       return t("quran.download.sizeProgress", {
         downloaded: wholeMegabytes(sizeBytes * progress),
-        total,
+        total: wholeMegabytes(sizeBytes),
       });
     }
-    const size = t("quran.download.sizeMB", { size: total });
+    const size = wholeMegabytesLabel(sizeBytes, t);
     return spendsMobileData
       ? t("quran.download.cellularWarning", { size })
       : t("quran.mushaf.toDownload", { print, size });

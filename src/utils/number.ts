@@ -16,6 +16,10 @@ const BYTES_PER_MB = 1024 * 1024;
 export const wholeMegabytes = (bytes: number): string =>
   formatNumberToLocale(String(Math.round(bytes / BYTES_PER_MB)));
 
+/** A size in whole megabytes, with its unit. */
+export const wholeMegabytesLabel = (bytes: number, t: TFunction): string =>
+  t("quran.download.sizeMB", { size: wholeMegabytes(bytes) });
+
 // File size with localized digits and unit label (e.g. "12.3 م ب" in Arabic).
 export const formatFileSizeLocale = (bytes: number, t: TFunction): string => {
   const units = ["bytes", "kb", "mb", "gb"] as const;

@@ -395,6 +395,24 @@ describe("the engine's place through the store", () => {
     expect(JSON.parse(memoryKv.get(QURAN_STORE_KEY)!).version).toBe(0);
   });
 
+  it("saves a place with the print that shows, on every page", async () => {
+    const of1405 = pageIndexOf(EngineMushaf.MADINAH_1405);
+    setShownMushaf(EngineMushaf.MADINAH_1405);
+    try {
+      const lost: number[] = [];
+      for (let page = 1; page <= TOTAL_PAGES; page++) {
+        useQuranStore.getState().setCurrentPage(storedPageFor(of1405, page, V1), page);
+        const { currentPage, currentVersion, enginePlace } = useQuranStore.getState();
+        expect(enginePlace?.mushaf).toBe(EngineMushaf.MADINAH_1405);
+        if (engineOpensAt(of1405, currentPage, currentVersion, enginePlace) !== page)
+          lost.push(page);
+      }
+      expect(lost).toEqual([]);
+    } finally {
+      setShownMushaf(EngineMushaf.MADINAH_1441);
+    }
+  });
+
   it("keeps the reader's own turn until any other write, and never saves it", async () => {
     const { setCurrentPage } = useQuranStore.getState();
     setCurrentPage(120, 121, PAGE_ARRIVAL.TURN);

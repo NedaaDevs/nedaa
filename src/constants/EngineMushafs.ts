@@ -10,6 +10,10 @@ export const ENGINE_MUSHAF_COPY = {
   [EngineMushaf.MADINAH_1405]: { name: "quran.version.v1", print: "quran.mushaf.print1405" },
 } as const satisfies Record<EngineMushaf, MushafCopy>;
 
+/** Offline: whether the download carries on by itself, or a tap must start it. */
+export const engineOfflineCopy = (resumes: boolean) =>
+  resumes ? "quran.engine.offline" : "quran.engine.needsConnection";
+
 type Pictures = { ratio: number; sources: Record<EngineMushaf, ImageSourcePropType> };
 
 // The same words, then the same page, in each mushaf: black ink on a clear
