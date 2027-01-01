@@ -1837,6 +1837,7 @@
   "quran.listen.style.murattal": "مرتل",
   "quran.listen.style.tajweed": "تجوید",
   "quran.listen.surahAudio": "",
+  "quran.listen.surahSearchHint": "",
   "quran.listen.surahSearchPlaceholder": "",
   "quran.listen.timer.endOfSurah": "سورت کا اختتام",
   "quran.listen.timer.hoursMinutes": "{{h}} گھ {{m}} م",
