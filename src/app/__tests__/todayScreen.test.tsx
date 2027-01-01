@@ -5,11 +5,13 @@ import { StyleSheet } from "react-native";
 import { PermissionStatus } from "expo-notifications";
 import { act, userEvent, within } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
+import { getTokenValue } from "tamagui";
 
 import { BOWL_FRAME_PART, RHYTHM_PART } from "@/components/today/CelestialRhythm";
 import { PRAYER_GRID_PART, prayerCardId } from "@/components/today/PrayerGrid";
 import { TODAY_HEADER_PART } from "@/components/today/TodayHeader";
 import { OCCASIONS_PART } from "@/components/hijri/ComingOccasions";
+import { BIG_SKY } from "@/constants/BigSky";
 import { IMPORTANT_DAYS } from "@/constants/ImportantDays";
 import type { UpcomingImportantDay, upcomingImportantDays } from "@/utils/importantDays";
 import { ACTIONSHEET_PART } from "@/components/ui/actionsheet";
@@ -314,6 +316,11 @@ describe("Today", () => {
         });
       }
     );
+
+    it("counts Other Times' columns with the gap it draws", () => {
+      const { token, points } = BIG_SKY.other.gap;
+      expect(getTokenValue(token, "space")).toBe(points);
+    });
 
     it("keeps the five prayers in a row at a larger text size", async () => {
       usePreferencesStore.setState({ textSize: TextSize.LARGE });

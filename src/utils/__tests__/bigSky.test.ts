@@ -94,6 +94,22 @@ describe("bigSky", () => {
     expect(at(turned(WINDOWS.ipad13), { textScale })?.otherTimes.columns).toBe(2);
   });
 
+  // The gaps come out of the columns' width, so a frame that only just fits loses one.
+  it.each(Object.values(TEXT_SIZE_MULTIPLIERS))(
+    "keeps Other Times' columns at their least width, gaps included, at text size %f",
+    (textScale) => {
+      const gap = BIG_SKY.other.gap.points;
+      for (let frame = BIG_SKY.leastFrame; frame <= 960; frame += 8) {
+        const sky = at({ width: 960, height: 700 }, { frame, textScale });
+        if (!sky || sky.otherTimes.columns === 1) continue;
+        const { columns } = sky.otherTimes;
+        const width = (sky.column - 40 - gap * (columns - 1)) / columns;
+        expect(width).toBeGreaterThanOrEqual(BIG_SKY.other.column * textScale);
+      }
+      expect(at({ width: 960, height: 700 }, { frame: 880 })?.otherTimes.columns).toBe(2);
+    }
+  );
+
   it("sets the largest count only where the bowl holds it", () => {
     expect(at(WINDOWS.ipad13)?.focus).toBe(FOCUS_SIZE.LARGE);
     expect(at(turned(WINDOWS.ipad13))?.focus).toBe(FOCUS_SIZE.LARGE);

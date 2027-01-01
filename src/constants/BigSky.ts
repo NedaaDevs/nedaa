@@ -28,6 +28,8 @@ export const BIG_SKY = {
     openFrom: 400,
     /** A column's least width at the base text size. */
     column: 280,
+    /** Between the columns: the space token, and its points. */
+    gap: { token: "$6", points: 24 },
     most: { upright: 2, turned: 3 },
   },
   /** A window at least this tall keeps the brand and a line for each date. */

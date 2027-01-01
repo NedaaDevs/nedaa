@@ -11,6 +11,7 @@ import { HStack } from "@/components/ui/hstack";
 import { SwitchGroup } from "@/components/ui/switch-group";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
+import { BIG_SKY } from "@/constants/BigSky";
 import {
   OTHER_TIME_LABEL_KEY,
   OTHER_TIMING,
@@ -174,7 +175,7 @@ export const OtherTimes = ({ askedAbove = false, open = false, columns = 1 }: Pr
           />
         )}
         {columns > 1 ? (
-          <Grid columns={columns} gap="$6" rowGap="$1">
+          <Grid columns={columns} gap={BIG_SKY.other.gap.token} rowGap="$1">
             {listed.map((name) => {
               const drawn = row(name);
               return drawn && <Grid.Item key={name}>{drawn}</Grid.Item>;
