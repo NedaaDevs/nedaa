@@ -99,4 +99,9 @@ describe("foss entry names", () => {
     ];
     expect(findFossEntryViolations(entries)).toEqual(entries.slice(1, 4));
   });
+
+  test("flags a banned package in an entry name", () => {
+    const entries = ["assets/com.google.mlkit.json", "META-INF/com.google.android.gms.version"];
+    expect(findFossEntryViolations(entries)).toEqual(entries);
+  });
 });
