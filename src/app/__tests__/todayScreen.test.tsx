@@ -289,6 +289,32 @@ describe("Today", () => {
       }
     );
 
+    // [window, the prayer names' size, Other Times' cell, brief header]
+    it.each([
+      [WINDOWS.ipad13, "xl", "48%", false],
+      [turned(WINDOWS.ipad11), "xl", `${100 / 3 - 2}%`, true],
+      [WINDOWS.foldEmulator, "md", "48%", true],
+    ] as const)(
+      "sets the cards' names, Other Times' columns and the header at %o",
+      async (window, size, cell, brief) => {
+        await setWindow(window);
+        await renderToday();
+
+        const name = within(screen.getByTestId(prayerCardId(PRAYER_IDS[0]))).getByText(
+          i18n.t("prayerTimes.fajr"),
+          hidden
+        );
+        expect(name).toHaveStyle({ fontSize: sizeValuesOf(size).fontSize });
+        const others = screen.getAllByTestId(GRID_PART.ITEM).slice(PRAYER_IDS.length);
+        expect(others.length).toBeGreaterThan(1);
+        others.forEach((item) => expect(item).toHaveStyle({ width: cell }));
+        expect(screen.queryAllByText(i18n.t("brand.name"))).toHaveLength(brief ? 0 : 1);
+        expect(screen.getByTestId(TODAY_HEADER_PART.DATE_LINE)).toHaveStyle({
+          flexDirection: brief ? "row" : "column",
+        });
+      }
+    );
+
     it("keeps the five prayers in a row at a larger text size", async () => {
       usePreferencesStore.setState({ textSize: TextSize.LARGE });
       await setWindow(WINDOWS.ipad13);

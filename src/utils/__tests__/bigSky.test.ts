@@ -68,6 +68,31 @@ describe("bigSky", () => {
     }
   });
 
+  // [window, column, card height, large cards, Other Times' columns, brief header]
+  it.each([
+    ["iPad 13", WINDOWS.ipad13, 940, 148, true, 2, false],
+    ["iPad 13 turned", turned(WINDOWS.ipad13), 940, 119, true, 3, true],
+    ["iPad 11", WINDOWS.ipad11, 834, 139, true, 2, false],
+    ["iPad 11 turned", turned(WINDOWS.ipad11), 940, 104, true, 3, true],
+    ["open Duo", turned(WINDOWS.duoInner), 940, 104, true, 3, true],
+    ["open Duo upright", WINDOWS.duoInner, 669, 109, false, 2, true],
+    ["an Android tablet", WINDOWS.tabletAndroid, 800, 147, false, 2, false],
+    ["an open Android fold", WINDOWS.foldEmulator, 674, 104, false, 2, true],
+  ])("lays out %s", (_, window, column, minHeight, large, columns, briefHeader) => {
+    expect(at(window)).toMatchObject({
+      column,
+      cards: { minHeight, large },
+      otherTimes: { columns },
+      briefHeader,
+    });
+  });
+
+  it("drops to fewer columns and smaller cards as the text grows", () => {
+    const textScale = TEXT_SIZE_MULTIPLIERS[TextSize.XLARGE];
+    expect(at(WINDOWS.ipad13, { textScale })?.cards.large).toBe(false);
+    expect(at(turned(WINDOWS.ipad13), { textScale })?.otherTimes.columns).toBe(2);
+  });
+
   it("sets the largest count only where the bowl holds it", () => {
     expect(at(WINDOWS.ipad13)?.focus).toBe(FOCUS_SIZE.LARGE);
     expect(at(turned(WINDOWS.ipad13))?.focus).toBe(FOCUS_SIZE.LARGE);
