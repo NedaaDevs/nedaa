@@ -2467,7 +2467,7 @@
   "settings.sections.mostUsed": "Most used",
   "settings.sections.place": "Location and prayer times",
   "settings.shareApp": "Share $t(brand.name)",
-  "settings.shareMessage": "Download $t(brand.name) — Prayer times simplified\nhttps://nedaa.dev/download",
+  "settings.shareMessage": "Download $t(brand.name) — Prayer times simplified\nhttps://nedaa.app/download",
   "settings.summary.about": "What's new, version, thanks and privacy",
   "settings.summary.alerts_one": "Alerts for {{count}} prayer",
   "settings.summary.alerts_other": "Alerts for {{count}} prayers",
