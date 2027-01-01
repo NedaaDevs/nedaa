@@ -140,9 +140,16 @@ jest.mock("@/components/ui/screen-content", () => ({
   screenGutterWidth: () => 20,
 }));
 jest.mock("@/components/ui/sky-background", () => {
-  const { ScrollView } = jest.requireActual("react-native");
-  const passthrough = ({ children }: { children?: React.ReactNode }) => children ?? null;
-  return { ScreenSky: passthrough, SkyOccluder: passthrough, SkyScrollView: ScrollView };
+  const { ScrollView, View } = jest.requireActual("react-native");
+  return {
+    ScreenSky: ({ children }: { children?: React.ReactNode }) => children ?? null,
+    SkyOccluder: ({ children, style }: { children?: React.ReactNode; style?: object }) => (
+      <View testID="occluder" style={style}>
+        {children}
+      </View>
+    ),
+    SkyScrollView: ScrollView,
+  };
 });
 jest.mock("@/components/ui/box", () => ({
   Box: ({ children }: { children?: React.ReactNode }) => children ?? null,
@@ -413,13 +420,42 @@ describe("CompassScreen", () => {
   });
 
   it.each([
+    { window: PHONE, alignSelf: "center" as const },
+    { window: WINDOWS.ipad11, alignSelf: "center" as const },
+    { window: turned(WINDOWS.ipad11), alignSelf: "flex-start" as const },
+  ])(
+    "keeps the words' box to the words at $window.width × $window.height",
+    async ({ window, alignSelf }) => {
+      await setWindow(window);
+      await renderScreen();
+      const box = screen
+        .getAllByTestId("occluder")
+        .find((each) => within(each).queryByText("compass.hint.turnRight"));
+      expect(box).toHaveStyle({ alignSelf });
+    }
+  );
+
+  it.each([
+    { window: PHONE, lines: undefined },
+    { window: WINDOWS.ipad11, lines: 1 },
+    { window: turned(WINDOWS.ipad11), lines: undefined },
+  ])(
+    "holds the headline over a centred page to one line: $window.width × $window.height",
+    async ({ window, lines }) => {
+      await setWindow(window);
+      await renderScreen();
+      expect(screen.getByText("compass.hint.turnRight").props.numberOfLines).toBe(lines);
+    }
+  );
+
+  it.each([
     { window: PHONE, large: false },
     { window: WINDOWS.ipad11, large: true },
   ])("sizes a hint over the dial for $window.width × $window.height", async ({ window, large }) => {
     await setWindow(window);
     mockUseCompass.mockReturnValue({ ...reliableCompass, accuracyDegrees: 60 });
     await renderScreen();
-    expect(lastProps(mockCompassOverlay)?.large).toBe(large);
+    expect(Boolean(lastProps(mockCompassOverlay)?.large)).toBe(large);
   });
 
   // The pane and the sheet show one body, gated in one place.

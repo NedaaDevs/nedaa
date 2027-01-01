@@ -47,7 +47,7 @@ describe("CompassOverlay", () => {
     expect(screen.getByTestId("overlay-backing")).toHaveProp("borderRadius", "$pill");
   });
 
-  it("writes larger on the large layout's dial", async () => {
+  it("writes larger on a dial with the room", async () => {
     await render(<CompassOverlay variant={CompassOverlayVariant.CALIBRATE} reduceMotion large />);
     expect(screen.getByText("compass.calibrateTitle")).toHaveProp("size", "heading");
     expect(screen.getByText("compass.calibrationNote")).toHaveProp("size", "md");

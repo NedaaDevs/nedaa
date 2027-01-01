@@ -14,7 +14,7 @@ const BACKING_INSET = "11%";
 type CompassOverlayProps = {
   variant: CompassOverlayVariantValue;
   reduceMotion: boolean;
-  /** Whether it covers the large layout's dial. */
+  /** Whether the dial under it has room for larger type. */
   large?: boolean;
 };
 

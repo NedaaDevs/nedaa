@@ -600,14 +600,14 @@ const CompassScreen = () => {
                   <CompassOverlay
                     variant={CompassOverlayVariant.CALIBRATE}
                     reduceMotion={reduceMotion}
-                    large={large !== null}
+                    large={large?.largeHint}
                   />
                 )}
                 {showHoldFlat && (
                   <CompassOverlay
                     variant={CompassOverlayVariant.HOLD_FLAT}
                     reduceMotion={reduceMotion}
-                    large={large !== null}
+                    large={large?.largeHint}
                   />
                 )}
               </Box>
@@ -619,7 +619,7 @@ const CompassScreen = () => {
             {...(beside ? { flex: 1, maxWidth: QIBLA_LARGE.words } : { width: "100%" })}>
             {/* The dial already speaks these, so readers skip the repeat. */}
             {words && (
-              <SkyOccluder>
+              <SkyOccluder style={{ alignSelf: beside ? "flex-start" : "center" }}>
                 <VStack
                   alignItems={beside ? "flex-start" : "center"}
                   gap={look.words}
@@ -629,7 +629,9 @@ const CompassScreen = () => {
                     size={look.headline}
                     fontWeight="600"
                     color="$fg"
-                    textAlign={beside ? undefined : "center"}>
+                    textAlign={beside ? undefined : "center"}
+                    // A second line would move the dial of a centred page.
+                    {...(large && !beside ? { numberOfLines: 1, adjustsFontSizeToFit: true } : {})}>
                     {words.instruction}
                   </Text>
                   <HStack>
@@ -675,7 +677,7 @@ const CompassScreen = () => {
             {isNearKaaba && (
               <SkyOccluder>
                 <Text
-                  size="headline"
+                  size={look.headline}
                   fontWeight="600"
                   color="$accentText"
                   textAlign={beside ? undefined : "center"}>

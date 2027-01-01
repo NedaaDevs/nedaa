@@ -1,11 +1,10 @@
 import { QIBLA_LARGE } from "@/constants/QiblaLarge";
 import { WINDOW_ROWS, WINDOWS, type WindowSize } from "@/test-helpers/window";
-import { bigSky } from "@/utils/bigSky";
+import { bigSky, GUTTERS } from "@/utils/bigSky";
 import { QIBLA_DIAL_MAX_SIZE } from "@/utils/qiblaDialGeometry";
 import { qiblaLarge } from "@/utils/qiblaLarge";
 
 const TEXT_SCALES = [0.85, 1, 1.15, 1.3, 1.6];
-const GUTTERS = 40;
 const turned = ({ width, height }: WindowSize): WindowSize => ({ width: height, height: width });
 const room = (window: WindowSize, { textScale = 1, folded = false, inset = 0 } = {}) => ({
   window,
@@ -57,6 +56,19 @@ describe("qiblaLarge", () => {
       qiblaLarge(room(window, { textScale }))?.dial ?? Number.NaN;
     expect(at(WINDOWS.ipad11, 1.3)).toBeLessThan(at(WINDOWS.ipad11, 1));
     expect(at(WINDOWS.duoInner, 0.85)).toBe(at(WINDOWS.duoInner, 1));
+  });
+
+  it("writes a hint large only where the dial outgrew the text", () => {
+    const hint = (window: WindowSize, textScale: number) =>
+      qiblaLarge(room(window, { textScale }))?.largeHint;
+    for (const window of [WINDOWS.duoInner, WINDOWS.ipad11, WINDOWS.ipad13]) {
+      for (const shape of [window, turned(window)]) expect(hint(shape, 1)).toBe(true);
+    }
+    // The dial is down to a phone's size, or near it, under larger text.
+    const tablet = { width: 1280, height: 720 };
+    expect(hint(tablet, 1)).toBe(true);
+    expect(hint(tablet, 1.3)).toBe(false);
+    expect(hint(tablet, 1.5)).toBe(false);
   });
 
   it.each(WINDOW_ROWS)("keeps the dial and words in the frame: $name $orientation", (window) => {
