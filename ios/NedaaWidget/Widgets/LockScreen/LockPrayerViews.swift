@@ -94,14 +94,9 @@ struct LockNextPrayerView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     LockPrayerLine(prayer: hero.prayer, entry: entry)
                         .font(WidgetType.font(15, .bold, relativeTo: .headline))
-                    if let caption = hero.caption {
-                        HStack(spacing: 4) {
-                            LockFigure(hero: hero, entry: entry, size: 13)
-                                .fixedSize()
-                            Text(LocalizedStringKey(caption))
-                        }
-                        .font(WidgetType.font(13, .medium, relativeTo: .footnote))
-                        .opacity(0.85)
+                    if let caption = hero.caption, let count = hero.count(now: entry.date) {
+                        LockCountLine(count: count, caption: caption, locale: entry.clock.locale)
+                            .opacity(0.85)
                     }
                     // Past Large the prayer after it hides, so two lines fit 72 pt.
                     if dynamicTypeSize <= .large, let after = entry.prayer(after: hero.prayer) {
@@ -120,6 +115,24 @@ struct LockNextPrayerView: View {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+@available(iOS 17.0, *)
+/// "12:37 until the athan" as one Text: a timer has no fixed ideal width, so
+/// `.fixedSize()` on it pushes the whole widget out of its frame.
+struct LockCountLine: View {
+    let count: (range: ClosedRange<Date>, down: Bool)
+    let caption: String
+    let locale: Locale
+
+    var body: some View {
+        let timer = Text(timerInterval: count.range, countsDown: count.down)
+            .font(WidgetType.font(13, .bold, relativeTo: .headline))
+            .monospacedDigit()
+        Text("\(timer) \(Text(verbatim: NSLocalizedString(caption, comment: "")))")
+            .font(WidgetType.font(13, .medium, relativeTo: .footnote))
+            .environment(\.locale, locale)
     }
 }
 
