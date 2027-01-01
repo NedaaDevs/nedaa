@@ -48,6 +48,7 @@ export const PERSIST_STORE = {
   QURAN_READER: QURAN_READER_STORE_KEY,
   QURAN_REMINDERS: "quran-reminders-storage",
   UMRAH_GUIDE: "umrah-guide-storage",
+  UPDATE_CHECK: "update-check-storage",
 } as const;
 export type PersistStore = (typeof PERSIST_STORE)[keyof typeof PERSIST_STORE];
 

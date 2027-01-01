@@ -29,6 +29,7 @@ import { ScreenContent } from "@/components/ui/screen-content";
 import { ScreenHeader } from "@/components/ui/screen-header";
 import { Section } from "@/components/ui/section";
 import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
+import { UpdateCheckSection } from "@/components/update/UpdateCheckSection";
 import { BACK_DESTINATION, type BackDestination } from "@/constants/BackDestinations";
 import { DEBUG_COPY, DEBUG_SCREEN, type DebugScreen } from "@/constants/DebugScreens";
 import { SECTION_KIND } from "@/constants/Section";
@@ -141,6 +142,8 @@ export default function AboutScreen() {
             <Section title={t("brand.name")} kind={SECTION_KIND.LABEL}>
               <ListGroup>{rowsOf(NEDAA_ROWS)}</ListGroup>
             </Section>
+
+            <UpdateCheckSection />
 
             <Section title={t("settings.about.helpSection")} kind={SECTION_KIND.LABEL}>
               <ListGroup>{rowsOf(HELP_ROWS)}</ListGroup>
