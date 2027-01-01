@@ -38,7 +38,7 @@ export const engineThemeFor = ({
     paperColor,
     defaultInk,
     ornamentInk,
-    theme: { ayahMark: ornamentInk, numeral: defaultInk },
+    theme: { ayahMark: ornamentInk, ayahNumber: defaultInk },
   };
 };
 

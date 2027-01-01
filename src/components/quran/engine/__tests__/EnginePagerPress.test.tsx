@@ -72,7 +72,6 @@ const renderPager = (
       pageSize={EnginePageSize.WHOLE}
       layout={resolveReaderLayout({ ...PHONE, spreadPreference: SpreadPreference.AUTO })}
       pageUri={uri}
-      wordsUri={(p) => uri(p).replace(".qvp", ".words.json")}
       colors={engineThemeFor({ tone: PageTone.NEDAA, scheme: EngineScheme.LIGHT })}
       dress={null}
       version={MushafVersion.V4}

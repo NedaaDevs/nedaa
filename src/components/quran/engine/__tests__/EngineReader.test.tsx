@@ -38,6 +38,7 @@ import {
   type QuranThemeType,
 } from "@/enums/quran";
 import {
+  EngineMushaf,
   EnginePageSize,
   HIDE_MASK_MODE,
   PAGE_ARRIVAL,
@@ -61,7 +62,8 @@ import { storedPageFor } from "@/utils/mushafAddress";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
 import { longPressPage, touchPage } from "@/test-helpers/ayahPress";
-import { getEnginePageIndex } from "@/test-helpers/engineAtlasMock";
+import { getEnginePageIndex, pageIndexOf } from "@/test-helpers/engineAtlasMock";
+import { setShownMushaf } from "@/services/quran-engine/shownMushaf";
 import { holdHydration } from "@/test-helpers/hydration";
 import { DECORATION, NONE, engineHit, qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
 import {
@@ -212,19 +214,25 @@ const mockState = {
   dataVersion: "v1",
   held: false,
   byReader: false,
+  mushaf: jest.requireActual<typeof import("@/enums/quranReader")>("@/enums/quranReader")
+    .EngineMushaf.MADINAH_1441 as EngineMushaf,
 };
+const mockDataListeners = new Set<() => void>();
 jest.mock("@/services/quran-engine/engineData", () => ({
   EngineData: {
     pageUri: (page: number) => `file:///v1/${String(page).padStart(3, "0")}.qvp`,
-    wordsUri: () => "",
     hasTajweed: () => false,
     snapshot: () => mockState,
-    subscribe: () => () => {},
+    subscribe: (listener: () => void) => {
+      mockDataListeners.add(listener);
+      return () => mockDataListeners.delete(listener);
+    },
   },
 }));
-jest.mock("@/services/quran-engine/engineAtlas", () =>
-  jest.requireActual("@/test-helpers/engineAtlasMock")
-);
+jest.mock("@/services/quran-engine/engineAtlas", () => {
+  const actual = jest.requireActual("@/test-helpers/engineAtlasMock");
+  return { ...actual, getEnginePageIndex: () => actual.pageIndexOf(mockState.mushaf) };
+});
 // The device the reader lays out for: the test's iPad, or the jest window.
 const IPAD_LANDSCAPE = { width: 1194, height: 810 };
 let mockIpad = false;
@@ -278,6 +286,16 @@ jest.mock("@/hooks/useEngineData", () => ({
     offline: mockOffline,
     resumesOnline: false,
     download: jest.fn(),
+    pause: jest.fn(),
+    remove: jest.fn(),
+  }),
+}));
+
+// What the note to 1405 readers and the mushaf rows ask; each has its own test.
+jest.mock("@/hooks/useEngineMushafs", () => ({
+  useEngineMushafs: () => ({
+    mushafs: [],
+    choose: jest.fn(),
     pause: jest.fn(),
     remove: jest.fn(),
   }),
@@ -343,6 +361,12 @@ const swipe = (id: string) =>
     fireGestureHandler(getByGestureTestId(id), [{ state: State.BEGAN }, { state: State.END }])
   );
 
+const showMushaf = (mushaf: EngineMushaf) => {
+  mockState.mushaf = mushaf;
+  setShownMushaf(mushaf);
+  for (const listener of mockDataListeners) listener();
+};
+
 beforeEach(() => {
   resetQvpApi();
   mockReduceMotion = false;
@@ -368,6 +392,7 @@ beforeEach(() => {
   mockSimilar = null;
   mockScreenReader = false;
   mockState.status = DownloadStatus.IDLE;
+  showMushaf(EngineMushaf.MADINAH_1441);
   mockSettled = true;
   mockOffline = false;
   onPageChange.mockClear();
@@ -415,6 +440,23 @@ describe("EngineReader", () => {
     await renderReader(true, MushafVersion.V4, true);
     expect(screen.queryByTestId(ENGINE_READER_PART.GROUND)).toBeNull();
     expect(screen.getAllByTestId("qvp-page-view", { includeHiddenElements: true }).length).toBe(3);
+  });
+
+  // Some surahs open one page earlier in the 1405 print.
+  it("turns to the page that holds the same ayah when the mushaf changes", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    const { firstAyahOn } = pageIndexOf(EngineMushaf.MADINAH_1441);
+    const { pageOf } = pageIndexOf(EngineMushaf.MADINAH_1405);
+    const pages = Array.from({ length: 604 }, (_, i) => i + 1);
+    const moved = pages.find((p) => pageOf(firstAyahOn(p)!.surah, firstAyahOn(p)!.ayah) !== p)!;
+    const top = firstAyahOn(moved)!;
+    useQuranStore.getState().setCurrentPage(moved, moved);
+    await renderLaidOut(readerAt(moved, true, MushafVersion.V4, true));
+    expect(pageInHand()).toContain(String(moved));
+
+    await act(async () => showMushaf(EngineMushaf.MADINAH_1405));
+    await layOutFrame();
+    expect(pageInHand()).toContain(String(pageOf(top.surah, top.ayah)));
   });
 
   it("shows today's reader at once when switched off, checked or not", async () => {
@@ -2359,7 +2401,7 @@ describe("EngineReader", () => {
       });
     const back = () => ({ name: backLabel() });
     // The bands the engine page draws, by the page it prints.
-    const bandsOn = (page: number): { target: string; style: { ms?: number } }[] =>
+    const bandsOn = (page: number): { target: string; style: { transitionMs?: number } }[] =>
       screen
         .queryAllByTestId("qvp-page-view")
         .find((v) => v.props.pageUri.endsWith(`${String(page).padStart(3, "0")}.qvp`))?.props
@@ -2483,11 +2525,11 @@ describe("EngineReader", () => {
       const stored = storedPageFor(getEnginePageIndex(), toPage(), MushafVersion.V4);
       await screen.rerender(chromeReaderAt(stored, MushafVersion.V4));
       const mark = () => bandsOn(toPage()).find((b) => b.target === `${TO.surah}:${TO.ayah}`);
-      expect(mark()?.style.ms).toBeGreaterThan(0);
+      expect(mark()?.style.transitionMs).toBeGreaterThan(0);
 
       mockReduceMotion = true;
       await screen.rerender(chromeReaderAt(stored, MushafVersion.V4));
-      expect(mark()?.style.ms).toBe(0);
+      expect(mark()?.style.transitionMs).toBe(0);
     });
 
     it("lands on the ayah's line in Continuous, and the way back on the line it left", async () => {

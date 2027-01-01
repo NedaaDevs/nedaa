@@ -1,5 +1,7 @@
 import { parseTajweedEntries, type TajweedEntry } from "@/constants/tajweedFamilies";
+import { ENGINE_FORMAT } from "@/constants/QuranEngine";
 import { DownloadStatus } from "@/enums/quran";
+import { EngineMushaf } from "@/enums/quranReader";
 import {
   EngineInstallStep,
   EngineUpdate,
@@ -16,14 +18,17 @@ import {
   type EngineSource,
 } from "@/services/quran-engine/engineManifest";
 import { createEngineOrnaments } from "@/services/quran-engine/engineOrnaments";
-import type { QuranAsset, QuranEngineFile, QuranEnginePages } from "@/types/quran";
+import { setShownMushaf } from "@/services/quran-engine/shownMushaf";
+import { useQuranReaderStore } from "@/stores/quranReader";
+import type { QuranAsset, QuranEngineData, QuranEngineFile, QuranEnginePages } from "@/types/quran";
 import { LOG_EVENT } from "@/constants/LogEvents";
 import { QuranDownloadAsset, QuranDownloadKind, QuranDownloadStep } from "@/enums/quranLogging";
-import { parsePageWords, type PageWords } from "@/utils/enginePageWords";
+import { parsePageWords, parseSpokenAyahs, type PageWords } from "@/utils/enginePageWords";
 import { parseJson } from "@/utils/parseJson";
 import { logQuranDownload } from "@/utils/quranLogging";
 
 type InstallInfo = {
+  mushaf: EngineMushaf;
   progress: number;
   dataVersion: string | null;
   // What the installed files take on the phone, from their records.
@@ -87,16 +92,39 @@ export type EngineIo = {
   unzip: (zip: string, dir: string) => Promise<void>;
 };
 
-// Files beside the data, in the documents folder.
+// Where each print is kept and published. The names of the 1441 print are on
+// readers' phones already, so they stay as they are.
+type MushafPlace = {
+  folder: string;
+  statePrefix: string;
+  zipPrefix: string;
+  pagesIn: (data: QuranEngineData) => QuranEnginePages | null;
+};
+const PLACES: Record<EngineMushaf, MushafPlace> = {
+  [EngineMushaf.MADINAH_1441]: {
+    folder: "quran/engine",
+    statePrefix: "quran-engine-",
+    zipPrefix: "engine-pages-",
+    pagesIn: (data) => data.pages,
+  },
+  [EngineMushaf.MADINAH_1405]: {
+    folder: "quran/engine-1405",
+    statePrefix: "quran-engine-1405-",
+    zipPrefix: "engine-1405-pages-",
+    pagesIn: (data) => data.pages1405,
+  },
+};
+
+// Files beside the data, in the documents folder, after the print's prefix.
 const STATE_FILES = {
-  MARKER: "quran-engine-installed.json",
+  MARKER: "installed.json",
   // The new marker, whole on disk before it moves over the marker.
-  NEXT_MARKER: "quran-engine-installed.next.json",
-  RESUME: "quran-engine-pages-resume.json",
-  HELD: "quran-engine-held.json",
+  NEXT_MARKER: "installed.next.json",
+  RESUME: "pages-resume.json",
+  HELD: "held.json",
   // A verified release of the installed version, waiting in its staging
   // folder to replace that version's folder.
-  STAGED: "quran-engine-staged.json",
+  STAGED: "staged.json",
 } as const;
 
 // Folders beside the versions, named so they never read as one: a release of
@@ -131,7 +159,7 @@ type ResumeFile = { dataVersion: string; sha256?: string; byReader: boolean; tas
 // Names one published release: a version may be published again.
 const releaseOf = (pages: QuranEnginePages) => `${pages.version}@${pages.sha256}`;
 
-const IDLE_STATE: EngineInstallState = {
+const IDLE_STATE: Omit<EngineInstallState, "mushaf"> & InstallStatus = {
   ...incomplete(DownloadStatus.IDLE),
   progress: 0,
   dataVersion: null,
@@ -149,25 +177,31 @@ const logEngineFailure = (step: QuranDownloadStep, error?: unknown, version?: st
     { version, error }
   );
 
-export const createEngineData = (
+type EngineOrnaments = ReturnType<typeof createEngineOrnaments>;
+
+// The pages of one print: their download, their updates and their files.
+const createMushafData = (
+  mushaf: EngineMushaf,
   io: EngineIo,
-  getSource: () => Promise<EngineSource | null> = getEngineSource
+  getSource: () => Promise<EngineSource | null>,
+  ornaments: EngineOrnaments
 ) => {
+  const { folder, statePrefix, zipPrefix, pagesIn } = PLACES[mushaf];
   // Holds engine data versions only: after an install, any folder here that
   // reads as a version and is not in use is removed.
-  const root = `${io.documentDir}/quran/engine`;
+  const root = `${io.documentDir}/${folder}`;
   const dirOf = (dataVersion: string) => `${root}/${dataVersion}`;
-  const markerUri = `${io.documentDir}/${STATE_FILES.MARKER}`;
-  const nextMarkerUri = `${io.documentDir}/${STATE_FILES.NEXT_MARKER}`;
-  const resumeUri = `${io.documentDir}/${STATE_FILES.RESUME}`;
-  const heldUri = `${io.documentDir}/${STATE_FILES.HELD}`;
-  const stagedUri = `${io.documentDir}/${STATE_FILES.STAGED}`;
+  const markerUri = `${io.documentDir}/${statePrefix}${STATE_FILES.MARKER}`;
+  const nextMarkerUri = `${io.documentDir}/${statePrefix}${STATE_FILES.NEXT_MARKER}`;
+  const resumeUri = `${io.documentDir}/${statePrefix}${STATE_FILES.RESUME}`;
+  const heldUri = `${io.documentDir}/${statePrefix}${STATE_FILES.HELD}`;
+  const stagedUri = `${io.documentDir}/${statePrefix}${STATE_FILES.STAGED}`;
   const asideDir = (aside: string, dataVersion: string) => `${root}/${aside}${dataVersion}`;
-  const zipUri = (dataVersion: string) => `${io.cacheDir}/engine-pages-${dataVersion}.zip`;
+  const zipUri = (dataVersion: string) => `${io.cacheDir}/${zipPrefix}${dataVersion}.zip`;
   const listUriOf = ({ sha256 }: QuranAsset) => `${io.cacheDir}/engine-files-${sha256}.json`;
-  const ornaments = createEngineOrnaments(io, getSource);
 
-  let state: EngineInstallState = IDLE_STATE;
+  const idle: EngineInstallState = { ...IDLE_STATE, mushaf };
+  let state = idle;
   const listeners = new Set<() => void>();
   let active: EngineDownload | null = null;
   const listDownloads = new Set<EngineDownload>();
@@ -193,10 +227,16 @@ export const createEngineData = (
   };
 
   // Null unless the file names a safe version and lists files.
-  const parseMarker = (uri: string): EngineMarker | null => {
+  const parseRecord = (uri: string): EngineMarker | null => {
     const raw = parseJson(io.readText(uri)) as Partial<EngineMarker> | null;
     if (!raw || !isSafeDataVersion(raw.dataVersion) || !Array.isArray(raw.files)) return null;
     return raw as EngineMarker;
+  };
+  // A whole record of pages in a format the engine refuses.
+  const isOtherFormat = (marker: EngineMarker): boolean => marker.format !== ENGINE_FORMAT.PAGES;
+  const parseMarker = (uri: string): EngineMarker | null => {
+    const marker = parseRecord(uri);
+    return marker && !isOtherFormat(marker) ? marker : null;
   };
 
   // Every file the marker lists is on disk at its size. Digests are checked
@@ -324,7 +364,7 @@ export const createEngineData = (
     const source = await getSource().catch(() => null);
     if (running || state.dataVersion !== installed.dataVersion) return;
     if (state.status !== DownloadStatus.COMPLETE) return;
-    const pages = source?.data.pages;
+    const pages = source && pagesIn(source.data);
     const waiting =
       !!source &&
       !!pages &&
@@ -356,7 +396,7 @@ export const createEngineData = (
         incomplete(DownloadStatus.PAUSED)
       );
     } else if (state.status !== DownloadStatus.ERROR) {
-      set({ ...IDLE_STATE, held }, incomplete(DownloadStatus.IDLE));
+      set({ ...idle, held }, incomplete(DownloadStatus.IDLE));
     }
     return state;
   };
@@ -484,6 +524,15 @@ export const createEngineData = (
     }
   };
 
+  // Installed pages no engine here can read only take space. The record goes
+  // last, so a launch cut short tries again.
+  const removeOtherFormat = (): void => {
+    const installed = parseRecord(markerUri);
+    if (!installed || !isOtherFormat(installed)) return;
+    removeOtherVersions([], installed.dataVersion);
+    tidy(() => io.remove(markerUri));
+  };
+
   // Once a launch, before a page is read: a marker move a kill cut short is
   // finished, a staged release moves in, and stray folders and the folders of
   // other versions go.
@@ -496,6 +545,7 @@ export const createEngineData = (
     tidy(removeStrayAsides);
     const marker = readMarker();
     if (marker && filesPresent(marker)) removeOtherVersions([marker.dataVersion]);
+    else if (!marker) removeOtherFormat();
   };
 
   const install = async (): Promise<void> => {
@@ -526,7 +576,7 @@ export const createEngineData = (
       marker = readMarker();
       installed = marker && filesPresent(marker) ? marker.dataVersion : null;
       const source = await getSource();
-      const zip = source?.data.pages;
+      const zip = source && pagesIn(source.data);
       if (!source || !zip) {
         report(LOG_EVENT.QURAN_DOWNLOAD_FAILED);
         await status();
@@ -662,7 +712,8 @@ export const createEngineData = (
         } else if (step === EngineInstallStep.MARK) {
           logStep = QuranDownloadStep.MARK;
           report(LOG_EVENT.QURAN_DOWNLOAD_PROGRESS);
-          const next = {
+          const next: EngineMarker = {
+            format: ENGINE_FORMAT.PAGES,
             dataVersion: version,
             installedAt: Date.now(),
             sha256: zip.sha256,
@@ -768,17 +819,12 @@ export const createEngineData = (
     suspend();
   };
 
-  // The ornaments that go with whole pages; whatever happens to them, the
-  // pages stay as they are.
-  const fetchOrnaments = async (): Promise<void> => {
-    if (state.status !== DownloadStatus.COMPLETE || state.held) return;
-    if (await ornaments.fetch()) set({ dataVersion: state.dataVersion });
-  };
+  // Counts the saved size again, as when the ornaments have landed.
+  const measure = () => set({ dataVersion: state.dataVersion });
 
   const remove = async () => {
     suspend();
     if (running) await running.catch(() => undefined);
-    await ornaments.remove();
     const resume = readResume();
     const version = state.dataVersion ?? readMarker()?.dataVersion;
     io.remove(root);
@@ -791,7 +837,7 @@ export const createEngineData = (
     served = null;
     presentFor = null;
     tajweedOf = null;
-    state = { ...IDLE_STATE, held: true };
+    state = { ...idle, held: true };
     listeners.forEach((l) => l());
   };
 
@@ -868,15 +914,19 @@ export const createEngineData = (
     return read;
   };
 
-  const pageWords = (page: number): PageWords => {
+  // A page's words file, or null: what is made from it is an extra, and its
+  // callers go on without it.
+  const readWords = (page: number): unknown => {
     const uri = fileUri(DATA_FILES.words(page));
     try {
-      return parsePageWords(uri ? parseJson(io.readText(uri)) : null);
+      return uri ? parseJson(io.readText(uri)) : null;
     } catch {
-      // The words are an extra on the rule list, which shows without them.
-      return parsePageWords(null);
+      return null;
     }
   };
+  const pageWords = (page: number): PageWords => parsePageWords(readWords(page));
+  const spokenAyahs = (page: number): ReadonlyMap<string, string> =>
+    parseSpokenAyahs(readWords(page));
 
   return {
     status,
@@ -884,23 +934,123 @@ export const createEngineData = (
     suspend,
     pause,
     remove,
-    fetchOrnaments,
+    measure,
     snapshot: () => state,
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
     pageUri: (page: number) => fileUri(DATA_FILES.page(page)),
-    wordsUri: (page: number) => fileUri(DATA_FILES.words(page)),
     lettersUri,
     hasTajweed,
     tajweedEntries,
     pageWords,
+    spokenAyahs,
     atlasJsonUri: () => fileUri(DATA_FILES.ATLAS_JSON),
+  };
+};
+
+// The print the reader chose, and word of a change to it.
+export type MushafChoice = {
+  get: () => EngineMushaf;
+  subscribe: (listener: () => void) => () => void;
+};
+
+const ONLY_1441: MushafChoice = {
+  get: () => EngineMushaf.MADINAH_1441,
+  subscribe: () => () => undefined,
+};
+
+// Both prints on one phone, each with its own download, sharing one ornament
+// set. Pages come from the chosen print once it is whole, and until then from
+// the other when that one is.
+export const createEngineData = (
+  io: EngineIo,
+  getSource: () => Promise<EngineSource | null> = getEngineSource,
+  choice: MushafChoice = ONLY_1441
+) => {
+  const ornaments = createEngineOrnaments(io, getSource);
+  const create = (mushaf: EngineMushaf) => createMushafData(mushaf, io, getSource, ornaments);
+  const prints = {
+    [EngineMushaf.MADINAH_1441]: create(EngineMushaf.MADINAH_1441),
+    [EngineMushaf.MADINAH_1405]: create(EngineMushaf.MADINAH_1405),
+  } satisfies Record<EngineMushaf, unknown>;
+  const all = Object.values(prints);
+
+  const isWhole = (print: (typeof all)[number]) =>
+    print.snapshot().status === DownloadStatus.COMPLETE;
+  const chosen = () => prints[choice.get()];
+  const shown = () => {
+    const wanted = chosen();
+    return isWhole(wanted) ? wanted : (all.find(isWhole) ?? wanted);
+  };
+
+  const listeners = new Set<() => void>();
+  const changed = () => {
+    setShownMushaf(shown().snapshot().mushaf);
+    listeners.forEach((l) => l());
+  };
+  all.forEach((print) => print.subscribe(changed));
+  choice.subscribe(() => {
+    // One print downloads at a time: the chosen one.
+    all.filter((print) => print !== chosen()).forEach((print) => print.suspend());
+    changed();
+  });
+
+  return {
+    of: (mushaf: EngineMushaf) => prints[mushaf],
+    // The chosen print is asked first.
+    status: async (): Promise<EngineInstallState> => {
+      const wanted = chosen();
+      await Promise.all(
+        [wanted, ...all.filter((print) => print !== wanted)].map((p) => p.status())
+      );
+      return shown().snapshot();
+    },
+    start: (options?: { byReader?: boolean }) => chosen().start(options),
+    suspend: () => all.forEach((print) => print.suspend()),
+    pause: () => chosen().pause(),
+    // The ornaments go with the last print.
+    remove: async (mushaf: EngineMushaf = choice.get()): Promise<void> => {
+      const print = prints[mushaf];
+      print.suspend();
+      if (!all.some((other) => other !== print && isWhole(other))) await ornaments.remove();
+      await print.remove();
+    },
+    // The ornaments that go with whole pages; whatever happens to them, the
+    // pages stay as they are.
+    fetchOrnaments: async (): Promise<void> => {
+      const print = shown();
+      if (!isWhole(print) || print.snapshot().held) return;
+      if (await ornaments.fetch()) all.filter(isWhole).forEach((whole) => whole.measure());
+    },
+    // The print the pages come from, and the print the reader chose.
+    snapshot: () => shown().snapshot(),
+    chosenSnapshot: () => chosen().snapshot(),
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    pageUri: (page: number) => shown().pageUri(page),
+    lettersUri: (page: number) => shown().lettersUri(page),
+    hasTajweed: () => shown().hasTajweed(),
+    tajweedEntries: (page: number) => shown().tajweedEntries(page),
+    pageWords: (page: number) => shown().pageWords(page),
+    spokenAyahs: (page: number) => shown().spokenAyahs(page),
+    atlasJsonUri: () => shown().atlasJsonUri(),
     ornamentsUri: ornaments.uri,
   };
 };
 
 export type EngineDataService = ReturnType<typeof createEngineData>;
 
-export const EngineData = createEngineData(expoEngineIo);
+// The print the reader chose.
+export const READER_CHOICE: MushafChoice = {
+  get: () => useQuranReaderStore.getState().mushaf,
+  subscribe: (listener) =>
+    useQuranReaderStore.subscribe((now, before) => {
+      if (now.mushaf !== before.mushaf) listener();
+    }),
+};
+
+export const EngineData = createEngineData(expoEngineIo, getEngineSource, READER_CHOICE);

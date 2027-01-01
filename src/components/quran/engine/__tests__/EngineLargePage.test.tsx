@@ -40,7 +40,6 @@ const largePage = (frame: { width: number; height: number }) => (
     step={2}
     frame={frame}
     pageUri={(page) => `${page}.qvp`}
-    wordsUri={(page) => `${page}.json`}
     colors={engineThemeFor(look)}
     dress={null}
     version={MushafVersion.V4}

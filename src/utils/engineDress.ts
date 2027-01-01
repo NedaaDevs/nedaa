@@ -59,6 +59,6 @@ export const MADINAH_KABIR_CROWN = 0.17;
  * it reaches from the middle of its header's box, to each side and up and down.
  * The band is as wide as the text column on every page, while the box follows the
  * printed band, so the box's middle can sit 1.3 units off; `side` has room for it.
- * Measured on all 114 bands of engine 0.15.0; measure again when the engine changes.
+ * Measured on all 114 bands of engine 1.0.1; measure again when the engine changes.
  */
 export const BAND_ART = { page: 345, side: 163.8, reach: 20.2 } as const;

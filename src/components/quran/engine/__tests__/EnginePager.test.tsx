@@ -148,7 +148,6 @@ const Host = ({
     view,
     layout,
     pageUri: uri,
-    wordsUri: (p) => uri(p).replace(".qvp", ".words.json"),
     colors: engineThemeFor({ tone: PageTone.NEDAA, scheme: "light" }),
     dress: null,
     version: MushafVersion.V4,
@@ -721,7 +720,6 @@ const pagerProps = (overrides: Partial<PagerProps>): PagerProps => ({
   layout: layoutOf(overrides.frame ?? PHONE),
   onPageChange: jest.fn(),
   pageUri: uri,
-  wordsUri: uri,
   colors: engineThemeFor({ tone: PageTone.NEDAA, scheme: "light" }),
   dress: null,
   version: MushafVersion.V4,
@@ -895,7 +893,10 @@ describe("EnginePager word follow", () => {
     expect(target(page)?.target).toBe(ayahKey(first));
 
     await progress(0.6);
-    expect(target(page)).toMatchObject({ target: `${ayahKey(first)}:1`, style: { ms: 0 } });
+    expect(target(page)).toMatchObject({
+      target: `${ayahKey(first)}:1`,
+      style: { transitionMs: 0 },
+    });
     expect(target(page - 1)).toBeUndefined();
     await progress(1.5);
     expect(target(page)?.target).toBe(`${ayahKey(first)}:2`);

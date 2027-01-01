@@ -216,7 +216,6 @@ describe("EngineData while pages are open", () => {
     expect(engine.snapshot().dataVersion).toBe("v0.7.0");
     // The open pages read on from their own folder until the next launch.
     expect(engine.pageUri(1)).toBe(page);
-    expect(engine.wordsUri(2)).toBe(`${dirOf("v0.6.0")}/002.words.json`);
     expect(engine.lettersUri(1)).toBe(letters);
     expect(engine.hasTajweed()).toBe(true);
     expect(io.exists(page)).toBe(true);
@@ -257,6 +256,45 @@ describe("EngineData while pages are open", () => {
 });
 
 describe("EngineData at launch", () => {
+  // Pages installed for an engine that read another page format.
+  const oldFormatPhone = async (format?: string) => {
+    const made = makeEngineIo();
+    await createEngineData(made.io, sourceFor(engineDataFor("v0.8.0"))).start();
+    const { format: _, ...kept } = JSON.parse(made.files.get(MARKER)!.toString());
+    made.files.set(MARKER, Buffer.from(JSON.stringify({ ...kept, ...(format && { format }) })));
+    return made;
+  };
+
+  it.each([undefined, "qvp1"])(
+    "reads pages of the format %s as not downloaded, and frees their space",
+    async (format) => {
+      const { io, calls } = await oldFormatPhone(format);
+      const engine = createEngineData(io, sourceFor(engineDataFor("v1.1.0")));
+      expect(await engine.status()).toMatchObject({
+        status: DownloadStatus.IDLE,
+        dataVersion: null,
+      });
+      expect(engine.pageUri(1)).toBe("");
+      expect(io.exists(dirOf("v0.8.0"))).toBe(false);
+
+      await engine.start();
+      expect(calls.download).toBe(2);
+      expect(engine.snapshot()).toMatchObject({
+        status: DownloadStatus.COMPLETE,
+        dataVersion: "v1.1.0",
+      });
+    }
+  );
+
+  it("drops a release staged in another format", async () => {
+    const { io, files } = await oldFormatPhone();
+    files.set(STAGED, files.get(MARKER)!);
+    const engine = createEngineData(io, sourceFor(engineDataFor("v1.1.0")));
+    await engine.start();
+    expect(engine.pageUri(1)).toBe(`${dirOf("v1.1.0")}/001.qvp`);
+    expect(files.has(STAGED)).toBe(false);
+  });
+
   it("checks the installed files once a launch", async () => {
     const made = makeEngineIo();
     const source = sourceFor(engineDataFor("v0.7.0"));
@@ -426,7 +464,6 @@ describe("EngineData", () => {
     expect(JSON.parse(files.get(MARKER)!.toString()).files).toEqual(FILES);
     expect(engine.pageUri(1)).toBe(`${dirOf("v0.7.0")}/001.qvp`);
     expect(engine.pageUri(604)).toBe(`${dirOf("v0.7.0")}/604.qvp`);
-    expect(engine.wordsUri(2)).toBe(`${dirOf("v0.7.0")}/002.words.json`);
     // The zip goes once the files are in place.
     expect([...files.keys()].some((k) => k.startsWith(CACHE))).toBe(false);
   });

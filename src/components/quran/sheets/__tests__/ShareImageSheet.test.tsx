@@ -82,7 +82,6 @@ jest.mock("@/hooks/useEngineOrnaments", () => ({
 jest.mock("@/services/quran-engine/engineData", () => ({
   EngineData: {
     pageUri: (p: number) => `file:///${p}.qvp`,
-    wordsUri: (p: number) => `file:///${p}`,
   },
 }));
 

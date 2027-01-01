@@ -617,7 +617,6 @@ const EngineReaderBody = ({
       page,
       frame,
       pageUri: EngineData.pageUri,
-      wordsUri: EngineData.wordsUri,
       colors,
       dress,
       version,

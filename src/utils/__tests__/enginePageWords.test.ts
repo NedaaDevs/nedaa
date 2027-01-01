@@ -1,4 +1,4 @@
-import { parsePageWords } from "@/utils/enginePageWords";
+import { parsePageWords, parseSpokenAyahs } from "@/utils/enginePageWords";
 
 const page = (qpc: string) => ({ "2:5:3": { rasm_uthmani: "x", qpc, search: "y", w: 1 } });
 
@@ -23,4 +23,31 @@ describe("parsePageWords", () => {
       expect(parsePageWords(raw).size).toBe(0);
     }
   );
+});
+
+describe("parseSpokenAyahs", () => {
+  it("joins each ayah's words in the plain spelling, in word order", () => {
+    const spoken = parseSpokenAyahs({
+      "2:5:10": { rasm_imlai: "الْمُفْلِحُونَ" },
+      "2:5:9": { rasm_imlai: "هُمُ" },
+      "2:6:1": { rasm_imlai: "إِنَّ" },
+    });
+    expect([...spoken]).toEqual([
+      ["2:5", "هُمُ الْمُفْلِحُونَ"],
+      ["2:6", "إِنَّ"],
+    ]);
+  });
+
+  it("leaves out an ayah with a word it cannot read, never a shorter ayah", () => {
+    const spoken = parseSpokenAyahs({
+      "2:5:1": { rasm_imlai: "أُولَئِكَ" },
+      "2:5:2": {},
+      "2:6:1": { rasm_imlai: "إِنَّ" },
+    });
+    expect([...spoken.keys()]).toEqual(["2:6"]);
+  });
+
+  it.each([null, [], "text"])("gives none for malformed data (%#)", (raw) => {
+    expect(parseSpokenAyahs(raw).size).toBe(0);
+  });
 });

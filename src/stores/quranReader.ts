@@ -6,6 +6,7 @@ import { QURAN_READER_STORE_KEY } from "@/constants/DB";
 import { AUTO_SCROLL_SPEED_LEVELS } from "@/constants/Quran";
 import { AutoScrollSpeed } from "@/enums/quran";
 import {
+  EngineMushaf,
   RecitationFollowLevel,
   RecitedWordLook,
   type EnginePageSize,
@@ -30,6 +31,9 @@ type QuranReaderState = {
   // turning to the Classic reader lets go of them.
   enginePagesDue: boolean;
   setEnginePagesDue: (due: boolean) => void;
+  // The print the reader chose; its pages show once they are on the phone.
+  mushaf: EngineMushaf;
+  setMushaf: (mushaf: EngineMushaf) => void;
   // The page size the reader picked on a large screen; null until they pick.
   pageSize: EnginePageSize | null;
   setPageSize: (size: EnginePageSize) => void;
@@ -75,6 +79,7 @@ type Persisted = Pick<
   QuranReaderState,
   | "engineEnabled"
   | "enginePagesDue"
+  | "mushaf"
   | "pageSize"
   | "twoPages"
   | "hideStatusBar"
@@ -120,6 +125,8 @@ export const useQuranReaderStore = create<QuranReaderState>()(
         set(on ? { engineEnabled: true } : { engineEnabled: false, enginePagesDue: false }),
       enginePagesDue: false,
       setEnginePagesDue: (due) => set({ enginePagesDue: due }),
+      mushaf: EngineMushaf.MADINAH_1441,
+      setMushaf: (mushaf) => set({ mushaf }),
       pageSize: null,
       setPageSize: (size) => set({ pageSize: size }),
       twoPages: true,
@@ -155,6 +162,7 @@ export const useQuranReaderStore = create<QuranReaderState>()(
       partialize: (state): Persisted => ({
         engineEnabled: state.engineEnabled,
         enginePagesDue: state.enginePagesDue,
+        mushaf: state.mushaf,
         pageSize: state.pageSize,
         twoPages: state.twoPages,
         hideStatusBar: state.hideStatusBar,
@@ -180,14 +188,16 @@ export const useQuranReaderStore = create<QuranReaderState>()(
         return { ...migrateToVersion3(persisted, version), pageSize: null };
       },
       // A saved pace this build does not offer reads as none picked, a word
-      // look it does not offer as the band.
+      // look it does not offer as the band, a print it does not have as 1441.
       merge: (persisted, current) => {
         const saved = (persisted ?? {}) as Partial<Persisted>;
         const offered = Object.values(AutoScrollSpeed).some((p) => p === saved.autoScrollPace);
         const look = Object.values(RecitedWordLook).find((l) => l === saved.recitedWordLook);
+        const mushaf = Object.values(EngineMushaf).find((m) => m === saved.mushaf);
         return {
           ...current,
           ...saved,
+          mushaf: mushaf ?? EngineMushaf.MADINAH_1441,
           autoScrollPace: offered ? saved.autoScrollPace! : null,
           recitedWordLook: look ?? RecitedWordLook.BAND,
           pageTextStep: savedTextStep(saved.pageTextStep),

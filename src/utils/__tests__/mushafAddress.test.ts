@@ -11,7 +11,8 @@ import {
   DownloadStatus,
 } from "@/enums/quran";
 import { QURAN_REMINDER_ID, Weekday } from "@/enums/quranReminders";
-import { PAGE_ARRIVAL } from "@/enums/quranReader";
+import { EngineMushaf, PAGE_ARRIVAL } from "@/enums/quranReader";
+import { setShownMushaf } from "@/services/quran-engine/shownMushaf";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { useBookmarkStore } from "@/stores/quranBookmarks";
@@ -21,7 +22,7 @@ import { QURAN_LISTEN_MODE } from "@/types/quran-audio";
 import { memoryKv } from "@/test-helpers/memoryKvStore";
 import { QURAN_STORE_KEY } from "@/constants/DB";
 import { TOTAL_PAGES } from "@/constants/Quran";
-import { fixtureAtlas } from "@/test-helpers/engineAtlasMock";
+import { fixtureAtlas, pageIndexOf } from "@/test-helpers/engineAtlasMock";
 import {
   type EngineAtlasJson,
   engineOpensAt,
@@ -387,7 +388,7 @@ describe("the engine's place through the store", () => {
       const s = await relaunch();
       expect(s.currentPage).toBe(stored);
       expect(s.lastReadPage).toBe(stored);
-      expect(s.enginePlace).toEqual({ page, stored, version: V1 });
+      expect(s.enginePlace).toEqual({ page, stored, version: V1, mushaf: index.mushaf });
       expect(opensAt(s)).toBe(page);
     }
     // Still at 2.x's persist version, so a 2.x build reads it.
@@ -409,16 +410,34 @@ describe("the engine's place through the store", () => {
   // The pill goes back to the engine page the jump left, not where the
   // stored page begins: on V1's moved pages the two differ.
   it("returns a jump to the engine page it left on every moved page", () => {
-    const { setCurrentPage, holdJumpReturn, setJumpReturn } = useQuranStore.getState();
+    const { setCurrentPage, holdJumpReturn, returnFromJump } = useQuranStore.getState();
     for (const page of movedV1Pages()) {
       setCurrentPage(storedPageFor(index, page, V1), page);
       holdJumpReturn();
       setCurrentPage(600);
-      const back = useQuranStore.getState().jumpReturn!;
-      setCurrentPage(back.page, back.enginePage ?? undefined);
-      setJumpReturn(null);
+      returnFromJump();
+      expect(useQuranStore.getState().jumpReturn).toBeNull();
       expect(opensAt(useQuranStore.getState())).toBe(page);
     }
+  });
+
+  it("returns a jump to the same ayah once the other mushaf shows", () => {
+    const of1405 = pageIndexOf(EngineMushaf.MADINAH_1405);
+    const { setCurrentPage, holdJumpReturn, returnFromJump } = useQuranStore.getState();
+    const lost: number[] = [];
+    for (let page = 1; page <= TOTAL_PAGES; page++) {
+      setCurrentPage(storedPageFor(index, page, V1), page);
+      holdJumpReturn();
+      setCurrentPage(600);
+      setShownMushaf(EngineMushaf.MADINAH_1405);
+      returnFromJump();
+      const { currentPage, currentVersion, enginePlace } = useQuranStore.getState();
+      const top = index.firstAyahOn(page)!;
+      const opened = engineOpensAt(of1405, currentPage, currentVersion, enginePlace);
+      if (opened !== of1405.pageOf(top.surah, top.ayah)) lost.push(page);
+      setShownMushaf(EngineMushaf.MADINAH_1441);
+    }
+    expect(lost).toEqual([]);
   });
 
   // Classic settled on an edition still on the phone; the reader never turned.
@@ -446,7 +465,7 @@ describe("the engine's place through the store", () => {
   it("returns a jump from a page the engine did not write to that page", () => {
     useQuranStore.getState().setCurrentPage(121);
     useQuranStore.getState().holdJumpReturn();
-    expect(useQuranStore.getState().jumpReturn).toEqual({ page: 121, enginePage: null });
+    expect(useQuranStore.getState().jumpReturn).toEqual({ page: 121, place: null });
     useQuranStore.getState().setJumpReturn(null);
   });
 

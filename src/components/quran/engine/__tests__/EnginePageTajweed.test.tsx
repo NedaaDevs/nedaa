@@ -56,7 +56,6 @@ const page = (at: EngineLook = look, recitedWord: RecitedWord | null = null) => 
   <EnginePage
     page={50}
     pageUri="file:///doc/quran/engine/v0.7.0/050.qvp"
-    wordsUri="file:///doc/quran/engine/v0.7.0/050.words.json"
     colors={engineThemeFor(at)}
     dress={null}
     version={MushafVersion.V4}

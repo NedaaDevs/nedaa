@@ -1,4 +1,5 @@
 import { ENGINE_FORMAT } from "@/constants/QuranEngine";
+import { EngineMushaf } from "@/enums/quranReader";
 import { isSafeDataVersion } from "@/services/quran-engine/engineDataPlan";
 import { QuranManifestService } from "@/services/quran-manifest";
 import type {
@@ -49,14 +50,22 @@ const isPages = (v: unknown): v is QuranEnginePages =>
 const inFormat = (byFormat: unknown, format: string): unknown =>
   isRecord(byFormat) ? byFormat[format] : undefined;
 
+// The 1441 print's pages sit at the top; the 1405 print's under its own name.
+const pagesOfMushaf = (mushafs: unknown): unknown => {
+  const entry = isRecord(mushafs) ? mushafs[EngineMushaf.MADINAH_1405] : undefined;
+  return isRecord(entry) ? entry.pages : undefined;
+};
+
 // The manifest's engine data; a part that is absent, malformed or only in a
 // format this engine cannot read is null.
 export const parseEngineData = (raw: unknown): QuranEngineData | null => {
   if (!isRecord(raw)) return null;
   const pages = inFormat(raw.pages, ENGINE_FORMAT.PAGES);
+  const pages1405 = inFormat(pagesOfMushaf(raw.mushafs), ENGINE_FORMAT.PAGES);
   const ornaments = inFormat(raw.ornaments, ENGINE_FORMAT.ORNAMENTS);
   return {
     pages: isPages(pages) ? pages : null,
+    pages1405: isPages(pages1405) ? pages1405 : null,
     ornaments: isRelease(ornaments) ? ornaments : null,
   };
 };

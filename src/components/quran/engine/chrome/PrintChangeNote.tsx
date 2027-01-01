@@ -3,11 +3,26 @@ import { useTranslation } from "react-i18next";
 
 import { ICON_TILE_TONE } from "@/components/ui/icon-tile";
 import { NOTICE_LINE, NoticeCard } from "@/components/ui/notice-card";
-import { TextAction } from "@/components/ui/text-action";
+import { TEXT_ACTION_GAP, TextAction } from "@/components/ui/text-action";
+import { VStack } from "@/components/ui/vstack";
+import { DownloadStatus } from "@/enums/quran";
+import { EngineMushaf } from "@/enums/quranReader";
+import { useEngineMushafs } from "@/hooks/useEngineMushafs";
+import { wholeMegabytes } from "@/utils/number";
 
-/** Tells a 1405 reader that page starts moved and their marks did not. */
+/** Tells a 1405 reader that page starts moved, and offers the 1405 pages. */
 const PrintChangeNote = ({ onClose }: { onClose: () => void }) => {
   const { t } = useTranslation();
+  const { mushafs, choose } = useEngineMushafs();
+  const print1405 = mushafs.find(
+    (m) => m.mushaf === EngineMushaf.MADINAH_1405 && m.state.status !== DownloadStatus.COMPLETE
+  );
+  const get = (sizeBytes: number | null) =>
+    sizeBytes === null
+      ? t("quran.mushaf.get1405NoSize")
+      : t("quran.mushaf.get1405", {
+          size: t("quran.download.sizeMB", { size: wholeMegabytes(sizeBytes) }),
+        });
   return (
     <NoticeCard
       icon={BookOpen}
@@ -15,7 +30,18 @@ const PrintChangeNote = ({ onClose }: { onClose: () => void }) => {
       opaque
       title={t("quran.note1405.title")}
       lines={[{ text: t("quran.note1405.body"), kind: NOTICE_LINE.BODY }]}>
-      <TextAction label={t("common.ok")} onPress={onClose} />
+      <VStack gap={TEXT_ACTION_GAP}>
+        {print1405 ? (
+          <TextAction
+            label={get(print1405.sizeBytes)}
+            onPress={() => {
+              choose(print1405.mushaf);
+              onClose();
+            }}
+          />
+        ) : null}
+        <TextAction label={t("common.ok")} onPress={onClose} />
+      </VStack>
     </NoticeCard>
   );
 };

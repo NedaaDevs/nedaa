@@ -1,9 +1,10 @@
 import { T, type PageApi, type QvpPageViewHandle } from "@quran.ws/qvp-react-native";
 import { useEffect, useState, type RefObject } from "react";
 
-import { ENGINE_WORD_FORM } from "@/constants/QuranEngine";
+import { EngineData } from "@/services/quran-engine/engineData";
 import { AppLogger } from "@/utils/appLogger";
 import { AYAH_ELEMENT_KIND, ayahElements, ayahWords, type AyahElement } from "@/utils/ayahElements";
+import { ayahKey } from "@/utils/quranVerse";
 
 const log = AppLogger.create("quran-engine");
 
@@ -27,10 +28,11 @@ const readElements = async (api: ElementsApi, page: number): Promise<SpokenEleme
     placed,
     headers.map(({ surah, x0, y0, x1, y1 }) => ({ surah, box: { x0, y0, x1, y1 } }))
   );
+  const spoken = EngineData.spokenAyahs(page);
   const texts = await Promise.all(
     elements.map((e) =>
       e.kind === AYAH_ELEMENT_KIND.AYAH
-        ? api.text(T.ayah(e.surah, e.ayah), { form: ENGINE_WORD_FORM.RASM_IMLAI })
+        ? (spoken.get(ayahKey(e)) ?? api.text(T.ayah(e.surah, e.ayah)))
         : Promise.resolve("")
     )
   );

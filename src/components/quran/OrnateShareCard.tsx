@@ -169,7 +169,6 @@ export const OrnateShareCard = ({
                 height: band.pageWidth * ENGINE_PAGE_ASPECT * u,
               }}
               pageUri={EngineData.pageUri(pages.band)}
-              wordsUri={EngineData.wordsUri(pages.band)}
               defaultInk={ink.verse}
               dress={dress}
               zoomEnabled={false}

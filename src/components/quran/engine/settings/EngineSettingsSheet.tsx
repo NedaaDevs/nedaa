@@ -8,6 +8,7 @@ import { PaperTheme } from "@/components/quran/engine/PaperTheme";
 import ClassicReaderRow from "@/components/quran/engine/settings/ClassicReaderRow";
 import EngineDevSection from "@/components/quran/engine/settings/EngineDevSection";
 import EngineLibraryRow from "@/components/quran/engine/settings/EngineLibraryRow";
+import MushafRow from "@/components/quran/engine/settings/MushafRow";
 import MutashabihatRow from "@/components/quran/engine/settings/MutashabihatRow";
 import PageColourRow from "@/components/quran/engine/settings/PageColourRow";
 import ReaderViewRow from "@/components/quran/engine/settings/ReaderViewRow";
@@ -24,6 +25,7 @@ import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 import { useRTL } from "@/contexts/RTLContext";
 import { ReaderSettingsRow, ReaderSheetSize, ReaderView } from "@/enums/quranReader";
+import { useEngineMushafs } from "@/hooks/useEngineMushafs";
 import { useQuranChromeColors } from "@/hooks/useQuranChromeColors";
 import { useReaderPage } from "@/hooks/useReaderPage";
 import { useReaderView } from "@/hooks/useReaderView";
@@ -38,6 +40,7 @@ type EngineSettingsSheetProps = {
 };
 
 const SHARED_ROWS = [
+  ReaderSettingsRow.MUSHAF,
   ReaderSettingsRow.VIEW,
   ReaderSettingsRow.PAGE,
   ReaderSettingsRow.READING,
@@ -114,6 +117,7 @@ const SheetDevSection = () => {
 };
 
 const ROWS: Record<ReaderSettingsRow, { Component: ComponentType<RowProps>; title?: ParseKeys }> = {
+  [ReaderSettingsRow.MUSHAF]: { Component: MushafRow, title: "quran.mushaf.title" },
   [ReaderSettingsRow.VIEW]: { Component: ReaderViewRow, title: "quran.reader.view.title" },
   [ReaderSettingsRow.PAGE]: { Component: PageColourRow, title: "quran.display.page" },
   [ReaderSettingsRow.READING]: { Component: ReadingRow, title: "quran.display.reading" },
@@ -140,7 +144,10 @@ const EngineSettingsSheet = ({ open, onClose, finalFocus }: EngineSettingsSheetP
   const showExtras = expanded && open && view === ReaderView.SIMPLE;
   if (expanded && !showExtras) setExpanded(false);
 
-  const rows = showExtras ? [...ROWS_BY_VIEW[view], ...EXTRA_ROWS] : ROWS_BY_VIEW[view];
+  const choosesMushaf = useEngineMushafs().mushafs.length > 1;
+  const rows = [...ROWS_BY_VIEW[view], ...(showExtras ? EXTRA_ROWS : [])].filter(
+    (id) => choosesMushaf || id !== ReaderSettingsRow.MUSHAF
+  );
   const onToggle = () => setExpanded((value) => !value);
 
   return (
@@ -159,7 +166,7 @@ const EngineSettingsSheet = ({ open, onClose, finalFocus }: EngineSettingsSheetP
             {t("quran.settings.title")}
           </Text>
           <VStack gap="$2">
-            {rows.map((id) => {
+            {rows.map((id, index) => {
               const { Component, title } = ROWS[id];
               const head = id === ReaderSettingsRow.LIBRARY ? libraryHead : undefined;
               const row = (
@@ -172,7 +179,7 @@ const EngineSettingsSheet = ({ open, onClose, finalFocus }: EngineSettingsSheetP
                 />
               );
               return title ? (
-                <VStack key={id} marginTop={id === ReaderSettingsRow.VIEW ? undefined : "$3"}>
+                <VStack key={id} marginTop={index === 0 ? undefined : "$3"}>
                   <Section title={t(title)} titleFocus={head}>
                     {row}
                   </Section>

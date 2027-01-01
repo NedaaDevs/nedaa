@@ -9,6 +9,7 @@ import { ENGINE_FORMAT } from "@/constants/QuranEngine";
 import type {
   EngineDataService,
   EngineIo,
+  MushafChoice,
   createEngineData,
 } from "@/services/quran-engine/engineData";
 import type { EngineSource } from "@/services/quran-engine/engineManifest";
@@ -48,7 +49,8 @@ const ornamentFiles = new Map<string, Buffer>();
 export const engineDataFor = (
   version: string,
   { files = FILES, ...zip }: Partial<QuranEnginePages> & { files?: QuranEngineFile[] } = {},
-  ornaments: QuranEngineOrnaments | null = null
+  ornaments: QuranEngineOrnaments | null = null,
+  pages1405: QuranEnginePages | null = null
 ): QuranEngineData & { pages: QuranEnginePages } => {
   const list = Buffer.from(JSON.stringify(files));
   const url = `engine/${version}/${sha(list).slice(0, 8)}.files.json`;
@@ -62,6 +64,7 @@ export const engineDataFor = (
       fileList: { url, bytes: list.length, sha256: sha(list) },
       ...zip,
     },
+    pages1405,
     ornaments,
   };
 };
@@ -83,6 +86,9 @@ export const zipOf = (v: string) => `${CACHE}/engine-pages-${v}.zip`;
 export const NEXT_MARKER = `${DOC}/quran-engine-installed.next.json`;
 export const RESUME = `${DOC}/quran-engine-pages-resume.json`;
 export const STAGED = `${DOC}/quran-engine-staged.json`;
+// The 1405 print's own folder and records, beside the 1441 print's.
+export const MARKER_1405 = `${DOC}/quran-engine-1405-installed.json`;
+export const dir1405Of = (v: string) => `${DOC}/quran/engine-1405/${v}`;
 export const ORNAMENTS_MARKER = `${DOC}/quran-engine-ornaments.json`;
 export const ORNAMENTS_DIR = `${DOC}/quran/engine-ornaments`;
 
@@ -294,7 +300,11 @@ export const mockEngineHarness = () => {
   // The version the source publishes; a test moves it to offer an update.
   let published = "v0.7.0";
   let ornaments: QuranEngineOrnaments | null = null;
-  const source = () => sourceFor(engineDataFor(published, {}, ornaments))();
+  let offers1405 = false;
+  const source = () => {
+    const pages1405 = offers1405 ? engineDataFor(published).pages : null;
+    return sourceFor(engineDataFor(published, {}, ornaments, pages1405))();
+  };
   return {
     reset: () => {
       phone = makeEngineIo();
@@ -302,6 +312,7 @@ export const mockEngineHarness = () => {
       mobile = false;
       published = "v0.7.0";
       ornaments = null;
+      offers1405 = false;
     },
     publish: (version: string) => {
       published = version;
@@ -309,7 +320,11 @@ export const mockEngineHarness = () => {
     publishOrnaments: (version: string) => {
       ornaments = ornamentsFor(version);
     },
-    service: (create: typeof createEngineData) => (service ??= create(phone.io, source)),
+    publish1405: () => {
+      offers1405 = true;
+    },
+    service: (create: typeof createEngineData, choice?: MushafChoice) =>
+      (service ??= create(phone.io, source, choice)),
     source,
     calls: () => phone.calls,
     behaviour: () => phone.behaviour,

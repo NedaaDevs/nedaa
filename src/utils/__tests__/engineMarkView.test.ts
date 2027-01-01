@@ -12,7 +12,7 @@ const mark = {
   cy: 200,
   r: 20,
   ornamentPath: 0,
-  numeralPath: 1,
+  ayahNumberPath: 1,
 };
 
 describe("markInView", () => {

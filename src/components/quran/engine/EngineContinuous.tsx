@@ -55,7 +55,6 @@ type PageLook = Pick<
 type SlotShared = {
   look: PageLook;
   pageUri: (page: number) => string;
-  wordsUri: (page: number) => string;
   box: { w: number; h: number };
   spacing: number;
   length: number;
@@ -108,7 +107,6 @@ const ContinuousSlotView = ({
             {...shared.look}
             page={page}
             pageUri={shared.pageUri(page)}
-            wordsUri={shared.wordsUri(page)}
             box={shared.box}
             fill={engineFillFor(page, shared.spacing)}
             side={PageSide.SINGLE}
@@ -153,7 +151,6 @@ type Props = PageLook & {
   landOn?: AyahLanding | null;
   frame: Frame;
   pageUri: (page: number) => string;
-  wordsUri: (page: number) => string;
   view?: ReaderView;
   pace: AutoScrollSpeed;
   playing: boolean;
@@ -176,7 +173,6 @@ const EngineContinuous = ({
   landOn = null,
   frame,
   pageUri,
-  wordsUri,
   view,
   pace,
   playing,
@@ -486,7 +482,6 @@ const EngineContinuous = ({
     () => ({
       look: { colors, dress, version, tone, scheme, onTap, onPressOpen },
       pageUri,
-      wordsUri,
       box: { w, h },
       spacing: ordinaryFillSpacing({ w, h }),
       length,
@@ -506,7 +501,6 @@ const EngineContinuous = ({
       onTap,
       onPressOpen,
       pageUri,
-      wordsUri,
       w,
       h,
       length,

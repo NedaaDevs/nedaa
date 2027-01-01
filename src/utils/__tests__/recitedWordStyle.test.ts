@@ -56,7 +56,12 @@ describe("the recited word's look", () => {
     expect(mark(RecitedWordLook.BAND)).toEqual({
       id: `${ENGINE_BAND.RECITATION}:38:43:2`,
       target: "38:43:2",
-      style: { mode: ENGINE_HIGHLIGHT_MODE.BAND, band: WASH_HEX, layer: LAYER.HIGHLIGHT, ms: 0 },
+      style: {
+        mode: ENGINE_HIGHLIGHT_MODE.BAND,
+        band: WASH_HEX,
+        layer: LAYER.HIGHLIGHT,
+        transitionMs: 0,
+      },
     });
     expect(mark(RecitedWordLook.BAND, true)).toEqual(mark(RecitedWordLook.BAND));
   });
@@ -66,7 +71,7 @@ describe("the recited word's look", () => {
       mode: ENGINE_HIGHLIGHT_MODE.INK,
       ink: INK_HEX,
       layer: LAYER.HIGHLIGHT,
-      ms: 0,
+      transitionMs: 0,
     });
   });
 
@@ -76,7 +81,7 @@ describe("the recited word's look", () => {
       ink: INK_HEX,
       band: WASH_HEX,
       layer: LAYER.HIGHLIGHT,
-      ms: 0,
+      transitionMs: 0,
     });
   });
 
@@ -90,7 +95,7 @@ describe("the recited word's look", () => {
       mode: ENGINE_HIGHLIGHT_MODE.BAND,
       band: WASH_HEX,
       layer: LAYER.HIGHLIGHT,
-      ms: RECITATION_GLIDE_MS,
+      transitionMs: RECITATION_GLIDE_MS,
     });
   });
 });

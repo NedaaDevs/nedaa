@@ -81,7 +81,6 @@ jest.mock("@/components/quran/engine/EngineReaderBody", () => {
         pageSize={EnginePageSize.WHOLE}
         layout={layout}
         pageUri={uri}
-        wordsUri={uri}
         colors={colors}
         dress={null}
         version="v4"

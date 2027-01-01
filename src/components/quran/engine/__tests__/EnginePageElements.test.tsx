@@ -11,9 +11,10 @@ import {
 } from "@/components/quran/engine/EngineAyahElements";
 import { HideAyahsContext, type HideAyahs } from "@/components/quran/engine/hide/useHideAyahs";
 import { PAGE_PRESS } from "@/components/quran/engine/sheet/pagePress";
-import { AYAH_ACTION, ENGINE_WORD_FORM } from "@/constants/QuranEngine";
+import { AYAH_ACTION } from "@/constants/QuranEngine";
 import { MushafVersion } from "@/enums/quran";
 import { EngineScheme, PageSide, PageTone } from "@/enums/quranReader";
+import { EngineData } from "@/services/quran-engine/engineData";
 import { qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { AYAH_ELEMENT_KIND, ayahElementId } from "@/utils/ayahElements";
@@ -40,7 +41,6 @@ const PAGE = 293;
 const pageProps = (box = { w: 430, h: 766 }) => ({
   page: PAGE,
   pageUri: `file:///doc/quran/engine/v0.7.0/${PAGE}.qvp`,
-  wordsUri: `file:///doc/quran/engine/v0.7.0/${PAGE}.words.json`,
   colors,
   dress: readerDress(SET, colors.ornamentInk),
   version: MushafVersion.V4,
@@ -74,10 +74,7 @@ beforeEach(() => {
   qvpApi.ayahs.mockResolvedValue(AYAHS);
   qvpApi.surahHeadersView.mockResolvedValue([{ surah: 19, x0: 20, y0: 160, x1: 380, y1: 200 }]);
   qvpApi.wordBoundsView.mockImplementation(async (w?: number) => BOXES[w ?? 0] ?? null);
-  qvpApi.text.mockImplementation(async (target: unknown) => {
-    const { a, b } = target as { a: number; b: number };
-    return TEXT[`${a}:${b}`] ?? "";
-  });
+  jest.spyOn(EngineData, "spokenAyahs").mockReturnValue(new Map(Object.entries(TEXT)));
 });
 
 const elements = () => screen.getByTestId(AYAH_ELEMENTS);
@@ -117,13 +114,20 @@ describe("an engine page under a screen reader", () => {
     expect(ayah.props.accessibilityValue).toEqual({ text: "سورة الكهف، الآية ١١٠" });
     expect(ayah.props.accessibilityLanguage).toBe("ar");
     expect(ayah.props.accessibilityHint).toBe("Opens the options of this ayah.");
-    expect(qvpApi.text).toHaveBeenCalledWith(expect.anything(), {
-      form: ENGINE_WORD_FORM.RASM_IMLAI,
-    });
+    expect(EngineData.spokenAyahs).toHaveBeenCalledWith(PAGE);
+    expect(qvpApi.text).not.toHaveBeenCalled();
     // Its frame holds both its lines' words.
     expect(ayah.props.style).toEqual(
       expect.arrayContaining([{ left: 20, top: 10, width: 360, height: 70 }])
     );
+  });
+
+  it("speaks the engine's text of an ayah the words file does not hold", async () => {
+    jest.spyOn(EngineData, "spokenAyahs").mockReturnValue(new Map());
+    qvpApi.text.mockResolvedValue("قُلْ إِنَّمَا");
+    await renderWithTheme(<EnginePage {...pageProps()} renderPress={() => null} />);
+    const ayah = await screen.findByTestId(id(AYAH_ELEMENT_KIND.AYAH, 18, 110));
+    expect(ayah.props.accessibilityLabel).toBe("قُلْ إِنَّمَا");
   });
 
   it("speaks the basmalah in Arabic and the surah's name as a header", async () => {

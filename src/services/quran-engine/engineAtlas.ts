@@ -1,5 +1,6 @@
 import { EngineData } from "@/services/quran-engine/engineData";
 import { expoEngineIo } from "@/services/quran-engine/engineIo";
+import { getShownMushaf } from "@/services/quran-engine/shownMushaf";
 import type { AyahsIn } from "@/services/quran-audio/repeatPlan";
 import { AppLogger } from "@/utils/appLogger";
 import { pageIndexFromAtlas, type EngineAtlasJson, type PageIndex } from "@/utils/mushafAddress";
@@ -28,7 +29,7 @@ const readAtlas = (): Atlas | null => {
     if (!text) return null;
     const atlas = JSON.parse(text) as EngineAtlasJson;
     const ayahs = new Map(atlas.surahs.map((s) => [s.n, s.ayahs]));
-    cached = { uri, index: pageIndexFromAtlas(atlas), ayahs };
+    cached = { uri, index: pageIndexFromAtlas(atlas, getShownMushaf()), ayahs };
   } catch (error) {
     log.e("Atlas", "Engine atlas unreadable", error instanceof Error ? error : undefined);
     return null;

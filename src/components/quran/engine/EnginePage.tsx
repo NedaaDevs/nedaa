@@ -75,7 +75,6 @@ import { PAGE_A11Y_PART, pageA11yId, pageA11yOrder } from "@/utils/pageA11yOrder
 type EnginePageProps = {
   page: number;
   pageUri: string;
-  wordsUri: string;
   colors: EngineThemeColors;
   dress: Dress | null;
   version: MushafVersion;
@@ -144,7 +143,6 @@ const log = AppLogger.create("quran-engine");
 const EnginePage = ({
   page,
   pageUri,
-  wordsUri,
   colors,
   dress,
   version,
@@ -400,7 +398,6 @@ const EnginePage = ({
               ref={viewRef}
               style={{ width: box.w, height: box.h }}
               pageUri={pageUri}
-              wordsUri={wordsUri}
               lettersUri={tajweed.lettersUri}
               styles={tajweed.styles}
               paperColor={colors.paperColor}

@@ -24,6 +24,8 @@ export type EngineUpdate = (typeof EngineUpdate)[keyof typeof EngineUpdate];
 // Written only after every file's SHA-256 matched; its file list lets the
 // installed data be checked offline.
 export type EngineMarker = {
+  // The page format of the files; a record without one holds an older format.
+  format?: string;
   dataVersion: string;
   installedAt: number;
   files: QuranEngineFile[];

@@ -70,7 +70,6 @@ type SlotShared = Pick<
   | "onLandingShift"
 > & {
   pageUri: (page: number) => string;
-  wordsUri: (page: number) => string;
   onFooterTurn?: (page: number) => void;
 };
 
@@ -98,7 +97,7 @@ const LargeSlot = memo(
     anchorWord,
     shared,
   }: SlotProps) => {
-    const { pageUri, wordsUri, onFooterTurn, ...pageProps } = shared;
+    const { pageUri, onFooterTurn, ...pageProps } = shared;
     const turn = (by: number) => {
       const next = Math.min(TOTAL_PAGES, Math.max(1, page + by));
       if (next !== page) onFooterTurn?.(next);
@@ -113,7 +112,6 @@ const LargeSlot = memo(
               {...pageProps}
               page={page}
               pageUri={pageUri(page)}
-              wordsUri={wordsUri(page)}
               box={{ w: width, h: height }}
               side={PageSide.SINGLE}
               footerInset={0}
@@ -158,7 +156,6 @@ const EngineLargeContinuous = ({
   onLanded,
   frame,
   pageUri,
-  wordsUri,
   view,
   follows,
   pace,
@@ -386,7 +383,6 @@ const EngineLargeContinuous = ({
     onTap,
     onPressOpen,
     pageUri,
-    wordsUri,
     onFooterTurn,
     fill: { fillHeight: false, lineSpacing: spacing },
     renderPress: (press, theme, close) =>

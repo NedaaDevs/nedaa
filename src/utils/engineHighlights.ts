@@ -75,7 +75,7 @@ export const landingBand = ({
           mode: ENGINE_HIGHLIGHT_MODE.BAND,
           band: toEngineColour(colour),
           layer: LAYER.SELECTION,
-          ms: still ? 0 : LANDING_FADE_MS,
+          transitionMs: still ? 0 : LANDING_FADE_MS,
         },
       }
     : null;

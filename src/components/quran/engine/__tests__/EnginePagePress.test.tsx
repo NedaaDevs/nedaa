@@ -9,7 +9,7 @@ import { useLongPressGesture } from "react-native-gesture-handler";
 
 import EnginePage, { ENGINE_PAGE_READER } from "@/components/quran/engine/EnginePage";
 import { PAGE_PRESS, type PagePress } from "@/components/quran/engine/sheet/pagePress";
-import { AYAH_ACTION, AYAH_PRESS_MS, ENGINE_BAND, ENGINE_WORD_FORM } from "@/constants/QuranEngine";
+import { AYAH_ACTION, AYAH_PRESS_MS, ENGINE_BAND } from "@/constants/QuranEngine";
 import { HighlightColor, MushafVersion } from "@/enums/quran";
 import { EngineScheme, PageTone } from "@/enums/quranReader";
 import i18n from "@/localization/i18n";
@@ -93,7 +93,6 @@ const pageOf = (page = PAGE, { sheet = true, active = true, onPressOpen }: PageO
   <EnginePage
     page={page}
     pageUri={`file:///doc/quran/engine/v0.7.0/${String(page).padStart(3, "0")}.qvp`}
-    wordsUri={`file:///doc/quran/engine/v0.7.0/${String(page).padStart(3, "0")}.words.json`}
     colors={colors}
     dress={readerDress(SET, colors.ornamentInk)}
     version={MushafVersion.V4}
@@ -141,7 +140,7 @@ beforeEach(() => {
   closes.length = 0;
   sheetsDrawn.mockClear();
   resetQvpApi();
-  qvpApi.wordForm.mockResolvedValue(WORD);
+  qvpApi.wordTextStandard.mockResolvedValue(WORD);
   useHighlightStore.setState({ highlights: [] });
   useQuranAudioStore.getState().resetPlayback();
 });
@@ -175,7 +174,7 @@ describe("EnginePage long-press", () => {
     await renderPage();
     await longPress();
     await waitFor(() => expect(screen.getByTestId("press")).toHaveTextContent("2:255 word null"));
-    expect(qvpApi.wordForm).not.toHaveBeenCalled();
+    expect(qvpApi.wordTextStandard).not.toHaveBeenCalled();
   });
 
   it("opens the latest press when an older one answers after it", async () => {
@@ -285,7 +284,7 @@ describe("EnginePage long-press", () => {
     await waitFor(() =>
       expect(screen.getByTestId("press")).toHaveTextContent(`2:255 word ${WORD}`)
     );
-    expect(qvpApi.wordForm).toHaveBeenCalledWith(7, ENGINE_WORD_FORM.RASM_UTHMANI);
+    expect(qvpApi.wordTextStandard).toHaveBeenCalledWith(7);
     // A press on a word reads no decoration table.
     expect(qvpApi.decorations).not.toHaveBeenCalled();
     expect(pageView()).toHaveProp("highlights", [band("2:255", LAYER.SELECTION)]);
@@ -354,7 +353,7 @@ describe("EnginePage long-press", () => {
     await renderPage();
     await longPress();
     await waitFor(() => expect(screen.getByTestId("press")).toHaveTextContent("2:255 word null"));
-    expect(qvpApi.wordForm).not.toHaveBeenCalled();
+    expect(qvpApi.wordTextStandard).not.toHaveBeenCalled();
   });
 
   it("opens the surah card on a long-press of a surah band", async () => {

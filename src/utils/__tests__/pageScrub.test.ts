@@ -1,3 +1,4 @@
+import { EngineMushaf } from "@/enums/quranReader";
 import { TOTAL_PAGES } from "@/constants/Quran";
 import { FINE_LIFT_PT } from "@/constants/QuranEngine";
 import { MushafVersion } from "@/enums/quran";
@@ -20,6 +21,7 @@ const WIDTH = TOTAL_PAGES - 1;
 // Surah 1 on page 1, surah 2 from page 2, surah 3 from page 50,
 // surah 4 from page 77.
 const index: PageIndex = {
+  mushaf: EngineMushaf.MADINAH_1441,
   pageOf: (surah, ayah) => (ayah === 1 ? ([0, 1, 2, 50, 77][surah] ?? null) : null),
   firstAyahOn: () => null,
   ayahsOn: () => [],
