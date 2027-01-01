@@ -17,6 +17,10 @@ const windowSize = () => Dimensions.get("window");
 const barStyle = () => jest.mocked(StatusBar).mock.lastCall?.[0].style;
 
 jest.mock("expo-status-bar", () => ({ StatusBar: jest.fn(() => null) }));
+jest.mock("react-native-safe-area-context", () => ({
+  ...jest.requireActual("react-native-safe-area-context"),
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
 
 describe("RingingGround", () => {
   it("draws the day's ground in the light theme", async () => {

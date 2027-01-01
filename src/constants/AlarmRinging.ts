@@ -21,7 +21,7 @@ export const RINGING_HALO = {
   LOW_OPACITY: 0.08,
 } as const;
 
-/** The ringing column's widest, so an expanded screen keeps it narrow. */
+/** The ringing column's widest without the large layout. */
 export const RINGING_MAX_WIDTH = 420;
 
 /** The ground's shape: the day wash's depth; the night glow's ellipse, in screen shares. */

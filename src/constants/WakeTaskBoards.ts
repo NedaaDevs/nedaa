@@ -106,12 +106,12 @@ export const ANSWER_CARD_KIND = { NUMERAL: "numeral", WORD: "word", DHIKR: "dhik
 
 export type AnswerCardKind = (typeof ANSWER_CARD_KIND)[keyof typeof ANSWER_CARD_KIND];
 
-/** A card's least height by what it holds. */
+/** A card's least height by what it holds, in points on a phone. */
 export const ANSWER_CARD_MIN_HEIGHT = {
-  [ANSWER_CARD_KIND.NUMERAL]: "$24",
-  [ANSWER_CARD_KIND.WORD]: "$16",
+  [ANSWER_CARD_KIND.NUMERAL]: 96,
+  [ANSWER_CARD_KIND.WORD]: 64,
   [ANSWER_CARD_KIND.DHIKR]: 88,
-} as const satisfies Record<AnswerCardKind, string | number>;
+} as const satisfies Record<AnswerCardKind, number>;
 
 /** What a tap on a prayer card does to the board. */
 export const PRAYER_TAP = {

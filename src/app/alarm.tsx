@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { COUNT_DIRECTION, Countdown } from "@/components/ui/countdown";
 
 import { useAlarmScreen, type EmergencyQuietControl } from "@/hooks/useAlarmScreen";
+import { useAlarmLarge } from "@/hooks/useAlarmLarge";
 import { useAlarmPrayer } from "@/hooks/useAlarmPrayer";
 import { useClockTime } from "@/hooks/useClockTime";
 import { useMinuteClock } from "@/hooks/useMinuteClock";
@@ -55,9 +56,6 @@ import { wayOutShown } from "@/utils/taskClock";
 import { isNonEmpty, type TaskRunSnapshot } from "@/utils/taskRun";
 
 const SECONDS_PER_MINUTE = 60;
-
-/** The ring's height at its fullest breath. */
-const RING_ROOM = RINGING_HALO.SIZE * RINGING_HALO.SCALE;
 
 /** Snoozes left when the button starts to show the count; the label always says it. */
 const LAST_SNOOZE = 1;
@@ -421,8 +419,13 @@ const RingingFace = ({
   const name = t(header.nameKey);
   const heading = t(header.headingKey, { alarm, time: time.spoken });
   const call = RINGING_CALL[alarmType];
+  const large = useAlarmLarge();
+  const ringScale = large?.ring ?? 1;
+  const ring = RINGING_HALO.SIZE * ringScale;
+  const timeScale = large?.time ?? 1;
   // In a short window the ring would cross the call, so it is left out.
-  const [ringFits, setRingFits] = useState(true);
+  const [ringRoom, setRingRoom] = useState<number | null>(null);
+  const ringFits = ringRoom === null || ringRoom >= ring;
 
   const ringed = (
     <>
@@ -446,10 +449,10 @@ const RingingFace = ({
             alignItems="baseline"
             justifyContent="center"
             gap="$inline"
-            maxWidth={RINGING_HALO.TIME_WIDTH}>
+            maxWidth={RINGING_HALO.TIME_WIDTH * ringScale}>
             <Text
-              fontSize={RINGING_TYPE.TIME.fontSize}
-              lineHeight={RINGING_TYPE.TIME.lineHeight}
+              fontSize={RINGING_TYPE.TIME.fontSize * timeScale}
+              lineHeight={RINGING_TYPE.TIME.lineHeight * timeScale}
               fontWeight="600"
               color="$fg"
               numeric
@@ -477,11 +480,9 @@ const RingingFace = ({
           {/* Up to the ring's height, so the call stands clear of it. */}
           <VStack
             testID={RINGING_PART.RING_ROOM}
-            onLayout={({ nativeEvent }) =>
-              setRingFits(nativeEvent.layout.height >= RINGING_HALO.SIZE)
-            }
+            onLayout={({ nativeEvent }) => setRingRoom(nativeEvent.layout.height)}
             flexGrow={1}
-            maxHeight={RING_ROOM}
+            maxHeight={ring * RINGING_HALO.SCALE}
             alignSelf="stretch"
             alignItems="center"
             justifyContent="center">

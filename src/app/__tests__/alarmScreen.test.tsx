@@ -994,6 +994,58 @@ describe("AlarmTriggeredScreen", () => {
       }
     );
 
+    describe("with room for a large ring", () => {
+      const IPAD = WINDOWS.ipad13;
+      const IPAD_TURNED = { width: IPAD.height, height: IPAD.width };
+      const layOut = (window: { width: number; height: number }) =>
+        layOutHostRows(screen.getByTestId(WINDOW_ID), {
+          width: window.width,
+          direction: AppDirection.RTL,
+          errata: YOGA_ERRATA.REACT_NATIVE,
+        });
+      const halo = () => screen.getByTestId(RINGING_PART.HALO, { includeHiddenElements: true });
+
+      it("stands an upright iPad in one column, its ring larger and its controls under it", async () => {
+        await setWindow(IPAD);
+        await renderIn(IPAD.height);
+
+        expect(screen.queryByTestId(PANE_PART.START)).toBeNull();
+        const rows = await layOut(IPAD);
+        expect(rows(halo()).height).toBeGreaterThan(RINGING_HALO.SIZE * 1.5);
+        expect(rows(mainButton()).top).toBeGreaterThan(rows(heading()).top);
+      });
+
+      it("sets the controls level with the ring on an iPad turned", async () => {
+        await setWindow(IPAD_TURNED);
+        await renderIn(IPAD_TURNED.height);
+
+        expect(within(PANE_PART.START, heading())).toBe(true);
+        const rows = await layOut(IPAD_TURNED);
+        const middle = (view: HostElement) => rows(view).top + rows(view).height / 2;
+        const foot = screen.getByTestId(RINGING_PART.FOOT);
+        // The ring stands in the middle of its pane's body.
+        const [face] = screen.getAllByTestId(RINGING_PART.BODY);
+        expect(Math.abs(middle(foot) - middle(face))).toBeLessThan(RINGING_HALO.SIZE / 4);
+      });
+
+      it("keeps the task and its answers through a turn", async () => {
+        const user = userEvent.setup();
+        await setWindow(IPAD);
+        await renderWithTheme(<AlarmTriggeredScreen />);
+        await user.press(mainButton());
+        await user.press(screen.getByRole("button", { name: `${mockLabel.ANSWER} 0` }));
+        expect(screen.queryByTestId(PANE_PART.START)).toBeNull();
+
+        await setWindow(IPAD_TURNED);
+        expect(within(PANE_PART.START, heading())).toBe(true);
+        await setWindow(IPAD);
+        expect(screen.getByRole("button", { name: `${mockLabel.ANSWER} 1` })).toBeVisible();
+        expect(mockMounts).toEqual({ shell: 1, screen: 1 });
+        expect(mockScreen.handleQuietStart).toHaveBeenCalledTimes(1);
+        expect(mockScreen.handleQuietEnd).not.toHaveBeenCalled();
+      });
+    });
+
     // The window rows that matter: phones, the open foldables, the iPads, the short wide ones.
     const STOP_ROWS = WINDOW_ROWS.flatMap((row) =>
       [TextSize.DEFAULT, TextSize.MAX].map((textSize) => ({ ...row, textSize }))

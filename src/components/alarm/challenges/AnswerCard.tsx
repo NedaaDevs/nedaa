@@ -17,6 +17,7 @@ import {
   BOARD_TYPE,
   type AnswerCardKind,
 } from "@/constants/WakeTaskBoards";
+import { useBoardScale } from "@/hooks/useAlarmLarge";
 
 type Shared = {
   /** What the card shows, as the board formats it. */
@@ -108,6 +109,7 @@ const AnswerCard = (props: Props) => {
   const { label, spoken, kind, state, onPress } = props;
   const { t } = useTranslation();
   const press = usePressScale();
+  const scale = useBoardScale();
   const wrong = state === ANSWER_CARD_STATE.WRONG;
   const placed = state === ANSWER_CARD_STATE.PLACED;
   const still = state !== ANSWER_CARD_STATE.REST;
@@ -121,7 +123,7 @@ const AnswerCard = (props: Props) => {
       // A placed card is read through the board's places instead.
       {...(placed ? HIDDEN_FROM_READER : undefined)}
       onPress={still ? undefined : onPress}
-      minHeight={ANSWER_CARD_MIN_HEIGHT[kind]}
+      minHeight={ANSWER_CARD_MIN_HEIGHT[kind] * scale}
       alignItems="center"
       justifyContent="center"
       paddingHorizontal="$stack"

@@ -22,6 +22,7 @@ import {
   type PatternPad as Pad,
   type PatternPadState,
 } from "@/constants/WakeTaskBoards";
+import { useBoardScale } from "@/hooks/useAlarmLarge";
 
 type Props = {
   pad: Pad;
@@ -35,6 +36,7 @@ type Props = {
 
 /** One pad's shape, on the 24-unit square both builds draw. */
 const Shape = ({ pad, ink, filled }: { pad: Pad; ink: string; filled: boolean }) => {
+  const size = PATTERN_PAD_SIZE.SHAPE * useBoardScale();
   const fill = filled && PATTERN_PAD_FILLS[pad] ? ink : "none";
   const stroke = {
     stroke: ink,
@@ -65,11 +67,7 @@ const Shape = ({ pad, ink, filled }: { pad: Pad; ink: string; filled: boolean })
     }
   };
   return (
-    <Svg
-      width={PATTERN_PAD_SIZE.SHAPE}
-      height={PATTERN_PAD_SIZE.SHAPE}
-      viewBox={PATTERN_SHAPE_VIEWBOX}
-      {...HIDDEN_FROM_READER}>
+    <Svg width={size} height={size} viewBox={PATTERN_SHAPE_VIEWBOX} {...HIDDEN_FROM_READER}>
       {shape()}
     </Svg>
   );
@@ -79,6 +77,7 @@ const Shape = ({ pad, ink, filled }: { pad: Pad; ink: string; filled: boolean })
 const PatternPad = ({ pad, spoken, state, fades, onPress }: Props) => {
   const { t } = useTranslation();
   const press = usePressScale();
+  const scale = useBoardScale();
   const fg = useThemeColor("$fg");
   const onAccent = useThemeColor("$bg");
   const lit = state === PATTERN_PAD_STATE.LIT;
@@ -92,7 +91,7 @@ const PatternPad = ({ pad, spoken, state, fades, onPress }: Props) => {
       // Marked by its border, fill and badge; `disabled` would fade it.
       accessibilityState={{ disabled: still }}
       onPress={still ? undefined : onPress}
-      height={PATTERN_PAD_SIZE.HEIGHT}
+      height={PATTERN_PAD_SIZE.HEIGHT * scale}
       alignItems="center"
       justifyContent="center"
       overflow="hidden"

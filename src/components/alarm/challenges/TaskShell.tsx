@@ -26,12 +26,14 @@ import {
   TASK_SHELL_MODE,
   TASK_SHELL_PART,
 } from "@/constants/WakeTaskShell";
+import { useAlarmLarge } from "@/hooks/useAlarmLarge";
 import type { EmergencyQuietControl } from "@/hooks/useAlarmScreen";
 import { useHaptic } from "@/hooks/useHaptic";
 import { useQuietOffer } from "@/hooks/useQuietOffer";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useScreenReader } from "@/hooks/useScreenReader";
 import { useTaskClock } from "@/hooks/useTaskClock";
+import { TextScaleContext } from "@/hooks/useTextScale";
 import {
   advanceTaskRun,
   difficultyOf,
@@ -91,6 +93,7 @@ const TaskShell = (props: Props) => {
   const audible = !done && (alarm?.audible ?? false);
   const { t } = useTranslation();
   const reduceMotion = useReducedMotion();
+  const large = useAlarmLarge();
   const screenReader = useScreenReader();
   const hapticWarning = useHaptic(HAPTIC_FEEDBACK.WARNING);
   const quietSeconds = quietSecondsFor(screenReader);
@@ -291,13 +294,15 @@ const TaskShell = (props: Props) => {
             {...(done ? HIDDEN_FROM_READER : null)}
             entering={reduceMotion ? undefined : FadeInDown.duration(TASK_ENTER_MS)}
             exiting={reduceMotion ? undefined : FadeOut.duration(TASK_EXIT_MS)}>
-            <board.Component
-              difficulty={difficultyOf(task)}
-              onComplete={handleSolved}
-              opening={board.saysOpening ? opening : null}
-              drawn={drawn[task.id]}
-              onDraw={draw}
-            />
+            <TextScaleContext value={large?.boardText ?? null}>
+              <board.Component
+                difficulty={difficultyOf(task)}
+                onComplete={handleSolved}
+                opening={board.saysOpening ? opening : null}
+                drawn={drawn[task.id]}
+                onDraw={draw}
+              />
+            </TextScaleContext>
           </Animated.View>
         )}
       </VStack>

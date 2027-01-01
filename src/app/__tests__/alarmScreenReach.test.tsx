@@ -115,6 +115,9 @@ const SIZES = [
   { width: 1000, height: 500 },
   { width: 951, height: 669 },
   { width: 1194, height: 834 },
+  { width: 834, height: 1210 },
+  { width: 1032, height: 1376 },
+  { width: 1376, height: 1032 },
   { width: 669, height: 951 },
   { width: 375, height: 667 },
 ];
