@@ -24,7 +24,7 @@ import { TextScaleContext } from "@/hooks/useTextScale";
 import { applyHeadingDeadband, unwrapHeading } from "@/utils/compass";
 import { formatDegrees } from "@/utils/qiblaDegrees";
 import { isQiblaBand, type QiblaGuidance } from "@/utils/qiblaGuidance";
-import { polarPoint, wedgePath } from "@/utils/qiblaDialGeometry";
+import { polarPoint, QIBLA_DIAL_MAX_SIZE, wedgePath } from "@/utils/qiblaDialGeometry";
 
 /** Test ids for the parts of the dial that carry meaning. */
 export const COMPASS_DIAL_PART = {
@@ -323,6 +323,7 @@ export const CompassDial = ({
           {/* An overlay owns the centre while it shows. */}
           {!dimmed && (
             <DialCentre
+              size={size}
               heading={heading}
               guidance={guidance}
               headingDirection={headingDirection}
@@ -337,7 +338,7 @@ export const CompassDial = ({
 
 type DialCentreProps = Pick<
   CompassDialProps,
-  "heading" | "guidance" | "headingDirection" | "reduceMotion"
+  "size" | "heading" | "guidance" | "headingDirection" | "reduceMotion"
 >;
 
 // Arrows are physical: right is clockwise in every language, so none mirror.
@@ -347,18 +348,33 @@ const TURN_ARROW = {
 } as const;
 
 /** The dial's one figure: the heading, or the degrees left to turn. */
-const Figure = ({ value }: { value: number }) => (
-  <Text size="figure" fontWeight="600" color="$fg" typography="display" numeric>
+const Figure = ({ value, large }: { value: number; large: boolean }) => (
+  <Text
+    size={large ? "figureLg" : "figure"}
+    fontWeight="600"
+    color="$fg"
+    typography="display"
+    numeric>
     {formatDegrees(value)}
   </Text>
 );
 
 /** The turn as arrow and degrees, the Kaaba in the band, else the heading. */
-const DialCentre = ({ heading, guidance, headingDirection, reduceMotion }: DialCentreProps) => {
+const DialCentre = ({
+  size,
+  heading,
+  guidance,
+  headingDirection,
+  reduceMotion,
+}: DialCentreProps) => {
+  // Against the largest dial a phone's layout draws.
+  const grown = Math.max(1, size / QIBLA_DIAL_MAX_SIZE.EXPANDED);
+  const large = grown > 1;
+
   if (guidance === null) {
     return (
       <Box alignItems="center">
-        <Figure value={Math.round(heading) % 360} />
+        <Figure value={Math.round(heading) % 360} large={large} />
         <Text size="helper" color="$muted">
           {headingDirection}
         </Text>
@@ -377,7 +393,7 @@ const DialCentre = ({ heading, guidance, headingDirection, reduceMotion }: DialC
               animate: { scale: 1, opacity: 1 },
               transition: { type: "spring", stiffness: 220, damping: 18 },
             })}>
-        <KaabaGlyph size={HERO_SIZE} />
+        <KaabaGlyph size={HERO_SIZE * grown} />
       </MotiView>
     );
   }
@@ -390,9 +406,9 @@ const DialCentre = ({ heading, guidance, headingDirection, reduceMotion }: DialC
   return (
     <Box alignItems="center">
       <Box testID={arrow.testID}>
-        <Icon as={arrow.icon} size="xl" color="$fg" />
+        <Icon as={arrow.icon} size={large ? "3xl" : "xl"} color="$fg" />
       </Box>
-      <Figure value={guidance.degrees} />
+      <Figure value={guidance.degrees} large={large} />
     </Box>
   );
 };

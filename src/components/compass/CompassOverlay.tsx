@@ -14,10 +14,12 @@ const BACKING_INSET = "11%";
 type CompassOverlayProps = {
   variant: CompassOverlayVariantValue;
   reduceMotion: boolean;
+  /** Whether it covers the large layout's dial. */
+  large?: boolean;
 };
 
 /** A hint over a dimmed dial; no actions, and the screen decides when. */
-export const CompassOverlay = ({ variant, reduceMotion }: CompassOverlayProps) => {
+export const CompassOverlay = ({ variant, reduceMotion, large = false }: CompassOverlayProps) => {
   const { t } = useTranslation();
   const isCalibrate = variant === CompassOverlayVariant.CALIBRATE;
 
@@ -51,13 +53,13 @@ export const CompassOverlay = ({ variant, reduceMotion }: CompassOverlayProps) =
                 animate: { translateX: 14, rotate: "12deg" },
                 transition: { type: "timing", duration: 900, loop: true },
               })}>
-          <Icon as={Smartphone} size="xl" color="$accent" />
+          <Icon as={Smartphone} size={large ? "3xl" : "xl"} color="$accent" />
         </MotiView>
-        <Text size="headline" fontWeight="600" textAlign="center" color="$fg">
+        <Text size={large ? "heading" : "headline"} fontWeight="600" textAlign="center" color="$fg">
           {isCalibrate ? t("compass.calibrateTitle") : t("compass.holdFlat")}
         </Text>
         {isCalibrate && (
-          <Text size="helper" color="$muted" textAlign="center">
+          <Text size={large ? "md" : "helper"} color="$muted" textAlign="center">
             {t("compass.calibrationNote")}
           </Text>
         )}

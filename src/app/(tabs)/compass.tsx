@@ -16,6 +16,7 @@ import { QiblaBearing } from "@/components/compass/QiblaBearing";
 import { Box } from "@/components/ui/box";
 import { CALLOUT_TONE, Callout } from "@/components/ui/callout";
 import { centredAt, EXPANDED_WIDTH } from "@/components/ui/expanded";
+import { HStack } from "@/components/ui/hstack";
 import { SpokenStatus } from "@/components/ui/live-region";
 import { NARROW, PanePair } from "@/components/ui/pane-pair";
 import { PILL_TONE, Pill, type PillTone } from "@/components/ui/pill";
@@ -29,6 +30,7 @@ import { VStack } from "@/components/ui/vstack";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { PANES } from "@/constants/Panes";
+import { QIBLA_LARGE, QIBLA_LARGE_PART } from "@/constants/QiblaLarge";
 import { STATE_PANEL_KIND, type StatePanelKind } from "@/constants/StatePanel";
 import {
   CompassLocationSource,
@@ -49,6 +51,7 @@ import { useDelayedFlag } from "@/hooks/useDelayedFlag";
 import { DEVICE_CLASS, useDeviceClass } from "@/hooks/useDeviceClass";
 import { useHaptic } from "@/hooks/useHaptic";
 import { useQiblaHaptics } from "@/hooks/useQiblaHaptics";
+import { useQiblaLarge } from "@/hooks/useQiblaLarge";
 import { useMinuteClock } from "@/hooks/useMinuteClock";
 import { usePaneLayout, usePaneWidth } from "@/hooks/usePaneLayout";
 import { useNewestPlace } from "@/hooks/usePlace";
@@ -85,6 +88,13 @@ import {
 } from "@/utils/qiblaGuidance";
 
 const log = AppLogger.create("compass");
+
+/** The headline's size, the gap under it and the gap between the parts, per amount of room. */
+const LOOK = {
+  compact: { headline: "headline", words: "$2", body: "$5" },
+  large: { headline: "heading", words: "$3", body: "$5" },
+  roomy: { headline: "display", words: "$3", body: "$7" },
+} as const;
 
 const CALIBRATE_OVERLAY_DELAY_MS = 1_000;
 const TILT_OVERLAY_DELAY_MS = 500;
@@ -191,12 +201,17 @@ const trustLabel = ({ level, degrees }: QiblaTrust, t: TFunction): TrustLabel =>
   }
 };
 
+type PaneDialProps = Omit<ComponentProps<typeof CompassDial>, "size"> & {
+  /** The large layout's diameter; the pane's own where absent. */
+  largeSize?: number;
+};
+
 /** The dial at the size of the pane it draws in. */
-const PaneDial = (props: Omit<ComponentProps<typeof CompassDial>, "size">) => {
+const PaneDial = ({ largeSize, ...props }: PaneDialProps) => {
   const width = usePaneWidth();
   const expanded = useDeviceClass() === DEVICE_CLASS.EXPANDED;
   const size = getQiblaDialSize({ availableWidth: width, gutter: screenGutterWidth(), expanded });
-  return <CompassDial {...props} size={size} />;
+  return <CompassDial {...props} size={largeSize ?? size} />;
 };
 
 const CompassScreen = () => {
@@ -205,7 +220,8 @@ const CompassScreen = () => {
   const chosenCity = useNewestPlace().city;
   const insets = useSafeAreaInsets();
   const tabBarInset = useTabBarInset();
-  const hasDetailsPane = usePaneLayout().panes === PANES.TWO;
+  const large = useQiblaLarge();
+  const hasDetailsPane = usePaneLayout().panes === PANES.TWO && !large;
   const isFocused = useIsFocused();
   const { isActive: isAppActive } = useAppVisibility();
   const now = useMinuteClock();
@@ -493,14 +509,25 @@ const CompassScreen = () => {
         }
       : null;
 
+  const words =
+    guidance && trustText && !panel
+      ? { instruction: instructionText(guidance, t), trust: trustText }
+      : null;
+  // A message takes the dial's place at full width, so it stays over the bearing.
+  const beside = large !== null && large.beside && !panel;
+  const look = large ? (large.roomy ? LOOK.roomy : LOOK.large) : LOOK.compact;
+  const compactGap = words ? "$4" : "$5";
+  const largeGap = beside && large.roomy ? "$10" : "$6";
+
   const scrollContent = { flexGrow: 1, paddingTop: insets.top, paddingBottom: tabBarInset };
   const start = (
     <SkyScrollView
       contentContainerStyle={scrollContent}
       showsVerticalScrollIndicator={false}
       keyboardShouldPersistTaps="handled">
-      <SkyOccluder column>
+      <SkyOccluder column={!beside}>
         <ScreenHeader
+          column={!beside}
           title={t(BACK_DESTINATION.COMPASS.title)}
           back={{ to: BACK_DESTINATION.TOOLS }}
           actions={
@@ -518,113 +545,145 @@ const CompassScreen = () => {
         />
       </SkyOccluder>
 
-      <ScreenContent flex={1} paddingTop="$4" paddingBottom="$8">
-        <VStack flex={1} gap="$5" {...centredAt(EXPANDED_WIDTH.DIALOG)}>
+      <ScreenContent
+        flex={1}
+        fullWidth={beside}
+        paddingTop="$4"
+        paddingBottom={large ? "$4" : "$8"}
+        justifyContent={large ? "center" : undefined}>
+        {/* One tree for both ways it runs: a rotation keeps the dial's state. */}
+        <VStack
+          testID={large ? QIBLA_LARGE_PART.ROOT : undefined}
+          flexDirection={beside ? "row" : "column"}
+          alignItems="center"
+          justifyContent={beside ? "center" : undefined}
+          gap={large ? largeGap : compactGap}
+          {...(beside ? {} : centredAt(EXPANDED_WIDTH.DIALOG))}>
           {panel ? (
-            <SkyOccluder>
-              <VStack gap="$3">
-                <StatePanel
-                  kind={panel.kind}
-                  title={panel.title}
-                  body={panel.body}
-                  action={panel.action}
-                />
-                {blockingIssue === CompassReliabilityIssue.TRUE_NORTH_UNAVAILABLE && (
-                  <Box alignSelf="center">
-                    <TextAction
-                      label={t("compass.action.compassOnly")}
-                      hint={t("a11y.compass.compassOnlyHint")}
-                      onPress={enableCompassOnly}
-                    />
-                  </Box>
-                )}
-              </VStack>
-            </SkyOccluder>
-          ) : (
-            <VStack alignItems="center" gap="$4">
+            <VStack width="100%">
               <SkyOccluder>
-                <Box>
-                  <PaneDial
-                    heading={compass.heading}
-                    qiblaDirection={qiblaDirection}
-                    guidance={guidance}
-                    wedgeHalfWidth={guidance ? getQiblaWedgeHalfWidth(trust) : null}
-                    reduceMotion={reduceMotion}
-                    dimmed={showCalibrate || showHoldFlat}
-                    accessibilityLabel={dialLabel}
-                    translateDirection={t}
-                    headingDirection={headingDirection}
+                <VStack gap="$3">
+                  <StatePanel
+                    kind={panel.kind}
+                    title={panel.title}
+                    body={panel.body}
+                    action={panel.action}
                   />
-                  {showCalibrate && (
-                    <CompassOverlay
-                      variant={CompassOverlayVariant.CALIBRATE}
-                      reduceMotion={reduceMotion}
-                    />
+                  {blockingIssue === CompassReliabilityIssue.TRUE_NORTH_UNAVAILABLE && (
+                    <Box alignSelf="center">
+                      <TextAction
+                        label={t("compass.action.compassOnly")}
+                        hint={t("a11y.compass.compassOnlyHint")}
+                        onPress={enableCompassOnly}
+                      />
+                    </Box>
                   )}
-                  {showHoldFlat && (
-                    <CompassOverlay
-                      variant={CompassOverlayVariant.HOLD_FLAT}
-                      reduceMotion={reduceMotion}
-                    />
-                  )}
-                </Box>
+                </VStack>
               </SkyOccluder>
-
-              {/* The dial already speaks these, so readers skip the repeat. */}
-              {guidance && trustText && (
-                <SkyOccluder>
-                  <VStack
-                    alignItems="center"
-                    gap="$2"
-                    accessibilityElementsHidden
-                    importantForAccessibility="no-hide-descendants">
-                    <Text size="headline" fontWeight="600" color="$fg" textAlign="center">
-                      {instructionText(guidance, t)}
-                    </Text>
-                    <Pill tone={trustText.tone} dot={trustText.dot}>
-                      {trustText.text}
-                    </Pill>
-                  </VStack>
-                </SkyOccluder>
-              )}
-              <SpokenStatus message={compassPaused ? null : spokenGuidance} />
             </VStack>
-          )}
-
-          {effectiveFix === null && !panel && (
+          ) : (
             <SkyOccluder>
-              <Callout
-                tone={CALLOUT_TONE.INFO}
-                body={location.isRefreshing ? t("compass.locating") : t("compass.locationOff.body")}
-                action={locationAction}
-              />
-            </SkyOccluder>
-          )}
-
-          {qiblaText !== null && bearingRounded !== null && (
-            <SkyOccluder>
-              <VStack gap="$2">
-                <QiblaBearing
-                  bearingText={qiblaText}
-                  bearingDegrees={bearingRounded}
-                  distanceText={distanceText}
+              <Box>
+                <PaneDial
+                  largeSize={large?.dial}
+                  heading={compass.heading}
+                  qiblaDirection={qiblaDirection}
+                  guidance={guidance}
+                  wedgeHalfWidth={guidance ? getQiblaWedgeHalfWidth(trust) : null}
+                  reduceMotion={reduceMotion}
+                  dimmed={showCalibrate || showHoldFlat}
+                  accessibilityLabel={dialLabel}
+                  translateDirection={t}
+                  headingDirection={headingDirection}
                 />
-                {placeHelper !== null && (
-                  <Text size="helper" color="$mutedSky">
-                    {placeHelper}
-                  </Text>
+                {showCalibrate && (
+                  <CompassOverlay
+                    variant={CompassOverlayVariant.CALIBRATE}
+                    reduceMotion={reduceMotion}
+                    large={large !== null}
+                  />
                 )}
-              </VStack>
+                {showHoldFlat && (
+                  <CompassOverlay
+                    variant={CompassOverlayVariant.HOLD_FLAT}
+                    reduceMotion={reduceMotion}
+                    large={large !== null}
+                  />
+                )}
+              </Box>
             </SkyOccluder>
           )}
 
-          {isNearKaaba && (
-            <SkyOccluder>
-              <Text size="headline" fontWeight="600" color="$accentText" textAlign="center">
-                {t("compass.nearKaaba")}
-              </Text>
-            </SkyOccluder>
-          )}
+          <VStack
+            gap={look.body}
+            {...(beside ? { flex: 1, maxWidth: QIBLA_LARGE.words } : { width: "100%" })}>
+            {/* The dial already speaks these, so readers skip the repeat. */}
+            {words && (
+              <SkyOccluder>
+                <VStack
+                  alignItems={beside ? "flex-start" : "center"}
+                  gap={look.words}
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants">
+                  <Text
+                    size={look.headline}
+                    fontWeight="600"
+                    color="$fg"
+                    textAlign={beside ? undefined : "center"}>
+                    {words.instruction}
+                  </Text>
+                  <HStack>
+                    <Pill tone={words.trust.tone} dot={words.trust.dot}>
+                      {words.trust.text}
+                    </Pill>
+                  </HStack>
+                </VStack>
+              </SkyOccluder>
+            )}
+            {!panel && <SpokenStatus message={compassPaused ? null : spokenGuidance} />}
+
+            {effectiveFix === null && !panel && (
+              <SkyOccluder>
+                <Callout
+                  tone={CALLOUT_TONE.INFO}
+                  body={
+                    location.isRefreshing ? t("compass.locating") : t("compass.locationOff.body")
+                  }
+                  action={locationAction}
+                />
+              </SkyOccluder>
+            )}
+
+            {qiblaText !== null && bearingRounded !== null && (
+              <SkyOccluder>
+                <VStack gap="$2">
+                  <QiblaBearing
+                    bearingText={qiblaText}
+                    bearingDegrees={bearingRounded}
+                    distanceText={distanceText}
+                    large={large !== null}
+                  />
+                  {placeHelper !== null && (
+                    <Text size="helper" color="$mutedSky">
+                      {placeHelper}
+                    </Text>
+                  )}
+                </VStack>
+              </SkyOccluder>
+            )}
+
+            {isNearKaaba && (
+              <SkyOccluder>
+                <Text
+                  size="headline"
+                  fontWeight="600"
+                  color="$accentText"
+                  textAlign={beside ? undefined : "center"}>
+                  {t("compass.nearKaaba")}
+                </Text>
+              </SkyOccluder>
+            )}
+          </VStack>
         </VStack>
       </ScreenContent>
     </SkyScrollView>

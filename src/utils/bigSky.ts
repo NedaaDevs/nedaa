@@ -28,7 +28,7 @@ export type BigSky = {
 };
 
 /** The screen gutter on both sides, in points. */
-const GUTTERS = 40;
+export const GUTTERS = 40;
 /** The gaps between the five cards, in points. */
 const CARD_GAPS = 40;
 /** The count's flip button: a full touch target. */

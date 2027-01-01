@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react-native";
 
 import { CARDINALS, COMPASS_DIAL_PART, CompassDial } from "@/components/compass/CompassDial";
 import { QiblaGuidanceKind, QiblaTurnSide } from "@/enums/compass";
+import { QIBLA_DIAL_MAX_SIZE } from "@/utils/qiblaDialGeometry";
 
 // Every shared value the dial makes, in order; the first is the rotation.
 const mockSharedValues: { value: unknown }[] = [];
@@ -123,6 +124,23 @@ describe("CompassDial", () => {
     expect(find(COMPASS_DIAL_PART.HERO)).not.toBeNull();
     expect(find(COMPASS_DIAL_PART.ALIGNED_RING)).not.toBeNull();
     expect(find(COMPASS_DIAL_PART.MARKER)).toBeNull();
+  });
+
+  it("draws the centre larger on a large dial, and alike on every smaller one", async () => {
+    const heroWidth = async (size: number) => {
+      await renderDial({
+        size,
+        heading: 244,
+        guidance: { kind: QiblaGuidanceKind.ALIGNED },
+      });
+      const [glyph] = find(COMPASS_DIAL_PART.HERO)?.children ?? [];
+      await screen.unmount();
+      return typeof glyph === "object" ? Number(glyph.props.bbWidth) : 0;
+    };
+    const phone = await heroWidth(QIBLA_DIAL_MAX_SIZE.COMPACT);
+    expect(await heroWidth(QIBLA_DIAL_MAX_SIZE.EXPANDED)).toBe(phone);
+    expect(phone).toBeGreaterThan(0);
+    expect(await heroWidth(QIBLA_DIAL_MAX_SIZE.EXPANDED * 1.5)).toBe(phone * 1.5);
   });
 
   it("shows the Kaaba without the lit ring when close but not claimable", async () => {
