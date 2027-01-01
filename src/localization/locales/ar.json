@@ -2545,6 +2545,7 @@
   "quran.listen.style.murattal": "مرتّل",
   "quran.listen.style.tajweed": "تجويد",
   "quran.listen.surahAudio": "تلاوة السورة",
+  "quran.listen.surahSearchHint": "اسم السورة أو رقمها",
   "quran.listen.surahSearchPlaceholder": "اسم السورة أو رقمها",
   "quran.listen.surahsOnDevice_few": "{{count}} سور على الجهاز",
   "quran.listen.surahsOnDevice_many": "{{count}} سورة على الجهاز",

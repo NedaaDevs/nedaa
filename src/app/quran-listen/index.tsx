@@ -376,7 +376,8 @@ const QuranListenScreen = () => {
             <SearchField
               value={query}
               onChangeText={setQuery}
-              placeholder={t("quran.listen.surahSearchPlaceholder")}
+              placeholder={t("quran.listen.surahSearchHint")}
+              accessibilityLabel={t("quran.listen.surahSearchPlaceholder")}
             />
           </VStack>
           <OnDeviceChip

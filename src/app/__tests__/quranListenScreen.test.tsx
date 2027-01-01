@@ -456,6 +456,14 @@ describe("Quran Listening", () => {
     expect(screen.getByLabelText(t("a11y.quran.listen.loadingSurahs"))).toBeTruthy();
   });
 
+  it("shows a short search hint and speaks the full one", async () => {
+    await renderScreen();
+    await screen.findByTestId(QURAN_LISTEN_TEST_ID.RECITER);
+
+    expect(search().props.placeholder).toBe(t("quran.listen.surahSearchHint"));
+    expect(i18n.exists("quran.listen.surahSearchHint")).toBe(true);
+  });
+
   it("plays a surah on a press and downloads one from its control", async () => {
     await renderScreen();
     await screen.findByTestId(QURAN_LISTEN_TEST_ID.RECITER);

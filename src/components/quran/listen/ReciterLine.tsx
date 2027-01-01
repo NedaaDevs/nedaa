@@ -20,7 +20,7 @@ type Props = {
 /** The chosen reciter and the way to change it. */
 export const ReciterLine = ({ name, style, onChange }: Props) => {
   const { t } = useTranslation();
-  const value = [name, style].filter(Boolean).join(" · ");
+  const label = [t("quran.listen.reciterLabel"), style].filter(Boolean).join(" · ");
 
   return (
     <Pressable
@@ -47,10 +47,10 @@ export const ReciterLine = ({ name, style, onChange }: Props) => {
       {name ? <ReciterMark name={name} size={QURAN_LISTEN_SIZE.RECITER_MARK} /> : null}
       <VStack flex={1} minWidth={0}>
         <Text size="helper" fontWeight="500" color="$muted">
-          {t("quran.listen.reciterLabel")}
+          {label}
         </Text>
-        <Text size="lg" fontWeight="600" color="$fg" numberOfLines={1}>
-          {value}
+        <Text size="lg" fontWeight="600" color="$fg">
+          {name}
         </Text>
       </VStack>
       <HStack alignItems="center" gap="$1" flexShrink={0}>

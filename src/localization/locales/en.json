@@ -2073,6 +2073,7 @@
   "quran.listen.style.murattal": "Murattal",
   "quran.listen.style.tajweed": "Tajweed",
   "quran.listen.surahAudio": "Surah audio",
+  "quran.listen.surahSearchHint": "Surah or number",
   "quran.listen.surahSearchPlaceholder": "Surah name or number",
   "quran.listen.surahsOnDevice_one": "1 surah on this device",
   "quran.listen.surahsOnDevice_other": "{{count}} surahs on this device",
