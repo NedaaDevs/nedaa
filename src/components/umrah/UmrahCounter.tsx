@@ -17,6 +17,7 @@ import { UmrahCountButton } from "@/components/umrah/UmrahCountButton";
 import { UmrahDuaCard } from "@/components/umrah/UmrahDuaCard";
 import { UmrahLapPips } from "@/components/umrah/UmrahLapPips";
 import { UmrahRoundRing } from "@/components/umrah/UmrahRoundRing";
+import { UmrahSaiLap, useSaiLapSpoken } from "@/components/umrah/UmrahSaiLap";
 import { UmrahStepBar } from "@/components/umrah/UmrahStepBar";
 import { UNDO_BAR_HEIGHT, UmrahUndoBar } from "@/components/umrah/UmrahUndoBar";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
@@ -99,6 +100,7 @@ type Props = {
 /** A rite's seven laps, one hold each; the last can always be taken back. */
 export const UmrahCounter = ({ step, audience, top, onNext, onPrevious }: Props) => {
   const { t } = useTranslation();
+  const lapSpoken = useSaiLapSpoken();
   const light = useHaptic(HAPTIC_FEEDBACK.LIGHT);
   const screenReader = useScreenReader();
   const locale = useAppStore((state) => state.locale);
@@ -195,23 +197,10 @@ export const UmrahCounter = ({ step, audience, top, onNext, onPrevious }: Props)
                 gap="$1.5"
                 accessible
                 accessibilityRole="image"
-                accessibilityLabel={t("a11y.umrah.count.saiLap", {
-                  ordinal: t(ordinalKey(shown)),
-                })}>
+                accessibilityLabel={lapSpoken(shown)}>
                 <UmrahLapPips counted={counted} />
                 <SkyOccluder style={{ alignSelf: "center" }}>
-                  <Text
-                    size="sm"
-                    fontWeight="600"
-                    color="$mutedSky"
-                    textAlign="center"
-                    accessibilityElementsHidden
-                    importantForAccessibility="no-hide-descendants">
-                    {t("umrah.count.lapOf", {
-                      number: digits(String(shown)),
-                      total: digits(String(UMRAH_LAPS)),
-                    })}
-                  </Text>
+                  <UmrahSaiLap lap={shown} size="sm" silent />
                 </SkyOccluder>
               </VStack>
               <SkyOccluder>
