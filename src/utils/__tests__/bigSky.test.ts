@@ -54,7 +54,8 @@ describe("bigSky", () => {
   });
 
   it("measures the frame beside the side tabs, not the window", () => {
-    expect(at(WINDOWS.duoInner, { frame: 560 })).toBeNull();
+    expect(at(WINDOWS.ipad13, { frame: BIG_SKY.leastFrame - 1 })).toBeNull();
+    expect(at(WINDOWS.ipad13, { frame: BIG_SKY.leastFrame })).not.toBeNull();
   });
 
   // Feet at the frame's edge: past a half circle, the rim would bulge beyond them.
@@ -97,6 +98,8 @@ describe("bigSky", () => {
     expect(at(WINDOWS.ipad13)?.focus).toBe(FOCUS_SIZE.LARGE);
     expect(at(turned(WINDOWS.ipad13))?.focus).toBe(FOCUS_SIZE.LARGE);
     expect(at(turned(WINDOWS.duoInner))?.focus).toBe(FOCUS_SIZE.MEDIUM);
-    expect(at(WINDOWS.ipad13, { textScale: 1.3 })?.focus).toBe(FOCUS_SIZE.MEDIUM);
+    expect(at(WINDOWS.ipad13, { textScale: TEXT_SIZE_MULTIPLIERS[TextSize.XLARGE] })?.focus).toBe(
+      FOCUS_SIZE.MEDIUM
+    );
   });
 });
