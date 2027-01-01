@@ -18,6 +18,7 @@ import type { ActiveProgress } from "@/types/umrah";
 import { localizeDigits } from "@/utils/digits";
 import { showsMen } from "@/utils/umrahAudience";
 import { lapsCounted, lapStepOf, lapUnderWay, saiDirectionOf } from "@/utils/umrahLaps";
+import { finishedRiteOf } from "@/utils/umrahResume";
 
 type Props = {
   progress: ActiveProgress | null;
@@ -64,8 +65,10 @@ export const UmrahRiteDrawing = ({ progress, audience, room, size }: Props) => {
   const lap = lapUnderWay(counted);
   const shown = lap ?? UMRAH_LAPS;
   const ordinal = t(`a11y.umrah.ordinal.${shown}`);
-  // The steps before the first lap have none under way.
-  const begun = counted > 0 || lapStepOf(progress) !== null;
+  // A finished rite and the steps before the first lap have none under way.
+  const begun =
+    lap === null ||
+    (finishedRiteOf(progress) === null && (counted > 0 || lapStepOf(progress) !== null));
   if (rite === UMRAH_COUNTED_RITE.TAWAF) {
     if (!begun) return kaaba;
     return (

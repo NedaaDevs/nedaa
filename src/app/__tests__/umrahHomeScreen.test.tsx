@@ -589,6 +589,29 @@ describe("on a window with room for the large layout", () => {
     ).toBeNull();
   });
 
+  it.each([0, 4])(
+    "shows no lap under way once a rite is finished with %i of its laps counted",
+    async (counted) => {
+      await large({ ...finished(UMRAH_STAGE.TAWAF), laps: inTawaf(counted).laps });
+      expect(drawing().getByTestId("umrah-drawing-kaaba", hidden)).toBeTruthy();
+      expect(drawing().queryByTestId("umrah-ring-drawing", hidden)).toBeNull();
+
+      const sai = onSaiLap(counted + 1, 10 * MINUTE);
+      await act(async () =>
+        useUmrahGuideStore.setState({
+          activeProgress: {
+            ...sai,
+            completedStages: [...sai.completedStages, UMRAH_STAGE.SAI],
+            openVisit: null,
+          },
+        })
+      );
+      const lap = t("umrah.count.lapOf", { number: counted + 1, total: UMRAH_LAPS });
+      expect(drawing().getByTestId("umrah-drawing-masa", hidden)).toBeTruthy();
+      expect(drawing().queryByText(lap, hidden)).toBeNull();
+    }
+  );
+
   it("covers the sky only as wide as what it draws", async () => {
     await large(inTawaf(3));
     const ring = umrahLarge({
