@@ -85,6 +85,39 @@ bun start
 
 This will start the Expo development server, and you can choose to run on either iOS or Android from the Expo Developer Tools.
 
+## Release APKs
+
+Each app version gets one GitHub Release with one tag. [`release-apk.yml`](../.github/workflows/release-apk.yml) builds the files and fills a draft; a person publishes it.
+
+| File                         | For                                                                                      |
+| ---------------------------- | ---------------------------------------------------------------------------------------- |
+| `nedaa-<version>-google.apk` | Phones with Google Play services (`gms`). Most phones need this one.                     |
+| `nedaa-<version>-huawei.apk` | Huawei phones without Google services (`hms`).                                           |
+| `nedaa-<version>-foss.apk`   | No Google or Huawei libraries (`foss`). The only one that checks for updates in the app. |
+| `checksums.txt`              | The SHA-256 of the three APKs.                                                           |
+
+To make a release:
+
+1. Push the tag `v<version>`. It must equal `expo.version` in `app.json`, such as `v3.0.0`.
+2. Run **Release APK** from the Actions tab, on `master`, with that tag.
+3. Check the tag's commit, then approve the `release` environment. The three builds start.
+4. Open the draft linked in the run's summary. Write what changed, and check the four files.
+5. Publish the draft. The workflow never does.
+
+For a test run, tick `prerelease`. The app's update check ignores drafts and prereleases.
+
+The run stops, and no complete draft appears, when:
+
+- the tag is not `vX.Y.Z`, is not in the repository, differs from `app.json`, or is already published;
+- a build fails, or the foss APK holds a Google or Huawei library;
+- an APK is missing, is not signed with the release certificate, or has another package or version;
+- the three version codes differ. EAS supplies the code, so a store build started during the run can change it. Re-run all jobs;
+- the files read back from the draft differ from the ones that were checked.
+
+A failed job can be re-run while the tag stays on the same commit. Running the workflow again for a tag that still has a draft keeps the draft's notes, replaces its files and sets its prerelease mark from the input.
+
+The workflow file and the checks in `scripts/ci/check-release-set.ts` come from `master`; everything in the build comes from the tag. The draft's notes start from [`release-notes-template.md`](../.github/release-notes-template.md).
+
 ## Local CI Testing
 
 Test GitHub Actions workflows locally using Act:

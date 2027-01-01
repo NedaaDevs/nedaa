@@ -1,0 +1,378 @@
+name: Release APK
+
+# Fills a draft GitHub Release with the signed APKs of one tag. A person
+# publishes the draft. EAS holds the signing key.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to build, such as v3.0.0
+        required: true
+        type: string
+      prerelease:
+        description: Mark the draft as a prerelease (test run)
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.tag }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  BUILD_TOOLS: "36.0.0"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Everything that can fail without a build fails here, before the approval.
+  tag:
+    name: Check the tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      version: ${{ steps.tag.outputs.version }}
+      commit: ${{ steps.tag.outputs.commit }}
+    steps:
+      - name: Check the certificate pin is set
+        env:
+          RELEASE_CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 }}
+        run: |
+          if [ -z "$RELEASE_CERT_SHA256" ]; then
+            echo "::error::Set the RELEASE_CERT_SHA256 repository variable."
+            exit 1
+          fi
+
+      - name: Check the tag
+        id: tag
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ ! "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "::error::The tag must look like v3.0.0."
+            exit 1
+          fi
+          version="${BASH_REMATCH[1]}"
+
+          if ! commit="$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$TAG" --jq .sha)"; then
+            echo "::error::$TAG is not a tag in this repository."
+            exit 1
+          fi
+
+          app_version="$(
+            gh api -H "Accept: application/vnd.github.raw+json" \
+              "repos/$GITHUB_REPOSITORY/contents/app.json?ref=$commit" | jq -r .expo.version
+          )"
+          if [ "$app_version" != "$version" ]; then
+            echo "::error::The tag is $version but app.json is $app_version."
+            exit 1
+          fi
+
+          # Filtering the list keeps an API error apart from "no release".
+          published="$(
+            gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+              --jq '.[] | select(.tag_name == env.TAG and (.draft | not)) | .tag_name'
+          )"
+          if [ -n "$published" ]; then
+            echo "::error::$TAG is already published. A published release is never changed."
+            exit 1
+          fi
+
+          {
+            echo "tag=$TAG"
+            echo "version=$version"
+            echo "commit=$commit"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.variant }} APK
+    needs: tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    # The environment's required reviewer gates the Expo token.
+    environment: release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: gms
+            profile: production-apk
+            store: google
+          - variant: hms
+            profile: production-hms-apk
+            store: huawei
+          - variant: foss
+            profile: production-foss-apk
+            store: foss
+    env:
+      VERSION: ${{ needs.tag.outputs.version }}
+      APK: release/nedaa-${{ needs.tag.outputs.version }}-${{ matrix.store }}.apk
+      MAPPING: release/nedaa-${{ needs.tag.outputs.version }}-${{ matrix.store }}.mapping.txt
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ needs.tag.outputs.tag }}
+          persist-credentials: false
+
+      # The approval can wait for days, and a re-run builds one row alone.
+      - name: Check the checkout
+        env:
+          COMMIT: ${{ needs.tag.outputs.commit }}
+        run: |
+          if [ "$(git rev-parse HEAD)" != "$COMMIT" ]; then
+            echo "::error::The tag moved after it was checked. Start a new run."
+            exit 1
+          fi
+          app_version="$(jq -r '.expo.version' app.json)"
+          if [ "$app_version" != "$VERSION" ]; then
+            echo "::error::The tag is $VERSION but app.json is $app_version."
+            exit 1
+          fi
+
+      # eas-cli runs on Node and starts its build plugin with npx.
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22"
+          package-manager-cache: false
+
+      - name: Set up Java
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          java-version: "17"
+          distribution: temurin
+
+      # No cache: another workflow could have written what this job signs.
+      - name: Set up dependencies
+        uses: ./.github/actions/setup-deps # zizmor: ignore[self-repository] -- actionlint rejects $/
+        with:
+          cache: "false"
+
+      # eas-cli 28 keeps credentials out of the build plugin's arguments,
+      # which a failed build prints to the public log.
+      - name: Set up EAS
+        uses: expo/expo-github-action@eab7a230208c952974db8c3245cfd78402c7b385 # 9.0.0
+        with:
+          eas-version: 28.5.0
+          eas-cache: false
+          packager: bun
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      # eas-build-pre-install copies the file this variable names.
+      - name: Write AppGallery Connect config
+        if: matrix.variant == 'hms'
+        env:
+          CONTENT: ${{ secrets.AGCONNECT_SERVICES_JSON }}
+        run: |
+          if [ -z "$CONTENT" ]; then
+            echo "::error::The AGCONNECT_SERVICES_JSON secret is required for the HMS build."
+            exit 1
+          fi
+          file="$RUNNER_TEMP/agconnect-services.json"
+          install -m 600 /dev/null "$file"
+          printf '%s' "$CONTENT" > "$file"
+          echo "AGCONNECT_SERVICES_JSON=$file" >> "$GITHUB_ENV"
+
+      - name: Build
+        env:
+          PROFILE: ${{ matrix.profile }}
+        run: bun scripts/build-local.ts android "$PROFILE"
+
+      - name: Name the files
+        run: |
+          shopt -s nullglob
+          apks=(builds/*.apk)
+          mappings=(builds/*.mapping.txt)
+          if [ "${#apks[@]}" -ne 1 ] || [ "${#mappings[@]}" -ne 1 ]; then
+            echo "::error::Expected one APK and one mapping, found ${#apks[@]} and ${#mappings[@]}."
+            exit 1
+          fi
+          mkdir -p release
+          mv "${apks[0]}" "$APK"
+          mv "${mappings[0]}" "$MAPPING"
+
+      - name: Check the signing certificate
+        env:
+          RELEASE_CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 }}
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;$BUILD_TOOLS" >/dev/null
+          certs="$RUNNER_TEMP/certs.txt"
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" verify --print-certs "$APK" > "$certs"
+          bun scripts/ci/check-release-cert.ts < "$certs"
+
+      - name: Check the foss APK
+        if: matrix.variant == 'foss'
+        run: bun scripts/verify-foss-build.ts "$APK"
+
+      # A re-run replaces the artifact its first attempt left.
+      - name: Upload the APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-file-${{ matrix.store }}
+          path: ${{ env.APK }}
+          if-no-files-found: error
+          # An APK is already compressed.
+          compression-level: 0
+          retention-days: 7
+          overwrite: true
+
+      # R8's mapping deobfuscates crash reports from this exact build.
+      - name: Upload the R8 mapping
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-mapping-${{ matrix.store }}
+          path: ${{ env.MAPPING }}
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
+
+  # Runs the checker of this workflow's own commit, not the tag's.
+  verify:
+    name: Check the three APKs
+    needs: [tag, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the checker
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts/ci
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+          no-cache: true
+
+      - name: Download the APKs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-file-*
+          path: release
+          merge-multiple: true
+
+      - name: Check the set
+        env:
+          VERSION: ${{ needs.tag.outputs.version }}
+          RELEASE_CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 }}
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;$BUILD_TOOLS" >/dev/null
+          tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
+          APKSIGNER="$tools/apksigner" AAPT2="$tools/aapt2" bun scripts/ci/check-release-set.ts release
+
+      - name: Upload the checksums
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-file-checksums
+          path: release/checksums.txt
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
+  draft:
+    name: Fill the draft release
+    needs: [tag, verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the notes template
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github
+          persist-credentials: false
+
+      - name: Download the files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-file-*
+          path: release
+          merge-multiple: true
+
+      - name: Check the files
+        working-directory: release
+        run: sha256sum --check --strict checksums.txt
+
+      - name: Fill the draft
+        env:
+          TAG: ${{ needs.tag.outputs.tag }}
+          VERSION: ${{ needs.tag.outputs.version }}
+          COMMIT: ${{ needs.tag.outputs.commit }}
+          PRERELEASE: ${{ inputs.prerelease }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          names=("nedaa-$VERSION-google.apk" "nedaa-$VERSION-huawei.apk" "nedaa-$VERSION-foss.apk" checksums.txt)
+
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$TAG" --jq .sha)" != "$COMMIT" ]; then
+            echo "::error::$TAG moved after it was checked. Start a new run."
+            exit 1
+          fi
+
+          releases="$(
+            gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+              --jq '.[] | select(.tag_name == env.TAG) | if .draft then "draft" else "published" end'
+          )"
+          case "$releases" in
+            "") created=true ;;
+            draft) created=false ;;
+            *published*)
+              echo "::error::$TAG is already published. A published release is never changed."
+              exit 1
+              ;;
+            *)
+              echo "::error::$TAG has more than one draft. Delete the extra ones."
+              exit 1
+              ;;
+          esac
+
+          # An incomplete draft must not look ready to publish.
+          complete=false
+          undo() {
+            if [ "$complete" = true ]; then return; fi
+            echo "::error::The draft is incomplete, so its files are being removed."
+            if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" != true ]; then return; fi
+            if [ "$created" = true ]; then
+              gh release delete "$TAG" --yes || true
+              return
+            fi
+            for name in "${names[@]}"; do
+              gh release delete-asset "$TAG" "$name" --yes || true
+            done
+          }
+          trap undo EXIT
+
+          if [ "$created" = true ]; then
+            flags=(--draft --verify-tag)
+            if [ "$PRERELEASE" = true ]; then flags+=(--prerelease --latest=false); fi
+            gh release create "$TAG" "${flags[@]}" --title "Nedaa $VERSION" \
+              --notes-file .github/release-notes-template.md
+          else
+            gh release edit "$TAG" --prerelease="$PRERELEASE"
+          fi
+          gh release upload "$TAG" "${names[@]/#/release/}" --clobber
+
+          # The proof reads back what GitHub stored.
+          mkdir proof
+          gh release download "$TAG" --dir proof
+          expected="$(printf '%s\n' "${names[@]}" | sort)"
+          stored="$(cd proof && printf '%s\n' * | sort)"
+          if [ "$stored" != "$expected" ]; then
+            echo "::error::The draft holds other files than expected: ${stored//$'\n'/, }"
+            exit 1
+          fi
+          cmp release/checksums.txt proof/checksums.txt
+          (cd proof && sha256sum --check --strict checksums.txt)
+          complete=true
+
+          url="$(gh release view "$TAG" --json url --jq .url)"
+          echo "The draft of $TAG is complete. Check it, then publish it: $url" | tee -a "$GITHUB_STEP_SUMMARY"
