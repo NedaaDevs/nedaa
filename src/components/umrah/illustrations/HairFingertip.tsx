@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Line, Path } from "react-native-svg";
 
-import { Drawing, useDrawingInk } from "@/components/umrah/illustrations/Drawing";
+import { Drawing, useDrawingInk, type DrawingLook } from "@/components/umrah/illustrations/Drawing";
 
 const VIEW_BOX = [0, 0, 200, 112] as const;
 const WIDTH = 180;
@@ -13,16 +13,16 @@ const BADGES = [{ n: 1, x: 163, y: 74 }] as const;
 const STRANDS = [70, 78, 86, 94, 102].map((x, i) => ({ x, sway: i % 2 ? 4 : -4 }));
 
 /** A fingertip held to the ends of the hair marks how much to cut. */
-export const HairFingertip = () => {
+export const HairFingertip = ({ width = WIDTH, decorative = false }: DrawingLook) => {
   const { t } = useTranslation();
   const ink = useDrawingInk();
   return (
     <Drawing
       name="fingertip"
       viewBox={VIEW_BOX}
-      width={WIDTH}
-      label={t("a11y.umrah.drawing.fingertip")}
-      badges={BADGES}>
+      width={width}
+      label={decorative ? undefined : t("a11y.umrah.drawing.fingertip")}
+      badges={decorative ? [] : BADGES}>
       {STRANDS.map(({ x, sway }) => (
         <Path
           key={x}

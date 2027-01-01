@@ -1,6 +1,6 @@
 import { Circle, Path } from "react-native-svg";
 
-import { Drawing, useDrawingInk } from "@/components/umrah/illustrations/Drawing";
+import { Drawing, useDrawingInk, type DrawingLook } from "@/components/umrah/illustrations/Drawing";
 
 const VIEW_BOX = [0, 0, 200, 104] as const;
 const WIDTH = 180;
@@ -13,10 +13,10 @@ const BADGES = [
 
 /** Two heads from behind: shaved, and trimmed evenly all over. */
 // Hidden from screen readers: the key beside it says the same.
-export const HairHeads = () => {
+export const HairHeads = ({ width = WIDTH, decorative = false }: DrawingLook) => {
   const ink = useDrawingInk();
   return (
-    <Drawing name="heads" viewBox={VIEW_BOX} width={WIDTH} badges={BADGES}>
+    <Drawing name="heads" viewBox={VIEW_BOX} width={width} badges={decorative ? [] : BADGES}>
       <Circle cx="56" cy="54" r="28" fill={ink.body} opacity={0.25} />
       <Circle
         cx="56"

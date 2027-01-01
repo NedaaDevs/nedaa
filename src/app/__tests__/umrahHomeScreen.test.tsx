@@ -1,12 +1,14 @@
 // First: expo-router's testing library re-mocks Reanimated as it loads, and
 // the screen must bind to the mock below, not to its empty one.
 import UmrahHome from "@/app/umrah/index";
-import { Text } from "react-native";
+import { StyleSheet, Text } from "react-native";
 import { useLocalSearchParams, usePathname } from "expo-router";
-import { userEvent, within } from "@testing-library/react-native";
+import { act, userEvent, within } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 
-import { umrahRiteRowId } from "@/components/umrah/UmrahRiteList";
+import { UMRAH_LARGE_PART } from "@/components/umrah/UmrahLargeHome";
+import { umrahRiteRowId, umrahRiteWordsId } from "@/components/umrah/UmrahRiteList";
+import { STICKY_ACTION_PART } from "@/components/ui/sticky-action-bar";
 import { PANE_PART } from "@/components/ui/pane-pair";
 import { SKY_PART } from "@/components/ui/sky-background";
 import { UMRAH_RESUME_PART } from "@/components/umrah/UmrahResumeCard";
@@ -137,7 +139,8 @@ describe("before an Umrah", () => {
       await renderHome();
       const rite = screen.getByTestId(umrahRiteRowId(0));
       expect(within(screen.getByTestId(PANE_PART.END)).getByTestId(umrahRiteRowId(0))).toBe(rite);
-      await setWindow(WINDOWS.ipad11);
+      // Wide, but too short for the large layout: the two panes stay.
+      await setWindow(WINDOWS.freeForm);
       expect(within(screen.getByTestId(PANE_PART.END)).getByTestId(umrahRiteRowId(0))).toBe(rite);
       expect(
         within(screen.getByTestId(PANE_PART.START)).getByTestId(UMRAH_RESUME_PART.CARD)
@@ -473,5 +476,192 @@ describe("an Umrah left for days", () => {
     expect(store().selectedGender).toBe(UMRAH_AUDIENCE.MAN);
     expect(store().activeProgress?.currentStageIndex).toBe(0);
     expect(screen.getByTestId("pathname")).toHaveTextContent("/umrah/step");
+  });
+});
+
+describe("on a window with room for the large layout", () => {
+  afterEach(() => setWindow(PHONE));
+
+  const large = async (
+    activeProgress: ActiveProgress | null,
+    window: { width: number; height: number } = WINDOWS.ipad13
+  ) => {
+    await setWindow(window);
+    useUmrahGuideStore.setState({ activeProgress });
+    await renderHome();
+  };
+  const drawing = () => within(screen.getByTestId(UMRAH_LARGE_PART.DRAWING));
+  const hidden = { includeHiddenElements: true };
+  /** Tawaf under way with `counted` rounds done. */
+  const inTawaf = (counted: number): ActiveProgress => {
+    const tawaf = stageAt(UMRAH_STAGE.TAWAF);
+    const at = new Date(NOW.getTime() - 10 * MINUTE).toISOString();
+    return {
+      ...onSaiLap(1, 10 * MINUTE),
+      currentStageIndex: tawaf,
+      currentStepIndex: UMRAH_STAGES[tawaf].steps.findIndex((step) => step.counts !== undefined),
+      completedStages: [UMRAH_STAGE.IHRAM],
+      visits: [],
+      openVisit: { rite: UMRAH_STAGE.TAWAF, enteredAt: at },
+      laps: { ...noLaps(), [UMRAH_COUNTED_RITE.TAWAF]: Array.from({ length: counted }, () => at) },
+    };
+  };
+  /** The rite finished, the next not begun. */
+  const finished = (rite: typeof UMRAH_STAGE.IHRAM | typeof UMRAH_STAGE.TAWAF) => {
+    const index = stageAt(rite);
+    return {
+      ...inTawaf(rite === UMRAH_STAGE.TAWAF ? UMRAH_LAPS : 0),
+      currentStageIndex: index,
+      currentStepIndex: UMRAH_STAGES[index].steps.length - 1,
+      completedStages: UMRAH_STAGES.slice(0, index + 1).map((stage) => stage.id),
+      openVisit: null,
+    };
+  };
+  const inTahallul = (): ActiveProgress => ({
+    ...onSaiLap(1, 10 * MINUTE),
+    currentStageIndex: stageAt(UMRAH_STAGE.TAHALLUL),
+    currentStepIndex: 0,
+    completedStages: [UMRAH_STAGE.IHRAM, UMRAH_STAGE.TAWAF, UMRAH_STAGE.SAI],
+  });
+
+  it("shows the Kaaba and starts from the page, with no bar at its foot", async () => {
+    useUmrahGuideStore.setState({ selectedGender: UMRAH_AUDIENCE.MAN });
+    await large(null);
+
+    expect(drawing().getByTestId("umrah-drawing-kaaba", hidden)).toBeTruthy();
+    expect(drawing().queryByTestId("umrah-drawing-badge-1", hidden)).toBeNull();
+    expect(screen.getByText(t("umrah.home.newNote"))).toBeTruthy();
+    expect(screen.getByText(t("umrah.stages.sai.subtitle"))).toBeTruthy();
+    expect(screen.queryByTestId(STICKY_ACTION_PART.ROOT)).toBeNull();
+
+    await userEvent.press(screen.getByRole("button", { name: t("umrah.startUmrah") }));
+    expect(screen.getByTestId("pathname")).toHaveTextContent("/umrah/step");
+  });
+
+  it("shows the round on the ring and only the rite in the title", async () => {
+    await large(inTawaf(3));
+
+    const label = t("a11y.umrah.count.tawafRing", { ordinal: t("a11y.umrah.ordinal.4") });
+    expect(drawing().getByLabelText(label)).toBeTruthy();
+    expect(screen.getByRole("header", { name: t("umrah.stages.tawaf.title") })).toBeTruthy();
+    expect(screen.getByText(/^Last step at 8:50/)).toBeTruthy();
+    const rite = t("umrah.stages.tawaf.title");
+    await userEvent.press(
+      screen.getByRole("button", { name: t("umrah.home.continueRite", { rite }) })
+    );
+    expect(screen.getByTestId("stage-index")).toHaveTextContent(String(stageAt(UMRAH_STAGE.TAWAF)));
+  });
+
+  it("shows the lap over the way between the hills in Sa'i", async () => {
+    await large(onSaiLap(3, 10 * MINUTE));
+
+    expect(
+      drawing().getByText(t("umrah.count.lapOf", { number: 3, total: UMRAH_LAPS }), hidden)
+    ).toBeTruthy();
+    expect(drawing().getByTestId("umrah-masa-to-marwa", hidden)).toBeTruthy();
+    expect(screen.queryByText(t("umrah.home.toMarwa"))).toBeNull();
+  });
+
+  it.each([
+    [UMRAH_AUDIENCE.MAN, "umrah-drawing-heads"],
+    [UMRAH_AUDIENCE.WOMAN, "umrah-drawing-fingertip"],
+    [UMRAH_AUDIENCE.BOTH, "umrah-drawing-heads"],
+  ])("draws the hair for the guide's reader in Tahallul: %s", async (selectedGender, id) => {
+    useUmrahGuideStore.setState({ selectedGender });
+    await large(inTahallul());
+
+    expect(drawing().getByTestId(id, hidden)).toBeTruthy();
+  });
+
+  it.each([UMRAH_AUDIENCE.MAN, UMRAH_AUDIENCE.WOMAN])(
+    "draws the hair as wide as the way between the hills: %s",
+    async (selectedGender) => {
+      const widthOf = (id: string) =>
+        StyleSheet.flatten(drawing().getByTestId(id, hidden).props.style).maxWidth;
+      useUmrahGuideStore.setState({ selectedGender });
+      await large(onSaiLap(3, 10 * MINUTE));
+      const hills = widthOf("umrah-drawing-masa");
+
+      await act(async () => useUmrahGuideStore.setState({ activeProgress: inTahallul() }));
+      const hair = selectedGender === UMRAH_AUDIENCE.MAN ? "heads" : "fingertip";
+      expect(widthOf(`umrah-drawing-${hair}`)).toBe(hills);
+    }
+  );
+
+  it("keeps the whole ring between Tawaf and Sa'i, and starts Sa'i", async () => {
+    await large(finished(UMRAH_STAGE.TAWAF));
+
+    expect(drawing().getByLabelText(t("umrah.count.allRounds"))).toBeTruthy();
+    const sai = t("umrah.stages.sai.title");
+    await userEvent.press(
+      screen.getByRole("button", { name: t("umrah.riteDone.start", { rite: sai }) })
+    );
+    expect(screen.getByTestId("stage-index")).toHaveTextContent(String(SAI));
+  });
+
+  it("offers the choices of a long absence once, in the page", async () => {
+    await large(onSaiLap(4, 4 * DAY));
+
+    expect(screen.getByText(t("umrah.home.unfinishedTitle"))).toBeTruthy();
+    expect(screen.getAllByTestId(UMRAH_RESUME_PART.CONTINUE)).toHaveLength(1);
+    expect(screen.getByTestId(UMRAH_RESUME_PART.FINISH)).toBeTruthy();
+    expect(screen.getByTestId(UMRAH_RESUME_PART.START_NEW)).toBeTruthy();
+    const rite = t("umrah.stages.sai.title");
+    expect(
+      screen.queryByRole("button", { name: t("umrah.home.continueRite", { rite }) })
+    ).toBeNull();
+  });
+
+  it.each([WINDOWS.ipad13, { width: 951, height: 669 }])(
+    "says each rite's state on its card at $width x $height",
+    async (window) => {
+      await large(onSaiLap(3, 10 * MINUTE), window);
+
+      const label = (index: number) => screen.getByTestId(umrahRiteRowId(index));
+      const spoken = (index: number, state: string) =>
+        t("a11y.join", { first: t(UMRAH_STAGES[index].titleKey), second: state });
+      expect(label(1)).toHaveProp("accessibilityLabel", spoken(1, t("umrah.home.riteDone")));
+      expect(label(SAI)).toHaveProp("accessibilityLabel", spoken(SAI, t("a11y.umrah.riteNow")));
+      expect(label(3)).toHaveProp("accessibilityLabel", spoken(3, t("umrah.home.riteNotStarted")));
+    }
+  );
+});
+
+describe("on a closed Duo", () => {
+  afterEach(() => setWindow(PHONE));
+
+  const ground = () =>
+    StyleSheet.flatten(screen.getByTestId(STICKY_ACTION_PART.ROOT).props.style).backgroundColor;
+  const rowStyle = () =>
+    StyleSheet.flatten(
+      within(screen.getByTestId(umrahRiteRowId(0))).getByTestId(umrahRiteWordsId(0)).props.style
+    );
+
+  it("says each rite's state on the rite's own line, with the bar straight on the sky", async () => {
+    await setWindow(WINDOWS.duoOuter);
+    useUmrahGuideStore.setState({ activeProgress: onSaiLap(3, 10 * MINUTE) });
+    await renderHome();
+
+    expect(rowStyle().flexDirection).toBe("row");
+    // Large text takes the state to a second line.
+    expect(rowStyle().flexWrap).toBe("wrap");
+    expect(ground()).toBeUndefined();
+  });
+
+  it("keeps what each rite holds under its name before starting", async () => {
+    await setWindow(WINDOWS.duoOuter);
+    useUmrahGuideStore.setState({ activeProgress: null });
+    await renderHome();
+
+    expect(rowStyle().flexDirection).toBe("column");
+  });
+
+  it("leaves a phone's rows and bar as they are", async () => {
+    await setWindow(PHONE);
+    useUmrahGuideStore.setState({ activeProgress: onSaiLap(3, 10 * MINUTE) });
+    await renderHome();
+
+    expect(rowStyle().flexDirection).toBe("column");
+    expect(ground()).toBeTruthy();
   });
 });

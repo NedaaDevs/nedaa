@@ -1,3 +1,4 @@
+import { createContext, use, type ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import { differenceInHours } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
@@ -39,7 +40,7 @@ export const useUmrahStepTitle = (progress: ActiveProgress | null) => {
 };
 
 /** The rite and step the person is on, as the guide names them. */
-export const useUmrahPlace = (progress: ActiveProgress) => {
+const useUmrahPlace = (progress: ActiveProgress) => {
   const { t } = useTranslation();
   const stage = UMRAH_STAGES[progress.currentStageIndex];
   const rite = stage ? t(stage.titleKey) : "";
@@ -64,46 +65,95 @@ type LongAbsenceActions = {
   onStartNew: () => void;
 };
 
-type Props = {
+export type UmrahResumeProps = {
   resume: UmrahResume;
   progress: ActiveProgress | null;
   now: Date;
 } & LongAbsenceActions;
 
-const Kicker = ({ children }: { children: string }) => (
-  <Text size="helper" bold typography="helper" color="$accentText">
-    {children}
-  </Text>
-);
+/** The words on the sky beside or above a drawing that shows the lap under way. */
+type OnSky = { centred: boolean };
 
-const Title = ({ children }: { children: string }) => (
-  <Text size="xl" bold typography="titleLoose" color="$fg" accessibilityRole="header">
-    {children}
-  </Text>
-);
+/** Set where the words stand on the sky; null in the card. */
+const OnSkyContext = createContext<OnSky | null>(null);
 
-/** Where the person stands in the guide, and what they can do from there. */
-export const UmrahResumeCard = ({ resume, progress, now, ...actions }: Props) => {
-  const { t } = useTranslation();
+/** The words' alignment, and the quiet ink their ground takes. */
+const useWordsLook = () => {
+  const sky = use(OnSkyContext);
+  return {
+    textAlign: sky?.centred ? "center" : undefined,
+    quiet: sky ? "$mutedSky" : "$muted",
+    large: sky !== null,
+    centred: sky?.centred ?? false,
+  } as const;
+};
+
+const Kicker = ({ children }: { children: string }) => {
+  const { textAlign } = useWordsLook();
   return (
-    <Card size="lg" testID={UMRAH_RESUME_PART.CARD}>
-      {progress && resume !== UMRAH_RESUME.NOT_STARTED ? (
-        <Started resume={resume} progress={progress} now={now} {...actions} />
-      ) : (
-        <VStack gap="$2">
-          <Kicker>{t("umrah.home.newKicker")}</Kicker>
-          <Title>{t("umrah.home.newTitle")}</Title>
-          <Text size="sm" typography="body" color="$fg">
-            {t("umrah.home.newBody")}
-          </Text>
-          <Text size="helper" typography="helper" color="$muted">
-            {t("umrah.home.newNote")}
-          </Text>
-        </VStack>
-      )}
-    </Card>
+    <Text size="helper" bold typography="helper" color="$accentText" textAlign={textAlign}>
+      {children}
+    </Text>
   );
 };
+
+const Title = ({ children }: { children: string }) => {
+  const { textAlign, large } = useWordsLook();
+  return (
+    <Text
+      size={large ? "heading" : "xl"}
+      bold
+      typography="titleLoose"
+      color="$fg"
+      textAlign={textAlign}
+      accessibilityRole="header">
+      {children}
+    </Text>
+  );
+};
+
+/** A line under the title. */
+const Line = ({ size = "md", ...props }: ComponentProps<typeof Text>) => {
+  const { textAlign } = useWordsLook();
+  return <Text size={size} color="$fg" textAlign={textAlign} {...props} />;
+};
+
+/** A quiet line: when the last step was, or a note. */
+const QuietLine = (props: ComponentProps<typeof Text>) => {
+  const { quiet } = useWordsLook();
+  return <Line size="sm" typography="helper" color={quiet} {...props} />;
+};
+
+const Words = ({ resume, progress, now, ...actions }: UmrahResumeProps) => {
+  const { t } = useTranslation();
+  if (progress && resume !== UMRAH_RESUME.NOT_STARTED) {
+    return <Started resume={resume} progress={progress} now={now} {...actions} />;
+  }
+  return (
+    <VStack gap="$2">
+      <Kicker>{t("umrah.home.newKicker")}</Kicker>
+      <Title>{t("umrah.home.newTitle")}</Title>
+      <Line size="sm" typography="body">
+        {t("umrah.home.newBody")}
+      </Line>
+      <QuietLine size="helper">{t("umrah.home.newNote")}</QuietLine>
+    </VStack>
+  );
+};
+
+/** Where the person stands in the guide, and what they can do from there. */
+export const UmrahResumeCard = (props: UmrahResumeProps) => (
+  <Card size="lg" testID={UMRAH_RESUME_PART.CARD}>
+    <Words {...props} />
+  </Card>
+);
+
+/** The same words on the sky, with the lap left to the drawing beside them. */
+export const UmrahResumeOnSky = ({ centred, ...props }: UmrahResumeProps & OnSky) => (
+  <OnSkyContext value={{ centred }}>
+    <Words {...props} />
+  </OnSkyContext>
+);
 
 type StartedProps = {
   resume: UmrahResume;
@@ -113,6 +163,7 @@ type StartedProps = {
 
 const Started = ({ resume, progress, now, onContinue, onFinish, onStartNew }: StartedProps) => {
   const { t } = useTranslation();
+  const { textAlign, quiet, large, centred } = useWordsLook();
   const clock = useClockTime();
   const locale = useAppStore((state) => state.locale);
   const western = usePreferencesStore((state) => state.useWesternNumerals);
@@ -162,12 +213,8 @@ const Started = ({ resume, progress, now, onContinue, onFinish, onStartNew }: St
       <VStack gap="$group">
         <VStack gap="$2">
           <Title>{t("umrah.home.unfinishedTitle")}</Title>
-          <Text size="md" color="$fg">
-            {status}
-          </Text>
-          <Text size="sm" typography="helper" color="$muted" accessibilityLabel={when(true)}>
-            {when(false)}
-          </Text>
+          <Line>{status}</Line>
+          <QuietLine accessibilityLabel={when(true)}>{when(false)}</QuietLine>
         </VStack>
         <VStack gap="$2">
           <Button
@@ -199,9 +246,7 @@ const Started = ({ resume, progress, now, onContinue, onFinish, onStartNew }: St
             <Button.Text>{t("umrah.home.startNew")}</Button.Text>
           </Button>
         </VStack>
-        <Text size="helper" typography="helper" color="$muted">
-          {t("umrah.home.nothingCleared")}
-        </Text>
+        <QuietLine size="helper">{t("umrah.home.nothingCleared")}</QuietLine>
       </VStack>
     );
   }
@@ -213,15 +258,11 @@ const Started = ({ resume, progress, now, onContinue, onFinish, onStartNew }: St
         <Kicker>{t("umrah.home.whereKicker")}</Kicker>
         <Title>{restBegan ? ahead.resting : doneTitle(finished.stage)}</Title>
         {restBegan ? (
-          <UmrahRestBegan at={restBegan} />
+          <UmrahRestBegan at={restBegan} color={quiet} textAlign={textAlign} />
         ) : (
           <>
-            <Text size="md" color="$fg">
-              {ahead.nextLine}
-            </Text>
-            <Text size="sm" typography="helper" color="$muted" accessibilityLabel={when(true)}>
-              {when(false)}
-            </Text>
+            <Line>{ahead.nextLine}</Line>
+            <QuietLine accessibilityLabel={when(true)}>{when(false)}</QuietLine>
           </>
         )}
       </VStack>
@@ -230,16 +271,11 @@ const Started = ({ resume, progress, now, onContinue, onFinish, onStartNew }: St
 
   return (
     <VStack gap="$2">
-      <Kicker>{t("umrah.home.whereKicker")}</Kicker>
-      <Title>{place}</Title>
-      {direction ? (
-        <Text size="md" color="$fg">
-          {direction}
-        </Text>
-      ) : null}
-      <Text size="sm" typography="helper" color="$muted" accessibilityLabel={when(true)}>
-        {when(false)}
-      </Text>
+      {/* Over the drawing the title says it alone. */}
+      {centred ? null : <Kicker>{t("umrah.home.whereKicker")}</Kicker>}
+      <Title>{large ? rite : place}</Title>
+      {direction && !large ? <Line>{direction}</Line> : null}
+      <QuietLine accessibilityLabel={when(true)}>{when(false)}</QuietLine>
     </VStack>
   );
 };

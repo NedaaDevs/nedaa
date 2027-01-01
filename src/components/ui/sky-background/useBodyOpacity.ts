@@ -8,7 +8,7 @@ import { bodyCentre, discOverlaps, type WindowRect } from "@/utils/sky";
 
 type Args = Pick<
   SkyPaintProps,
-  "scene" | "celestial" | "hijriDay" | "isRTL" | "reduced" | "clearTop"
+  "scene" | "celestial" | "hijriDay" | "isRTL" | "reduced" | "clearTop" | "sides"
 > & {
   /** The sky's box, in the points it paints in. */
   width: number;
@@ -34,6 +34,7 @@ export const useBodyOpacity = ({
   width,
   height,
   clearTop,
+  sides,
   boxes,
   claimed,
   claimedAtOnce,
@@ -44,7 +45,7 @@ export const useBodyOpacity = ({
       ? { kind: CELESTIAL_BODY.MOON, disc: scene.moon.moon.disc }
       : null;
   const centre =
-    body && bodyCentre(body.kind, body.disc, width, height, isRTL, celestial, clearTop);
+    body && bodyCentre(body.kind, body.disc, width, height, isRTL, celestial, clearTop, sides);
   const hidden =
     body !== null &&
     centre !== null &&

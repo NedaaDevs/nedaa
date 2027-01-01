@@ -23,6 +23,7 @@ import {
   flattenOver,
   MOON_DISCS,
   sceneHorizon,
+  sideColumns,
   horizonOf,
   skyBackgroundImage,
   skyScene,
@@ -362,6 +363,68 @@ describe("bodyCentre under the status bar", () => {
         expect(Math.abs(y - ys[i])).toBeLessThanOrEqual(widest + 1e-9);
       });
     }
+  });
+});
+
+describe("bodyCentre beside a window's side column", () => {
+  const W = 466;
+  const H = 678;
+  const COLUMN = 100;
+  const moonAt = (sides: { left: number; right: number }, isRTL = false, progress?: number) =>
+    bodyCentre(
+      CELESTIAL_BODY.MOON,
+      DARK_SKY.moon.disc,
+      W,
+      H,
+      isRTL,
+      progress === undefined ? undefined : { body: CELESTIAL_BODY.MOON, progress },
+      0,
+      sides
+    );
+
+  it("rests the moon clear of the column", () => {
+    const { cx } = moonAt({ left: 0, right: COLUMN });
+    expect(cx + BODY_RADIUS[CELESTIAL_BODY.MOON]).toBeLessThanOrEqual(W - COLUMN);
+  });
+
+  it.each([false, true])("crosses only the room beside the column, mirrored: %s", (isRTL) => {
+    for (const sides of [
+      { left: 0, right: COLUMN },
+      { left: COLUMN, right: 0 },
+    ]) {
+      for (let progress = 0; progress <= 1; progress += 0.05) {
+        const inRoom = bodyCentre(CELESTIAL_BODY.MOON, DARK_SKY.moon.disc, W - COLUMN, H, isRTL, {
+          body: CELESTIAL_BODY.MOON,
+          progress,
+        });
+        const moved = moonAt(sides, isRTL, progress);
+        expect(moved.cx).toBeCloseTo(inRoom.cx + sides.left);
+        expect(moved.cy).toBeCloseTo(inRoom.cy);
+      }
+    }
+  });
+});
+
+describe("sideColumns", () => {
+  const phone = { width: 375, height: 812 };
+  const room = (left: number, right: number, width = phone.width, x = 0) =>
+    sideColumns({ left, right }, phone.width, { x, width });
+
+  it("finds none where the window has no side inset, or an even pair", () => {
+    expect(room(0, 0)).toEqual({ left: 0, right: 0 });
+    // A turned phone's camera sits mid-edge, clear of both corners.
+    expect(room(59, 59)).toEqual({ left: 0, right: 0 });
+  });
+
+  it("finds the one on the side that has more", () => {
+    expect(room(0, 100)).toEqual({ left: 0, right: 100 });
+    expect(room(100, 0)).toEqual({ left: 100, right: 0 });
+  });
+
+  it("counts only what lies over the sky", () => {
+    expect(room(0, 100, 275)).toEqual({ left: 0, right: 0 });
+    expect(room(0, 100, 325)).toEqual({ left: 0, right: 50 });
+    expect(room(100, 0, 325, 50)).toEqual({ left: 50, right: 0 });
   });
 });
 

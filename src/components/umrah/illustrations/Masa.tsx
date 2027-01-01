@@ -4,7 +4,7 @@ import { Circle, G, Line, Path, type ColumnMajorTransformMatrix } from "react-na
 import { HStack } from "@/components/ui/hstack";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
-import { Drawing, useDrawingInk } from "@/components/umrah/illustrations/Drawing";
+import { Drawing, useDrawingInk, type DrawingLook } from "@/components/umrah/illustrations/Drawing";
 import { useRTL } from "@/contexts/RTLContext";
 import { SAI_DIRECTION, type Gender, type SaiDirection } from "@/enums/umrah";
 import { showsMen } from "@/utils/umrahAudience";
@@ -37,11 +37,11 @@ type Props = {
   audience: Gender | null;
   /** Draws one lap's way: its end filled, one arrow, the hills named. */
   toward?: SaiDirection;
-};
+} & Pick<DrawingLook, "width">;
 
 /** The Mas'a from Safa to Marwa; Safa sits where reading starts. */
 // The green markers and their key are for a man, and for "show both".
-export const Masa = ({ audience, toward }: Props) => {
+export const Masa = ({ audience, toward, width }: Props) => {
   const { t } = useTranslation();
   const { isRTL } = useRTL();
   const ink = useDrawingInk();
@@ -56,7 +56,7 @@ export const Masa = ({ audience, toward }: Props) => {
     : t(men ? "a11y.umrah.drawing.masaMen" : "a11y.umrah.drawing.masa");
 
   const drawing = (
-    <Drawing name="masa" viewBox={VIEW_BOX} width={WIDTH} label={label} badges={badges}>
+    <Drawing name="masa" viewBox={VIEW_BOX} width={width ?? WIDTH} label={label} badges={badges}>
       <G testID="umrah-masa-track" transform={isRTL ? MIRRORED : AS_DRAWN}>
         <Line
           x1="8"
@@ -126,7 +126,7 @@ export const Masa = ({ audience, toward }: Props) => {
 
   // The names follow reading, as the mirrored track does: Safa at the start.
   return (
-    <VStack gap="$1">
+    <VStack gap="$1" width="100%" maxWidth={width} alignSelf="center">
       {drawing}
       <HStack
         justifyContent="space-between"

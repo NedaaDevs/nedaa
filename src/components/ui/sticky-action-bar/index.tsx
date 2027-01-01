@@ -33,6 +33,8 @@ type Props = {
   note?: string;
   secondaryAction?: ReactNode;
   keyboardVisible?: boolean;
+  /** Lies straight on the sky, without a ground of its own. */
+  onSky?: boolean;
 };
 
 // Drawn like the tab bar; it sits in the layout, so no row scrolls beneath it.
@@ -46,6 +48,7 @@ export const StickyActionBar = ({
   note,
   secondaryAction,
   keyboardVisible = false,
+  onSky = false,
 }: Props) => {
   const insets = useSafeAreaInsets();
   const bleed = useSideBleed();
@@ -63,7 +66,7 @@ export const StickyActionBar = ({
       testID={STICKY_ACTION_PART.ROOT}
       paddingTop="$2.5"
       paddingBottom={(keyboardVisible ? 0 : insets.bottom) + getTokenValue("$2.5", "space")}
-      backgroundColor="$bar"
+      backgroundColor={onSky ? undefined : "$bar"}
       style={bleed}>
       <ActionBarColumn surface={surface} testID={STICKY_ACTION_PART.CONTENT}>
         <LiveRegion testID={STICKY_ACTION_PART.STATUS} message={busy ? busyStatus : null}>

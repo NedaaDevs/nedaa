@@ -23,6 +23,14 @@ export const useDrawingInk = () => ({
 /** A numbered key, centred on a point of the drawing in viewBox units. */
 export type DrawingBadge = { n: number; x: number; y: number };
 
+/** How a screen draws a picture other than in its step. */
+export type DrawingLook = {
+  /** Its widest size, in place of the drawing's own. */
+  width?: number;
+  /** Without its key's numbers, and hidden from screen readers: no key stands beside it. */
+  decorative?: boolean;
+};
+
 type Props = {
   /** Names the drawing for tests: `umrah-drawing-<name>`. */
   name: string;
