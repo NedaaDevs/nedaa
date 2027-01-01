@@ -1,9 +1,11 @@
 import { act, fireEvent, screen, userEvent } from "@testing-library/react-native";
 import { BackHandler, StyleSheet } from "react-native";
+import { SafeAreaFrameContext } from "react-native-safe-area-context";
 import type { ComponentProps, ForwardedRef, ReactNode } from "react";
 
 import QuranScreen from "@/app/(tabs)/quran";
 import { FULL_CHROME_PART, type ChromeActions } from "@/components/quran/engine/chrome/FullChrome";
+import { ReaderTopEdge, screenTopEdgeId } from "@/components/navigation/screen-edge";
 import { AUDIO_PLAYER_CONTROL_SIZE } from "@/constants/AudioPlayer";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import {
@@ -267,12 +269,16 @@ let mockFallsBack = false;
 let mockEngineText: boolean | null = false;
 jest.mock("@/components/quran/engine/EngineReader", () => {
   const { Pressable: MockPressable } = jest.requireActual("react-native");
-  const { useEffect: mockUseEffect } = jest.requireActual("react");
+  const { useEffect: mockUseEffect, useEffectEvent: mockUseEffectEvent } =
+    jest.requireActual("react");
   const MockReport = ({ chrome }: { chrome?: ChromeActions }) => {
-    mockUseEffect(() => {
-      chrome?.onPaperChange?.(mockEnginePaper);
-      return () => chrome?.onPaperChange?.(null);
-    }, [chrome]);
+    // As the reader does: on a change of paper, and null as it leaves.
+    const paper = mockEnginePaper;
+    const reportPaper = mockUseEffectEvent((value: QuranThemeType | null) =>
+      chrome?.onPaperChange?.(value)
+    );
+    mockUseEffect(() => reportPaper(paper), [paper]);
+    mockUseEffect(() => () => reportPaper(null), []);
     const text = mockEngineText;
     mockUseEffect(() => {
       chrome?.onTextShownChange?.(text);
@@ -491,7 +497,8 @@ const tajweedGuide = () =>
 const openReader = async (
   engine: boolean,
   version: MushafVersion = MushafVersion.V1,
-  guideSeen = true
+  guideSeen = true,
+  reader = <QuranScreen />
 ) => {
   useQuranStore.setState({
     onboardingComplete: true,
@@ -504,7 +511,7 @@ const openReader = async (
     },
   });
   useQuranReaderStore.setState({ engineEnabled: engine });
-  await renderWithTheme(<QuranScreen />);
+  await renderWithTheme(reader);
 };
 
 beforeEach(() => {
@@ -555,6 +562,41 @@ it("paints Sepia paper with no loading content during the DB gate delay", async 
     await screen.unmount();
     useQuranStore.setState({ quranTheme, quranThemeOverride });
   }
+});
+
+describe("the band behind the status bar", () => {
+  const NIGHT = { quranTheme: QuranTheme.NEDAA_DARK, quranThemeOverride: true };
+  const AUTO = { quranTheme: QuranTheme.SEPIA, quranThemeOverride: false };
+  const colourOf = (id: string) =>
+    StyleSheet.flatten(screen.getByTestId(id).props.style).backgroundColor;
+
+  const { quranTheme, quranThemeOverride } = useQuranStore.getState();
+  afterEach(() => act(async () => useQuranStore.setState({ quranTheme, quranThemeOverride })));
+
+  // V4 without its dark pages: the Classic reader shows a Night pick on Sepia.
+  it.each([
+    { name: "Night over a V4 pick", saved: NIGHT, painted: QuranTheme.NEDAA_DARK },
+    { name: "a Sepia page in Auto", saved: AUTO, painted: QuranTheme.SEPIA },
+    { name: "a White page in Auto", saved: AUTO, painted: QuranTheme.LIGHT },
+    { name: "today's pages standing in", saved: NIGHT, painted: null },
+  ])("is the page's paper: $name", async ({ saved, painted }) => {
+    useQuranStore.setState(saved);
+    mockEnginePaper = painted;
+    await openReader(
+      true,
+      MushafVersion.V4,
+      true,
+      <SafeAreaFrameContext value={{ x: 0, y: 0, width: 402, height: 874 }}>
+        <ReaderTopEdge>
+          <QuranScreen />
+        </ReaderTopEdge>
+      </SafeAreaFrameContext>
+    );
+
+    const band = colourOf(screenTopEdgeId(BACK_DESTINATION.QURAN.route));
+    expect(band).toBe(QURAN_THEME_COLORS[painted ?? QuranTheme.SEPIA].background);
+    expect(band).toBe(colourOf(QURAN_SCREEN_ID));
+  });
 });
 
 describe("the engine's place across today's reader", () => {

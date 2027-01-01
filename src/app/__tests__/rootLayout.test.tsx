@@ -10,12 +10,15 @@ import RootLayout from "@/app/_layout";
 import { rootScreenLayout } from "@/components/navigation/screen-edge";
 import { BACK_DESTINATION, TAB_GROUP } from "@/constants/BackDestinations";
 import { ROOT_FRAME_ID } from "@/constants/Navigation";
+import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import { PHASE, type Phase } from "@/constants/Phase";
 import { SPLASH_EXIT, SPLASH_PART } from "@/constants/Splash";
 import { UPGRADE_PATH_STATE } from "@/constants/UpgradePath";
 import { ONBOARDING_PATH, type OnboardingPath } from "@/constants/Onboarding";
 import { AppLocale } from "@/enums/app";
+import { QuranTheme } from "@/enums/quran";
 import { useAppStore } from "@/stores/app";
+import { useQuranStore } from "@/stores/quran";
 import { FOLD_AXIS, FOLD_STATE } from "@/constants/Fold";
 import type { Fold } from "@/hooks/useFold";
 import {
@@ -368,6 +371,21 @@ describe("RootLayout frame", () => {
 
     const style = StyleSheet.flatten(screen.getByTestId(ROOT_FRAME_ID).props.style);
     expect(Object.keys(style).sort()).toEqual(["backgroundColor", "flex"]);
+  });
+
+  it("takes the reader's paper while the reader shows", async () => {
+    mockSegments = BACK_DESTINATION.QURAN.route.split("/");
+    useQuranStore.setState({ readerActive: true, enginePaper: QuranTheme.NEDAA_DARK });
+    try {
+      await renderRoot();
+
+      expect(screen.getByTestId(ROOT_FRAME_ID)).toHaveStyle({
+        backgroundColor: QURAN_THEME_COLORS[QuranTheme.NEDAA_DARK].background,
+      });
+    } finally {
+      await screen.unmount();
+      useQuranStore.setState({ readerActive: false, enginePaper: null });
+    }
   });
 
   it("stays one native view, so a sheet never moves the app to another parent", async () => {

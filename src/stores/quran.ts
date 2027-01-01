@@ -107,6 +107,7 @@ export const useQuranStore = create<QuranState>()(
       // status-bar safe area with the reader theme for the reader, app theme for
       // chrome. Not persisted.
       readerActive: false,
+      enginePaper: null,
       flashAyah: null,
       jumpReturn: null,
       pendingAyah: null,
@@ -124,6 +125,10 @@ export const useQuranStore = create<QuranState>()(
       ornamentMeta: {},
 
       setReaderActive: (active) => set({ readerActive: active }),
+      // A persisted set returns a value, which an effect would take as its cleanup.
+      setEnginePaper: (paper) => {
+        set({ enginePaper: paper });
+      },
       setFlashAyah: (target) => set({ flashAyah: target }),
       clearFlashAyah: () => set({ flashAyah: null }),
       // Read-along drives the viewport itself, so switching it on stops the glide.

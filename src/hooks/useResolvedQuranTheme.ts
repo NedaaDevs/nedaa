@@ -24,6 +24,12 @@ export const useResolvedQuranTheme = (): QuranThemeType => {
   });
 };
 
+/** The paper on screen: the new reader's while it paints, else the Classic's. */
+export const useShownQuranTheme = (): QuranThemeType => {
+  const classic = useResolvedQuranTheme();
+  return useQuranStore((s) => s.enginePaper) ?? classic;
+};
+
 // Quran theme for verse previews OUTSIDE the reader (library, index): follows the
 // app scheme onto the Nedaa paper, ignoring the in-reader override so a reader
 // choice doesn't bleed onto app-themed surfaces.

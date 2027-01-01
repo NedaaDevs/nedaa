@@ -266,6 +266,8 @@ export type QuranState = {
   darkOfferDismissed: Partial<Record<MushafVersion, boolean>>;
   // Transient — true only while the immersive reader (not chrome) is visible.
   readerActive: boolean;
+  // Transient — the paper the new reader paints; null while it paints none.
+  enginePaper: QuranThemeType | null;
   // Transient — an ayah to briefly pulse-highlight after a search jump, so the
   // reader can spot it on the page. Cleared automatically once the pulse ends.
   flashAyah: { surah: number; ayah: number } | null;
@@ -333,6 +335,7 @@ export type QuranState = {
   setOnboardingComplete: () => void;
   setSelectedVersion: (version: MushafVersion) => void;
   setReaderActive: (active: boolean) => void;
+  setEnginePaper: (paper: QuranThemeType | null) => void;
   setFlashAyah: (target: { surah: number; ayah: number }) => void;
   clearFlashAyah: () => void;
   setReadAlong: (on: boolean) => void;

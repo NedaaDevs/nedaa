@@ -23,7 +23,7 @@ import { ONBOARDING_PATH } from "@/constants/Onboarding";
 import { SPLASH_EXIT } from "@/constants/Splash";
 import { useAppStore } from "@/stores/app";
 import { useQuranStore } from "@/stores/quran";
-import { useResolvedQuranTheme } from "@/hooks/useResolvedQuranTheme";
+import { useShownQuranTheme } from "@/hooks/useResolvedQuranTheme";
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import { AlertLaunchContext } from "@/contexts/AlertLaunchContext";
 import { LivePhaseContext } from "@/contexts/LivePhaseContext";
@@ -85,13 +85,13 @@ function AppShell({ launchedByAlert }: { launchedByAlert: boolean }) {
 
   const segments = useSegments();
   const isQuranScreen = isQuranSegments(segments);
-  const quranTheme = useResolvedQuranTheme();
+  const shownQuranTheme = useShownQuranTheme();
   const readerActive = useQuranStore((s) => s.readerActive);
   // The immersive reader is the visible Quran surface (vs. the version/download
   // chrome, which follows the app theme like everything else).
   const readerImmersive = isQuranScreen && readerActive;
   const safeAreaBg = readerImmersive
-    ? QURAN_THEME_COLORS[quranTheme].background
+    ? QURAN_THEME_COLORS[shownQuranTheme].background
     : theme.background.val;
   const showOnboarding = path !== null && !IS_SCREENSHOT_MODE;
   const gatePath = showOnboarding ? path : null;

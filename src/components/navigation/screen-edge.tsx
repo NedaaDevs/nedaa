@@ -16,7 +16,7 @@ import { useRTL } from "@/contexts/RTLContext";
 import { SideTabsRoomContext } from "@/contexts/SideTabsRoomContext";
 import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
 import { PlatformType } from "@/enums/app";
-import { useResolvedQuranTheme } from "@/hooks/useResolvedQuranTheme";
+import { useShownQuranTheme } from "@/hooks/useResolvedQuranTheme";
 import { useReaderStatusBarHides } from "@/hooks/useReaderStatusBarHides";
 import { useSteadyTopInsets } from "@/hooks/useSteadyTopInsets";
 import { useQuranStore } from "@/stores/quran";
@@ -73,9 +73,9 @@ const TopEdge = ({ route, open, fills = false, band, children }: EdgeProps) => {
 // Android's reader is full-bleed while its status bar can hide; otherwise, as on
 // iOS, the edge pads the inset. Either way the reader and its edge read a top
 // that stays as the status bar hides, so no page moves.
-const ReaderTopEdge = ({ children }: { children: ReactElement }) => {
+export const ReaderTopEdge = ({ children }: { children: ReactElement }) => {
   const readerActive = useQuranStore((s) => s.readerActive);
-  const quranTheme = useResolvedQuranTheme();
+  const shownTheme = useShownQuranTheme();
   const insets = useSteadyTopInsets();
   const barHides = useReaderStatusBarHides();
   return (
@@ -83,7 +83,7 @@ const ReaderTopEdge = ({ children }: { children: ReactElement }) => {
       <TopEdge
         route={BACK_DESTINATION.QURAN.route}
         open={readerActive && barHides && Platform.OS === PlatformType.ANDROID}
-        band={readerActive ? QURAN_THEME_COLORS[quranTheme].background : undefined}>
+        band={readerActive ? QURAN_THEME_COLORS[shownTheme].background : undefined}>
         {children}
       </TopEdge>
     </SafeAreaInsetsContext>

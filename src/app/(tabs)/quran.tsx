@@ -31,7 +31,11 @@ import { useQuranReveal } from "@/contexts/QuranRevealContext";
 import { useRTL } from "@/contexts/RTLContext";
 import { useReaderPage } from "@/hooks/useReaderPage";
 import { useReaderStatusBarHides } from "@/hooks/useReaderStatusBarHides";
-import { useResolvedQuranTheme, usePrefersDarkReader } from "@/hooks/useResolvedQuranTheme";
+import {
+  usePrefersDarkReader,
+  useResolvedQuranTheme,
+  useShownQuranTheme,
+} from "@/hooks/useResolvedQuranTheme";
 import {
   QURAN_LIBRARY_TAB,
   QURAN_SCREEN_ID,
@@ -48,13 +52,7 @@ import {
 } from "@/constants/AudioPlayer";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { BRIGHTNESS } from "@/constants/Palette";
-import {
-  MushafVersion,
-  DownloadStatus,
-  QuranDbReadyState,
-  ReaderViewMode,
-  type QuranThemeType,
-} from "@/enums/quran";
+import { MushafVersion, DownloadStatus, QuranDbReadyState, ReaderViewMode } from "@/enums/quran";
 import { TrayItem } from "@/enums/quranReader";
 import { PlatformType } from "@/enums/app";
 import { QuranDownload } from "@/services/quran-download";
@@ -122,6 +120,8 @@ const QuranBody = () => {
     setReaderMode,
     setFontSize,
     setReaderActive,
+    enginePaper,
+    setEnginePaper,
     updateDownloadState,
     dismissDarkOffer,
     hasSeenQuranGuide,
@@ -145,8 +145,7 @@ const QuranBody = () => {
   const engineSettingsPaper = useReaderPage().theme;
   // The paper on screen: the engine's while it paints, else today's. The
   // status bar, the screen behind, the sheets and the bar overlays follow it.
-  const [enginePaper, setEnginePaper] = useState<QuranThemeType | null>(null);
-  const pageTheme = enginePaper ?? quranTheme;
+  const pageTheme = useShownQuranTheme();
   // Whether the engine draws text; null while today's reader has the page.
   const [engineText, setEngineText] = useState<boolean | null>(null);
   const pageColors = QURAN_THEME_COLORS[pageTheme];
