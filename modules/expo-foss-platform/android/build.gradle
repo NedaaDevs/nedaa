@@ -1,0 +1,22 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.fossplatform'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.fossplatform"
+  compileSdkVersion 35
+
+  defaultConfig {
+    minSdkVersion 24
+    versionCode 1
+    versionName '1.0.0'
+  }
+
+  kotlinOptions {
+    jvmTarget = '17'
+  }
+}

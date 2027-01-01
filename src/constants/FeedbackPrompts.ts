@@ -21,6 +21,8 @@ export const SURVEY_STORE = {
   APP_STORE: "app_store",
   PLAY: "play",
   APPGALLERY: "appgallery",
+  /** The build without Google or Huawei services. */
+  FOSS: "foss",
 } as const;
 export type SurveyStore = (typeof SURVEY_STORE)[keyof typeof SURVEY_STORE];
 

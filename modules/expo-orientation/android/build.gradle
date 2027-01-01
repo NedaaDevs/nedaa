@@ -7,7 +7,7 @@ group = 'expo.modules.orientation'
 version = '1.0.0'
 
 def buildVariant = System.getenv("BUILD_VARIANT") ?: "gms"
-def isGms = buildVariant != "hms"
+def isGms = buildVariant == "gms"
 
 android {
   namespace "expo.modules.orientation"
@@ -30,9 +30,10 @@ android {
 
   sourceSets {
     main {
-      java.srcDirs += (buildVariant == "hms")
-        ? 'src/hms/java'
-        : 'src/gms/java'
+      // src/hms is the sensor-only heading; foss shares it.
+      java.srcDirs += isGms
+        ? 'src/gms/java'
+        : 'src/hms/java'
     }
   }
 }

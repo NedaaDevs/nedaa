@@ -168,6 +168,17 @@ describe("file names", () => {
     expect(await mapping("aab")).toBe("production");
     expect(await mapping("apk")).toBe("production-apk");
   });
+
+  test("a foss APK is named for its variant", async () => {
+    expect((await run([ANDROID, "production-foss-apk"])).exitCode).toBe(0);
+    // Not a store profile, so it takes the counter's number as it stands.
+    const base = `nedaa-${VERSION}-100-foss`;
+    expect(await builds()).toEqual([
+      `${base}.apk`,
+      `${base}.apk.js.map`,
+      `${base}.apk.mapping.txt`,
+    ]);
+  });
 });
 
 describe("files that decode a crash", () => {

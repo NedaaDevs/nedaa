@@ -2482,6 +2482,7 @@
   "settings.summary.methodAuto": "Automatic for your location",
   "settings.summary.notificationsNotAllowed": "Not allowed on this device",
   "settings.summary.preferences": "{{clock}} · $t(settings.textSize.title): {{size}}",
+  "settings.summary.share": "Send the link to family and friends",
   "settings.textSize.glyph": "A",
   "settings.textSize.intro": "Resizes text across $t(brand.name), except the Quran.",
   "settings.textSize.options.default": "Default",

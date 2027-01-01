@@ -130,6 +130,8 @@ type Props = BaseProps &
   (
     | {
         onPress: () => void;
+        /** A second action on a held press; the hint names it. */
+        onLongPress?: () => void;
         hint?: string;
         /** Holds the row still, such as while the value it opens is saved. */
         disabled?: boolean;
@@ -163,6 +165,7 @@ type Props = BaseProps &
       }
     | {
         onPress?: never;
+        onLongPress?: never;
         hint?: never;
         linkLabel?: never;
         disabled?: never;
@@ -205,6 +208,7 @@ export const ListRow = ({
   linkLabel,
   variant = LIST_ROW_VARIANT.CARD,
   onPress,
+  onLongPress,
   disabled,
   expanded,
   busy,
@@ -280,6 +284,7 @@ export const ListRow = ({
       onLayout={onLayout}
       testID={testID}
       onPress={onPress}
+      onLongPress={onLongPress}
       disabled={disabled}
       accessibilityState={
         expanded === undefined && !busy && !selected

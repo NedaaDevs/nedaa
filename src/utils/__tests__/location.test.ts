@@ -31,6 +31,7 @@ jest.mock("@/adapters/location", () => ({
   getLastKnownPositionAsync: jest.fn(),
   hasServicesEnabledAsync: jest.fn(),
   usesHmsLocation: () => false,
+  usesPlatformLocation: () => false,
   LocationAccuracy: { LOW: 2, HIGH: 4 },
 }));
 

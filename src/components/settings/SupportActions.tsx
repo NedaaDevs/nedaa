@@ -6,6 +6,7 @@ import { Share2, Star } from "lucide-react-native";
 import { MessageToast } from "@/components/feedback/MessageToast";
 import { SupportTile } from "@/components/settings/SupportTile";
 import { Grid } from "@/components/ui/grid";
+import { LIST_ROW_VARIANT, ListRow } from "@/components/ui/list-row";
 import { VStack } from "@/components/ui/vstack";
 import { STORE_LINKS } from "@/constants/StoreLinks";
 import { PlatformType } from "@/enums/app";
@@ -13,6 +14,7 @@ import { useHaptic } from "@/hooks/useHaptic";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { useOnReturn } from "@/hooks/useOnReturn";
 import { useThankYou } from "@/hooks/useThankYou";
+import { isFossBuild } from "@/utils/androidVariant";
 
 const isIOS = () => Platform.OS === PlatformType.IOS;
 
@@ -24,7 +26,10 @@ const openStore = () =>
         Linking.openURL(STORE_LINKS.androidFallback)
       );
 
-/** Rate and Share, each thanking the user once the action is done. */
+/**
+ * Rate and Share, each thanking the user once the action is done.
+ * The foss build has Share alone, as a row of its list.
+ */
 export const SupportActions = () => {
   const { t } = useTranslation();
   const hapticMedium = useHaptic(HAPTIC_FEEDBACK.MEDIUM);
@@ -70,6 +75,21 @@ export const SupportActions = () => {
       // Nothing was copied, so nothing is confirmed.
     }
   };
+
+  // The foss build comes from no store, so it has no page to rate on.
+  if (isFossBuild())
+    return (
+      <ListRow
+        variant={LIST_ROW_VARIANT.GROUPED}
+        icon={Share2}
+        tile
+        title={t("settings.shareApp")}
+        status={shareThanked ? t("settings.thankYou") : t("settings.summary.share")}
+        hint={t("a11y.settings.shareHint")}
+        onPress={share}
+        onLongPress={copyLink}
+      />
+    );
 
   return (
     <VStack padding="$2.5">

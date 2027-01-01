@@ -4,7 +4,7 @@ plugins {
 }
 
 // The same switch that picks the app's store dependencies.
-def store = (System.getenv("BUILD_VARIANT") ?: "gms") == "hms" ? "huawei" : "google"
+def store = [hms: "huawei", foss: "foss"][System.getenv("BUILD_VARIANT") ?: "gms"] ?: "google"
 
 group = 'expo.modules.diagnostics'
 version = '1.0.0'

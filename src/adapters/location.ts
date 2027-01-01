@@ -1,3 +1,4 @@
+import { ExpoPlatformLocationModule } from "expo-foss-platform";
 import { ExpoHmsLocationModule } from "expo-hms-location";
 
 import type {
@@ -47,13 +48,20 @@ const getExpoLocation = (): LocationProvider => {
   return require("expo-location") as LocationProvider;
 };
 
-const getLocationProvider = (): LocationProvider =>
-  ExpoHmsLocationModule.isAvailable
-    ? (ExpoHmsLocationModule as unknown as LocationProvider)
-    : getExpoLocation();
-
 /** Whether Huawei Location Kit reads the position. */
 export const usesHmsLocation = (): boolean => ExpoHmsLocationModule.isAvailable;
+
+/** Whether Android's own LocationManager reads the position. */
+export const usesPlatformLocation = (): boolean => ExpoPlatformLocationModule.isAvailable;
+
+// A build links at most one of the two; neither means Expo Location.
+const getNativeProvider = (): LocationProvider | null => {
+  if (usesHmsLocation()) return ExpoHmsLocationModule as unknown as LocationProvider;
+  if (usesPlatformLocation()) return ExpoPlatformLocationModule as unknown as LocationProvider;
+  return null;
+};
+
+const getLocationProvider = (): LocationProvider => getNativeProvider() ?? getExpoLocation();
 
 export const getForegroundPermissionsAsync = (): Promise<LocationPermissionResponse> =>
   getLocationProvider().getForegroundPermissionsAsync();
@@ -71,11 +79,12 @@ export const getCurrentPositionAsync = (options: LocationOptions = {}): Promise<
 export const getLastKnownPositionAsync = async (
   maxAgeMs: number
 ): Promise<LocationObject | null> => {
-  if (!ExpoHmsLocationModule.isAvailable) {
+  const nativeProvider = getNativeProvider();
+  if (!nativeProvider) {
     return getExpoLocation().getLastKnownPositionAsync({ maxAge: maxAgeMs });
   }
-  // Location Kit takes no age limit, so the age is checked here.
-  const fix = await getLocationProvider().getLastKnownPositionAsync();
+  // Neither native module takes an age limit, so the age is checked here.
+  const fix = await nativeProvider.getLastKnownPositionAsync();
   return fix && Date.now() - fix.timestamp <= maxAgeMs ? fix : null;
 };
 

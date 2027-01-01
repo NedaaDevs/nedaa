@@ -22,12 +22,14 @@ const mockLocation = {
 
 describe("location adapter", () => {
   beforeEach(() => {
+    jest.dontMock("expo-foss-platform");
     jest.dontMock("expo-hms-location");
     jest.dontMock("expo-location");
     jest.resetModules();
   });
 
   afterEach(() => {
+    jest.dontMock("expo-foss-platform");
     jest.dontMock("expo-hms-location");
     jest.dontMock("expo-location");
     jest.resetModules();
@@ -71,6 +73,34 @@ describe("location adapter", () => {
     });
 
     expect(isolatedLocation!.usesHmsLocation()).toBe(hms);
+  });
+
+  it("uses LocationManager when the platform native module is available", async () => {
+    const platformGetCurrentPositionAsync = jest.fn().mockResolvedValue(mockLocation);
+
+    jest.doMock("expo-hms-location", () => ({ ExpoHmsLocationModule: { isAvailable: false } }));
+    jest.doMock("expo-foss-platform", () => ({
+      ExpoPlatformLocationModule: {
+        isAvailable: true,
+        getCurrentPositionAsync: platformGetCurrentPositionAsync,
+      },
+    }));
+    jest.doMock("expo-location", () => {
+      throw new Error("GMS location must not load in a foss build");
+    });
+
+    let isolatedLocation: typeof import("@/adapters/location") | undefined;
+    jest.isolateModules(() => {
+      isolatedLocation =
+        jest.requireActual<typeof import("@/adapters/location")>("@/adapters/location");
+    });
+    const Location = isolatedLocation!;
+
+    await expect(
+      Location.getCurrentPositionAsync({ accuracy: Location.LocationAccuracy.LOW })
+    ).resolves.toEqual(mockLocation);
+    expect(Location.usesPlatformLocation()).toBe(true);
+    expect(Location.usesHmsLocation()).toBe(false);
   });
 
   it("uses Expo Location when the HMS native module is absent", async () => {
@@ -147,6 +177,27 @@ describe("location adapter", () => {
       mockHms({ ...mockLocation, timestamp: NOW - MAX_AGE_MS - 1 });
 
       await expect(loadAdapter().getLastKnownPositionAsync(MAX_AGE_MS)).resolves.toBeNull();
+    });
+
+    it.each([
+      ["keeps", 0, true],
+      ["drops", 1, false],
+    ])("%s a LocationManager fix by its age", async (_verb, overBy, kept) => {
+      const fix = { ...mockLocation, timestamp: NOW - MAX_AGE_MS - overBy };
+      jest.doMock("expo-hms-location", () => ({ ExpoHmsLocationModule: { isAvailable: false } }));
+      jest.doMock("expo-foss-platform", () => ({
+        ExpoPlatformLocationModule: {
+          isAvailable: true,
+          getLastKnownPositionAsync: jest.fn().mockResolvedValue(fix),
+        },
+      }));
+      jest.doMock("expo-location", () => {
+        throw new Error("GMS location must not load in a foss build");
+      });
+
+      await expect(loadAdapter().getLastKnownPositionAsync(MAX_AGE_MS)).resolves.toEqual(
+        kept ? fix : null
+      );
     });
 
     it("passes on a missing Huawei fix as null", async () => {

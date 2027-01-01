@@ -40,6 +40,12 @@
         "BUILD_VARIANT": "hms"
       }
     },
+    "production-foss-apk": {
+      "extends": "production-apk",
+      "env": {
+        "BUILD_VARIANT": "foss"
+      }
+    },
     "production-apk": {
       "extends": "production",
       "autoIncrement": false,
