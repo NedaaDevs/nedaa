@@ -18,7 +18,8 @@ type SavedUpdateCheck = {
 type UpdateCheckState = SavedUpdateCheck & {
   setAutoCheck: (autoCheck: boolean) => void;
   noteChecked: (at: number) => void;
-  noteLatest: (latest: Release) => void;
+  /** The release the server names; null once it says none is out. */
+  noteLatest: (latest: Release | null) => void;
   dismiss: (version: string) => void;
 };
 
