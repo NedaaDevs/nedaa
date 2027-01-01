@@ -18,7 +18,10 @@ import { describeAlarmPermissions } from "@/utils/alarmReport";
 import { AppLogger } from "@/utils/appLogger";
 
 jest.mock("expo-notifications", () => ({ getPermissionsAsync: jest.fn() }));
-jest.mock("expo-sqlite", () => ({ defaultDatabaseDirectory: "file:///sqlite" }));
+// A plain path, as Android gives it.
+jest.mock("expo-sqlite", () => ({
+  defaultDatabaseDirectory: "/data/user/0/dev.nedaa.android/files/SQLite",
+}));
 jest.mock("expo-file-system", () => ({
   File: jest.fn(),
   Paths: { availableDiskSpace: 0 },
@@ -156,12 +159,11 @@ beforeEach(() => {
     get: () => 1536 * MB,
   });
   jest.mocked(getDirectory).mockResolvedValue("file:///group");
-  jest
-    .mocked(File)
-    .mockImplementation(
-      (_dir: unknown, name: unknown) =>
-        ({ exists: String(name) in files, size: files[String(name)] }) as never
-    );
+  jest.mocked(File).mockImplementation((dir: unknown, name: unknown) => {
+    // Android's File takes only a file:// address.
+    if (!String(dir).startsWith("file://")) throw new Error("URI is not absolute");
+    return { exists: String(name) in files, size: files[String(name)] } as never;
+  });
   jest.mocked(useAppStore.getState).mockReturnValue(appState as never);
   jest.mocked(useLocationStore.getState).mockReturnValue(locationState as never);
   jest.mocked(usePrayerTimesStore.getState).mockReturnValue(timesState as never);
@@ -192,6 +194,17 @@ describe("describePhoneState", () => {
       "times: provider=ALADHAN method=4 madhab=0 latitudeAdjustment=? midnightMode=? " +
         "tuned=false place=verified split=false",
     ]);
+  });
+
+  it.each([
+    ["a plain path", "/data/user/0/dev.nedaa.android/files/SQLite"],
+    ["a file address", "file:///group"],
+  ])("gives the database sizes when the directory is %s", async (_kind, directory) => {
+    jest.mocked(getDirectory).mockResolvedValue(directory);
+
+    await expect(describePhoneState()).resolves.toContain(
+      "databases: times=2048KB(wal 512KB) athkar=300KB(wal none) settings=40KB(wal none)"
+    );
   });
 
   it.each([
