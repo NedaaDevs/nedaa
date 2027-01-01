@@ -7,11 +7,14 @@ import {
   MARKER,
   MARKER_1405,
   ORNAMENTS_DIR,
+  SAMPLE,
+  SAMPLE_1405,
   dir1405Of,
   dirOf,
   engineDataFor,
   makeEngineIo,
   ornamentsFor,
+  pages1405For,
   sourceFor,
 } from "@/test-helpers/engineIoMemory";
 
@@ -55,7 +58,7 @@ const phoneWithBoth = (
     VERSION,
     {},
     ornamentsFor("v0.9.0"),
-    offers1405 ? engineDataFor(VERSION).pages : null
+    offers1405 ? pages1405For(VERSION) : null
   );
   const engine = createEngineData(made.io, sourceFor(data), choice);
   const filesUnder = (dir: string) => [...made.files.keys()].filter((k) => k.startsWith(`${dir}/`));
@@ -75,6 +78,10 @@ describe("two mushafs on one phone", () => {
     const { files, filesUnder } = await withBothInstalled();
     expect(filesUnder(dirOf(VERSION))).toHaveLength(FILES.length);
     expect(filesUnder(dir1405Of(VERSION))).toHaveLength(FILES.length);
+    for (const name of Object.keys(SAMPLE)) {
+      expect(files.get(`${dirOf(VERSION)}/${name}`)).toEqual(SAMPLE[name]);
+      expect(files.get(`${dir1405Of(VERSION)}/${name}`)).toEqual(SAMPLE_1405[name]);
+    }
     expect(files.has(MARKER)).toBe(true);
     expect(files.has(MARKER_1405)).toBe(true);
   });
@@ -85,6 +92,19 @@ describe("two mushafs on one phone", () => {
     expect(calls.download).toBe(1);
     expect(filesUnder(dirOf(VERSION))).toHaveLength(0);
     expect(engine.pageUri(1)).toBe(`${dir1405Of(VERSION)}/001.qvp`);
+  });
+
+  it("stops a running download when the reader chooses the other print", async () => {
+    const { engine, choice, behaviour, calls } = phoneWithBoth();
+    behaviour.holdNextDownload = true;
+    const running = engine.start();
+    for (let turn = 0; turn < 50 && calls.download === 0; turn += 1) await Promise.resolve();
+    expect(engine.of(MADINAH_1441).snapshot().status).toBe(DownloadStatus.DOWNLOADING);
+    choice.choose(MADINAH_1405);
+    await running;
+    await engine.start();
+    expect(engine.of(MADINAH_1441).snapshot().status).toBe(DownloadStatus.PAUSED);
+    expect(engine.of(MADINAH_1405).snapshot().status).toBe(DownloadStatus.COMPLETE);
   });
 
   it("reads the installed print until the chosen one is whole, then changes by itself", async () => {

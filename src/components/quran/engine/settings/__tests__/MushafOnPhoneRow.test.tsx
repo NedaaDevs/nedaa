@@ -124,8 +124,20 @@ describe("MushafOnPhoneRow", () => {
     expect(screen.getByText(t("quran.engine.offline"))).toBeTruthy();
   });
 
-  it.each([DownloadStatus.IDLE, DownloadStatus.ERROR])(
-    "asks for a connection offline before anything is on the phone (%s)",
+  it("keeps one control in place as the download runs, stops and fails", async () => {
+    await renderRow(controls({ status: DownloadStatus.DOWNLOADING }));
+    const control = screen.getByRole("button", { name: t("quran.download.pause") });
+    for (const [status, label] of [
+      [DownloadStatus.PAUSED, "quran.download.resume"],
+      [DownloadStatus.ERROR, "quran.download.retry"],
+    ] as const) {
+      await screen.rerender(<MushafOnPhoneRow {...controls({ status })} />);
+      expect(screen.getByRole("button", { name: t(label) })).toBe(control);
+    }
+  });
+
+  it.each([DownloadStatus.IDLE, DownloadStatus.ERROR, DownloadStatus.PAUSED])(
+    "asks for a connection offline where a tap has to start it (%s)",
     async (status) => {
       await renderRow(controls({ status, offline: true, resumesOnline: false }));
       expect(screen.getByText(t("quran.engine.needsConnection"))).toBeTruthy();

@@ -291,6 +291,8 @@ jest.mock("@/hooks/useEngineData", () => ({
   }),
 }));
 
+jest.mock("@/hooks/useSpendsMobileData", () => ({ useSpendsMobileData: () => false }));
+
 // What the note to 1405 readers and the mushaf rows ask; each has its own test.
 jest.mock("@/hooks/useEngineMushafs", () => ({
   useEngineMushafs: () => ({

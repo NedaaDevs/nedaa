@@ -114,6 +114,37 @@ describe("MushafRow", () => {
     expect(mockChoose).toHaveBeenCalledWith(MADINAH_1405);
   });
 
+  it("offers the download of a chosen mushaf that has not begun", async () => {
+    offer(
+      mushafChoice(MADINAH_1441),
+      mushafChoice(MADINAH_1405, { status: DownloadStatus.IDLE, chosen: true })
+    );
+    await renderWithTheme(<MushafRow />);
+    await userEvent.press(button(t("quran.engine.download", { size })));
+    expect(mockChoose).toHaveBeenCalledWith(MADINAH_1405);
+  });
+
+  // A control that is replaced takes a screen reader's focus with it.
+  it("keeps one control in place as the download runs, stops and fails", async () => {
+    const stand = (status: DownloadStatus) =>
+      offer(
+        mushafChoice(MADINAH_1441),
+        mushafChoice(MADINAH_1405, { status, held: true, chosen: true })
+      );
+    stand(DownloadStatus.DOWNLOADING);
+    await renderWithTheme(<MushafRow />);
+    const control = button(t("quran.download.pause"));
+    for (const [status, label] of [
+      [DownloadStatus.PAUSED, "quran.download.resume"],
+      [DownloadStatus.DOWNLOADING, "quran.download.pause"],
+      [DownloadStatus.ERROR, "quran.download.retry"],
+    ] as const) {
+      stand(status);
+      await screen.rerender(<MushafRow />);
+      expect(button(t(label))).toBe(control);
+    }
+  });
+
   it.each([
     [DownloadStatus.DOWNLOADING, "quran.engine.offline"],
     [DownloadStatus.ERROR, "quran.engine.needsConnection"],

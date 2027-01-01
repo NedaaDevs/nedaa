@@ -39,6 +39,15 @@ export const filesOf = (entries: Record<string, Buffer>): QuranEngineFile[] =>
   }));
 export const FILES: QuranEngineFile[] = filesOf(SAMPLE);
 const ZIP = Buffer.from("engine-pages-v0.7.0.zip");
+// The 1405 print's release: the same names over other pages, in its own zip.
+export const SAMPLE_1405: Record<string, Buffer> = {
+  "001.qvp": SAMPLE["002.qvp"],
+  "002.qvp": SAMPLE["604.qvp"],
+  "604.qvp": SAMPLE["001.qvp"],
+};
+const ZIP_1405 = Buffer.from("engine-1405-pages.zip");
+const url1405 = (version: string) => `engine-1405/${version}/pages.zip`;
+const is1405 = (url: string) => url.startsWith(`${CDN}/engine-1405/`);
 
 const CDN = "https://cdn.example/quran";
 // What the CDN holds beside the zips: file lists and ornament files, by URL.
@@ -68,6 +77,15 @@ export const engineDataFor = (
     ornaments,
   };
 };
+
+// The 1405 pages of a version, as the source publishes them beside the 1441.
+export const pages1405For = (version: string): QuranEnginePages =>
+  engineDataFor(version, {
+    files: filesOf(SAMPLE_1405),
+    url: url1405(version),
+    bytes: ZIP_1405.length,
+    sha256: sha(ZIP_1405),
+  }).pages;
 
 // An ornament file of a version, on the CDN.
 export const ornamentsFor = (version: string): QuranEngineOrnaments => {
@@ -256,11 +274,12 @@ export const makeEngineIo = (disk?: Map<string, Buffer>) => {
         }
         return whole(ornaments);
       }
+      const zip = is1405(url) ? ZIP_1405 : behaviour.zipBytes;
       calls.download += 1;
       calls.resumedFrom.push(resumeState);
       if (behaviour.pauseNextDownload) {
         behaviour.pauseNextDownload = false;
-        files.set(dest, behaviour.zipBytes.subarray(0, 5));
+        files.set(dest, zip.subarray(0, 5));
         return { done: Promise.resolve("resume-token"), pause: () => {} };
       }
       if (behaviour.dropNextDownload) {
@@ -271,10 +290,11 @@ export const makeEngineIo = (disk?: Map<string, Buffer>) => {
         behaviour.holdNextDownload = false;
         return held();
       }
-      return whole(behaviour.zipBytes);
+      return whole(zip);
     },
-    unzip: async (_zip, dir) => {
-      const entries = Object.entries(behaviour.zipEntries);
+    unzip: async (zip, dir) => {
+      const own1405 = files.get(spell(zip))?.equals(ZIP_1405);
+      const entries = Object.entries(own1405 ? SAMPLE_1405 : behaviour.zipEntries);
       for (const [i, [name, bytes]] of entries.entries()) {
         if (behaviour.failNextUnzip && i === 1) {
           behaviour.failNextUnzip = false;
@@ -302,7 +322,7 @@ export const mockEngineHarness = () => {
   let ornaments: QuranEngineOrnaments | null = null;
   let offers1405 = false;
   const source = () => {
-    const pages1405 = offers1405 ? engineDataFor(published).pages : null;
+    const pages1405 = offers1405 ? pages1405For(published) : null;
     return sourceFor(engineDataFor(published, {}, ornaments, pages1405))();
   };
   return {

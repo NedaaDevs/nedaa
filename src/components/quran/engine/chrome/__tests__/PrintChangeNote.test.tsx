@@ -18,11 +18,16 @@ const mockChoose = jest.fn();
 jest.mock("@/hooks/useEngineMushafs", () => ({
   useEngineMushafs: () => ({ ...mockChoices, choose: mockChoose }),
 }));
+const mockNetwork = { mobile: false };
+jest.mock("@/hooks/useSpendsMobileData", () => ({
+  useSpendsMobileData: () => mockNetwork.mobile,
+}));
 const size = i18n.t("quran.download.sizeMB", { size: "83" });
 const GET = i18n.t("quran.mushaf.get1405", { size });
 
 beforeEach(() => {
   mockChoose.mockClear();
+  mockNetwork.mobile = false;
   mockChoices.mushafs = [mushafChoice(MADINAH_1441, { chosen: true })];
 });
 
@@ -76,6 +81,20 @@ describe("PrintChangeNote", () => {
     await userEvent.press(screen.getByRole("button", { name: GET }));
     expect(mockChoose).toHaveBeenCalledWith(MADINAH_1405);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([true, false])("names the cost on mobile data: %s", async (mobile) => {
+    mockNetwork.mobile = mobile;
+    mockChoices.mushafs.push(mushafChoice(MADINAH_1405, { status: DownloadStatus.IDLE }));
+    await renderWithTheme(<PrintChangeNote onClose={jest.fn()} />);
+    const cost = i18n.t("quran.download.cellularWarning", { size });
+    expect(screen.queryAllByText(cost)).toHaveLength(mobile ? 1 : 0);
+  });
+
+  it("names no cost with nothing to download", async () => {
+    mockNetwork.mobile = true;
+    await renderWithTheme(<PrintChangeNote onClose={jest.fn()} />);
+    expect(screen.queryByText(i18n.t("quran.download.cellularWarning", { size }))).toBeNull();
   });
 
   it.each([
