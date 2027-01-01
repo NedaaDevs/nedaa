@@ -1,0 +1,9 @@
+{
+  "platforms": ["android"],
+  "android": {
+    "modules": [
+      "expo.modules.fossplatform.ExpoPlatformLocationModule",
+      "expo.modules.fossplatform.ExpoInstallSourceModule"
+    ]
+  }
+}

@@ -23,13 +23,20 @@ plugins {
 }
 
 def buildVariant = System.getenv('BUILD_VARIANT') ?: 'gms'
-def isHmsBuild = buildVariant == 'hms'
+if (!(buildVariant in ['gms', 'hms', 'foss'])) {
+  throw new GradleException("Unknown BUILD_VARIANT '${buildVariant}': use gms, hms or foss")
+}
 
 // Expo autolinking is resolved before app Gradle configuration. Keep mutually exclusive native
 // implementations out of the graph here so an HMS release cannot inherit Google runtime SDKs.
-expoAutolinking.exclude = isHmsBuild
-  ? ['@expo/app-integrity', 'expo-location', 'expo-notifications', 'expo-store-review']
-  : ['expo-hms-compat', 'expo-hms-location', 'expo-hms-notifications']
+def googleOnlyModules = ['@expo/app-integrity', 'expo-location', 'expo-notifications', 'expo-store-review']
+// The compat and notifications modules hold no Huawei code, so foss links them too.
+def autolinkingExcludes = [
+  gms: ['expo-foss-platform', 'expo-hms-compat', 'expo-hms-location', 'expo-hms-notifications'],
+  hms: googleOnlyModules + ['expo-foss-platform'],
+  foss: googleOnlyModules + ['expo-hms-location'],
+]
+expoAutolinking.exclude = autolinkingExcludes[buildVariant]
 
 extensions.configure(com.facebook.react.ReactSettingsExtension) { ex ->
   if (System.getenv('EXPO_USE_COMMUNITY_AUTOLINKING') == '1') {

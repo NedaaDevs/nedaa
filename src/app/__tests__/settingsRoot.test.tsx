@@ -10,6 +10,9 @@ import { renderRouter, screen } from "expo-router/testing-library";
 import { withTiming } from "react-native-reanimated";
 import { getTokenValue } from "tamagui";
 
+import { LIST_GROUP_PART } from "@/components/ui/list-group";
+import { isFossBuild } from "@/utils/androidVariant";
+
 import { SECRET_TAP_COUNT } from "@/components/about/VersionLine";
 import { ICON_TILE_ID } from "@/components/ui/icon-tile";
 import { SKY_PART } from "@/components/ui/sky-background";
@@ -41,6 +44,10 @@ jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/re
 jest.mock("@/hooks/useAlarmSupported", () => ({ useAlarmSupported: () => true }));
 jest.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: jest.fn(() => false) }));
 jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(() => Promise.resolve(true)) }));
+jest.mock("@/utils/androidVariant", () => ({
+  ...jest.requireActual("@/utils/androidVariant"),
+  isFossBuild: jest.fn(() => false),
+}));
 
 const Pathname = () => <Text testID="pathname">{usePathname()}</Text>;
 
@@ -741,5 +748,33 @@ describe("Rate and Share", () => {
 
     expect(thanks()).toHaveLength(1);
     expect(withTiming).not.toHaveBeenCalled();
+  });
+});
+
+describe("Share in the foss build", () => {
+  const rules = () => screen.queryAllByTestId(LIST_GROUP_PART.DIVIDER).length;
+
+  afterEach(() => jest.mocked(isFossBuild).mockReturnValue(false));
+
+  it("is a row ruled off from the rows under it, and shares when pressed", async () => {
+    const shared = jest
+      .spyOn(Share, "share")
+      .mockResolvedValue({ action: Share.dismissedAction, activityType: undefined });
+    const store = await renderSettings();
+    const storeRules = rules();
+    store.unmount();
+
+    jest.mocked(isFossBuild).mockReturnValue(true);
+    await renderSettings();
+    // Share, Send feedback, About: two rules where the store build draws none.
+    expect(rules()).toBe(storeRules + 2);
+    expect(screen.queryByRole("button", { name: i18n.t("settings.rateApp") })).toBeNull();
+
+    const summary = i18n.t("settings.summary.share");
+    const row = screen.getByRole("button", { name: new RegExp(summary) });
+    await userEvent.press(row);
+    expect(shared).toHaveBeenCalledTimes(1);
+    await userEvent.longPress(row);
+    expect(Clipboard.setStringAsync).toHaveBeenCalledWith(STORE_LINKS.share);
   });
 });

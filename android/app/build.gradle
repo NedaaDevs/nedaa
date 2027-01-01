@@ -5,6 +5,7 @@ apply plugin: "com.facebook.react"
 
 def buildVariant = System.getenv("BUILD_VARIANT") ?: "gms"
 def isHms = buildVariant == "hms"
+def isFoss = buildVariant == "foss"
 
 if (isHms) {
     apply plugin: "com.huawei.agconnect"
@@ -114,7 +115,7 @@ android {
         manifestPlaceholders = [
             firebaseMessagingMetadataPrefix: isHms
                 ? "dev.nedaa.hms.disabled."
-                : "com.google.firebase.messaging."
+                : isFoss ? "dev.nedaa.foss.disabled." : "com.google.firebase.messaging."
         ]
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
@@ -139,6 +140,9 @@ android {
             shrinkResources enableShrinkResources.toBoolean()
             minifyEnabled enableMinifyInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+            if (isFoss) {
+                proguardFiles "proguard-rules-foss.pro"
+            }
             def enablePngCrunchInRelease = findProperty('android.enablePngCrunchInReleaseBuilds') ?: 'true'
             crunchPngs enablePngCrunchInRelease.toBoolean()
         }
@@ -254,6 +258,65 @@ tasks.register("verifyHmsReleaseDependencies") {
         if (!violations.isEmpty()) {
             throw new GradleException("HMS release contains forbidden Google runtime dependencies:\n - ${violations.join('\n - ')}")
         }
+    }
+}
+
+tasks.register("verifyFossReleaseDependencies") {
+    group = "verification"
+    description = "Fails when the FOSS release runtime graph contains Google or Huawei SDKs"
+
+    doLast {
+        if (!isFoss) {
+            throw new GradleException("verifyFossReleaseDependencies requires BUILD_VARIANT=foss")
+        }
+
+        def bannedGroups = [
+            "com.android.installreferrer",
+            "com.google.android.gms",
+            "com.google.android.play",
+            "com.google.firebase",
+            "com.google.mlkit"
+        ] as Set
+        def bannedGroupPrefixes = ["com.huawei"]
+        def bannedProjects = [
+            "expo-app-integrity",
+            "expo-hms-location",
+            "expo-location",
+            "expo-notifications",
+            "expo-store-review"
+        ] as Set
+        def resolution = configurations.releaseRuntimeClasspath.incoming.resolutionResult
+        // The root guard fails a banned edge; such an edge has no component.
+        def refused = resolution.allDependencies
+            .findAll { it instanceof org.gradle.api.artifacts.result.UnresolvedDependencyResult }
+            .collect { "${it.attempted.displayName} (unresolved)" }
+        def violations = resolution.allComponents
+            .collect { it.id }
+            .findAll { id ->
+                (id instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier &&
+                    (bannedGroups.contains(id.group) ||
+                        bannedGroupPrefixes.any { id.group.startsWith(it) })) ||
+                (id instanceof org.gradle.api.artifacts.component.ProjectComponentIdentifier &&
+                    bannedProjects.contains(id.projectName))
+            }
+            .collect { it.displayName }
+            .plus(refused)
+            .unique()
+            .sort()
+
+        if (!violations.isEmpty()) {
+            throw new GradleException("FOSS release contains forbidden vendor runtime dependencies:\n - ${violations.join('\n - ')}")
+        }
+    }
+}
+
+if (isFoss) {
+    // Takes the Google entries that libraries declare out of the release manifest.
+    android.sourceSets.release.manifest.srcFile "src/foss/AndroidManifest.xml"
+
+    // expo-application compiles against this Google client; foss ships without it.
+    configurations.configureEach {
+        exclude group: "com.android.installreferrer"
     }
 }
 

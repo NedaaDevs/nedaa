@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+  <!-- The badge library declares these for Huawei launchers. -->
+  <uses-permission android:name="com.huawei.android.launcher.permission.CHANGE_BADGE" tools:node="remove"/>
+  <uses-permission android:name="com.huawei.android.launcher.permission.READ_SETTINGS" tools:node="remove"/>
+  <uses-permission android:name="com.huawei.android.launcher.permission.WRITE_SETTINGS" tools:node="remove"/>
+  <application>
+    <!-- expo-image-picker declares this to ask Google Play services for its photo picker. -->
+    <service android:name="com.google.android.gms.metadata.ModuleDependencies" tools:node="remove"/>
+  </application>
+</manifest>

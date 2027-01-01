@@ -42,6 +42,7 @@ const mockLog = { d: jest.fn(), i: jest.fn(), w: jest.fn(), e: jest.fn() };
 jest.mock("@/adapters/location", () => ({
   LocationAccuracy: jest.requireActual("@/enums/location").LocationAccuracy,
   usesHmsLocation: () => false,
+  usesPlatformLocation: () => false,
   getForegroundPermissionsAsync: () => mockGetPermissions(),
   requestForegroundPermissionsAsync: () => mockRequestPermissions(),
   hasServicesEnabledAsync: () => mockServicesEnabled(),

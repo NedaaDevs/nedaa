@@ -1,5 +1,6 @@
 import {
   usesHmsLocation,
+  usesPlatformLocation,
   getCurrentPositionAsync,
   getForegroundPermissionsAsync,
   getLastKnownPositionAsync,
@@ -52,8 +53,10 @@ export const LAST_KNOWN_REQUEST_TIMEOUT = 3000;
 const FINE_FIX_METERS = 100;
 const COARSE_FIX_METERS = 3000;
 
-const providerName = (): LocationProviderName =>
-  usesHmsLocation() ? LOCATION_PROVIDER.HMS : LOCATION_PROVIDER.SYSTEM;
+const providerName = (): LocationProviderName => {
+  if (usesHmsLocation()) return LOCATION_PROVIDER.HMS;
+  return usesPlatformLocation() ? LOCATION_PROVIDER.PLATFORM : LOCATION_PROVIDER.SYSTEM;
+};
 
 /** A fix's accuracy radius as a band, so the log holds no measurement. */
 export const accuracyClassOf = (meters: number | null | undefined): AccuracyClass => {

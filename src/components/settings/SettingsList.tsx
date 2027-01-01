@@ -1,4 +1,4 @@
-import { use } from "react";
+import { use, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -19,6 +19,7 @@ import { SETTINGS_LAYOUT, SETTINGS_SECTION, type SettingsRowId } from "@/constan
 import { useHaptic } from "@/hooks/useHaptic";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { useTabBarInset } from "@/hooks/useTabBarInset";
+import { isFossBuild } from "@/utils/androidVariant";
 
 export type SettingsListProps = {
   hidden: Partial<Record<SettingsRowId, boolean>>;
@@ -75,6 +76,18 @@ export const SettingsList = ({ hidden, summaries, notificationAction }: Settings
     );
   };
 
+  // The foss build's Share is a row among the rows, ruled like them.
+  const supported = (rows: ReactNode[]) =>
+    isFossBuild() ? (
+      [<SupportActions key="support" />, ...rows]
+    ) : (
+      // One child, so the group draws no rule under the tiles.
+      <VStack>
+        <SupportActions />
+        {rows}
+      </VStack>
+    );
+
   return (
     <SkyScrollView
       contentContainerStyle={{
@@ -94,15 +107,7 @@ export const SettingsList = ({ hidden, summaries, notificationAction }: Settings
             return (
               <Section key={id} title={t(labelKey)} kind={SECTION_KIND.LABEL}>
                 <ListGroup>
-                  {id === SETTINGS_SECTION.NEDAA ? (
-                    // One child, so the group draws no rule under the tiles.
-                    <VStack>
-                      <SupportActions />
-                      {shown.map(rowOf)}
-                    </VStack>
-                  ) : (
-                    shown.map(rowOf)
-                  )}
+                  {id === SETTINGS_SECTION.NEDAA ? supported(shown.map(rowOf)) : shown.map(rowOf)}
                 </ListGroup>
               </Section>
             );

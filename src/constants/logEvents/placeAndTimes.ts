@@ -33,6 +33,8 @@ export type ApiFailure = (typeof API_FAILURE)[keyof typeof API_FAILURE];
 export const LOCATION_PROVIDER = {
   /** Huawei Location Kit. */
   HMS: "hms",
+  /** Android's LocationManager, with no vendor services. */
+  PLATFORM: "platform",
   /** expo-location: Core Location on iOS, Android's provider elsewhere. */
   SYSTEM: "system",
 } as const;

@@ -3005,6 +3005,7 @@
   "settings.summary.methodAuto": "تلقائية حسب موقعك",
   "settings.summary.notificationsNotAllowed": "غير مسموح بها على هذا الجهاز",
   "settings.summary.preferences": "{{clock}} · $t(settings.textSize.title) {{size}}",
+  "settings.summary.share": "إرسال الرابط إلى الأهل والأصحاب",
   "settings.textSize.glyph": "أ",
   "settings.textSize.intro": "يكبّر نصوص $t(brand.name) كلها ما عدا القرآن.",
   "settings.textSize.options.default": "افتراضي",

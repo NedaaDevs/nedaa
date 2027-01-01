@@ -19,6 +19,8 @@ const ALL_TARGETS: readonly Target[] = [
   { platform: PlatformType.ANDROID, profile: "production" },
   { platform: PlatformType.ANDROID, profile: "production-hms" },
 ];
+/** File-name endings of the profiles that build a variant other than gms. */
+const VARIANT_SUFFIXES = ["-hms", "-foss"] as const;
 const STOP_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 const USAGE = `Usage: bun scripts/build-local.ts <ios|android> [profile] [--number <n>] [--submit <submit profile>]
        bun scripts/build-local.ts all [--number <n>]`;
@@ -172,7 +174,7 @@ const saveBuild = async (
   startedAt: number
 ): Promise<string> => {
   const ext = platform === PlatformType.IOS ? "ipa" : await androidArtifactOf(rawOutput);
-  const suffix = profile.includes("hms") ? "-hms" : "";
+  const suffix = VARIANT_SUFFIXES.find((ending) => profile.includes(ending.slice(1))) ?? "";
   const output = path.join("builds", `nedaa-${appJson.expo.version}-${number}${suffix}.${ext}`);
 
   await $`mkdir -p builds`;

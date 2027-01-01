@@ -5,6 +5,7 @@ import {
   hasServicesEnabledAsync,
   requestForegroundPermissionsAsync,
   usesHmsLocation,
+  usesPlatformLocation,
 } from "@/adapters/location";
 import { FIX_SOURCE, LOCATION_FAILURE } from "@/constants/Location";
 import { LOG_EVENT } from "@/constants/LogEvents";
@@ -30,6 +31,7 @@ jest.mock("@/adapters/location", () => ({
   getLastKnownPositionAsync: jest.fn(),
   hasServicesEnabledAsync: jest.fn(),
   usesHmsLocation: jest.fn(() => false),
+  usesPlatformLocation: jest.fn(() => false),
   LocationAccuracy: { LOW: 2, HIGH: 4 },
 }));
 
@@ -45,6 +47,7 @@ const mockPosition = getCurrentPositionAsync as jest.Mock;
 const mockLastKnown = getLastKnownPositionAsync as jest.Mock;
 const mockServices = hasServicesEnabledAsync as jest.Mock;
 const mockUsesHms = usesHmsLocation as jest.Mock;
+const mockUsesPlatform = usesPlatformLocation as jest.Mock;
 
 const fixWith = (accuracy: number | null) => ({
   coords: {
@@ -66,6 +69,7 @@ const written = () =>
 beforeEach(() => {
   jest.clearAllMocks();
   mockUsesHms.mockReturnValue(false);
+  mockUsesPlatform.mockReturnValue(false);
   mockLastKnown.mockResolvedValue(null);
   mockServices.mockResolvedValue(true);
 });
@@ -114,6 +118,20 @@ describe("the permission answer", () => {
       [
         LOG_EVENT.LOCATION_PERMISSION_ANSWERED.name,
         expect.objectContaining({ provider: LOCATION_PROVIDER.HMS }),
+      ],
+    ]);
+  });
+
+  it("names the platform provider when LocationManager reads the position", async () => {
+    mockUsesPlatform.mockReturnValue(true);
+    mockRequest.mockResolvedValue({ status: LocalPermissionStatus.GRANTED, canAskAgain: true });
+
+    await requestLocationPermission();
+
+    expect(written()).toEqual([
+      [
+        LOG_EVENT.LOCATION_PERMISSION_ANSWERED.name,
+        expect.objectContaining({ provider: LOCATION_PROVIDER.PLATFORM }),
       ],
     ]);
   });
