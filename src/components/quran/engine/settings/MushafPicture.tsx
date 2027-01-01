@@ -1,13 +1,15 @@
 import { Image } from "react-native";
 
 import { Box } from "@/components/ui/box";
-import { ENGINE_MUSHAF_PAGE, ENGINE_MUSHAF_PHRASE } from "@/constants/EngineMushafs";
+import {
+  ENGINE_MUSHAF_PAGE,
+  ENGINE_MUSHAF_PHRASE,
+  MUSHAF_PICTURE,
+  type MushafPictureKind,
+} from "@/constants/EngineMushafs";
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import type { EngineMushaf } from "@/enums/quranReader";
 import { useReaderPage } from "@/hooks/useReaderPage";
-
-export const MUSHAF_PICTURE = { PHRASE: "phrase", PAGE: "page" } as const;
-type MushafPictureKind = (typeof MUSHAF_PICTURE)[keyof typeof MUSHAF_PICTURE];
 
 const PICTURES = {
   [MUSHAF_PICTURE.PHRASE]: ENGINE_MUSHAF_PHRASE,

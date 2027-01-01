@@ -14,6 +14,10 @@ export const ENGINE_MUSHAF_COPY = {
 export const engineOfflineCopy = (resumes: boolean) =>
   resumes ? "quran.engine.offline" : "quran.engine.needsConnection";
 
+/** What of a mushaf a picture shows. */
+export const MUSHAF_PICTURE = { PHRASE: "phrase", PAGE: "page" } as const;
+export type MushafPictureKind = (typeof MUSHAF_PICTURE)[keyof typeof MUSHAF_PICTURE];
+
 type Pictures = { ratio: number; sources: Record<EngineMushaf, ImageSourcePropType> };
 
 // The same words, then the same page, in each mushaf: black ink on a clear

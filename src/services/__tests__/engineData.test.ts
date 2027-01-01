@@ -286,6 +286,17 @@ describe("EngineData at launch", () => {
     }
   );
 
+  it("frees an old format's pages at the next launch when a removal fails", async () => {
+    const { io, behaviour } = await oldFormatPhone();
+    behaviour.failRemoving = [dirOf("v0.8.0")];
+    await createEngineData(io, sourceFor(null)).status();
+    expect(io.exists(dirOf("v0.8.0"))).toBe(true);
+    behaviour.failRemoving = [];
+    await createEngineData(io, sourceFor(null)).status();
+    expect(io.exists(dirOf("v0.8.0"))).toBe(false);
+    expect(io.exists(MARKER)).toBe(false);
+  });
+
   it("drops a release staged in another format", async () => {
     const { io, files } = await oldFormatPhone();
     files.set(STAGED, files.get(MARKER)!);

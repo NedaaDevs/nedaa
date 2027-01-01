@@ -13,6 +13,7 @@ import {
   setAppState,
 } from "@/test-helpers/appStateMock";
 import { mockEngineHarness } from "@/test-helpers/engineIoMemory";
+import { resetOffline, setOffline } from "@/test-helpers/offlineMock";
 
 const mockPhone = mockEngineHarness();
 
@@ -25,7 +26,7 @@ jest.mock("@/utils/appLogger", () => ({
 jest.mock("@/services/quran-engine/engineIo", () => ({ expoEngineIo: {} }));
 jest.mock("@/services/quran-engine/engineManifest", () => ({
   ...jest.requireActual("@/services/quran-engine/engineManifest"),
-  getEngineSource: () => mockPhone.source(),
+  getEngineSource: async () => (mockLookup.fails ? null : mockPhone.source()),
 }));
 jest.mock("@/services/quran-engine/engineData", () => {
   const actual = jest.requireActual("@/services/quran-engine/engineData");
@@ -44,7 +45,9 @@ jest.mock("@/services/quran-engine/engineData", () => {
 jest.mock("@/hooks/useSpendsMobileData", () => ({
   useSpendsMobileData: () => mockPhone.useMobileData(),
 }));
-jest.mock("@/hooks/useIsOffline", () => ({ useIsOffline: () => false }));
+// A source lookup that fails, as with no network.
+const mockLookup = { fails: false };
+jest.mock("@/hooks/useIsOffline", () => jest.requireActual("@/test-helpers/offlineMock"));
 
 const { MADINAH_1441, MADINAH_1405 } = EngineMushaf;
 const { COMPLETE, DOWNLOADING, IDLE, PAUSED } = DownloadStatus;
@@ -62,6 +65,8 @@ const open = async () => {
 
 beforeEach(async () => {
   mockPhone.reset();
+  mockLookup.fails = false;
+  resetOffline();
   captureAppState();
   setAppState("active");
   await act(async () => useQuranReaderStore.getState().setMushaf(MADINAH_1441));
@@ -83,6 +88,34 @@ describe("useEngineMushafs", () => {
     ]);
     expect(mushafs[1].sizeBytes).toBeGreaterThan(0);
     expect(mockPhone.calls().download).toBe(1);
+  });
+
+  it("offers the other mushaf once the phone is back online", async () => {
+    mockPhone.publish1405();
+    mockLookup.fails = true;
+    await setOffline(true);
+    const view = await renderHook(() => useEngineMushafs());
+    await settle();
+    expect(view.result.current.mushafs.map((m) => m.mushaf)).toEqual([MADINAH_1441]);
+    mockLookup.fails = false;
+    await setOffline(false);
+    await settle();
+    expect(view.result.current.mushafs.map((m) => m.mushaf)).toEqual([MADINAH_1441, MADINAH_1405]);
+  });
+
+  it("counts the ornaments in a download again once the last mushaf is deleted", async () => {
+    mockPhone.publishOrnaments("v0.9.0");
+    const view = await renderHook(() => useEngineMushafs());
+    await settle();
+    const withOrnaments = view.result.current.mushafs[0].sizeBytes;
+    await act(async () => view.result.current.choose(MADINAH_1441));
+    await settle();
+    await act(async () => EngineData.fetchOrnaments());
+    await settle();
+    expect(view.result.current.mushafs[0].sizeBytes).toBeLessThan(withOrnaments!);
+    await act(async () => view.result.current.remove(MADINAH_1441));
+    await settle();
+    expect(view.result.current.mushafs[0].sizeBytes).toBe(withOrnaments);
   });
 
   it("downloads a chosen mushaf and keeps the other on the page until it is whole", async () => {

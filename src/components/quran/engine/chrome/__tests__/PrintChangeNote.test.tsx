@@ -91,6 +91,17 @@ describe("PrintChangeNote", () => {
     expect(screen.queryAllByText(cost)).toHaveLength(mobile ? 1 : 0);
   });
 
+  it.each([true, false])("offers pages of an unknown size on Wi-Fi alone: %s", async (mobile) => {
+    mockNetwork.mobile = mobile;
+    mockChoices.mushafs.push({
+      ...mushafChoice(MADINAH_1405, { status: DownloadStatus.IDLE }),
+      sizeBytes: null,
+    });
+    await renderWithTheme(<PrintChangeNote onClose={jest.fn()} />);
+    const get = screen.queryAllByRole("button", { name: i18n.t("quran.mushaf.get1405NoSize") });
+    expect(get).toHaveLength(mobile ? 0 : 1);
+  });
+
   it("names no cost with nothing to download", async () => {
     mockNetwork.mobile = true;
     await renderWithTheme(<PrintChangeNote onClose={jest.fn()} />);

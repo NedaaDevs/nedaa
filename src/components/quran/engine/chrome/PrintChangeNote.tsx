@@ -20,6 +20,8 @@ const PrintChangeNote = ({ onClose }: { onClose: () => void }) => {
     (m) => m.mushaf === EngineMushaf.MADINAH_1405 && m.state.status !== DownloadStatus.COMPLETE
   );
   const size = print1405?.sizeBytes ? wholeMegabytesLabel(print1405.sizeBytes, t) : null;
+  // Mobile data is spent only once its cost shows.
+  const offers1405 = size !== null || !spendsMobileData;
   const lines: NoticeLine[] = [{ text: t("quran.note1405.body"), kind: NOTICE_LINE.BODY }];
   if (size && spendsMobileData) {
     lines.push({ text: t("quran.download.cellularWarning", { size }), kind: NOTICE_LINE.FACT });
@@ -32,7 +34,7 @@ const PrintChangeNote = ({ onClose }: { onClose: () => void }) => {
       title={t("quran.note1405.title")}
       lines={lines}>
       <VStack gap={TEXT_ACTION_GAP}>
-        {print1405 ? (
+        {print1405 && offers1405 ? (
           <TextAction
             label={size ? t("quran.mushaf.get1405", { size }) : t("quran.mushaf.get1405NoSize")}
             onPress={() => {
