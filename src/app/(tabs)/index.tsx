@@ -24,6 +24,7 @@ import { TODAY_NOTE, TodayNote, useTodayNote } from "@/components/today/TodayNot
 import ActiveAlarmBanner from "@/components/ActiveAlarmBanner";
 import { PrayerDetailPane } from "@/components/prayer-detail/PrayerDetailPane";
 import { PrayerDetailSheet } from "@/components/prayer-detail/PrayerDetailSheet";
+import { UpdateNotice } from "@/components/update/UpdateNotice";
 
 // Contexts
 import { PanePairedContext } from "@/contexts/PaneWidthContext";
@@ -40,6 +41,7 @@ import { usePaneLayout } from "@/hooks/usePaneLayout";
 import { usePrayerDetail } from "@/hooks/usePrayerDetail";
 import { useScreenLive } from "@/hooks/useScreenLive";
 import { useTabBarInset } from "@/hooks/useTabBarInset";
+import { useUpdateToShow } from "@/hooks/useUpdateToShow";
 
 // Stores
 import { usePreferencesStore } from "@/stores/preferences";
@@ -108,6 +110,8 @@ const MainScreen = () => {
     [detail.openerRef]
   );
   const note = useTodayNote();
+  // One card asks at a time; a newer version goes before a question.
+  const update = useUpdateToShow();
 
   return (
     <DaySimulator kind={DAY_RUN_KIND.DEBUG}>
@@ -172,7 +176,8 @@ const MainScreen = () => {
                   />
                 </Box>
                 {showOccasions ? <TodayOccasion /> : null}
-                <PromptCard />
+                <UpdateNotice />
+                {update ? null : <PromptCard />}
                 <OtherTimes askedAbove={note === TODAY_NOTE.NOTIFICATIONS} {...large?.otherTimes} />
                 <PrayerTimesState />
                 {showOccasions ? <ComingOccasions surface={OCCASIONS_SURFACE.TODAY} /> : null}

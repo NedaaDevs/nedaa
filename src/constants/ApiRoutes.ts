@@ -15,3 +15,7 @@ export const GEOCODE = {
 export const SURVEYS = {
   SUBMIT: `/surveys`,
 };
+
+export const APP_RELEASES = {
+  LATEST: `/app/releases/latest`,
+};

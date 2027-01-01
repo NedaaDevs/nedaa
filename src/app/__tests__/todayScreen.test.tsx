@@ -2,6 +2,7 @@
 // as it loads, and the screen must bind to the mock below, not to its empty one.
 import TodayScreen from "@/app/(tabs)/index";
 import { StyleSheet } from "react-native";
+import * as Application from "expo-application";
 import { PermissionStatus } from "expo-notifications";
 import { act, userEvent, within } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
@@ -29,6 +30,7 @@ import { useAppStore } from "@/stores/app";
 import { useLocationStore } from "@/stores/location";
 import { usePreferencesStore } from "@/stores/preferences";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
+import { useUpdateCheckStore } from "@/stores/updateCheck";
 import { controlProblems } from "@/test-helpers/controls";
 import { UTC_DAY } from "@/test-helpers/prayerDay";
 import { hostNodesIn, styleOf, type HostElement } from "@/test-helpers/text";
@@ -97,6 +99,11 @@ jest.mock("@/utils/date", () => {
 const mockPermission: { status: PermissionStatus | null } = { status: null };
 jest.mock("@/hooks/useNotificationPermission", () => ({
   useNotificationPermission: () => mockPermission.status,
+}));
+
+const mockOffersUpdateCheck = jest.fn(() => false);
+jest.mock("@/utils/updateCheckOffered", () => ({
+  offersUpdateCheck: () => mockOffersUpdateCheck(),
 }));
 
 const hidden = { includeHiddenElements: true };
@@ -751,5 +758,35 @@ describe("Today", () => {
     await renderToday();
 
     expect(controlProblems()).toEqual([]);
+  });
+});
+
+describe("a newer release", () => {
+  const RELEASE = {
+    version: "999.0.0",
+    url: "https://github.com/nedaa-app/nedaa/releases/tag/v999.0.0",
+  };
+  const notice = () =>
+    screen.queryByText(i18n.t("updateCheck.available", { version: RELEASE.version }));
+
+  beforeEach(() => {
+    jest.replaceProperty(Application, "nativeApplicationVersion", "3.0.1");
+    // Checked just now, so Today sends no request.
+    useUpdateCheckStore.setState({ latest: RELEASE, lastCheckedAt: Date.now() });
+  });
+  afterEach(() => {
+    mockOffersUpdateCheck.mockReturnValue(false);
+    useUpdateCheckStore.setState(useUpdateCheckStore.getInitialState(), true);
+  });
+
+  it("shows on Today in an install that looks for updates", async () => {
+    mockOffersUpdateCheck.mockReturnValue(true);
+    await renderToday();
+    expect(notice()).toBeTruthy();
+  });
+
+  it("stays off Today in every other install", async () => {
+    await renderToday();
+    expect(notice()).toBeNull();
   });
 });

@@ -43,6 +43,11 @@ jest.mock("@/utils/cityCheckDebug", () => ({
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 
+const mockOffersUpdateCheck = jest.fn(() => false);
+jest.mock("@/utils/updateCheckOffered", () => ({
+  offersUpdateCheck: () => mockOffersUpdateCheck(),
+}));
+
 const Pathname = () => <Text testID="pathname">{usePathname()}</Text>;
 
 /** The rows About leads to, in the order it draws them. */
@@ -176,6 +181,29 @@ describe("About", () => {
     await userEvent.press(screen.getByRole("button", { name: rowName(row) }));
 
     expect(screen.getByTestId("pathname")).toHaveTextContent(normalizeRoutePath(row.to.href));
+  });
+
+  describe("the update rows", () => {
+    const updates = () => screen.queryByRole("header", { name: i18n.t("updateCheck.section") });
+    const autoCheck = () =>
+      screen.queryByRole("switch", { name: new RegExp(`^${i18n.t("updateCheck.auto")}`) });
+    afterEach(() => mockOffersUpdateCheck.mockReturnValue(false));
+
+    it("show the check and its setting in an install that looks for updates", async () => {
+      mockOffersUpdateCheck.mockReturnValue(true);
+      await renderAbout();
+
+      expect(updates()).toBeTruthy();
+      expect(autoCheck()).toBeTruthy();
+    });
+
+    it("stay off in every other install", async () => {
+      await renderAbout();
+
+      expect(updates()).toBeNull();
+      expect(autoCheck()).toBeNull();
+      expect(screen.queryByText(i18n.t("updateCheck.check"))).toBeNull();
+    });
   });
 
   it("leaves the release notes card off", async () => {
