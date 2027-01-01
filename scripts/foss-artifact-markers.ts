@@ -68,5 +68,7 @@ export const findFossRawViolations = (content: Uint8Array): string[] => [
 export const findFossEntryViolations = (entries: readonly string[]): string[] =>
   entries.filter((entry) => {
     const name = entry.toLowerCase();
-    return FOSS_BANNED_ENTRY_NAMES.some((banned) => name.includes(banned));
+    return (
+      FOSS_BANNED_ENTRY_NAMES.some((banned) => name.includes(banned)) || markersIn(entry).length > 0
+    );
   });
