@@ -12,6 +12,7 @@ const STORE: Record<string, boolean> = {
   production: true,
   "production-hms": true,
   "production-apk": true,
+  "production-foss-apk": true,
   "production-hms-apk": true,
 };
 
