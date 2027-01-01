@@ -37,6 +37,35 @@ const useRites = (progress: ActiveProgress | null) => {
   });
 };
 
+type RiteWordsProps = {
+  title: string;
+  status: string | null;
+  current: boolean;
+  size: "md" | "lg";
+  centred?: boolean;
+};
+
+/** A rite's name and its state; the rite under way is in the accent. */
+const RiteWords = ({ title, status, current, size, centred = false }: RiteWordsProps) => {
+  const textAlign = centred ? "center" : undefined;
+  return (
+    <>
+      <Text
+        size={size}
+        bold={current}
+        color={current ? "$accentText" : "$fg"}
+        textAlign={textAlign}>
+        {title}
+      </Text>
+      {status ? (
+        <Text size="helper" typography="helper" color="$muted" textAlign={textAlign}>
+          {status}
+        </Text>
+      ) : null}
+    </>
+  );
+};
+
 type Props = {
   progress: ActiveProgress | null;
 };
@@ -69,14 +98,7 @@ export const UmrahRiteList = ({ progress, inline = false }: Props & { inline?: b
               alignItems={inline ? "center" : undefined}
               justifyContent={inline ? "space-between" : undefined}
               columnGap="$3">
-              <Text size="md" bold={current} color={current ? "$accentText" : "$fg"}>
-                {title}
-              </Text>
-              {status ? (
-                <Text size="helper" typography="helper" color="$muted">
-                  {status}
-                </Text>
-              ) : null}
+              <RiteWords title={title} status={status} current={current} size="md" />
             </Box>
           </HStack>
         ))}
@@ -103,14 +125,7 @@ export const UmrahRiteCards = ({ progress }: Props) => {
           accessible
           accessibilityLabel={spoken}>
           <NumberBadge n={index + 1} size="md" />
-          <Text size="lg" bold={current} color={current ? "$accentText" : "$fg"} textAlign="center">
-            {title}
-          </Text>
-          {status ? (
-            <Text size="helper" typography="helper" color="$muted" textAlign="center">
-              {status}
-            </Text>
-          ) : null}
+          <RiteWords title={title} status={status} current={current} size="lg" centred />
         </Card>
       ))}
     </HStack>

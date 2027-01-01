@@ -2,13 +2,13 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { SkyOccluder } from "@/components/ui/sky-background";
-import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 import { HairFingertip } from "@/components/umrah/illustrations/HairFingertip";
 import { HairHeads } from "@/components/umrah/illustrations/HairHeads";
 import { KaabaPlan } from "@/components/umrah/illustrations/KaabaPlan";
 import { Masa } from "@/components/umrah/illustrations/Masa";
 import { UmrahRoundRing } from "@/components/umrah/UmrahRoundRing";
+import { UmrahSaiLap } from "@/components/umrah/UmrahSaiLap";
 import { UMRAH_LAPS, UMRAH_STAGES } from "@/constants/UmrahGuide";
 import { UMRAH_LARGE, UMRAH_LARGE_PART } from "@/constants/UmrahLarge";
 import { UMRAH_COUNTED_RITE, UMRAH_STAGE, type Gender } from "@/enums/umrah";
@@ -64,7 +64,6 @@ export const UmrahRiteDrawing = ({ progress, audience, room, size }: Props) => {
   const counted = lapsCounted(progress, rite);
   const lap = lapUnderWay(counted);
   const shown = lap ?? UMRAH_LAPS;
-  const ordinal = t(`a11y.umrah.ordinal.${shown}`);
   // A finished rite and the steps before the first lap have none under way.
   const begun =
     lap === null ||
@@ -77,7 +76,11 @@ export const UmrahRiteDrawing = ({ progress, audience, room, size }: Props) => {
           counted={counted}
           numberText={digits(shown)}
           totalText={digits(UMRAH_LAPS)}
-          label={lap ? t("a11y.umrah.count.tawafRing", { ordinal }) : t("umrah.count.allRounds")}
+          label={
+            lap
+              ? t("a11y.umrah.count.tawafRing", { ordinal: t(`a11y.umrah.ordinal.${lap}`) })
+              : t("umrah.count.allRounds")
+          }
           size={size}
         />
       </OnSky>
@@ -93,16 +96,7 @@ export const UmrahRiteDrawing = ({ progress, audience, room, size }: Props) => {
   return (
     <OnSky width={wide}>
       <VStack gap="$2.5">
-        <Text
-          size="lg"
-          fontWeight="600"
-          color="$mutedSky"
-          textAlign="center"
-          accessibilityLabel={lap ? t("a11y.umrah.count.saiLap", { ordinal }) : undefined}>
-          {lap
-            ? t("umrah.count.lapOf", { number: digits(shown), total: digits(UMRAH_LAPS) })
-            : t("umrah.count.allLaps")}
-        </Text>
+        <UmrahSaiLap lap={lap} size="lg" />
         <Masa audience={audience} toward={saiDirectionOf(shown)} width={wide} />
       </VStack>
     </OnSky>

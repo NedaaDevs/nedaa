@@ -487,6 +487,27 @@ const ONE_RENDERER: readonly Rule[] = [
       },
     ],
   },
+  // The counter and the guide's home both say which Sa'i lap is under way.
+  {
+    concept: "the Sa'i lap under way",
+    shows: /"(umrah\.count\.lapOf|a11y\.umrah\.count\.saiLap)"|<UmrahSaiLap\b|\buseSaiLapSpoken\(/,
+    within: /\.tsx$/,
+    // The component draws the lap; the hook alone only speaks it.
+    drawsWith:
+      /^(?![\s\S]*"(umrah\.count\.lapOf|a11y\.umrah\.count\.saiLap)")[\s\S]*<UmrahSaiLap\b/,
+    home: "components/umrah/UmrahSaiLap.tsx",
+    fails: [
+      { path: "components/umrah/Fixture.tsx", text: 't("umrah.count.lapOf", { number, total })' },
+      {
+        path: "components/umrah/Own.tsx",
+        text: "const spoken = useSaiLapSpoken()(3); <Text>{spoken}</Text>",
+      },
+      {
+        path: "components/umrah/Beside.tsx",
+        text: '<UmrahSaiLap lap={lap} /> t("a11y.umrah.count.saiLap", { ordinal })',
+      },
+    ],
+  },
   // The rite-complete view and the end-time sheet both show a rite's time.
   {
     concept: "an Umrah rite's time",
