@@ -67,7 +67,6 @@ const colors = engineThemeFor({ tone: PageTone.NEDAA, scheme: EngineScheme.LIGHT
 const pageProps = (page: number) => ({
   page,
   pageUri: `file:///doc/quran/engine/v0.7.0/${String(page).padStart(3, "0")}.qvp`,
-  wordsUri: `file:///doc/quran/engine/v0.7.0/${String(page).padStart(3, "0")}.words.json`,
   colors,
   dress: readerDress(SET, colors.ornamentInk),
   version: MushafVersion.V4,
@@ -291,7 +290,6 @@ describe("EnginePage", () => {
     await renderPage(2);
     const view = screen.getByTestId("qvp-page-view");
     expect(view.props.pageUri).toMatch(/002\.qvp$/);
-    expect(view.props.wordsUri).toMatch(/002\.words\.json$/);
     expect(view.props.paperColor).toBe("#F5F7FA");
     expect(view.props.defaultInk).toBe("#1C1C1C");
     expect(view.props.dress.pageFrame).toBeNull();

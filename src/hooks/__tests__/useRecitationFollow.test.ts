@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react-native";
 
-import { RecitedPlace } from "@/enums/quranReader";
+import { EngineMushaf, RecitedPlace } from "@/enums/quranReader";
 import { useRecitationFollow } from "@/hooks/useRecitationFollow";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { playState } from "@/test-helpers/quranRecitation";
@@ -11,6 +11,7 @@ jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers
 
 // Page 2: 2:1-5; page 3: 2:6-16; page 4: 2:17-24.
 const index: PageIndex = {
+  mushaf: EngineMushaf.MADINAH_1441,
   pageOf: (surah, ayah) => {
     if (surah !== 2) return null;
     if (ayah <= 5) return 2;

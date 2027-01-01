@@ -1,6 +1,9 @@
+import { type ComponentProps, useSyncExternalStore } from "react";
+
 import EngineBoundary from "@/components/quran/engine/EngineBoundary";
 import { PressHost } from "@/components/quran/engine/sheet/pressHost";
 import type { EngineReaderBodyProps } from "@/components/quran/engine/EngineReaderBody";
+import { EngineData } from "@/services/quran-engine/engineData";
 
 type EngineReaderProps = EngineReaderBodyProps & {
   // Off: the Classic reader, untouched.
@@ -9,14 +12,22 @@ type EngineReaderProps = EngineReaderBodyProps & {
 
 type BodyModule = typeof import("@/components/quran/engine/EngineReaderBody");
 
+const shownMushaf = () => EngineData.snapshot().mushaf;
+
+// A page number names other ayahs in another mushaf, so its reader opens afresh.
+const MushafHost = (props: ComponentProps<typeof PressHost>) => {
+  const mushaf = useSyncExternalStore(EngineData.subscribe, shownMushaf);
+  return <PressHost key={mushaf} {...props} />;
+};
+
 // The engine reaches native code as it loads, so it is required only here.
 const EngineBody = (props: EngineReaderBodyProps) => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { default: Body } = require("@/components/quran/engine/EngineReaderBody") as BodyModule;
   return (
-    <PressHost page={props.currentPage}>
+    <MushafHost page={props.currentPage}>
       <Body {...props} />
-    </PressHost>
+    </MushafHost>
   );
 };
 

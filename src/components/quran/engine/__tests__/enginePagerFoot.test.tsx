@@ -39,7 +39,6 @@ const openHizbPage = async (view: ReaderView) => {
       layout={resolveReaderLayout({ ...PHONE, spreadPreference: SpreadPreference.OFF })}
       view={view}
       pageUri={uri}
-      wordsUri={uri}
       colors={engineThemeFor({ tone: PageTone.NEDAA, scheme: "light" })}
       dress={null}
       version={MushafVersion.V4}

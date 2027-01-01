@@ -23,7 +23,7 @@ export const qvpApi = {
   hitTestView: jest.fn(async (_x: number, _y: number, _opts?: unknown): Promise<unknown> => null),
   findWord: jest.fn(async (_surah: number, _ayah: number, _word: number) => -1),
   word: jest.fn(async (_word: number): Promise<unknown> => null),
-  wordForm: jest.fn(async (_word: number, _form?: string) => ""),
+  wordTextStandard: jest.fn(async (_word: number) => ""),
   // Called with the page the view shows, as layoutLineSpacingToFill is.
   words: jest.fn(async (_page?: number): Promise<unknown[]> => []),
   // The letter layer the engine took; false is a refused or absent layer.
@@ -46,7 +46,7 @@ export const resetQvpApi = (): void => {
   qvpApi.hitTestView.mockReset().mockResolvedValue(null);
   qvpApi.findWord.mockReset().mockResolvedValue(-1);
   qvpApi.word.mockReset().mockResolvedValue(null);
-  qvpApi.wordForm.mockReset().mockResolvedValue("");
+  qvpApi.wordTextStandard.mockReset().mockResolvedValue("");
   qvpApi.words.mockReset().mockResolvedValue([]);
   qvpApi.hasLetters.mockReset().mockResolvedValue(true);
   qvpApi.attachLetters.mockReset().mockResolvedValue(true);

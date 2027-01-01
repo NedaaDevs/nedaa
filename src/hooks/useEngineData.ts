@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
+import { EngineMushaf } from "@/enums/quranReader";
 import { useAppVisibility } from "@/hooks/useAppVisibility";
 import { useIsOffline } from "@/hooks/useIsOffline";
 import { useSpendsMobileData } from "@/hooks/useSpendsMobileData";
@@ -12,21 +13,40 @@ import {
   yieldsToMobileData,
 } from "@/services/quran-engine/engineDataPlan";
 import { getEngineSource } from "@/services/quran-engine/engineManifest";
+import type { QuranEngineData, QuranEnginePages } from "@/types/quran";
 import { AppLogger } from "@/utils/appLogger";
 
 const log = AppLogger.create("EngineData");
 
+type MushafSizes = Record<EngineMushaf, number | null>;
+const NO_SIZES: MushafSizes = {
+  [EngineMushaf.MADINAH_1441]: null,
+  [EngineMushaf.MADINAH_1405]: null,
+};
+
+// Each print's download; the ornaments come with the first one alone.
+const downloadSizes = (data: QuranEngineData | undefined): MushafSizes => {
+  if (!data) return NO_SIZES;
+  const ornaments = EngineData.ornamentsUri() ? 0 : (data.ornaments?.bytes ?? 0);
+  const sizeOf = (pages: QuranEnginePages | null | undefined) =>
+    pages ? pages.bytes + ornaments : null;
+  return {
+    [EngineMushaf.MADINAH_1441]: sizeOf(data.pages),
+    [EngineMushaf.MADINAH_1405]: sizeOf(data.pages1405),
+  };
+};
+
 // The longest the reader waits on the install check before it picks its pages.
 export const ENGINE_CHECK_WAIT_MS = 3000;
 
-// Whether the pages are on the phone, and the size of their download. It only
-// reads: a screen that asks about the download does not start it.
+// Whether the pages the reader draws are on the phone, and the size of their
+// download. It only reads: a screen that asks about it does not start one.
 export const useEngineInstall = () => {
   const state = useSyncExternalStore(EngineData.subscribe, EngineData.snapshot);
   const [answered, setAnswered] = useState(false);
   // The check answered, failed or outran its wait; only an answer starts work.
   const [settled, setSettled] = useState(false);
-  const [sizeBytes, setSizeBytes] = useState<number | null>(null);
+  const [sizes, setSizes] = useState(NO_SIZES);
 
   useEffect(() => {
     let live = true;
@@ -37,8 +57,7 @@ export const useEngineInstall = () => {
       .catch((error: unknown) => log.w("Check", `Install check failed: ${String(error)}`))
       .finally(settle);
     void getEngineSource().then((source) => {
-      const pages = source?.data.pages;
-      if (live) setSizeBytes(pages ? pages.bytes + (source.data.ornaments?.bytes ?? 0) : null);
+      if (live) setSizes(downloadSizes(source?.data));
     });
     return () => {
       live = false;
@@ -46,7 +65,7 @@ export const useEngineInstall = () => {
     };
   }, []);
 
-  return { state, answered, settled, sizeBytes };
+  return { state, answered, settled, sizes, sizeBytes: sizes[state.mushaf] };
 };
 
 // The engine page data and its updates: by itself on Wi-Fi, by tap on mobile
@@ -61,7 +80,12 @@ export const useEngineData = () => {
     if (!foreground) EngineData.suspend();
   }, [foreground]);
 
-  const { status, held, byReader, update } = state;
+  // The chosen print is the one that downloads; the pages may still be of the
+  // other one until it is whole.
+  const { status, held, byReader, update } = useSyncExternalStore(
+    EngineData.subscribe,
+    EngineData.chosenSnapshot
+  );
   useEffect(() => {
     if (!answered) return;
     if (

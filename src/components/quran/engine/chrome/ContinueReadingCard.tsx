@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight } from "lucide-react-native";
+import { useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 
 import { RETURN_ICON } from "@/components/quran/engine/chrome/ReturnPill";
@@ -11,6 +12,7 @@ import { useThemeColor } from "@/components/ui/theme-color";
 import { VStack } from "@/components/ui/vstack";
 import { useRTL } from "@/contexts/RTLContext";
 import { getEnginePageIndex } from "@/services/quran-engine/engineAtlas";
+import { EngineData } from "@/services/quran-engine/engineData";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
 import { storedPageOf } from "@/utils/mushafAddress";
@@ -29,7 +31,7 @@ const ContinueReadingCard = ({ onOpen }: ContinueReadingCardProps) => {
   const accent = useThemeColor("$accentText");
   const lastRead = useQuranReaderStore((s) => s.lastRead);
   const version = useQuranStore((s) => s.currentVersion);
-  const index = getEnginePageIndex();
+  const index = useSyncExternalStore(EngineData.subscribe, getEnginePageIndex);
   const page = lastRead && index?.pageOf(lastRead.surah, lastRead.ayah);
   if (!lastRead || !index || !page) return null;
 

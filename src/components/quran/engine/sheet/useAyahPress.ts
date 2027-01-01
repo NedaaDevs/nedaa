@@ -9,7 +9,7 @@ import { TouchScrolledContext } from "@/components/quran/engine/TouchScrolledCon
 import { decorationOf } from "@/components/quran/engine/decorationOf";
 import { PAGE_PRESS, type PagePress } from "@/components/quran/engine/sheet/pagePress";
 import { usePagePress } from "@/components/quran/engine/sheet/pressHost";
-import { AYAH_ACTION, AYAH_PRESS_MS, ENGINE_WORD_FORM } from "@/constants/QuranEngine";
+import { AYAH_ACTION, AYAH_PRESS_MS } from "@/constants/QuranEngine";
 import type { QuranThemeType } from "@/enums/quran";
 import { getEnginePageIndex } from "@/services/quran-engine/engineAtlas";
 import { useHighlightStore } from "@/stores/quranHighlights";
@@ -38,8 +38,8 @@ const pressAt = async (api: QvpPageViewHandle, x: number, y: number): Promise<Pa
   }
   if (hit.ayahKey) {
     const onWord = hit.isExact && hit.wordKey !== null;
-    const form = onWord ? await api.wordForm(hit.word, ENGINE_WORD_FORM.RASM_UTHMANI) : "";
-    return { kind: PAGE_PRESS.AYAH, ...parseKey(hit.ayahKey), word: form || null };
+    const text = onWord ? await api.wordTextStandard(hit.word) : "";
+    return { kind: PAGE_PRESS.AYAH, ...parseKey(hit.ayahKey), word: text || null };
   }
   // An end mark names its ayah through the decoration, not the hit.
   if (decoration?.decoration === DECORATION.AYAH_MARK) {

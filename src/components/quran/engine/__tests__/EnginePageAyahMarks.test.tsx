@@ -104,7 +104,6 @@ const enginePage = (
     key={page}
     page={page}
     pageUri={`file:///doc/quran/engine/v0.7.0/0${page}.qvp`}
-    wordsUri={`file:///doc/quran/engine/v0.7.0/0${page}.words.json`}
     colors={engineThemeFor(look)}
     dress={dress}
     version={MushafVersion.V4}
@@ -126,7 +125,7 @@ const mark = (surah: number, ayah: number, cy: number) => ({
   cy,
   r: 10,
   ornamentPath: 0,
-  numeralPath: 1,
+  ayahNumberPath: 1,
 });
 
 // The engine's fit: marks arrive in engine px, word bounds in view units.

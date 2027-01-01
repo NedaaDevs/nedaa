@@ -206,15 +206,18 @@ export type QuranEngineOrnaments = QuranAsset & { version: string };
 
 // What the source publishes in the formats this engine reads.
 export type QuranEngineData = {
+  // The 1441 print's pages.
   pages: QuranEnginePages | null;
+  // The 1405 print's pages; null while the source publishes none.
+  pages1405: QuranEnginePages | null;
   ornaments: QuranEngineOrnaments | null;
 };
 
 export type QuranLibraryTab = (typeof QURAN_LIBRARY_TAB)[keyof typeof QURAN_LIBRARY_TAB];
 
-// Where a jump's return pill goes: the stored page, and the engine's own
-// page on it when the engine wrote one.
-export type JumpReturn = { page: number; enginePage: number | null };
+// Where a jump's return pill goes: the stored page, and the engine's place
+// there, with the print it is of, when the engine wrote one.
+export type JumpReturn = { page: number; place: EnginePlace | null };
 
 export type QuranState = {
   currentPage: number;
@@ -340,6 +343,7 @@ export type QuranState = {
   setJumpReturn: (place: JumpReturn | null) => void;
   // Holds the page on screen, and the engine's own page there, as the return.
   holdJumpReturn: () => void;
+  returnFromJump: () => void;
   awaitEnginePage: (at: AyahRef & { page: number }) => void;
   setShowMutashabihatMarkers: (on: boolean) => void;
   setMutashabihatNote: (groupId: string, text: string) => void;

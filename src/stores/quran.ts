@@ -26,6 +26,7 @@ import {
 } from "@/enums/quran";
 import { QuranState, VersionDownloadState } from "@/types/quran";
 import { isEnginePlace } from "@/utils/mushafAddress";
+import { getShownMushaf } from "@/services/quran-engine/shownMushaf";
 import { withPersistReadLog, reportFailedRead } from "@/utils/persistRead";
 import { PAGE_ARRIVAL } from "@/enums/quranReader";
 
@@ -150,8 +151,22 @@ export const useQuranStore = create<QuranState>()(
         set((prev) => {
           const place = prev.enginePlace;
           const held = place?.stored === prev.currentPage && place.version === prev.currentVersion;
-          return { jumpReturn: { page: prev.currentPage, enginePage: held ? place.page : null } };
+          return { jumpReturn: { page: prev.currentPage, place: held ? place : null } };
         }),
+      // The place goes back whole: its page is of the print it was left in.
+      returnFromJump: () =>
+        set(({ jumpReturn }) =>
+          jumpReturn
+            ? {
+                currentPage: jumpReturn.page,
+                lastReadPage: jumpReturn.page,
+                enginePlace: jumpReturn.place,
+                turnedTo: null,
+                pendingAyah: null,
+                jumpReturn: null,
+              }
+            : {}
+        ),
       setShowMutashabihatMarkers: (on) => set({ showMutashabihatMarkers: on }),
       setMutashabihatNote: (groupId, text) =>
         set((prev) => {
@@ -190,7 +205,12 @@ export const useQuranStore = create<QuranState>()(
           enginePlace:
             enginePage === undefined
               ? null
-              : { page: enginePage, stored: page, version: prev.currentVersion },
+              : {
+                  page: enginePage,
+                  stored: page,
+                  version: prev.currentVersion,
+                  mushaf: getShownMushaf(),
+                },
           turnedTo: arrival === PAGE_ARRIVAL.TURN ? page : null,
           pendingAyah: null,
         })),

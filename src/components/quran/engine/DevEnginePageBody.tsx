@@ -182,7 +182,6 @@ const DevEnginePageBody = () => {
             frame={frame}
             pageSize={pageSize}
             pageUri={EngineData.pageUri}
-            wordsUri={EngineData.wordsUri}
             colors={colors}
             dress={dress}
             version={MushafVersion.V4}

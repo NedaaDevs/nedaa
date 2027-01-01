@@ -16,7 +16,7 @@ export const ENGINE_PAGE_UNITS = 357;
 
 // The manifest's keys for the only file formats the bundled engine reads.
 export const ENGINE_FORMAT = {
-  PAGES: "qvp1",
+  PAGES: "qvp2",
   ORNAMENTS: "qvo2",
 } as const;
 
@@ -70,13 +70,6 @@ export const RECITED_WORD_INK: Record<EnginePaper, string> = {
   [EnginePaper.SEPIA]: "#7A5A12",
   [EnginePaper.NIGHT]: "#5EA2CB",
 };
-
-// The engine's word forms; the sheet shows the Uthmani rasm, and a screen
-// reader speaks the plain spelling its Arabic voice reads correctly.
-export const ENGINE_WORD_FORM = {
-  RASM_UTHMANI: "rasmUthmani",
-  RASM_IMLAI: "rasmImlai",
-} as const;
 
 // The engine view's own long-press on iOS; it wins any press held longer.
 export const ENGINE_LONG_PRESS_MS = 350;

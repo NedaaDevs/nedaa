@@ -52,7 +52,6 @@ type EnginePagerProps = {
   // How much of a page a large screen shows at once.
   pageSize: EnginePageSize;
   pageUri: (page: number) => string;
-  wordsUri: (page: number) => string;
   colors: EngineThemeColors;
   dress: Dress | null;
   version: MushafVersion;
@@ -89,7 +88,6 @@ const EnginePager = ({
   frame,
   pageSize,
   pageUri,
-  wordsUri,
   onPageChange,
   jumped = false,
   onAyahJump = (jump) => onPageChange(jump.page),
@@ -192,7 +190,6 @@ const EnginePager = ({
             key={p}
             page={p}
             pageUri={pageUri(p)}
-            wordsUri={wordsUri(p)}
             box={box}
             shown={scrolls ? box : pageFrame.shown}
             head={!scrolls}

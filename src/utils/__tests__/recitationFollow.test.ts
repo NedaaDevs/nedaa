@@ -14,13 +14,14 @@ import {
   type PageLastWords,
   shownPagesOf,
 } from "@/utils/recitationFollow";
-import { RecitationFollowLevel } from "@/enums/quranReader";
+import { EngineMushaf, RecitationFollowLevel } from "@/enums/quranReader";
 import { availableFollowLevel } from "@/utils/recitationFollowLevel";
 
 jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers/qvpMock"));
 
 // Page 1: 1:1-7; page 2: 2:1-5; page 3: 2:6-16.
 const index: PageIndex = {
+  mushaf: EngineMushaf.MADINAH_1441,
   pageOf: (surah, ayah) => {
     if (surah === 1) return 1;
     if (surah === 2 && ayah <= 5) return 2;
@@ -47,7 +48,7 @@ describe("recitationBand", () => {
         mode: ENGINE_HIGHLIGHT_MODE.BAND,
         band: "wash",
         layer: LAYER.HIGHLIGHT,
-        ms: RECITATION_GLIDE_MS,
+        transitionMs: RECITATION_GLIDE_MS,
       },
     });
   });
@@ -77,7 +78,7 @@ describe("recitationBand", () => {
       colour: "wash",
       still: true,
     });
-    expect(band?.style?.ms).toBe(0);
+    expect(band?.style?.transitionMs).toBe(0);
   });
 
   it("gives each ayah a band of its own when it does not glide", () => {
@@ -204,7 +205,7 @@ describe("recitationBand for a word", () => {
 
   it("marks each word of the page's ayahs at once", () => {
     const band = markOn(page, { surah: 38, ayah: 43 }, 2);
-    expect(band).toMatchObject({ target: "38:43:2", style: { ms: 0 } });
+    expect(band).toMatchObject({ target: "38:43:2", style: { transitionMs: 0 } });
   });
 
   it("gives each word a band of its own, so the iOS view draws every word", () => {

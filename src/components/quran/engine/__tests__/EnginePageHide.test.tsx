@@ -103,7 +103,6 @@ const renderPage = (
             <EnginePage
               page={PAGE}
               pageUri={`file:///doc/quran/engine/v0.7.0/0${PAGE}.qvp`}
-              wordsUri={`file:///doc/quran/engine/v0.7.0/0${PAGE}.words.json`}
               colors={colors}
               dress={readerDress(SET, colors.ornamentInk)}
               version={MushafVersion.V4}

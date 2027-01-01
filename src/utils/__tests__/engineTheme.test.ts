@@ -10,7 +10,7 @@ describe("engineThemeFor", () => {
     const t = engineThemeFor(engineLookFor(legacy));
     expect(t.paperColor).toBe(QURAN_THEME_COLORS[legacy].background);
     expect(t.ornamentInk).toBe(ORNAMENT_INKS[OrnamentSlot.SEPIA]);
-    expect(t.theme.numeral).toBe(t.defaultInk);
+    expect(t.theme.ayahNumber).toBe(t.defaultInk);
     expect(t.theme.ayahMark).toBe(t.ornamentInk);
   });
 

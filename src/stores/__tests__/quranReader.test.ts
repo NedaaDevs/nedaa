@@ -1,6 +1,7 @@
 import { QURAN_BOOKMARKS_STORE_KEY, QURAN_READER_STORE_KEY, QURAN_STORE_KEY } from "@/constants/DB";
 import { AutoScrollSpeed } from "@/enums/quran";
 import {
+  EngineMushaf,
   EnginePageSize,
   PageTone,
   ReaderView,
@@ -377,6 +378,16 @@ describe("quran-reader store", () => {
     expect(await launchWith({ recitedWordLook: "glow" })).toMatchObject({
       recitedWordLook: RecitedWordLook.BAND,
     });
+  });
+
+  it("reads a saved mushaf back, and 1441 for none or one it does not know", async () => {
+    const { MADINAH_1441, MADINAH_1405 } = EngineMushaf;
+    expect(await launchWith({ mushaf: MADINAH_1405 })).toMatchObject({ mushaf: MADINAH_1405 });
+    expect(await launchWith({ engineEnabled: true })).toMatchObject({ mushaf: MADINAH_1441 });
+    expect(await launchWith({ mushaf: "other" })).toMatchObject({ mushaf: MADINAH_1441 });
+    store.getState().setMushaf(MADINAH_1405);
+    const saved = JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY)!);
+    expect(saved.state).toMatchObject({ mushaf: MADINAH_1405 });
   });
 
   // A pace this build does not offer, as a later version may save.

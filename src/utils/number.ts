@@ -10,6 +10,12 @@ export const formatNumberToLocale = (str: string) =>
     usePreferencesStore.getState().useWesternNumerals
   );
 
+const BYTES_PER_MB = 1024 * 1024;
+
+/** Whole megabytes in the locale's digits, without the unit. */
+export const wholeMegabytes = (bytes: number): string =>
+  formatNumberToLocale(String(Math.round(bytes / BYTES_PER_MB)));
+
 // File size with localized digits and unit label (e.g. "12.3 م ب" in Arabic).
 export const formatFileSizeLocale = (bytes: number, t: TFunction): string => {
   const units = ["bytes", "kb", "mb", "gb"] as const;

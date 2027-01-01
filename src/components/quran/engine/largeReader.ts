@@ -19,7 +19,6 @@ export type LargeReaderProps = Pick<
   step: number;
   frame: Frame;
   pageUri: (page: number) => string;
-  wordsUri: (page: number) => string;
   view?: ReaderView;
   // The pages move to keep the recited line in view.
   follows: boolean;

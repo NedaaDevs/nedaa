@@ -15,7 +15,6 @@ jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers
 jest.mock("@/services/quran-engine/engineData", () => ({
   EngineData: {
     pageUri: (page: number) => `file:///pages/${String(page).padStart(3, "0")}.qvp`,
-    wordsUri: (page: number) => `file:///words/${page}`,
   },
 }));
 

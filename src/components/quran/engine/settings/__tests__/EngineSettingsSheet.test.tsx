@@ -19,7 +19,8 @@ import {
   ScrollDirection,
   type QuranThemeType,
 } from "@/enums/quran";
-import { PageTone, ReaderView } from "@/enums/quranReader";
+import { EngineMushaf, PageTone, ReaderView } from "@/enums/quranReader";
+import type { EngineMushafChoice } from "@/hooks/useEngineMushafs";
 import { useQuranChromeColors } from "@/hooks/useQuranChromeColors";
 import i18n from "@/localization/i18n";
 import { usePreferencesStore } from "@/stores/preferences";
@@ -27,6 +28,7 @@ import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
 import { QuranDownload } from "@/services/quran-download";
 import { modalProps, sheetScrollerOf } from "@/test-helpers/bottomSheetMock";
+import { mushafChoice } from "@/test-helpers/engineMushafChoices";
 import { memoryKv } from "@/test-helpers/memoryKvStore";
 import { hostNodesIn, styleOf } from "@/test-helpers/text";
 import { modalAround } from "@/test-helpers/screenReaderModal";
@@ -52,6 +54,17 @@ jest.mock("@/hooks/useEngineData", () => ({
     offline: false,
     resumesOnline: true,
     download: jest.fn(),
+    pause: jest.fn(),
+    remove: jest.fn(),
+  }),
+}));
+jest.mock("@/hooks/useSpendsMobileData", () => ({ useSpendsMobileData: () => false }));
+jest.mock("@/hooks/useIsOffline", () => ({ useIsOffline: () => false }));
+const mockMushafs: { mushafs: EngineMushafChoice[] } = { mushafs: [] };
+jest.mock("@/hooks/useEngineMushafs", () => ({
+  useEngineMushafs: () => ({
+    ...mockMushafs,
+    choose: jest.fn(),
     pause: jest.fn(),
     remove: jest.fn(),
   }),
@@ -108,6 +121,7 @@ beforeEach(() => {
   mockTwoPagesFit = false;
   mockEngine.status = DownloadStatus.COMPLETE;
   mockData.tajweed = true;
+  mockMushafs.mushafs = [mushafChoice(EngineMushaf.MADINAH_1441, { chosen: true })];
   useQuranReaderStore.setState({ pageTone: null, view: ReaderView.FULL, hideStatusBar: true });
   usePreferencesStore.setState({ largeControls: false });
   useQuranStore.setState({
@@ -143,6 +157,23 @@ describe("EngineSettingsSheet text over its page", () => {
 });
 
 describe("EngineSettingsSheet", () => {
+  it.each([ReaderView.SIMPLE, ReaderView.FULL])(
+    "opens the %s rows with the choice of mushaf once there are two",
+    async (view) => {
+      useQuranReaderStore.setState({ view });
+      const { unmount } = await renderSheet();
+      const mushaf = { name: t("quran.mushaf.title") };
+      expect(screen.queryByRole("header", mushaf)).toBeNull();
+      await unmount();
+
+      mockMushafs.mushafs.push(
+        mushafChoice(EngineMushaf.MADINAH_1405, { status: DownloadStatus.IDLE })
+      );
+      await renderSheet();
+      expect(screen.getAllByRole("header")[1]).toBe(screen.getByRole("header", mushaf));
+    }
+  );
+
   it("lists just the Simple rows in order and reveals the remaining settings in place", async () => {
     useQuranReaderStore.setState({ view: ReaderView.SIMPLE });
     await renderSheet();

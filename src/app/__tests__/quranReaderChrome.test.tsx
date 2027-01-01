@@ -27,7 +27,7 @@ import { BOTTOM_SHEET_PART } from "@/test-helpers/bottomSheetMock";
 import { FOLD, PHONE, WINDOWS, setWindow } from "@/test-helpers/window";
 import * as readerSpread from "@/utils/readerSpread";
 import * as enginePageBox from "@/utils/enginePageBox";
-import { TrayItem, EnginePageSize, ReaderView } from "@/enums/quranReader";
+import { EngineMushaf, EnginePageSize, ReaderView, TrayItem } from "@/enums/quranReader";
 import { AppMode } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { usePreferencesStore } from "@/stores/preferences";
@@ -96,14 +96,18 @@ jest.mock("expo-network", () => ({
   ...jest.requireActual("expo-network"),
   useNetworkState: () => ({ isConnected: true, isInternetReachable: true }),
 }));
-const mockEngineData = { status: DownloadStatus.COMPLETE };
+const mockEngineData = {
+  status: DownloadStatus.COMPLETE,
+  mushaf: EngineMushaf.MADINAH_1441,
+};
 jest.mock("@/services/quran-engine/engineData", () => ({
   EngineData: {
     pageUri: (page: number) => `file:///page-${page}.qvp`,
-    wordsUri: () => "",
     ornamentsUri: () => "",
     hasTajweed: () => false,
     snapshot: () => mockEngineData,
+    chosenSnapshot: () => mockEngineData,
+    of: () => ({ snapshot: () => mockEngineData }),
     subscribe: () => () => {},
     status: async () => mockEngineData,
     suspend: jest.fn(),

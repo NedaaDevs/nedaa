@@ -42,7 +42,6 @@ const LargeSheet = ({
   step,
   frame,
   pageUri,
-  wordsUri,
   view,
   follows,
   landOn,
@@ -96,7 +95,6 @@ const LargeSheet = ({
               {...look}
               page={page}
               pageUri={pageUri(page)}
-              wordsUri={wordsUri(page)}
               box={{ w: box.w, h: height ?? firstLargeHeight(box.h, step) }}
               fill={{ fillHeight: false, lineSpacing: ordinaryFillSpacing(box) }}
               side={PageSide.SINGLE}

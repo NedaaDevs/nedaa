@@ -224,7 +224,6 @@ const Reader = ({
       landOn={landOn}
       frame={frame}
       pageUri={pageUri}
-      wordsUri={pageUri}
       version={MushafVersion.V4}
       colors={colors}
       dress={null}

@@ -8,6 +8,8 @@ jest.mock("@/utils/appLogger", () => ({
 // eslint-disable-next-line import/first -- imports follow the hoisted mocks
 import { ENGINE_FORMAT } from "@/constants/QuranEngine";
 // eslint-disable-next-line import/first
+import { EngineMushaf } from "@/enums/quranReader";
+// eslint-disable-next-line import/first
 import {
   getEngineSource,
   parseEngineData,
@@ -30,6 +32,12 @@ const ORNAMENTS = {
   bytes: 2_612_177,
   sha256: SHA,
 };
+const PAGES_1405 = {
+  ...PAGES,
+  version: "v1.1.0",
+  url: "engine/v1.1.0/hafs-kfgqpc-1405/pages.zip",
+  bytes: 86_919_246,
+};
 const ENGINE_DATA = {
   pages: { [ENGINE_FORMAT.PAGES]: PAGES },
   ornaments: { [ENGINE_FORMAT.ORNAMENTS]: ORNAMENTS },
@@ -49,17 +57,52 @@ beforeEach(() => {
 describe("parseEngineData", () => {
   it("takes the pages and ornaments of the formats this engine reads", () => {
     const raw = {
-      pages: { ...ENGINE_DATA.pages, qvp2: { ...PAGES, version: "v2.0.0" } },
+      pages: { ...ENGINE_DATA.pages, qvp1: { ...PAGES, version: "v0.1.0" } },
       ornaments: { ...ENGINE_DATA.ornaments, qvo3: { ...ORNAMENTS, version: "v2.0.0" } },
     };
-    expect(parseEngineData(raw)).toEqual({ pages: PAGES, ornaments: ORNAMENTS });
+    expect(parseEngineData(raw)).toEqual({ pages: PAGES, pages1405: null, ornaments: ORNAMENTS });
+  });
+
+  it("takes the 1405 print's pages from beside the 1441 print's", () => {
+    const mushafs = {
+      [EngineMushaf.MADINAH_1405]: { pages: { [ENGINE_FORMAT.PAGES]: PAGES_1405 } },
+    };
+    expect(parseEngineData({ ...ENGINE_DATA, mushafs })).toEqual({
+      pages: PAGES,
+      pages1405: PAGES_1405,
+      ornaments: ORNAMENTS,
+    });
+  });
+
+  it.each([
+    ["no mushafs", {}],
+    ["mushafs that are no object", { mushafs: "x" }],
+    ["another mushaf only", { mushafs: { other: { pages: { qvp2: PAGES_1405 } } } }],
+    [
+      "1405 pages of another format only",
+      { mushafs: { [EngineMushaf.MADINAH_1405]: { pages: { qvp1: PAGES_1405 } } } },
+    ],
+    [
+      "1405 pages with a short digest",
+      {
+        mushafs: {
+          [EngineMushaf.MADINAH_1405]: { pages: { qvp2: { ...PAGES_1405, sha256: "abc" } } },
+        },
+      },
+    ],
+  ])("keeps the 1441 pages and offers no 1405 pages from %s", (_label, extra) => {
+    expect(parseEngineData({ ...ENGINE_DATA, ...extra })).toEqual({
+      pages: PAGES,
+      pages1405: null,
+      ornaments: ORNAMENTS,
+    });
   });
 
   it.each([
     ["no block", undefined],
     ["a block that is no object", "x"],
     ["no pages", { ornaments: ENGINE_DATA.ornaments }],
-    ["pages of another format only", { ...ENGINE_DATA, pages: { qvp2: PAGES } }],
+    ["pages of another format only", { ...ENGINE_DATA, pages: { qvp1: PAGES } }],
     [
       "an empty version",
       { ...ENGINE_DATA, pages: { [ENGINE_FORMAT.PAGES]: { ...PAGES, version: "" } } },
@@ -111,7 +154,7 @@ describe("parseEngineData", () => {
       { ...ENGINE_DATA, ornaments: { [ENGINE_FORMAT.ORNAMENTS]: { ...ORNAMENTS, bytes: 0 } } },
     ],
   ])("offers the pages alone from %s", (_label, raw) => {
-    expect(parseEngineData(raw)).toEqual({ pages: PAGES, ornaments: null });
+    expect(parseEngineData(raw)).toEqual({ pages: PAGES, pages1405: null, ornaments: null });
   });
 });
 
@@ -160,7 +203,7 @@ describe("getEngineSource", () => {
       engineData: ENGINE_DATA,
     } as never);
     const source = await getEngineSource();
-    expect(source?.data).toEqual({ pages: PAGES, ornaments: ORNAMENTS });
+    expect(source?.data).toEqual({ pages: PAGES, pages1405: null, ornaments: ORNAMENTS });
     expect(source?.assetUrl(PAGES)).toBe("https://cdn.example/quran/engine/v0.8.0/pages.zip");
     expect(source?.assetUrl(PAGES.fileList)).toBe(
       "https://cdn.example/quran/engine/v0.8.0/pages.files.json"

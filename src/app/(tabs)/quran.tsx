@@ -114,6 +114,7 @@ const QuranBody = () => {
     jumpReturn,
     setJumpReturn,
     holdJumpReturn,
+    returnFromJump,
     setFlashAyah,
     setCurrentPage,
     setOnboardingComplete,
@@ -912,10 +913,7 @@ const QuranBody = () => {
           {/* Return-to pill after a mutashabihat "go to" jump */}
           {jumpReturn !== null && (
             <Pressable
-              onPress={() => {
-                setCurrentPage(jumpReturn.page, jumpReturn.enginePage ?? undefined);
-                setJumpReturn(null);
-              }}
+              onPress={returnFromJump}
               accessibilityRole="button"
               accessibilityLabel={t("quran.mutashabihat.return")}
               style={{

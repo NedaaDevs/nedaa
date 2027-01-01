@@ -1,6 +1,6 @@
 import { StyleSheet, Text } from "react-native";
-import { act, fireEvent, screen, userEvent } from "@testing-library/react-native";
-import { FontLanguage } from "tamagui";
+import { act, fireEvent, screen, userEvent, within } from "@testing-library/react-native";
+import { FontLanguage, getTokenValue } from "tamagui";
 
 import { CHOICE_ROW_PART, ChoiceGroup, ChoiceRow } from "@/components/ui/choice-row";
 import { LIST_GROUP_PART } from "@/components/ui/list-group";
@@ -56,6 +56,43 @@ const styleOf = (row: ReturnType<typeof rows>[number]) => StyleSheet.flatten(row
 describe("ChoiceRow", () => {
   beforeEach(() => {
     mockReduced = false;
+  });
+
+  // A control inside the radio is out of a screen reader's reach.
+  it("sets a footer on its card, beside the radio and not in it", async () => {
+    await renderWithTheme(
+      <ChoiceRow
+        title="Light"
+        selected
+        onPress={jest.fn()}
+        footer={<Text accessibilityRole="button">Pause</Text>}
+        testID="light"
+      />
+    );
+    expect(within(screen.getByRole("radio")).queryByText("Pause")).toBeNull();
+    const card = screen.getByTestId(CHOICE_ROW_PART.CARD);
+    expect(within(card).getByRole("radio")).toBeOnTheScreen();
+    expect(within(card).getByText("Pause")).toBeOnTheScreen();
+    expect(StyleSheet.flatten(card.props.style)).toMatchObject({
+      backgroundColor: NEDAA_LIGHT.accentSoft.hex,
+    });
+  });
+
+  // The card holds other controls, so the row under the finger answers alone.
+  it.each([
+    ["a footer", <Text key="footer">Pause</Text>],
+    ["a footer's place", null],
+  ])("washes a pressed row on a card with %s", async (_case, footer) => {
+    await renderWithTheme(
+      <ChoiceRow title="Light" selected={false} onPress={jest.fn()} footer={footer} />
+    );
+    expect(screen.getByTestId(CHOICE_ROW_PART.CARD)).toBeOnTheScreen();
+    await act(() => fireEvent(rows()[0], "responderGrant", { nativeEvent: {} }));
+    expect(styleOf(rows()[0])).toMatchObject({
+      opacity: 1,
+      backgroundColor: NEDAA_LIGHT.pressed.hex,
+      borderTopLeftRadius: getTokenValue("$card", "radius"),
+    });
   });
 
   it("reads each row as a radio in a named group", async () => {

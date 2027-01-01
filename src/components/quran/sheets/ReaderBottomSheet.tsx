@@ -41,6 +41,7 @@ import { useFoldedSheet } from "@/components/ui/actionsheet/useFoldedSheet";
 import { sheetSideMargins, useSheetTopInset } from "@/components/ui/sheet-chrome";
 import { Pressable } from "@/components/ui/pressable";
 import { VStack } from "@/components/ui/vstack";
+import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import { PlatformType } from "@/enums/app";
 import { QuranThemeType } from "@/enums/quran";
@@ -87,13 +88,21 @@ type ReaderPanelFocus = {
 // The route scopes this opt-in to Engine Settings.
 export const ReaderBesideContext = createContext<ReaderPanelFocus | null>(null);
 
+// Inside a panel, whose native window covers a detent sheet; a sheet opens over it.
+const InPanelContext = createContext(false);
+
 export const READER_PANEL_PART = {
   SURFACE: "reader-beside-surface",
+  WINDOW: "reader-panel-window",
   BACKDROP: "reader-beside-backdrop",
 } as const;
 
 const PANEL_WIDTH = 400;
 const PANEL_BACKDROP = "rgba(0,0,0,0.4)";
+
+const PanelPlacement = { BESIDE: "beside", CENTRED: "centred" } as const;
+// eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
+type PanelPlacement = (typeof PanelPlacement)[keyof typeof PanelPlacement];
 
 type ReaderBesidePanelProps = PropsWithChildren<
   ReaderPanelFocus & {
@@ -106,7 +115,8 @@ type ReaderBesidePanelProps = PropsWithChildren<
   }
 >;
 
-export const ReaderBesidePanel = ({
+const ReaderPanel = ({
+  placement,
   quranTheme,
   ink,
   onClose,
@@ -115,7 +125,7 @@ export const ReaderBesidePanel = ({
   pageFocus,
   initialFocus,
   children,
-}: ReaderBesidePanelProps) => {
+}: ReaderBesidePanelProps & { placement: PanelPlacement }) => {
   const { t } = useTranslation();
   const { direction, isRTL } = useRTL();
   const insets = useSafeAreaInsets();
@@ -135,6 +145,26 @@ export const ReaderBesidePanel = ({
     []
   );
 
+  const surface =
+    placement === PanelPlacement.BESIDE
+      ? ({
+          testID: READER_PANEL_PART.SURFACE,
+          position: "absolute",
+          top: insets.top,
+          bottom: insets.bottom,
+          end: isRTL ? insets.left : insets.right,
+          width: PANEL_WIDTH,
+          maxWidth: "100%",
+        } as const)
+      : ({
+          testID: READER_PANEL_PART.WINDOW,
+          marginTop: insets.top,
+          marginBottom: insets.bottom,
+          flexShrink: 1,
+          width: "100%",
+          maxWidth: EXPANDED_WIDTH.DIALOG,
+        } as const);
+
   // The dialog owns keyboard resizing independently of the reader window.
   return (
     <Modal
@@ -153,7 +183,7 @@ export const ReaderBesidePanel = ({
         if (onShow) onShow();
         else focusOn(initialFocus?.current ?? closeRef.current);
       }}>
-      <GestureHandlerRootView style={{ flex: 1 }}>
+      <GestureHandlerRootView style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
         <Pressable
           testID={READER_PANEL_PART.BACKDROP}
           accessible={false}
@@ -165,15 +195,9 @@ export const ReaderBesidePanel = ({
           style={[StyleSheet.absoluteFill, { backgroundColor: PANEL_BACKDROP }]}
         />
         <VStack
-          testID={READER_PANEL_PART.SURFACE}
+          {...surface}
           accessibilityViewIsModal
           onAccessibilityEscape={onClose}
-          position="absolute"
-          top={insets.top}
-          bottom={insets.bottom}
-          end={isRTL ? insets.left : insets.right}
-          width={PANEL_WIDTH}
-          maxWidth="100%"
           style={{ direction, backgroundColor: background }}
           borderRadius="$sheet"
           overflow="hidden"
@@ -188,12 +212,16 @@ export const ReaderBesidePanel = ({
             justifyContent="center">
             <X size={24} color={ink} />
           </Pressable>
-          {children}
+          <InPanelContext value={true}>{children}</InPanelContext>
         </VStack>
       </GestureHandlerRootView>
     </Modal>
   );
 };
+
+export const ReaderBesidePanel = (props: ReaderBesidePanelProps) => (
+  <ReaderPanel {...props} placement={PanelPlacement.BESIDE} />
+);
 
 const SCROLL_SNAP_POINTS = ["85%"];
 
@@ -400,13 +428,15 @@ const ReaderDetentSheet = ({
 
 const ReaderBottomSheet = (props: ReaderBottomSheetProps) => {
   const beside = use(ReaderBesideContext);
-  if (!beside) return <ReaderDetentSheet {...props} />;
+  const inPanel = use(InPanelContext);
+  if (!beside && !inPanel) return <ReaderDetentSheet {...props} />;
   if (props.open === false) return null;
   const colors = QURAN_THEME_COLORS[props.quranTheme];
   return (
     <ReaderBesideContext value={null}>
-      <ReaderBesidePanel
+      <ReaderPanel
         {...beside}
+        placement={beside ? PanelPlacement.BESIDE : PanelPlacement.CENTRED}
         finalFocus={props.finalFocus}
         initialFocus={props.initialFocus}
         quranTheme={props.quranTheme}
@@ -415,7 +445,7 @@ const ReaderBottomSheet = (props: ReaderBottomSheetProps) => {
         <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
           <VStack paddingHorizontal="$inline">{props.children}</VStack>
         </ScrollView>
-      </ReaderBesidePanel>
+      </ReaderPanel>
     </ReaderBesideContext>
   );
 };

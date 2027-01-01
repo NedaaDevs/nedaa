@@ -17,22 +17,33 @@ import { Face } from "@/components/ui/text/face";
 import type { AppLocale } from "@/enums/app";
 
 /** Test ids for the row's parts. */
-export const CHOICE_ROW_PART = { CHECK: "choice-row-check", TICK: "choice-row-tick" } as const;
+export const CHOICE_ROW_PART = {
+  CARD: "choice-row-card",
+  CHECK: "choice-row-check",
+  TICK: "choice-row-tick",
+} as const;
 
 /** Each row a card of its own, or the rows in one card with a rule between. */
 export type ChoiceRowVariant = typeof LIST_ROW_VARIANT.CARD | typeof LIST_ROW_VARIANT.GROUPED;
 
-/** A list card, tall enough for a 58pt swatch inside its padding. */
-const CARD_FRAME = {
-  ...LIST_ROW_STYLE[LIST_ROW_VARIANT.CARD].frame,
-  minHeight: 84,
-  paddingHorizontal: "$2.5",
+/** A list card's surface. */
+const CARD_SURFACE = {
+  borderRadius: "$card",
+  backgroundColor: "$surfaceGlass",
   // A clear edge at rest, so the chosen card's accent ring moves nothing.
   borderWidth: 1,
   borderColor: "transparent",
 } as const;
+/** A list card, tall enough for a 58pt swatch inside its padding. */
+const CARD_INSET = {
+  minHeight: 84,
+  paddingHorizontal: "$2.5",
+  paddingVertical: "$2.5",
+} as const;
 /** A pressed card keeps its full colour; `Card.Pressable` shrinks it. */
 const PRESSED = { opacity: 1 } as const;
+/** A row on a card with a footer: its wash keeps the card's corners. */
+const FOOTED_CORNERS = { borderRadius: CARD_SURFACE.borderRadius } as const;
 const CHECK_SIZE = 22;
 const CHECK_EDGE = 1.5;
 const TICK_SIZE = 13;
@@ -43,10 +54,10 @@ const DISABLED_OPACITY = 0.4;
 /** A grouped row's frame and type; every variant sets its name and line so. */
 const GROUPED_STYLE = LIST_ROW_STYLE[LIST_ROW_VARIANT.GROUPED];
 
-type CheckProps = { selected: boolean; dimmed: boolean; multiple: boolean };
+type CheckProps = { selected: boolean; dimmed?: boolean; multiple?: boolean };
 
 /** The row's mark: round for one choice of several, square for any number. */
-const ChoiceCheck = ({ selected, dimmed, multiple }: CheckProps) => (
+export const ChoiceCheck = ({ selected, dimmed = false, multiple = false }: CheckProps) => (
   <Box
     testID={CHOICE_ROW_PART.CHECK}
     opacity={dimmed ? DISABLED_OPACITY : 1}
@@ -90,6 +101,12 @@ type Props = {
   leading?: ReactNode;
   /** A short note on the row, such as the user's own setting; read last. */
   badge?: string;
+  /**
+   * Controls of the choice itself, on its card but outside the radio, where a
+   * screen reader reaches them. Null keeps the place of one that comes and goes.
+   * A card's alone: a grouped row draws none.
+   */
+  footer?: ReactNode;
   testID?: string;
 };
 
@@ -104,18 +121,25 @@ export const ChoiceRow = ({
   pill,
   leading,
   badge,
+  footer,
   testID,
 }: Props) => {
   const { t } = useTranslation();
   const grouped = use(VariantContext) === LIST_ROW_VARIANT.GROUPED;
   const multiple = use(MultipleContext);
-  // A row in a group lies flat on it; a choice alone is a card of its own.
-  const Frame = grouped ? Pressable : Card.Pressable;
+  const footed = footer !== undefined && !grouped;
+  // A row in a group lies flat on it, as one does on the card it shares with a
+  // footer; a choice alone is a card of its own.
+  const Frame = grouped || footed ? Pressable : Card.Pressable;
+  const surface = {
+    ...CARD_SURFACE,
+    ...(selected && ({ backgroundColor: "$accentSoft", borderColor: "$accent" } as const)),
+  };
   const titled = pill ? t("a11y.join", { first: title, second: pill }) : title;
   const named = subtitle ? t("a11y.join", { first: titled, second: subtitle }) : titled;
   const ink = disabled ? DISABLED_OPACITY : 1;
 
-  return (
+  const row = (
     <Frame
       testID={testID}
       onPress={disabled ? undefined : onPress}
@@ -125,10 +149,10 @@ export const ChoiceRow = ({
       flexDirection="row"
       alignItems="center"
       gap="$3"
-      {...(grouped ? GROUPED_STYLE.frame : CARD_FRAME)}
-      {...(selected && { backgroundColor: "$accentSoft" })}
-      {...(selected && !grouped && { borderColor: "$accent" })}
-      pressStyle={grouped ? GROUPED_STYLE.press : PRESSED}>
+      {...(grouped ? GROUPED_STYLE.frame : CARD_INSET)}
+      {...(grouped && selected && { backgroundColor: "$accentSoft" })}
+      {...(!grouped && (footed ? FOOTED_CORNERS : surface))}
+      pressStyle={grouped || footed ? GROUPED_STYLE.press : PRESSED}>
       {leading}
       <VStack flex={1}>
         {pill ? (
@@ -158,6 +182,17 @@ export const ChoiceRow = ({
       </VStack>
       <ChoiceCheck selected={selected} dimmed={disabled} multiple={multiple} />
     </Frame>
+  );
+  if (!footed) return row;
+  return (
+    <Card testID={CHOICE_ROW_PART.CARD} {...surface} padding={0}>
+      {row}
+      {footer ? (
+        <VStack paddingHorizontal="$2.5" paddingBottom="$2.5">
+          {footer}
+        </VStack>
+      ) : null}
+    </Card>
   );
 };
 

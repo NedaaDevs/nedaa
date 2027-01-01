@@ -2981,6 +2981,18 @@
   "quran.continue.title": "Continue reading",
   "quran.continue.place": "{{surah}}, page {{page}}",
   "quran.continue.pill": "Continue reading · {{surah}}, page {{page}}",
+  "a11y.quran.mushaf.remove": "Delete {{name}} from this device",
+  "quran.mushaf.title": "Mushaf",
+  "quran.mushaf.name1441": "Madinah Mushaf 1441",
+  "quran.mushaf.print1441": "The new print",
+  "quran.mushaf.print1405": "The classic print",
+  "quran.mushaf.saved": "{{print}} · saved",
+  "quran.mushaf.toDownload": "{{print}} · {{size}} to download",
+  "quran.mushaf.readingUntil": "Reading this one until {{name}} is ready",
+  "quran.mushaf.compare": "Compare the pages",
+  "quran.mushaf.compareLine": "Your place, bookmarks and highlights stay on their ayahs in both.",
+  "quran.mushaf.get1405": "Get the 1405 pages · {{size}}",
+  "quran.mushaf.get1405NoSize": "Get the 1405 pages",
   "quran.note1405.title": "New pages for the Mushaf",
   "quran.note1405.body": "Some pages start at a different ayah in this print. Your place, bookmarks and highlights stay on their ayahs."
 }

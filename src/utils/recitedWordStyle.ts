@@ -25,10 +25,10 @@ export const recitationStyle = ({
 }): HighlightStyle => {
   const band = toEngineColour(wash);
   if (mark?.look !== RecitedWordLook.COLOURED) {
-    return { mode: ENGINE_HIGHLIGHT_MODE.BAND, band, layer: LAYER.HIGHLIGHT, ms };
+    return { mode: ENGINE_HIGHLIGHT_MODE.BAND, band, layer: LAYER.HIGHLIGHT, transitionMs: ms };
   }
   const ink = toEngineColour(mark.ink);
   return mark.tajweed
-    ? { mode: ENGINE_HIGHLIGHT_MODE.BOTH, ink, band, layer: LAYER.HIGHLIGHT, ms }
-    : { mode: ENGINE_HIGHLIGHT_MODE.INK, ink, layer: LAYER.HIGHLIGHT, ms };
+    ? { mode: ENGINE_HIGHLIGHT_MODE.BOTH, ink, band, layer: LAYER.HIGHLIGHT, transitionMs: ms }
+    : { mode: ENGINE_HIGHLIGHT_MODE.INK, ink, layer: LAYER.HIGHLIGHT, transitionMs: ms };
 };

@@ -12,6 +12,14 @@ export const ReaderSurface = {
 // eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
 export type ReaderSurface = (typeof ReaderSurface)[keyof typeof ReaderSurface];
 
+// The printed mushafs the engine has pages of, by their data set's name.
+export const EngineMushaf = {
+  MADINAH_1441: "hafs-kfgqpc-1441",
+  MADINAH_1405: "hafs-kfgqpc-1405",
+} as const;
+// eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
+export type EngineMushaf = (typeof EngineMushaf)[keyof typeof EngineMushaf];
+
 // Where a page sits: alone, or as the right or left leaf of a spread.
 export const PageSide = {
   SINGLE: "single",
@@ -113,6 +121,7 @@ export const ReaderView = {
 export type ReaderView = (typeof ReaderView)[keyof typeof ReaderView];
 
 export const ReaderSettingsRow = {
+  MUSHAF: "mushaf",
   VIEW: "view",
   PAGE: "page",
   READING: "reading",

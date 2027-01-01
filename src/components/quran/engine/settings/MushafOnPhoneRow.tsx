@@ -12,14 +12,14 @@ import { TextAction } from "@/components/ui/text-action";
 import { VStack } from "@/components/ui/vstack";
 import { DownloadStatus } from "@/enums/quran";
 import { focusOn } from "@/utils/accessibilityFocus";
-import { formatFileSizeLocale, formatNumberToLocale } from "@/utils/number";
-
-const MB = 1024 * 1024;
+import { formatFileSizeLocale, wholeMegabytes } from "@/utils/number";
 
 // Nothing is under way, so nothing carries on once back online.
 const STARTS_ON_TAP: readonly DownloadStatus[] = [DownloadStatus.IDLE, DownloadStatus.ERROR];
 
 type MushafOnPhoneRowProps = {
+  // The mushaf's name, where more than one can be on the phone.
+  name?: string;
   status: DownloadStatus;
   // 0 to 1, of the running download.
   progress: number;
@@ -37,13 +37,12 @@ type MushafOnPhoneRowProps = {
   note?: string;
 };
 
-const megabytes = (bytes: number) => formatNumberToLocale(String(Math.round(bytes / MB)));
-
 // The engine pages on this phone: size, download, pause, retry, and a delete
 // that asks first. One tap starts it, so it is the mobile-data banner too.
 export const SAVED_ROW_TEST_ID = "engine-pages-saved-row";
 
 const MushafOnPhoneRow = ({
+  name,
   status,
   progress,
   sizeBytes,
@@ -57,6 +56,7 @@ const MushafOnPhoneRow = ({
   note,
 }: MushafOnPhoneRowProps) => {
   const { t } = useTranslation();
+  const heading = name ?? t("quran.engine.onPhone");
   const size = sizeBytes ? formatFileSizeLocale(sizeBytes, t) : "";
   const [confirming, setConfirming] = useState(false);
   // The ask ends once the pages leave the phone, so it never comes back stale.
@@ -74,7 +74,7 @@ const MushafOnPhoneRow = ({
       return (
         <>
           <Text size="sm" color="$fg">
-            {t("quran.settings.deleteMessage", { name: t("quran.engine.onPhone") })}
+            {t("quran.settings.deleteMessage", { name: heading })}
           </Text>
           <ButtonPair
             focusFirst
@@ -103,7 +103,7 @@ const MushafOnPhoneRow = ({
           <VStack marginBottom="$2.5">
             <TextAction
               label={t("common.delete")}
-              hint={t("a11y.quran.engine.remove")}
+              hint={name ? t("a11y.quran.mushaf.remove", { name }) : t("a11y.quran.engine.remove")}
               onPress={() => setConfirming(true)}
             />
           </VStack>
@@ -117,14 +117,14 @@ const MushafOnPhoneRow = ({
             value={Math.round(progress * 100)}
             size="sm"
             accessible
-            accessibilityLabel={t("quran.engine.onPhone")}>
+            accessibilityLabel={heading}>
             <ProgressFilledTrack />
           </Progress>
           {sizeBytes ? (
             <Text size="sm" color="$muted">
               {t("quran.download.sizeProgress", {
-                downloaded: megabytes(sizeBytes * progress),
-                total: megabytes(sizeBytes),
+                downloaded: wholeMegabytes(sizeBytes * progress),
+                total: wholeMegabytes(sizeBytes),
               })}
             </Text>
           ) : null}
@@ -175,7 +175,7 @@ const MushafOnPhoneRow = ({
   return (
     <VStack gap="$2">
       <Text ref={title} size="md" fontWeight="600" color="$fg">
-        {t("quran.engine.onPhone")}
+        {heading}
       </Text>
       {note ? (
         <Text size="sm" color="$fg">

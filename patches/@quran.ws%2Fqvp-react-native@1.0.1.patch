@@ -1,8 +1,8 @@
 diff --git a/ios/vendor/QvpKit/QvpPageView.swift b/ios/vendor/QvpKit/QvpPageView.swift
-index fc44e8e8685a58976c33d3002531773752e833f2..4b3ea7ed398490e49a83c1341ea4f7242212f5f8 100644
+index d7921e7075d6eea81cca2d04a0e91c6a3e33dc75..fca32015cf1ac2da6add32e7cfdc63148559861b 100644
 --- a/ios/vendor/QvpKit/QvpPageView.swift
 +++ b/ios/vendor/QvpKit/QvpPageView.swift
-@@ -209,6 +209,9 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
+@@ -219,6 +219,9 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
          // A reflowed page is scrolled by the scroll view, so our own drag stands aside rather
          // than moving the page twice.
          if g is UIPanGestureRecognizer, g !== scroller.panGestureRecognizer, isReflowed { return false }

@@ -1,19 +1,31 @@
-import { screen, userEvent } from "@testing-library/react-native";
+import { act, screen, userEvent } from "@testing-library/react-native";
 
 import ContinueReadingCard from "@/components/quran/engine/chrome/ContinueReadingCard";
 import { MushafVersion } from "@/enums/quran";
+import { EngineMushaf } from "@/enums/quranReader";
 import i18n from "@/localization/i18n";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
-import { getEnginePageIndex } from "@/test-helpers/engineAtlasMock";
+import { getEnginePageIndex, pageIndexOf } from "@/test-helpers/engineAtlasMock";
 import { engineOpensAt, storedPageFor } from "@/utils/mushafAddress";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { formatNumberToLocale } from "@/utils/number";
 import { localizedSurahName } from "@/utils/surahName";
 
-jest.mock("@/services/quran-engine/engineAtlas", () =>
-  jest.requireActual("@/test-helpers/engineAtlasMock")
-);
+let mockMushaf: EngineMushaf;
+let mockNotify = () => {};
+jest.mock("@/services/quran-engine/engineAtlas", () => {
+  const actual = jest.requireActual("@/test-helpers/engineAtlasMock");
+  return { ...actual, getEnginePageIndex: () => actual.pageIndexOf(mockMushaf) };
+});
+jest.mock("@/services/quran-engine/engineData", () => ({
+  EngineData: {
+    subscribe: (listener: () => void) => {
+      mockNotify = listener;
+      return () => {};
+    },
+  },
+}));
 jest.mock(
   "expo-sqlite/kv-store",
   () => jest.requireActual("@/test-helpers/memoryKvStore").memoryKvStoreModule
@@ -33,6 +45,7 @@ const place = (surah: number, ayah: number, version: MushafVersion) => {
 };
 
 beforeEach(() => {
+  mockMushaf = EngineMushaf.MADINAH_1441;
   useQuranReaderStore.setState({ lastRead: null });
 });
 
@@ -76,5 +89,22 @@ describe("ContinueReadingCard", () => {
     const s = useQuranStore.getState();
     expect(s.currentPage).toBe(585);
     expect(engineOpensAt(index, s.currentPage, s.currentVersion, s.enginePlace)).toBe(page);
+  });
+
+  it("names the page of the mushaf in use when it changes", async () => {
+    const before = pageIndexOf(EngineMushaf.MADINAH_1441);
+    const after = pageIndexOf(EngineMushaf.MADINAH_1405);
+    // Page 145 opens with an ayah the 1405 print sets at the foot of 144.
+    const { surah, ayah } = before.firstAyahOn(145)!;
+    expect(after.pageOf(surah, ayah)).toBe(144);
+    place(surah, ayah, MushafVersion.V4);
+    await renderWithTheme(<ContinueReadingCard onOpen={jest.fn()} />);
+    expect(screen.getByRole("button", { name: pillText(surah, 145) })).toBeOnTheScreen();
+
+    await act(async () => {
+      mockMushaf = EngineMushaf.MADINAH_1405;
+      mockNotify();
+    });
+    expect(screen.getByRole("button", { name: pillText(surah, 144) })).toBeOnTheScreen();
   });
 });

@@ -117,7 +117,6 @@ const reader = {
   step: 2,
   frame: FRAME,
   pageUri: (page: number) => `${page}.qvp`,
-  wordsUri: (page: number) => `${page}.json`,
   colors: engineThemeFor(look),
   dress: null,
   version: MushafVersion.V4,
@@ -540,7 +539,6 @@ describe("the printed page after a pinch in", () => {
   const LANDSCAPE = { width: 1194, height: 810 };
   const printed = {
     pageUri: reader.pageUri,
-    wordsUri: reader.wordsUri,
     colors: reader.colors,
     dress: null,
     version: reader.version,
