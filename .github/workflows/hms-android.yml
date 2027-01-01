@@ -62,6 +62,6 @@ jobs:
           BUILD_VARIANT: hms
         run: |
           ./gradlew \
-            :expo-hms-notifications:assembleRelease \
-            :expo-hms-compat:assembleRelease \
+            :expo-local-notifications:assembleRelease \
+            :expo-store-compat:assembleRelease \
             :expo-hms-location:assembleRelease
