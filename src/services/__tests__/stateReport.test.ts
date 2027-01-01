@@ -160,7 +160,7 @@ beforeEach(() => {
   });
   jest.mocked(getDirectory).mockResolvedValue("file:///group");
   jest.mocked(File).mockImplementation((dir: unknown, name: unknown) => {
-    // Android's File takes only a file:// address.
+    // Android's File rejects a path with no scheme.
     if (!String(dir).startsWith("file://")) throw new Error("URI is not absolute");
     return { exists: String(name) in files, size: files[String(name)] } as never;
   });
