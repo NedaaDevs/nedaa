@@ -18,7 +18,7 @@ import {
   type AyahSearchHit,
   type DivisionStart,
 } from "@/services/quran-content-db";
-import { openAtAyah, type OpenPage } from "@/services/quran-engine/ayahJump";
+import { openAtAyah, openPageNumber, type OpenPage } from "@/services/quran-engine/ayahJump";
 import type { AyahRef } from "@/utils/mushafAddress";
 import { localizedSurahName, metadataFontFamily } from "@/utils/surahName";
 import { formatNumberToLocale } from "@/utils/number";
@@ -107,7 +107,7 @@ export const BrowseIndex = ({
 
   const submitPage = () => {
     const n = parseInt(pageInput, 10);
-    if (Number.isFinite(n)) onNavigate(Math.max(1, Math.min(TOTAL_PAGES, n)));
+    if (Number.isFinite(n)) openPageNumber(onNavigate, Math.max(1, Math.min(TOTAL_PAGES, n)));
   };
 
   // Live destination preview for the page jump: resolve which surah + juz the

@@ -6,11 +6,14 @@ import { View } from "react-native";
 import QuranBrowseScreen, { BROWSE_INDEX_PART, BrowseIndex } from "@/app/quran-browse";
 import QuranLibraryScreen from "@/app/quran-library";
 import { PANE_PART } from "@/components/ui/pane-pair";
+import { MushafVersion } from "@/enums/quran";
 import { useQuranStore } from "@/stores/quran";
+import { useQuranReaderStore } from "@/stores/quranReader";
 import { EXPANDED_WIDTH } from "@/components/ui/expanded";
 import { QURAN_BROWSE_TAB, QURAN_LIBRARY_TAB } from "@/constants/Quran";
 import { AppDirection } from "@/enums/app";
 import i18n from "@/localization/i18n";
+import { formatNumberToLocale } from "@/utils/number";
 import { ThemeProvider, renderWithTheme } from "@/test-helpers/theme";
 import { PHONE, WINDOWS, WINDOW_ROWS, cappedSpan, setWindow } from "@/test-helpers/window";
 import { YOGA_ERRATA, layOutHost } from "@/test-helpers/yogaPlacement";
@@ -150,6 +153,22 @@ describe("BrowseIndex", () => {
     await userEvent.setup().press(await screen.findByLabelText(/^Hizb 13/));
 
     expect(onNavigate).toHaveBeenCalledWith(121, 121);
+  });
+
+  // The 1441 page 586 opens at 80:41, which V1 prints on its page 585.
+  it("opens a typed number on the engine page that carries it", async () => {
+    useQuranReaderStore.setState({ engineEnabled: true });
+    useQuranStore.setState({ currentVersion: MushafVersion.V1 });
+    const onNavigate = jest.fn();
+    await renderWithTheme(
+      <BrowseIndex onNavigate={onNavigate} initialTab={QURAN_BROWSE_TAB.PAGE} />
+    );
+
+    const user = userEvent.setup();
+    await user.type(screen.getByPlaceholderText(formatNumberToLocale("0")), "586");
+    await user.press(screen.getByRole("button", { name: i18n.t("quran.goto.go") }));
+
+    expect(onNavigate).toHaveBeenCalledWith(585, 586);
   });
 });
 

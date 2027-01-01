@@ -1,9 +1,13 @@
+import { EngineMushaf } from "@/enums/quranReader";
+import atlas1405Json from "@/utils/__tests__/fixtures/engine/atlas-1405.json";
 import atlasJson from "@/utils/__tests__/fixtures/engine/atlas.json";
 
 const mockFiles = new Map<string, string>();
 // A file whose read throws, as one removed while it is read.
 const THROWS = "mock-read-throws";
 let mockAtlasUri = "";
+let mockShown: EngineMushaf = EngineMushaf.MADINAH_1441;
+jest.mock("@/services/quran-engine/shownMushaf", () => ({ getShownMushaf: () => mockShown }));
 const mockWarn = jest.fn();
 jest.mock("@/services/quran-engine/engineData", () => ({
   EngineData: { atlasJsonUri: () => mockAtlasUri },
@@ -28,6 +32,7 @@ beforeEach(() => {
   jest.resetModules();
   mockFiles.clear();
   mockWarn.mockClear();
+  mockShown = EngineMushaf.MADINAH_1441;
 });
 
 describe("getEnginePageIndex", () => {
@@ -40,6 +45,26 @@ describe("getEnginePageIndex", () => {
     mockAtlasUri = "file:///v1/atlas.json";
     mockFiles.set(mockAtlasUri, JSON.stringify(atlasJson));
     expect(load().getEnginePageIndex()?.pageOf(2, 255)).toBe(42);
+  });
+
+  it("reads each print's own atlas, and names the print it is of", () => {
+    const atlasOf = {
+      [EngineMushaf.MADINAH_1441]: atlasJson,
+      [EngineMushaf.MADINAH_1405]: atlas1405Json,
+    } satisfies Record<EngineMushaf, unknown>;
+    const prints = Object.values(EngineMushaf).map((mushaf) => ({
+      mushaf,
+      atlas: atlasOf[mushaf],
+    }));
+    const { getEnginePageIndex } = load();
+    const opensPage586 = prints.map(({ mushaf, atlas }) => {
+      mockShown = mushaf;
+      mockAtlasUri = `file:///${mushaf}/atlas.json`;
+      mockFiles.set(mockAtlasUri, JSON.stringify(atlas));
+      expect(getEnginePageIndex()?.mushaf).toBe(mushaf);
+      return JSON.stringify(getEnginePageIndex()?.firstAyahOn(586));
+    });
+    expect(new Set(opensPage586).size).toBe(prints.length);
   });
 
   it.each([
