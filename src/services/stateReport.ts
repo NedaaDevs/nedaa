@@ -15,6 +15,7 @@ import { useQuranStore } from "@/stores/quran";
 import { describeAlarmPermissions } from "@/utils/alarmReport";
 import { AppLogger } from "@/utils/appLogger";
 import { deviceTimeZone } from "@/utils/date";
+import { toFileUri } from "@/utils/fileUri";
 import { placeFromFacts } from "@/utils/placeFromFacts";
 
 export const PHONE_STATE_REPORT_SECTION = "phone-state";
@@ -66,7 +67,7 @@ const describeFreeSpace = (): string =>
 /** The main file and its write-ahead log of unmerged writes. */
 const describeDatabase = (directory: string, name: string): string => {
   const sizeOf = (fileName: string) => {
-    const file = new File(directory, fileName);
+    const file = new File(toFileUri(directory), fileName);
     return file.exists ? file.size : null;
   };
   return `${kilobytes(sizeOf(name))}(wal ${kilobytes(sizeOf(`${name}-wal`))})`;
