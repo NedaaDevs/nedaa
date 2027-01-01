@@ -2987,7 +2987,7 @@
   "settings.sections.mostUsed": "الأكثر استخدامًا",
   "settings.sections.place": "الموقع ومواقيت الصلاة",
   "settings.shareApp": "شارك $t(brand.name)",
-  "settings.shareMessage": "نزّل تطبيق $t(brand.name) لمواقيت الصلاة\nhttps://nedaa.dev/download",
+  "settings.shareMessage": "نزّل تطبيق $t(brand.name) لمواقيت الصلاة\nhttps://nedaa.app/download",
   "settings.summary.about": "ما الجديد، الإصدار، الشكر، والخصوصية",
   "settings.summary.alerts_few": "تنبيه في {{count}} صلوات",
   "settings.summary.alerts_many": "تنبيه في {{count}} صلاةً",
