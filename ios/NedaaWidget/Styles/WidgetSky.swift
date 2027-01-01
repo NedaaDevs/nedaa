@@ -152,8 +152,6 @@ enum WidgetType {
     static let figure = font(34, .semibold, relativeTo: .largeTitle).monospacedDigit()
     // The Small widget's figure, a size down so a count fits its width.
     static let figureSmall = font(22, .semibold, relativeTo: .title2).monospacedDigit()
-    /// The Hijri day as a widget's subject.
-    static let date = font(26, .bold, relativeTo: .title)
     /// A session's name beside its glyph.
     static let session = font(16, .bold, relativeTo: .headline)
     /// A lone count, such as the days left to make up.

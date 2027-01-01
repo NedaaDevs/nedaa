@@ -62,6 +62,26 @@ struct WidgetClock {
         return p.meridiem.map { "\(p.time)\u{2009}\($0)" } ?? p.time
     }
 
+    /// The app's `hijriMonthsInDate` in en.json; the system spells most of them differently.
+    private static let englishHijriMonths = [
+        "Muharram", "Safar", "Rabi' al-Awwal", "Rabi' al-Thani", "Jumada al-Awwal", "Jumada al-Thani",
+        "Rajab", "Sha'ban", "Ramadan", "Shawwal", "Dhu al-Qidah", "Dhu al-Hijjah",
+    ]
+
+    /// The Umm al-Qura date with the app's offset: "1 Rajab 1448".
+    func hijri(_ date: Date, offsetDays: Int, format: String = "d MMMM yyyy") -> String {
+        var calendar = Calendar(identifier: .islamicUmmAlQura)
+        calendar.timeZone = timeZone
+        let shifted = calendar.date(byAdding: .day, value: offsetDays, to: date) ?? date
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.locale = locale
+        formatter.timeZone = timeZone
+        if locale.language.languageCode == .english { formatter.monthSymbols = Self.englishHijriMonths }
+        formatter.dateFormat = format
+        return formatter.string(from: shifted)
+    }
+
     /// A time for VoiceOver and Siri. Arabic speech rewrites clock digits with
     /// its own period, so Arabic hears the hour in words, as the app's labels do.
     func spoken(_ date: Date, sunset: Date?) -> String {

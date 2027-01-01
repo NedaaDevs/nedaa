@@ -122,10 +122,8 @@ struct ImportantDaysWidgetView: View {
             Text(entry.weekday)
                 .font(WidgetType.detail)
                 .foregroundStyle(ink.inkMutedOnSky)
-            Text(entry.day)
-                .font(WidgetType.date)
+            HijriDayText(day: entry.day)
                 .foregroundStyle(ink.ink)
-                .minimumScaleFactor(0.6)
                 .padding(.vertical, 2)
             Text(entry.year)
                 .font(WidgetType.detailStrong)
@@ -136,6 +134,34 @@ struct ImportantDaysWidgetView: View {
                 .minimumScaleFactor(0.7)
         }
         .lineLimit(1)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// "16 Jumada al-Awwal" on one line while it fits, else its last word on a second.
+@available(iOS 17.0, *)
+private struct HijriDayText: View {
+    let day: String
+
+    private static let oneLineSizes: [CGFloat] = [26, 22, 19, 16]
+
+    private var twoLines: String {
+        guard let space = day.lastIndex(of: " ") else { return day }
+        return day.replacingCharacters(in: space...space, with: "\n")
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            ForEach(Self.oneLineSizes, id: \.self) { size in
+                Text(day).font(WidgetType.font(size, .bold, relativeTo: .title))
+            }
+            Text(twoLines)
+                .font(WidgetType.font(20, .bold, relativeTo: .title))
+                .lineLimit(2)
+                .minimumScaleFactor(0.6)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(day)
     }
 }
 

@@ -6,19 +6,6 @@ import WidgetKit
 
 @available(iOS 16.0, *)
 extension WidgetClock {
-    /// The Umm al-Qura date with the app's offset: "1 Rajab 1448".
-    func hijri(_ date: Date, offsetDays: Int, format: String = "d MMMM yyyy") -> String {
-        var calendar = Calendar(identifier: .islamicUmmAlQura)
-        calendar.timeZone = timeZone
-        let shifted = calendar.date(byAdding: .day, value: offsetDays, to: date) ?? date
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.locale = locale
-        formatter.timeZone = timeZone
-        formatter.dateFormat = format
-        return formatter.string(from: shifted)
-    }
-
     /// The day's name, "Thursday"; the Hijri offset never moves it.
     func weekday(_ date: Date) -> String {
         let formatter = DateFormatter()

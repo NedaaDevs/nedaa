@@ -47,6 +47,13 @@ const QADA_RECORD_SOURCES = [
   "ios/NedaaWidgetChecks/QadaRecord/main.swift",
 ];
 
+const HIJRI_MONTH_SOURCES = [
+  "ios/NedaaWidget/Services/AppGroup.swift",
+  "ios/NedaaWidget/Models/Types.swift",
+  "ios/NedaaWidget/Services/WidgetClock.swift",
+  "ios/NedaaWidgetChecks/HijriMonths/main.swift",
+];
+
 (hasSwift ? describe : describe.skip)("widget Swift checks", () => {
   // The same table the JS rule passes in qadaRecordRule.test.ts.
   test("the widget records and undoes a Qada day as the app does", () => {
@@ -63,6 +70,24 @@ const QADA_RECORD_SOURCES = [
       const out = execFileSync(binary, [table], { encoding: "utf8", timeout: 20_000 });
       expect(out).toContain(`ran ${cases.length} cases`);
       expect(out).toContain("all passed");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 180_000);
+
+  test("English Hijri months are the app's names, other languages keep the system's", () => {
+    const dir = mkdtempSync(join(tmpdir(), "widget-hijri-months-"));
+    const binary = join(dir, "hijri-months");
+    try {
+      execFileSync(
+        "xcrun",
+        ["swiftc", "-o", binary, ...HIJRI_MONTH_SOURCES.map((s) => join(REPO_ROOT, s))],
+        { stdio: "pipe", timeout: 150_000 }
+      );
+      const strings = join(REPO_ROOT, "src/localization/locales/en.json");
+      expect(execFileSync(binary, [strings], { encoding: "utf8", timeout: 20_000 })).toContain(
+        "all passed"
+      );
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
