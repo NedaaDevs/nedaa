@@ -1,6 +1,6 @@
 [![Crowdin](https://badges.crowdin.net/nedaa-v2/localized.svg)](https://crowdin.com/project/nedaa-v2)
-[![Code Quality Checks](https://github.com/NedaaDevs/nedaa/actions/workflows/code-quality.yml/badge.svg)](https://github.com/NedaaDevs/nedaa/actions/workflows/code-quality.yml)
-[![Android Release Check](https://github.com/NedaaDevs/nedaa/actions/workflows/android-release-check.yml/badge.svg?event=schedule)](https://github.com/NedaaDevs/nedaa/actions/workflows/android-release-check.yml)
+[![Code Quality Checks](https://github.com/nedaa-app/nedaa/actions/workflows/code-quality.yml/badge.svg)](https://github.com/nedaa-app/nedaa/actions/workflows/code-quality.yml)
+[![Android Release Check](https://github.com/nedaa-app/nedaa/actions/workflows/android-release-check.yml/badge.svg?event=schedule)](https://github.com/nedaa-app/nedaa/actions/workflows/android-release-check.yml)
 
 <h1 align="center"> Nedaa | نِداء </h1> <br>
 
@@ -130,7 +130,7 @@ Nedaa is built on the generous work of others:
 If there is a feature you would like to see in the app, please let us know <a target="_blank" href="mailto: support@nedaa.dev">support@nedaa.dev</a>. We are always looking for ways to improve the app.
 Also pull request are welcome.
 <br/>
-If you find any issue please [file an issue](https://github.com/nedaaDevs/nedaa/issues/new).
+If you find any issue please [file an issue](https://github.com/nedaa-app/nedaa/issues/new).
 
 If you have any questions, feel free to reach us at <a target="_blank" href="mailto: support@nedaa.dev">support@nedaa.dev</a>
 

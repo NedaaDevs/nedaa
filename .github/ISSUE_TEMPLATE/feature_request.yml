@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Have a look at the [out of scope list](https://github.com/NedaaDevs/nedaa/blob/master/.github/CONTRIBUTING.md#out-of-scope) first — a few directions are settled, and it'll save you writing something up.
+        Have a look at the [out of scope list](https://github.com/nedaa-app/nedaa/blob/master/.github/CONTRIBUTING.md#out-of-scope) first — a few directions are settled, and it'll save you writing something up.
 
   - type: textarea
     id: problem

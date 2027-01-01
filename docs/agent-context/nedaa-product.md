@@ -96,7 +96,7 @@ These are the differentiators that should anchor most marketing copy:
 - **App Store** (iOS): bundle id `dev.nedaa.app`.
 - **Google Play** (Android, GMS): package `dev.nedaa.android`.
 - **HMS/AppGallery release target** (not yet validated or advertised as available): same package, separate `production-hms` source profile. Release-artifact, physical no-GMS device, and distribution validation are pending.
-- **Source:** GitHub `NedaaDevs/nedaa`.
+- **Source:** GitHub `nedaa-app/nedaa`.
 - **Translation:** Crowdin `nedaa-v2`.
 - **Support email:** `support@nedaa.dev`.
 - **Website:** `nedaa.dev`.

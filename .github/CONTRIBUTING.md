@@ -19,7 +19,7 @@ Small fixes (a typo, a crash with an obvious cause, a broken link) can go straig
 Nedaa uses **bun** as its package manager and its script runner. Install the version in `.bun-version`.
 
 ```bash
-git clone https://github.com/NedaaDevs/nedaa
+git clone https://github.com/nedaa-app/nedaa
 cd nedaa
 bun install
 cp .env.example .env

@@ -486,7 +486,7 @@ const PROMISES_COPY: Record<
       { key: "No ads", body: "Worship is not a billboard." },
       { key: "No accounts", body: "No sign-up. No email. No password." },
       { key: "No tracking", body: "No third-party SDKs. We don’t know who you are." },
-      { key: "Open source", body: "github.com/NedaaDevs/nedaa. Read every line." },
+      { key: "Open source", body: "github.com/nedaa-app/nedaa. Read every line." },
     ],
   },
   ar: {
@@ -497,7 +497,7 @@ const PROMISES_COPY: Record<
       { key: "بلا إعلانات", body: "العبادة ليست لوحة إعلانات." },
       { key: "بلا حسابات", body: "بلا تسجيل، ولا بريد، ولا كلمة مرور." },
       { key: "بلا تتبّع", body: "لا أنظمة تتبّع خارجية. لا نعرف من أنت." },
-      { key: "مفتوح المصدر", body: "اقرأ كلّ سطر على github.com/NedaaDevs/nedaa" },
+      { key: "مفتوح المصدر", body: "اقرأ كلّ سطر على github.com/nedaa-app/nedaa" },
     ],
   },
 };
