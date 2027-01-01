@@ -17,7 +17,7 @@ export const ATHKAR_LARGE = {
   /** Between a dhikr and the count below it. */
   gap: 48,
   /** The least room for the largest words; the width grows with the text. */
-  big: { width: 560, height: 1000 },
+  big: { leastWidth: 560, leastHeight: 1000 },
 } as const;
 
 /** A dhikr at the size a phone draws it. */

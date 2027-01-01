@@ -30,7 +30,8 @@ export const athkarLarge = (room: BigSkyRoom): AthkarLarge | null => {
   const foot = beside ? column - pager : column;
   const wanted = window.height * (beside ? limits.beside : limits.stacked);
   const ring = Math.round(Math.min(Math.max(wanted, limits.least), limits.most, foot));
-  const fits = Math.min(pager, column) >= big.width * textScale && window.height >= big.height;
+  const fits =
+    Math.min(pager, column) >= big.leastWidth * textScale && window.height >= big.leastHeight;
   return {
     beside,
     column,
