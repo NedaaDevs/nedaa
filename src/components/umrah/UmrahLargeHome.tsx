@@ -10,16 +10,9 @@ import { VStack } from "@/components/ui/vstack";
 import { UmrahResumeOnSky, type UmrahResumeProps } from "@/components/umrah/UmrahResumeCard";
 import { UmrahRiteCards } from "@/components/umrah/UmrahRiteList";
 import { UmrahRiteDrawing } from "@/components/umrah/UmrahRiteDrawing";
-import { UMRAH_LARGE } from "@/constants/UmrahLarge";
+import { UMRAH_LARGE, UMRAH_LARGE_PART } from "@/constants/UmrahLarge";
 import { UMRAH_RESUME, type Gender } from "@/enums/umrah";
 import type { UmrahLarge } from "@/utils/umrahLarge";
-
-/** Test ids for the large layout's parts. */
-export const UMRAH_LARGE_PART = {
-  ROOT: "umrah-large",
-  DRAWING: "umrah-large-drawing",
-  WORDS: "umrah-large-words",
-} as const;
 
 type Props = UmrahResumeProps & {
   large: UmrahLarge;
@@ -36,14 +29,7 @@ export const UmrahLargeHome = ({ large, audience, action, children, ...standing 
 
   const drawing = (
     <Box testID={UMRAH_LARGE_PART.DRAWING} width={room}>
-      <SkyOccluder style={{ alignSelf: "center", width: "100%" }}>
-        <UmrahRiteDrawing
-          progress={standing.progress}
-          audience={audience}
-          room={room}
-          size={ring}
-        />
-      </SkyOccluder>
+      <UmrahRiteDrawing progress={standing.progress} audience={audience} room={room} size={ring} />
     </Box>
   );
   const words = (

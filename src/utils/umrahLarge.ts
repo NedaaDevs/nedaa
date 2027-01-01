@@ -1,4 +1,5 @@
 import { UMRAH_LARGE, UMRAH_SQUAT_BELOW } from "@/constants/UmrahLarge";
+import { DEVICE_CLASS, resolveDeviceClass } from "@/hooks/useDeviceClass";
 import { bigSkyColumn, type BigSkyRoom } from "@/utils/bigSky";
 
 export type UmrahLarge = {
@@ -32,6 +33,8 @@ export const umrahLarge = (room: BigSkyRoom, intro = false): UmrahLarge | null =
   return { column: wide.column, beside, drawing, ring: Math.max(ring, least) };
 };
 
-/** Whether a window is upright yet too short to hold the rites as a phone does. */
-export const isSquat = ({ width, height }: { width: number; height: number }): boolean =>
-  height >= width && height < width * UMRAH_SQUAT_BELOW;
+/** Whether a small window is upright yet too short to hold the rites as a phone does. */
+export const isSquat = (window: { width: number; height: number }): boolean =>
+  resolveDeviceClass(window) === DEVICE_CLASS.COMPACT &&
+  window.height >= window.width &&
+  window.height < window.width * UMRAH_SQUAT_BELOW;

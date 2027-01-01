@@ -19,3 +19,12 @@ export const UMRAH_LARGE = {
 
 /** An upright window shorter than this many widths lacks a phone's height for the rites. */
 export const UMRAH_SQUAT_BELOW = 1.6;
+
+/** Test ids for the large layout's parts. */
+export const UMRAH_LARGE_PART = {
+  ROOT: "umrah-large",
+  DRAWING: "umrah-large-drawing",
+  /** What the drawing covers of the sky. */
+  COVER: "umrah-large-cover",
+  WORDS: "umrah-large-words",
+} as const;

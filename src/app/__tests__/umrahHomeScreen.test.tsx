@@ -6,7 +6,7 @@ import { useLocalSearchParams, usePathname } from "expo-router";
 import { act, userEvent, within } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 
-import { UMRAH_LARGE_PART } from "@/components/umrah/UmrahLargeHome";
+import { UMRAH_LARGE_PART } from "@/constants/UmrahLarge";
 import { umrahRiteRowId, umrahRiteWordsId } from "@/components/umrah/UmrahRiteList";
 import { STICKY_ACTION_PART } from "@/components/ui/sticky-action-bar";
 import { PANE_PART } from "@/components/ui/pane-pair";
@@ -31,6 +31,7 @@ import { stageAt } from "@/test-helpers/umrahStages";
 import type { ActiveProgress, UmrahRecord } from "@/types/umrah";
 import { formatPrayerTime } from "@/utils/date";
 import { noLaps } from "@/utils/umrahLaps";
+import { umrahLarge } from "@/utils/umrahLarge";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
@@ -562,6 +563,67 @@ describe("on a window with room for the large layout", () => {
     expect(screen.queryByText(t("umrah.home.toMarwa"))).toBeNull();
   });
 
+  it("says the lap and the way in Sa'i, each once", async () => {
+    await large(onSaiLap(3, 10 * MINUTE));
+
+    const ordinal = t("a11y.umrah.ordinal.3");
+    const lap = drawing().getByLabelText(t("a11y.umrah.count.saiLap", { ordinal }));
+    expect(within(lap).queryByLabelText(t("umrah.safaToMarwa"))).toBeNull();
+    expect(drawing().getByRole("image", { name: t("umrah.safaToMarwa") })).toBeTruthy();
+  });
+
+  it("counts no lap before the counting step", async () => {
+    await large({ ...inTawaf(0), currentStepIndex: 0 });
+    expect(drawing().getByTestId("umrah-drawing-kaaba", hidden)).toBeTruthy();
+    expect(drawing().queryByTestId("umrah-ring-drawing", hidden)).toBeNull();
+
+    await act(async () =>
+      useUmrahGuideStore.setState({
+        activeProgress: { ...onSaiLap(1, 10 * MINUTE), currentStepIndex: 0 },
+      })
+    );
+    expect(drawing().getByTestId("umrah-drawing-masa", hidden)).toBeTruthy();
+    expect(drawing().queryByTestId("umrah-drawing-badge-1", hidden)).toBeNull();
+    expect(
+      drawing().queryByText(t("umrah.count.lapOf", { number: 1, total: UMRAH_LAPS }), hidden)
+    ).toBeNull();
+  });
+
+  it("covers the sky only as wide as what it draws", async () => {
+    await large(inTawaf(3));
+    const ring = umrahLarge({
+      window: WINDOWS.ipad13,
+      frame: WINDOWS.ipad13.width,
+      textScale: 1,
+      folded: false,
+    })?.ring;
+    const width = () =>
+      StyleSheet.flatten(drawing().getByTestId(UMRAH_LARGE_PART.COVER).props.style).width;
+    expect(width()).toBe(ring);
+
+    await act(async () => useUmrahGuideStore.setState({ activeProgress: inTahallul() }));
+    expect(width()).toBe(
+      StyleSheet.flatten(drawing().getByTestId("umrah-drawing-heads", hidden).props.style).maxWidth
+    );
+  });
+
+  it.each([
+    [WINDOWS.ipad13, false],
+    [{ width: 951, height: 669 }, true],
+  ])("sets the words beside the drawing on a wide window only: %j", async (window, beside) => {
+    await large(inTawaf(3), window);
+
+    const row = screen
+      .getByTestId(UMRAH_LARGE_PART.ROOT)
+      .queryAll(
+        (node) =>
+          StyleSheet.flatten(node.props.style)?.flexDirection === "row" &&
+          within(node).queryByTestId(UMRAH_LARGE_PART.DRAWING) !== null &&
+          within(node).queryByTestId(UMRAH_LARGE_PART.WORDS) !== null
+      );
+    expect(row.length > 0).toBe(beside);
+  });
+
   it.each([
     [UMRAH_AUDIENCE.MAN, "umrah-drawing-heads"],
     [UMRAH_AUDIENCE.WOMAN, "umrah-drawing-fingertip"],
@@ -617,7 +679,8 @@ describe("on a window with room for the large layout", () => {
     async (window) => {
       await large(onSaiLap(3, 10 * MINUTE), window);
 
-      const label = (index: number) => screen.getByTestId(umrahRiteRowId(index));
+      const page = within(screen.getByTestId(UMRAH_LARGE_PART.ROOT));
+      const label = (index: number) => page.getByTestId(umrahRiteRowId(index));
       const spoken = (index: number, state: string) =>
         t("a11y.join", { first: t(UMRAH_STAGES[index].titleKey), second: state });
       expect(label(1)).toHaveProp("accessibilityLabel", spoken(1, t("umrah.home.riteDone")));

@@ -387,22 +387,33 @@ describe("bodyCentre beside a window's side column", () => {
     expect(cx + BODY_RADIUS[CELESTIAL_BODY.MOON]).toBeLessThanOrEqual(W - COLUMN);
   });
 
-  it.each([false, true])("crosses only the room beside the column, mirrored: %s", (isRTL) => {
-    for (const sides of [
-      { left: 0, right: COLUMN },
-      { left: COLUMN, right: 0 },
-    ]) {
-      for (let progress = 0; progress <= 1; progress += 0.05) {
-        const inRoom = bodyCentre(CELESTIAL_BODY.MOON, DARK_SKY.moon.disc, W - COLUMN, H, isRTL, {
-          body: CELESTIAL_BODY.MOON,
-          progress,
+  it.each([false, true])(
+    "stays clear of the column until it is low, then sets past the window, mirrored: %s",
+    (isRTL) => {
+      const radius = BODY_RADIUS[CELESTIAL_BODY.MOON];
+      const steps = Array.from({ length: 101 }, (_, i) => i / 100);
+      for (const sides of [
+        { left: 0, right: COLUMN },
+        { left: COLUMN, right: 0 },
+      ]) {
+        const path = steps.map((progress) => moonAt(sides, isRTL, progress));
+        const over = steps.filter((_, i) => {
+          const { cx } = path[i];
+          return cx + radius > W - sides.right + 0.01 || cx - radius < sides.left - 0.01;
         });
-        const moved = moonAt(sides, isRTL, progress);
-        expect(moved.cx).toBeCloseTo(inRoom.cx + sides.left);
-        expect(moved.cy).toBeCloseTo(inRoom.cy);
+        // Only the arc's low ends cross it, under the clock at its top.
+        expect(over.every((progress) => progress < 0.15 || progress > 0.85)).toBe(true);
+        // It rises and sets where it does with no column, and never turns back.
+        for (const end of [0, 100]) {
+          expect(path[end].cx).toBeCloseTo(moonAt({ left: 0, right: 0 }, isRTL, steps[end]).cx);
+        }
+        const way = isRTL ? -1 : 1;
+        for (let i = 1; i < path.length; i += 1) {
+          expect((path[i].cx - path[i - 1].cx) * way).toBeGreaterThan(0);
+        }
       }
     }
-  });
+  );
 });
 
 describe("sideColumns", () => {
