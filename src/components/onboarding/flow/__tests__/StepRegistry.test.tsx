@@ -29,7 +29,7 @@ import type { AlarmPermission } from "@/utils/alarmPermissions";
 import { requestLocationPermission } from "@/utils/location";
 
 // The reader page asks for the page data's size; nothing is published here.
-jest.mock("@/services/quran-engine/engineIo", () => ({ expoEngineIo: {} }));
+jest.mock("@/services/quran-engine/engineIo", () => ({ expoEngineIo: { readText: () => null } }));
 jest.mock("@/services/quran-engine/engineManifest", () => ({ getEngineSource: async () => null }));
 jest.mock("@/hooks/useIsOffline", () => ({ useIsOffline: () => false }));
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
