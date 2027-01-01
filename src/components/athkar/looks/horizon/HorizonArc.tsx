@@ -72,14 +72,19 @@ type Props = {
   marks: readonly PositionMark[];
   /** The current dhikr's count against its target, 0 to 1. */
   fraction: number;
+  /** The drawing against its size on a phone. */
+  scale?: number;
 };
 
 /** A session on the sun's arc: a point for each dhikr, the sun on the current one. */
-export const HorizonArc = ({ kind, marks, fraction }: Props) => {
+export const HorizonArc = ({ kind, marks, fraction, scale = 1 }: Props) => {
   const { isRTL } = useRTL();
   const reduceMotion = useReducedMotion();
   const ink = useHorizonInk();
   const box = HORIZON_ARC[kind];
+  const width = box.WIDTH * scale;
+  const height = box.HEIGHT * scale;
+  const sunSize = box.SUN * scale;
   const curve = CURVES[isRTL ? "rtl" : "ltr"][kind];
 
   const shares = markShares(marks);
@@ -102,16 +107,16 @@ export const HorizonArc = ({ kind, marks, fraction }: Props) => {
     strokeDashoffset: curve.length * (1 - litNow.get()),
   }));
   const sunStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: sunX.get() - box.SUN / 2 }, { translateY: sunY.get() - box.SUN / 2 }],
+    transform: [
+      { translateX: sunX.get() * scale - sunSize / 2 },
+      { translateY: sunY.get() * scale - sunSize / 2 },
+    ],
   }));
 
   return (
     // Left to right always: the curve is drawn in the box's own x.
-    <View
-      {...HIDDEN_FROM_READER}
-      pointerEvents="none"
-      style={[styles.frame, { width: box.WIDTH, height: box.HEIGHT }]}>
-      <Svg width={box.WIDTH} height={box.HEIGHT} viewBox={`0 0 ${box.WIDTH} ${box.HEIGHT}`}>
+    <View {...HIDDEN_FROM_READER} pointerEvents="none" style={[styles.frame, { width, height }]}>
+      <Svg width={width} height={height} viewBox={`0 0 ${box.WIDTH} ${box.HEIGHT}`}>
         <Path
           d={curve.d}
           fill="none"
@@ -152,8 +157,8 @@ export const HorizonArc = ({ kind, marks, fraction }: Props) => {
       </Svg>
       <Animated.View testID={HORIZON_ARC_PART.SUN} style={[styles.sun, sunStyle]}>
         <Box
-          width={box.SUN}
-          height={box.SUN}
+          width={sunSize}
+          height={sunSize}
           borderRadius="$pill"
           style={{
             backgroundColor: ink.disc,

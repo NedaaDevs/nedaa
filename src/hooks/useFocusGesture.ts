@@ -20,6 +20,12 @@ import { lockMode, nextSign, releaseOutcome, slotX, undoArmed } from "@/utils/fo
 
 export const FOCUS_GESTURE_ID = "athkar-focus-gesture";
 
+/** A part of the surface, in the surface's own space. */
+export type TouchZone = { top: number; bottom: number; left: number; right: number };
+
+const isIn = (zone: TouchZone, x: number, y: number) =>
+  y >= zone.top && y <= zone.bottom && x >= zone.left && x <= zone.right;
+
 export type FocusGestureOptions = {
   /** The current dhikr's place in the session. */
   index: number;
@@ -37,8 +43,8 @@ export type FocusGestureOptions = {
   left: number;
   /** Counts the session's own moves to the next dhikr. */
   arrivals: number;
-  /** Where long text scrolls, in the surface's y; a drag down there scrolls. */
-  scrollZone: { top: number; bottom: number } | null;
+  /** Where long text scrolls; a drag down there scrolls. */
+  scrollZone: TouchZone | null;
   onTap: () => void;
   onStep: (by: StepDirection) => void;
   /** A step the session has no dhikr for. */
@@ -174,7 +180,7 @@ export const useFocusGesture = (options: FocusGestureOptions): FocusGesture => {
       moved.current = AT_REST;
       beganOn.current = index;
       taken.current = false;
-      onScroll.current = scrollZone !== null && y >= scrollZone.top && y <= scrollZone.bottom;
+      onScroll.current = scrollZone !== null && isIn(scrollZone, x, y);
       if (holdRoom > 0) {
         holdTimer.current = setTimeout(startHold, FOCUS_GESTURE.HOLD_DELAY_MS);
       }

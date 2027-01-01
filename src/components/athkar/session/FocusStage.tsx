@@ -1,5 +1,12 @@
-import { useEffect, useRef, type ReactNode } from "react";
-import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  StyleSheet,
+  View,
+  type LayoutRectangle,
+  type StyleProp,
+  type ViewProps,
+  type ViewStyle,
+} from "react-native";
 import { GestureDetector, ScrollView, type PanGesture } from "react-native-gesture-handler";
 import Animated, {
   useAnimatedStyle,
@@ -9,12 +16,18 @@ import Animated, {
 } from "react-native-reanimated";
 
 import AthkarTextDisplay from "@/components/athkar/AthkarTextDisplay";
+import { FocusGestureMarks } from "@/components/athkar/session/FocusHint";
 import { Box } from "@/components/ui/box";
 import { centredAt, EXPANDED_WIDTH } from "@/components/ui/expanded";
 import { SpokenStatus } from "@/components/ui/live-region";
+import { Text } from "@/components/ui/text";
+import { TopChrome } from "@/components/ui/top-chrome";
+import { VStack } from "@/components/ui/vstack";
 import { FOCUS_MOTION, STEP } from "@/constants/AthkarFocus";
+import { ATHKAR_LARGE, type FocusSizes } from "@/constants/AthkarLarge";
 import { DURATION_MS } from "@/constants/Motion";
 import type { FocusStage } from "@/hooks/useFocusStage";
+import type { AthkarLarge } from "@/utils/athkarLarge";
 import { textAt } from "@/utils/athkarSession";
 import type { DhikrText } from "@/utils/athkarText";
 import { slotX } from "@/utils/focusGesture";
@@ -34,13 +47,29 @@ export const FOCUS_STAGE_PART = {
 /** The place's opacity at rest: faint, but there to glance at. */
 export const FOCUS_PLACE_REST = 0.4;
 
-/** The column for what Focus draws. The surface, the pager and the ground keep the whole window. */
-export const FOCUS_COLUMN = centredAt(EXPANDED_WIDTH.COLUMN);
+/** The column for what Focus draws. The surface and the ground keep the whole window. */
+export const focusColumn = (large: AthkarLarge | null) =>
+  centredAt(large?.column ?? EXPANDED_WIDTH.COLUMN);
 
 /** The dhikr on each side of the place stays drawn, so a drag shows it. */
 const NEIGHBOURS = [STEP.PREVIOUS, 0, STEP.NEXT] as const;
 
+const NOWHERE: LayoutRectangle = { x: 0, y: 0, width: 0, height: 0 };
+
 type StageProps = { stage: FocusStage };
+type TopProps = StageProps & { period: string; close: ReactNode; audio: ReactNode };
+
+/** The row over the surface: the audio, the session's name and the way out. */
+export const FocusTop = ({ stage, period, close, audio }: TopProps) => (
+  <TopChrome alignItems="center" gutter="$3.5" keepCentred {...focusColumn(stage.large)}>
+    {audio}
+    <Text flex={1} size="label" fontWeight="600" color="$mutedSky" textAlign="center">
+      {period}
+    </Text>
+    {close}
+  </TopChrome>
+);
+
 type SurfaceProps = StageProps & { children: ReactNode };
 
 /** The whole stage as one touch target, and what it says as it changes. */
@@ -110,9 +139,66 @@ export const FocusPlace = ({
   );
 };
 
+type BodyProps = StageProps & {
+  /** The look's count. */
+  children: ReactNode;
+  /** The colour of the line under the count. */
+  ink: "$muted" | "$mutedSky";
+  /** A part of the count stands over the dhikr, so the dhikr sits midway, not on the count. */
+  midway?: boolean;
+};
+
+/** The dhikr and the count: one over the other, or side by side where the window is wide. */
+export const FocusBody = ({ stage, children, ink, midway = false }: BodyProps) => {
+  const { large, sizes, onTextZone } = stage;
+  const beside = large?.beside ?? false;
+  // The pager is measured in the body, and the body on the surface.
+  const layouts = useRef({ body: NOWHERE, pager: NOWHERE });
+  const placed = (part: Partial<{ body: LayoutRectangle; pager: LayoutRectangle }>) => {
+    layouts.current = { ...layouts.current, ...part };
+    const { body, pager } = layouts.current;
+    const top = body.y + pager.y;
+    const left = body.x + pager.x;
+    onTextZone({ top, bottom: top + pager.height, left, right: left + pager.width });
+  };
+  const under = midway ? stage.under / 2 : stage.under;
+  return (
+    <View
+      style={beside ? [styles.beside, { width: large?.column }] : styles.fill}
+      onLayout={({ nativeEvent }) => placed({ body: nativeEvent.layout })}>
+      <FocusPager
+        stage={stage}
+        midway={midway || beside}
+        onLayout={({ nativeEvent }) => placed({ pager: nativeEvent.layout })}
+      />
+      <VStack
+        testID={FOCUS_STAGE_PART.FOOT}
+        alignItems="center"
+        justifyContent="center"
+        paddingHorizontal="$5"
+        paddingBottom="$8"
+        {...(beside ? { width: large?.foot } : focusColumn(large))}
+        {...(under > 0 && { paddingBottom: under })}>
+        {children}
+        <Box minHeight="$6" marginTop="$3" justifyContent="center">
+          {stage.statusLine !== null ? (
+            <Text size={sizes.note} fontWeight="500" color={ink} textAlign="center">
+              {stage.statusLine}
+            </Text>
+          ) : (
+            stage.hinting && <FocusGestureMarks visible={stage.hintVisible} />
+          )}
+        </Box>
+      </VStack>
+    </View>
+  );
+};
+
+type PagerProps = StageProps & { midway: boolean; onLayout: ViewProps["onLayout"] };
+
 /** The current dhikr between its neighbours, following a side drag. */
-export const FocusPager = ({ stage }: StageProps) => {
-  const { session, place, gesture, width, isRTL, reduceMotion, tall } = stage;
+const FocusPager = ({ stage, midway, onLayout }: PagerProps) => {
+  const { session, place, gesture, width, isRTL, reduceMotion, tall, large, sizes } = stage;
   const { offset, side, arrive } = gesture;
 
   const rowStyle = useAnimatedStyle(() => {
@@ -125,10 +211,8 @@ export const FocusPager = ({ stage }: StageProps) => {
   return (
     <View
       testID={FOCUS_STAGE_PART.PAGER}
-      style={styles.pager}
-      onLayout={({ nativeEvent: { layout } }) =>
-        stage.onTextZone({ top: layout.y, bottom: layout.y + layout.height })
-      }>
+      style={[styles.pager, large?.beside ? { width } : styles.fill]}
+      onLayout={onLayout}>
       <Animated.View testID={FOCUS_STAGE_PART.ROW} style={[StyleSheet.absoluteFill, rowStyle]}>
         {NEIGHBOURS.map((by) => {
           const at = place + by;
@@ -143,9 +227,12 @@ export const FocusPager = ({ stage }: StageProps) => {
                 { transform: [{ translateX: slotX(at, width, isRTL) }] },
               ]}>
               <FocusText
-                // A group's next text opens at its top, with its own measures.
-                key={textId}
+                // A group's next text, or a new room, opens at its top with its own measures.
+                key={`${textId}:${large?.beside}:${large?.tier}`}
                 text={text}
+                sizes={sizes.text}
+                column={focusColumn(large)}
+                onCount={large !== null && !midway}
                 here={by === 0}
                 scrolls={tall[textId] ?? false}
                 alongside={gesture.gesture}
@@ -161,6 +248,11 @@ export const FocusPager = ({ stage }: StageProps) => {
 
 type FocusTextProps = {
   text: DhikrText;
+  /** The sizes it may take, the largest first. */
+  sizes: FocusSizes["text"];
+  column: ReturnType<typeof focusColumn>;
+  /** Sits just above the count, not midway in its space. */
+  onCount: boolean;
   /** The current dhikr, not a neighbour. */
   here: boolean;
   /** Taller than its space, as `onTall` last reported. */
@@ -173,15 +265,34 @@ type FocusTextProps = {
 /** Lines taller than their space, past a rounding point. */
 const overflows = (space: number, lines: number) => lines > space + 1;
 
-/** One dhikr, centred; it scrolls only when it is taller than its space. */
-const FocusText = ({ text, here, scrolls, alongside, onTall }: FocusTextProps) => {
+/** One dhikr: the first size it fits, and at the least size it scrolls. */
+const FocusText = ({
+  text,
+  sizes,
+  column,
+  onCount,
+  here,
+  scrolls,
+  alongside,
+  onTall,
+}: FocusTextProps) => {
+  const [step, setStep] = useState(0);
+  // Nothing to choose from is drawn at once; a size still being chosen is not.
+  const [settled, setSettled] = useState(sizes.length === 1);
   // Both layouts can land in one batch; a ref holds the other's latest.
-  const sizes = useRef({ space: 0, lines: 0 });
+  const room = useRef({ space: 0, lines: 0 });
   const measured = (size: Partial<{ space: number; lines: number }>) => {
-    sizes.current = { ...sizes.current, ...size };
-    const { space, lines } = sizes.current;
+    room.current = { ...room.current, ...size };
+    const { space, lines } = room.current;
     if (space === 0 || lines === 0) return;
-    onTall(overflows(space, lines));
+    const over = overflows(space, lines);
+    if (over && step < sizes.length - 1) {
+      room.current.lines = 0;
+      setStep(step + 1);
+      return;
+    }
+    setSettled(true);
+    onTall(over);
   };
   return (
     <ScrollView
@@ -189,15 +300,18 @@ const FocusText = ({ text, here, scrolls, alongside, onTall }: FocusTextProps) =
       testID={here ? FOCUS_STAGE_PART.TEXT_SCROLL : undefined}
       scrollEnabled={scrolls}
       showsVerticalScrollIndicator={false}
-      contentContainerStyle={styles.text}
+      style={[!settled && styles.unsettled, onCount && styles.onCount]}
+      contentContainerStyle={[styles.text, onCount && styles.low]}
       onLayout={({ nativeEvent }) => measured({ space: nativeEvent.layout.height })}>
       <Box
+        // Each size reports its own lines.
+        key={step}
         testID={here ? FOCUS_STAGE_PART.TEXT : undefined}
         paddingHorizontal="$5"
         paddingVertical="$2"
-        {...FOCUS_COLUMN}
+        {...column}
         onLayout={({ nativeEvent }) => measured({ lines: nativeEvent.layout.height })}>
-        <AthkarTextDisplay text={text} size="heading" fontWeight="600" color="$fg" />
+        <AthkarTextDisplay text={text} {...sizes[step]} fontWeight="600" color="$fg" />
       </Box>
     </ScrollView>
   );
@@ -205,6 +319,10 @@ const FocusText = ({ text, here, scrolls, alongside, onTall }: FocusTextProps) =
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  pager: { flex: 1, overflow: "hidden" },
+  beside: { flex: 1, flexDirection: "row-reverse", alignSelf: "center" },
+  pager: { overflow: "hidden" },
   text: { flexGrow: 1, justifyContent: "center" },
+  low: { justifyContent: "flex-end" },
+  onCount: { marginBottom: ATHKAR_LARGE.gap },
+  unsettled: { opacity: 0 },
 });

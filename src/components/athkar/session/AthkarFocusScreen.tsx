@@ -7,12 +7,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AudioOnboarding from "@/components/athkar/AudioOnboarding";
 import { FocusAudioButton } from "@/components/athkar/session/FocusAudioButton";
 import { FocusControl } from "@/components/athkar/session/FocusControl";
-import { FOCUS_COLUMN } from "@/components/athkar/session/FocusStage";
+import { focusColumn } from "@/components/athkar/session/FocusStage";
 import { SessionDone } from "@/components/athkar/session/SessionDone";
 import { SessionListSheet } from "@/components/athkar/session/SessionListSheet";
 import { Box } from "@/components/ui/box";
 import { OffFold } from "@/components/ui/off-fold";
 import { TopChrome } from "@/components/ui/top-chrome";
+import { spaceWidth } from "@/components/ui/screen-content";
 import { ClaimSkyBodies } from "@/components/ui/sky-background/bodies";
 import { StatePanel } from "@/components/ui/state-panel";
 import { ATHKAR_TYPE } from "@/constants/Athkar";
@@ -26,6 +27,7 @@ import {
 } from "@/constants/AthkarSession";
 import { useAthkarDayLoad } from "@/hooks/useAthkarDayLoad";
 import { useFocusAwake } from "@/hooks/useFocusAwake";
+import { useAthkarLarge } from "@/hooks/useAthkarLarge";
 import { useAthkarLook } from "@/hooks/useAthkarLook";
 import { useAthkarSession, type AthkarSession, type SessionLoad } from "@/hooks/useAthkarSession";
 import {
@@ -53,16 +55,20 @@ export const ATHKAR_FOCUS_SCREEN_PART = {
 } as const;
 
 /** A state with no dhikr to touch: its content under the close control. */
-const Plain = ({ close, children }: { close: ReactNode; children: ReactNode }) => (
-  <OffFold>
-    <Box flex={1} paddingHorizontal="$3.5" {...FOCUS_COLUMN}>
-      <TopChrome justifyContent="flex-end">{close}</TopChrome>
-      <Box flex={1} justifyContent="center">
+const Plain = ({ close, children }: { close: ReactNode; children: ReactNode }) => {
+  const large = useAthkarLarge();
+  return (
+    <OffFold>
+      {/* The dhikr's own row, so the way out stays put as a session ends. */}
+      <Box paddingHorizontal="$3.5" {...focusColumn(large)}>
+        <TopChrome justifyContent="flex-end">{close}</TopChrome>
+      </Box>
+      <Box flex={1} justifyContent="center" paddingHorizontal="$3.5" {...focusColumn(null)}>
         {children}
       </Box>
-    </Box>
-  </OffFold>
-);
+    </OffFold>
+  );
+};
 
 type StageProps = {
   session: AthkarSession;
@@ -201,7 +207,8 @@ const FocusScreen = ({
       <Box
         testID={ATHKAR_FOCUS_SCREEN_PART.FRAME}
         flex={1}
-        paddingTop={insets.top}
+        // Sideways, a foldable has no top inset to hold the buttons off the edge.
+        paddingTop={Math.max(insets.top, spaceWidth("$3.5"))}
         paddingBottom={insets.bottom}
         onTouchStart={touched}>
         {body()}

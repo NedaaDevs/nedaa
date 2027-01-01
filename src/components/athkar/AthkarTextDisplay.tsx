@@ -12,7 +12,9 @@ import { arabicParts } from "@/utils/dhikrParts";
 
 type Props = {
   text: DhikrText;
-  size?: "sm" | "md" | "lg" | "xl" | "headline" | "2xl" | "heading";
+  size?: "sm" | "md" | "lg" | "xl" | "headline" | "2xl" | "heading" | "display" | "displayMd";
+  /** The translation's size, under the dhikr. */
+  translation?: keyof typeof TRANSLATION_LINE_HEIGHT;
   fontWeight?: ComponentProps<typeof Text>["fontWeight"];
   textAlign?: "left" | "center" | "right";
   color?: ComponentProps<typeof Text>["color"];
@@ -26,7 +28,12 @@ const ARABIC_LINE_HEIGHT: Record<string, number> = {
   headline: 44,
   "2xl": 40,
   heading: 52,
+  display: 80,
+  displayMd: 104,
 };
+
+/** The translation's line box, by its size. */
+const TRANSLATION_LINE_HEIGHT = { sm: 20, lg: 26, "2xl": 32 } as const;
 
 /** The tallest line a dhikr draws at `size`, at the default text size: a verse's or the text's. */
 export const dhikrLineHeight = (size: NonNullable<Props["size"]>) => {
@@ -39,6 +46,7 @@ const AthkarTextDisplay: FC<Props> = ({
   size = "xl",
   textAlign = "center",
   color = "$typography",
+  translation: translationSize = "sm",
   fontWeight,
 }) => {
   const { words, showTranslation } = useDhikrText();
@@ -70,7 +78,11 @@ const AthkarTextDisplay: FC<Props> = ({
         )
       )}
       {translation && showTranslation && (
-        <Text size="sm" textAlign={textAlign} color="$typographySecondary" lineHeight={20}>
+        <Text
+          size={translationSize}
+          lineHeight={TRANSLATION_LINE_HEIGHT[translationSize]}
+          textAlign={textAlign}
+          color="$typographySecondary">
           {translation}
         </Text>
       )}

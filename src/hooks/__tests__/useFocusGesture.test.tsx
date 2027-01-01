@@ -60,6 +60,9 @@ const Probe = (options: Partial<FocusGestureOptions>) => {
   );
 };
 
+/** Where long text scrolls. */
+const ZONE = { top: 100, bottom: 300, left: 0, right: 500 };
+
 const mount = async (options: Partial<FocusGestureOptions> = {}) => {
   const view = await render(<Probe {...options} />);
   return { ...view, touch: createGestureController(FOCUS_GESTURE_ID) };
@@ -68,7 +71,7 @@ type Touch = Awaited<ReturnType<typeof mount>>["touch"];
 
 const wait = (ms: number) => act(() => jest.advanceTimersByTime(ms));
 // The controller's own default for a pan is a touch that has moved.
-const STILL = { translationX: 0, translationY: 0, velocityX: 0, velocityY: 0, y: 0 };
+const STILL = { translationX: 0, translationY: 0, velocityX: 0, velocityY: 0, x: 0, y: 0 };
 const x = (translationX: number) => ({ ...STILL, translationX });
 const y = (translationY: number) => ({ ...STILL, translationY });
 type At = typeof STILL;
@@ -393,7 +396,7 @@ describe("useFocusGesture", () => {
   });
 
   test("a drag down that starts on scrolling text does not undo", async () => {
-    const { touch } = await mount({ scrollZone: { top: 100, bottom: 300 } });
+    const { touch } = await mount({ scrollZone: ZONE });
     const onText = { ...y(FOCUS_GESTURE.UNDO_AT + 6), y: 200 };
     await act(() => touch.begin({ ...STILL, y: 200 }));
     await dragTo(touch, onText);
@@ -403,11 +406,20 @@ describe("useFocusGesture", () => {
   });
 
   test("a drag down that starts under scrolling text undoes", async () => {
-    const { touch } = await mount({ scrollZone: { top: 100, bottom: 300 } });
+    const { touch } = await mount({ scrollZone: ZONE });
     const under = { ...y(FOCUS_GESTURE.UNDO_AT + 6), y: 400 };
     await act(() => touch.begin({ ...STILL, y: 400 }));
     await dragTo(touch, under);
     await act(() => touch.end(under));
+    expect(on.onUndo).toHaveBeenCalledTimes(1);
+  });
+
+  test("a drag down that starts beside scrolling text undoes", async () => {
+    const { touch } = await mount({ scrollZone: ZONE });
+    const beside = { ...y(FOCUS_GESTURE.UNDO_AT + 6), x: 600, y: 200 };
+    await act(() => touch.begin({ ...STILL, x: 600, y: 200 }));
+    await dragTo(touch, beside);
+    await act(() => touch.end(beside));
     expect(on.onUndo).toHaveBeenCalledTimes(1);
   });
 

@@ -1,21 +1,16 @@
 import { StyleSheet } from "react-native";
 import Animated from "react-native-reanimated";
 
-import { CountFigure } from "@/components/athkar/looks/classic/CountFigure";
+import {
+  changeRoom,
+  CountFigure,
+  countNumber,
+} from "@/components/athkar/looks/classic/CountFigure";
 import { useCountDrag } from "@/components/athkar/session/FocusStage";
 import { Box } from "@/components/ui/box";
-import { type DigitTextProps } from "@/components/ui/digit-reserve";
 import { Text } from "@/components/ui/text";
 import { FOCUS_MOTION } from "@/constants/AthkarFocus";
 import type { FocusStage } from "@/hooks/useFocusStage";
-
-const NUMBER: DigitTextProps = {
-  fontSize: 56,
-  lineHeight: 64,
-  fontWeight: "600",
-  color: "$fg",
-  numeric: true,
-};
 
 type FocusCountProps = {
   stage: FocusStage;
@@ -25,7 +20,8 @@ type FocusCountProps = {
 
 /** The count in figures: a release's change, the number, its target. */
 export const FocusCount = ({ stage, digitTestID }: FocusCountProps) => {
-  const { gesture } = stage;
+  const { gesture, sizes } = stage;
+  const scale = stage.large?.scale;
   const moved = useCountDrag({
     side: gesture.side,
     down: gesture.down,
@@ -34,9 +30,9 @@ export const FocusCount = ({ stage, digitTestID }: FocusCountProps) => {
   });
   return (
     <Animated.View style={[styles.count, moved]}>
-      <Box minHeight="$6" justifyContent="flex-end">
+      <Box minHeight={changeRoom(scale)} justifyContent="flex-end">
         {stage.change !== null && (
-          <Text size="label" fontWeight="600" color="$mutedSky" numeric>
+          <Text size={sizes.label} fontWeight="600" color="$mutedSky" numeric>
             {stage.change}
           </Text>
         )}
@@ -44,11 +40,11 @@ export const FocusCount = ({ stage, digitTestID }: FocusCountProps) => {
       <CountFigure
         countText={stage.countText}
         targetText={stage.targetText}
-        textProps={NUMBER}
+        textProps={countNumber(scale)}
         opacity={gesture.undoArmed ? FOCUS_MOTION.ARMED_OPACITY : 1}
         digitTestID={digitTestID}
       />
-      <Text size="label" fontWeight="500" color="$mutedSky" numeric>
+      <Text size={sizes.label} fontWeight="500" color="$mutedSky" numeric>
         {stage.targetLine}
       </Text>
     </Animated.View>

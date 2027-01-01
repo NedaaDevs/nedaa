@@ -5,18 +5,16 @@ import { SubhaString } from "@/components/athkar/looks/subha/SubhaString";
 import { SubhaTens } from "@/components/athkar/looks/subha/SubhaTens";
 import type { AthkarFocusProps } from "@/components/athkar/looks/types";
 import { FocusCount } from "@/components/athkar/session/FocusCount";
-import { FocusGestureMarks, FocusSideMarks } from "@/components/athkar/session/FocusHint";
+import { FocusSideMarks } from "@/components/athkar/session/FocusHint";
 import {
-  FOCUS_COLUMN,
-  FOCUS_STAGE_PART,
-  FocusPager,
+  FocusBody,
+  focusColumn,
   FocusPlace,
   FocusSurface,
+  FocusTop,
 } from "@/components/athkar/session/FocusStage";
 import { SessionFigures } from "@/components/athkar/session/SessionFigures";
 import { Box } from "@/components/ui/box";
-import { TopChrome } from "@/components/ui/top-chrome";
-import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 import { SUBHA_STRING_KIND } from "@/constants/AthkarSubha";
 import { useFocusStage } from "@/hooks/useFocusStage";
@@ -31,36 +29,24 @@ export const SUBHA_FOCUS_PART = {
 export const SubhaFocus = ({ period, close, audio, ...rules }: AthkarFocusProps) => {
   const stage = useFocusStage(rules);
   if (!stage) return null;
+  const column = focusColumn(stage.large);
   const { session, count, target, gesture, reduceMotion } = stage;
 
   return (
     <View style={styles.fill}>
-      <TopChrome alignItems="center" gutter="$3.5" keepCentred {...FOCUS_COLUMN}>
-        {audio}
-        <Text flex={1} size="label" fontWeight="600" color="$mutedSky" textAlign="center">
-          {period}
-        </Text>
-        {close}
-      </TopChrome>
+      <FocusTop stage={stage} period={period} close={close} audio={audio} />
       <FocusSurface stage={stage}>
         <FocusPlace stage={stage} testID={SUBHA_FOCUS_PART.PLACE} style={styles.place}>
-          <VStack gap="$1" alignItems="center" paddingHorizontal="$5" {...FOCUS_COLUMN}>
+          <VStack gap="$1" alignItems="center" paddingHorizontal="$5" {...column}>
             <SubhaKnots marks={session.marks} />
             <SessionFigures figures={stage.figures} />
           </VStack>
         </FocusPlace>
-        <Box minHeight="$6" marginTop="$10" paddingHorizontal="$5" {...FOCUS_COLUMN}>
+        <Box minHeight="$6" marginTop="$10" paddingHorizontal="$5" {...column}>
           {stage.hinting && <FocusSideMarks visible={stage.hintVisible} {...stage.hintSides} />}
         </Box>
 
-        <FocusPager stage={stage} />
-
-        <VStack
-          testID={FOCUS_STAGE_PART.FOOT}
-          alignItems="center"
-          paddingHorizontal="$5"
-          paddingBottom="$8"
-          {...FOCUS_COLUMN}>
+        <FocusBody stage={stage} ink="$mutedSky">
           <FocusCount stage={stage} digitTestID={SUBHA_FOCUS_PART.DIGIT_SIZER} />
           <VStack marginTop="$7">
             {/* Keyed: a new dhikr starts on a fresh string. */}
@@ -71,6 +57,7 @@ export const SubhaFocus = ({ period, close, audio, ...rules }: AthkarFocusProps)
               target={target}
               reduceMotion={reduceMotion}
               hold={gesture.hold}
+              scale={stage.large?.scale}
             />
           </VStack>
           <SubhaTens
@@ -79,16 +66,7 @@ export const SubhaFocus = ({ period, close, audio, ...rules }: AthkarFocusProps)
             hold={gesture.hold}
             reduceMotion={reduceMotion}
           />
-          <Box minHeight="$6" marginTop="$3" justifyContent="center">
-            {stage.statusLine !== null ? (
-              <Text size="md" fontWeight="500" color="$mutedSky" textAlign="center">
-                {stage.statusLine}
-              </Text>
-            ) : (
-              stage.hinting && <FocusGestureMarks visible={stage.hintVisible} />
-            )}
-          </Box>
-        </VStack>
+        </FocusBody>
       </FocusSurface>
     </View>
   );

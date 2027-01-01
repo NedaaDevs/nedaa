@@ -12,20 +12,17 @@ import { HorizonOrb } from "@/components/athkar/looks/horizon/HorizonOrb";
 import { useHorizonInk } from "@/components/athkar/looks/horizon/ink";
 import type { AthkarFocusProps } from "@/components/athkar/looks/types";
 import { FocusCount } from "@/components/athkar/session/FocusCount";
-import { FocusGestureMarks, FocusSideMarks } from "@/components/athkar/session/FocusHint";
+import { FocusSideMarks } from "@/components/athkar/session/FocusHint";
 import {
-  FOCUS_COLUMN,
-  FOCUS_STAGE_PART,
-  FocusPager,
+  FocusBody,
+  focusColumn,
   FocusPlace,
   FocusSurface,
+  FocusTop,
 } from "@/components/athkar/session/FocusStage";
 import { SessionFigures } from "@/components/athkar/session/SessionFigures";
 import { Box } from "@/components/ui/box";
-import { TopChrome } from "@/components/ui/top-chrome";
 import { HStack } from "@/components/ui/hstack";
-import { Text } from "@/components/ui/text";
-import { VStack } from "@/components/ui/vstack";
 import { HIDDEN_FROM_READER } from "@/constants/Accessibility";
 import {
   HORIZON_ARC_KIND,
@@ -91,60 +88,59 @@ const Bloom = ({ stage }: { stage: FocusStage }) => {
 export const HorizonFocus = ({ period, close, audio, ...rules }: AthkarFocusProps) => {
   const stage = useFocusStage(rules);
   if (!stage) return null;
-  const { session, count, target, gesture } = stage;
+  const { session, count, target, gesture, large } = stage;
+  const column = focusColumn(large);
   const fraction = target > 0 ? count / target : 0;
+  const scale = large?.scale ?? 1;
+  const size = HORIZON_ORB.SIZE * scale;
+  const gap = HORIZON_ORB.ARC_GAP * scale;
+  // Over the dhikr, the sun takes half the room the count leaves free.
+  const over = stage.under / 2;
+  const sun = (
+    <View style={[styles.orb, { width: size, height: size, marginTop: gap + over }]}>
+      <FocusPlace stage={stage} style={[styles.arc, { top: -gap, left: -gap }]}>
+        <HorizonArc
+          kind={HORIZON_ARC_KIND.FOCUS}
+          marks={session.marks}
+          fraction={fraction}
+          scale={scale}
+        />
+      </FocusPlace>
+      {/* Keyed: a new dhikr opens on a new sun, with nothing to take back. */}
+      <HorizonOrb
+        key={session.current?.item.id}
+        fraction={fraction}
+        hold={gesture.hold}
+        reduceMotion={stage.reduceMotion}
+        size={size}
+      />
+    </View>
+  );
 
   return (
     <View style={styles.fill}>
-      <TopChrome alignItems="center" gutter="$3.5" keepCentred {...FOCUS_COLUMN}>
-        {audio}
-        <Text flex={1} size="label" fontWeight="600" color="$mutedSky" textAlign="center">
-          {period}
-        </Text>
-        {close}
-      </TopChrome>
+      <FocusTop stage={stage} period={period} close={close} audio={audio} />
       <FocusSurface stage={stage}>
         {!stage.reduceMotion && <Bloom stage={stage} />}
         <FocusPlace stage={stage} testID={HORIZON_FOCUS_PART.FIGURES} style={styles.figures}>
-          <HStack paddingHorizontal="$5" {...FOCUS_COLUMN}>
+          <HStack paddingHorizontal="$5" {...column}>
             <SessionFigures figures={stage.figures} />
           </HStack>
         </FocusPlace>
-        <View style={styles.orb}>
-          <FocusPlace stage={stage} style={styles.arc}>
-            <HorizonArc kind={HORIZON_ARC_KIND.FOCUS} marks={session.marks} fraction={fraction} />
-          </FocusPlace>
-          {/* Keyed: a new dhikr opens on a new sun, with nothing to take back. */}
-          <HorizonOrb
-            key={session.current?.item.id}
-            fraction={fraction}
-            hold={gesture.hold}
-            reduceMotion={stage.reduceMotion}
-          />
-        </View>
-        <Box minHeight="$6" paddingHorizontal="$5" {...FOCUS_COLUMN}>
+        {!large?.beside && sun}
+        {/* Beside the dhikr the sun leaves this row at the top, under the figures. */}
+        <Box
+          minHeight="$6"
+          marginTop={large?.beside ? "$10" : undefined}
+          paddingHorizontal="$5"
+          {...column}>
           {stage.hinting && <FocusSideMarks visible={stage.hintVisible} {...stage.hintSides} />}
         </Box>
 
-        <FocusPager stage={stage} />
-
-        <VStack
-          testID={FOCUS_STAGE_PART.FOOT}
-          alignItems="center"
-          paddingHorizontal="$5"
-          paddingBottom="$8"
-          {...FOCUS_COLUMN}>
+        <FocusBody stage={stage} ink="$mutedSky" midway>
+          {large?.beside && sun}
           <FocusCount stage={stage} digitTestID={HORIZON_FOCUS_PART.DIGIT_SIZER} />
-          <Box minHeight="$6" marginTop="$3" justifyContent="center">
-            {stage.statusLine !== null ? (
-              <Text size="md" fontWeight="500" color="$mutedSky" textAlign="center">
-                {stage.statusLine}
-              </Text>
-            ) : (
-              stage.hinting && <FocusGestureMarks visible={stage.hintVisible} />
-            )}
-          </Box>
-        </VStack>
+        </FocusBody>
       </FocusSurface>
     </View>
   );
@@ -152,13 +148,8 @@ export const HorizonFocus = ({ period, close, audio, ...rules }: AthkarFocusProp
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  orb: {
-    alignSelf: "center",
-    width: HORIZON_ORB.SIZE,
-    height: HORIZON_ORB.SIZE,
-    marginTop: HORIZON_ORB.ARC_GAP,
-  },
-  arc: { position: "absolute", top: -HORIZON_ORB.ARC_GAP, left: -HORIZON_ORB.ARC_GAP },
+  orb: { alignSelf: "center" },
+  arc: { position: "absolute" },
   figures: { position: "absolute", top: 0, start: 0, end: 0 },
   bloomFrame: { ...StyleSheet.absoluteFill, direction: "ltr" },
   bloom: {

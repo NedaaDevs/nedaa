@@ -7,6 +7,7 @@ import { FOCUS_PLACE_REST, FOCUS_STAGE_PART } from "@/components/athkar/session/
 import { POSITION_PART } from "@/components/athkar/looks/classic/ClassicPosition";
 import type { AthkarFocusProps } from "@/components/athkar/looks/types";
 import { FOCUS_HINT_PART, signedCount } from "@/components/athkar/session/FocusHint";
+import { ATHKAR_TIER, FOCUS_SIZES } from "@/constants/AthkarLarge";
 import { A11Y_ACTION } from "@/constants/Accessibility";
 import { FOCUS_ACTION, FOCUS_GESTURE, FOCUS_TIMING, STEP } from "@/constants/AthkarFocus";
 import { MARK_STATE, SESSION_STATUS } from "@/constants/AthkarSession";
@@ -19,6 +20,7 @@ import { useAthkarStore } from "@/stores/athkar";
 import { usePreferencesStore } from "@/stores/preferences";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { clearHaptics, firedHaptics } from "@/test-helpers/hapticMock";
+import { PHONE, setWindow, WINDOWS } from "@/test-helpers/window";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { positionMarks, textAt, type SessionItem } from "@/utils/athkarSession";
 import { LTR_ISOLATE } from "@/utils/digits";
@@ -32,6 +34,9 @@ jest.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: () => mockReduc
 jest.mock("@/utils/appLogger", () => ({
   AppLogger: { create: () => ({ i: jest.fn(), w: jest.fn(), e: jest.fn() }) },
 }));
+jest.mock("react-native-safe-area-context", () =>
+  jest.requireActual("@/test-helpers/safeAreaMock")
+);
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 
 const t = i18n.t.bind(i18n);
@@ -42,7 +47,7 @@ const PERIOD = "Morning athkar";
 const CLOSE = "close-slot";
 const AUDIO = "audio-slot";
 const hidden = { includeHiddenElements: true };
-const STILL = { translationX: 0, translationY: 0, velocityX: 0, velocityY: 0, y: 0 };
+const STILL = { translationX: 0, translationY: 0, velocityX: 0, velocityY: 0, x: 0, y: 0 };
 
 /** A text key no locale holds, so it draws as written. */
 const textOf = (i: number) => `dhikr ${i + 1}`;
@@ -553,7 +558,9 @@ describe("ClassicFocus", () => {
   });
   describe("long text", () => {
     const SPACE = 400;
-    const layout = (height: number) => ({ nativeEvent: { layout: { y: 0, height } } });
+    const layout = (height: number) => ({
+      nativeEvent: { layout: { x: 0, y: 0, width: 390, height } },
+    });
     const scroll = () => screen.getByTestId(FOCUS_STAGE_PART.TEXT_SCROLL, hidden);
     const text = () => screen.getByTestId(FOCUS_STAGE_PART.TEXT, hidden);
     const measure = async (first: () => void, second: () => void) => {
@@ -588,6 +595,55 @@ describe("ClassicFocus", () => {
         onLines(layout(SPACE * 2));
       });
       expect(scroll().props.scrollEnabled).toBe(true);
+    });
+
+    describe("on a large window", () => {
+      const sizeOf = () =>
+        StyleSheet.flatten(screen.getByText(textOf(PLACE), hidden).props.style).fontSize;
+      const shown = () => StyleSheet.flatten(scroll().props.style).opacity ?? 1;
+      beforeEach(() => setWindow(WINDOWS.duoInner));
+      afterEach(() => setWindow(PHONE));
+
+      test("text that fits keeps the large size", async () => {
+        await renderFocus();
+        const large = sizeOf();
+        expect(shown()).toBe(0);
+        await measure(space, lines(SPACE / 2));
+        expect(sizeOf()).toBe(large);
+        expect(shown()).toBe(1);
+        expect(scroll().props.scrollEnabled).toBe(false);
+      });
+
+      test("text taller than its space takes a smaller size, and scrolls at the least", async () => {
+        await renderFocus();
+        const large = sizeOf();
+        await measure(space, lines(SPACE * 2));
+        expect(sizeOf()).toBeLessThan(large);
+        expect(scroll().props.scrollEnabled).toBe(false);
+        // Each smaller size reports its own lines.
+        const smaller = FOCUS_SIZES[ATHKAR_TIER.MID].text.length - 1;
+        for (let i = 0; i < smaller; i += 1) await act(lines(SPACE * 1.5));
+        expect(scroll().props.scrollEnabled).toBe(true);
+        expect(shown()).toBe(1);
+      });
+
+      test("text too tall at its least size takes the room under the count, and keeps it", async () => {
+        const under = () =>
+          StyleSheet.flatten(screen.getByTestId(FOCUS_STAGE_PART.FOOT, hidden).props.style)
+            .paddingBottom;
+        await renderFocus();
+        const lifted = under();
+        await measure(space, lines(SPACE * 2));
+        expect(under()).toBe(lifted);
+        const smaller = FOCUS_SIZES[ATHKAR_TIER.MID].text.length - 1;
+        for (let i = 0; i < smaller; i += 1) await act(lines(SPACE * 1.5));
+        expect(under()).toBeLessThan(lifted);
+        // The room it gained holds the text, and is not given back.
+        const roomier = () => fireEvent(scroll(), "layout", layout(SPACE * 1.5));
+        await act(roomier);
+        expect(scroll().props.scrollEnabled).toBe(false);
+        expect(under()).toBeLessThan(lifted);
+      });
     });
 
     test("text that grows to fill its space still does not scroll", async () => {

@@ -6,7 +6,7 @@ import { PHONE } from "@/test-helpers/windowSizes";
 
 export { PHONE };
 
-type WindowSize = { width: number; height: number };
+export type WindowSize = { width: number; height: number };
 
 /** A foldable's inner screen, open: the expanded class. */
 export const FOLD = { width: 669, height: 951 } as const;

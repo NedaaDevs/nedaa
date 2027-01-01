@@ -7,6 +7,7 @@ import {
 } from "@/components/athkar/looks/classic/ClassicGround";
 import { SkyBackground } from "@/components/ui/sky-background";
 import { BRIGHTNESS, NEDAA_LIGHT } from "@/constants/Palette";
+import { SideTabsRoomContext } from "@/contexts/SideTabsRoomContext";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { focusWashImage } from "@/utils/athkarGround";
 
@@ -34,5 +35,19 @@ describe("ClassicGround", () => {
       experimental_backgroundImage: focusWashImage(NEDAA_LIGHT.bg.hex, BRIGHTNESS.LIGHT),
     });
     expect(screen.getByText("dhikr")).toBeOnTheScreen();
+  });
+
+  it("runs under the side insets its content stands clear of", async () => {
+    await renderWithTheme(
+      <SideTabsRoomContext value={{ paddingStart: 12, paddingEnd: 84 }}>
+        <SkyBackground>
+          <ClassicGround />
+        </SkyBackground>
+      </SideTabsRoomContext>
+    );
+    expect(screen.getByTestId(CLASSIC_GROUND_PART.WASH, hidden)).toHaveStyle({
+      start: -12,
+      end: -84,
+    });
   });
 });

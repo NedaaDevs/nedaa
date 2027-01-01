@@ -2,13 +2,17 @@ import { StyleSheet } from "react-native";
 import Animated, { useAnimatedProps, type SharedValue } from "react-native-reanimated";
 import Svg, { Circle } from "react-native-svg";
 
-import { CountFigure } from "@/components/athkar/looks/classic/CountFigure";
+import {
+  changeRoom,
+  CountFigure,
+  countNumber,
+} from "@/components/athkar/looks/classic/CountFigure";
 import { useCountDrag } from "@/components/athkar/session/FocusStage";
 import { Box } from "@/components/ui/box";
-import { type DigitTextProps } from "@/components/ui/digit-reserve";
 import { HighlightEdge, useElevationShadow } from "@/components/ui/material/edge";
 import { Text } from "@/components/ui/text";
 import { useThemeColor } from "@/components/ui/theme-color";
+import { ATHKAR_LARGE, type FocusSizes } from "@/constants/AthkarLarge";
 import { FOCUS_MOTION } from "@/constants/AthkarFocus";
 import { ELEVATION_LEVEL } from "@/constants/Elevation";
 
@@ -18,21 +22,12 @@ export const FOCUS_ORBIT_PART = {
   DIGIT_SIZER: "focus-orbit-digit-sizer",
 } as const;
 
-/** The disc, and its rings in a 120-unit box: the count's, then the hold's. */
-const DIAMETER = 196;
+/** The rings in a 120-unit box: the count's, then the hold's. */
 const BOX = 120;
 const COUNT_RING = { radius: 54, stroke: 3.2 } as const;
 const HOLD_RING = { radius: 58.6, stroke: 1.6 } as const;
 const HOLD_LENGTH = 2 * Math.PI * HOLD_RING.radius;
 const COUNT_LENGTH = 2 * Math.PI * COUNT_RING.radius;
-
-const NUMBER: DigitTextProps = {
-  fontSize: 56,
-  lineHeight: 64,
-  fontWeight: "600",
-  color: "$fg",
-  numeric: true,
-};
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -50,6 +45,10 @@ type Props = {
   armed: boolean;
   canUndo: boolean;
   reduceMotion: boolean;
+  /** The ring against its size on a phone. */
+  scale?: number;
+  /** The size of the lines over and under the number. */
+  labelSize?: FocusSizes["label"];
   /** 0 to 1 as a hold builds. */
   hold: SharedValue<number>;
   /** The side drag's distance: the orbit fades as the text moves. */
@@ -69,10 +68,14 @@ export const FocusOrbit = ({
   armed,
   canUndo,
   reduceMotion,
+  scale = 1,
+  labelSize = "label",
   hold,
   side,
   down,
 }: Props) => {
+  const diameter = Math.round(ATHKAR_LARGE.phoneRing * scale);
+  const room = changeRoom(scale);
   const lift = useElevationShadow(ELEVATION_LEVEL.E2);
   const track = useThemeColor("$track");
   const accent = useThemeColor("$accent");
@@ -85,8 +88,8 @@ export const FocusOrbit = ({
   return (
     <Animated.View testID={FOCUS_ORBIT_PART.ORBIT} style={moved}>
       <Box
-        width={DIAMETER}
-        height={DIAMETER}
+        width={diameter}
+        height={diameter}
         alignItems="center"
         justifyContent="center"
         borderRadius="$pill"
@@ -94,8 +97,8 @@ export const FocusOrbit = ({
         style={{ boxShadow: lift }}>
         <HighlightEdge owner={FOCUS_ORBIT_PART.ORBIT} radius="$pill" />
         <Svg
-          width={DIAMETER}
-          height={DIAMETER}
+          width={diameter}
+          height={diameter}
           viewBox={`0 0 ${BOX} ${BOX}`}
           style={[StyleSheet.absoluteFill, styles.fromTop]}>
           <Circle
@@ -129,9 +132,9 @@ export const FocusOrbit = ({
             animatedProps={holdRing}
           />
         </Svg>
-        <Box minHeight="$6" justifyContent="flex-end">
+        <Box minHeight={room} justifyContent="flex-end">
           {change !== null && (
-            <Text size="label" fontWeight="600" color="$muted" numeric>
+            <Text size={labelSize} fontWeight="600" color="$muted" numeric>
               {change}
             </Text>
           )}
@@ -139,12 +142,12 @@ export const FocusOrbit = ({
         <CountFigure
           countText={countText}
           targetText={targetText}
-          textProps={NUMBER}
+          textProps={countNumber(scale)}
           opacity={armed ? FOCUS_MOTION.ARMED_OPACITY : 1}
           digitTestID={FOCUS_ORBIT_PART.DIGIT_SIZER}
         />
-        <Box minHeight="$6">
-          <Text size="label" fontWeight="500" color="$muted" numeric>
+        <Box minHeight={room}>
+          <Text size={labelSize} fontWeight="500" color="$muted" numeric>
             {targetLine}
           </Text>
         </Box>

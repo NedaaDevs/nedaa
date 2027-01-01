@@ -62,9 +62,11 @@ jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMo
 jest.mock("expo-blur", () => jest.requireActual("@/test-helpers/blurMock"));
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
-jest.mock("react-native-safe-area-context", () =>
-  jest.requireActual("@/test-helpers/safeAreaMock")
-);
+const mockInsets = { top: 0, right: 0, bottom: 0, left: 0 };
+jest.mock("react-native-safe-area-context", () => ({
+  ...jest.requireActual("@/test-helpers/safeAreaMock"),
+  useSafeAreaInsets: () => mockInsets,
+}));
 jest.mock("react-native-reserved-regions", () =>
   jest.requireActual("@/test-helpers/reservedRegionsMock")
 );
@@ -111,12 +113,14 @@ import { RATING_MOMENT } from "@/constants/FeedbackPrompts";
 import { useAthkarAudioStore } from "@/stores/athkar-audio";
 import { TEST_LOOK_ID, TEST_LOOK_PART } from "@/test-helpers/athkarLooks";
 import { reportRegions, resetRegions } from "@/test-helpers/reservedRegionsMock";
+import { spaceWidth } from "@/components/ui/screen-content";
 import { styleOf } from "@/test-helpers/text";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { controlProblems } from "@/test-helpers/controls";
 import { DUO_FOLD, FoldingTheme, TURNED_DUO } from "@/test-helpers/wideWindows";
-import { PHONE, WINDOW_ROWS, cappedSpan, setWindow } from "@/test-helpers/window";
-import { YOGA_ERRATA, layOutHost } from "@/test-helpers/yogaPlacement";
+import { PHONE, WINDOW_ROWS, cappedSpan, setWindow, type WindowSize } from "@/test-helpers/window";
+import { athkarLarge } from "@/utils/athkarLarge";
+import { YOGA_ERRATA, layOutHost, layOutHostRows } from "@/test-helpers/yogaPlacement";
 import type { Athkar } from "@/types/athkar";
 import { PLAYER_STATE } from "@/types/athkar-audio";
 import { getTodayInt } from "@/utils/athkar";
@@ -384,6 +388,25 @@ describe("AthkarFocusScreen", () => {
       expect(deactivateKeepAwake).not.toHaveBeenCalled();
     });
 
+    it("keeps its buttons off a top edge with no inset, and under one with", async () => {
+      const frame = () => styleOf(screen.getByTestId(ATHKAR_FOCUS_SCREEN_PART.FRAME));
+      const view = await renderFocus();
+      expect(frame()?.paddingTop).toBe(spaceWidth("$3.5"));
+      await view.unmount();
+
+      mockInsets.top = 59;
+      mockInsets.right = 84;
+      try {
+        await renderFocus();
+        expect(frame()?.paddingTop).toBe(59);
+        // The sky holds its content off the sides.
+        expect(frame()?.paddingRight).toBeUndefined();
+      } finally {
+        mockInsets.top = 0;
+        mockInsets.right = 0;
+      }
+    });
+
     it("lets the screen sleep while another screen covers Focus", async () => {
       mockFocused = false;
       try {
@@ -618,13 +641,29 @@ describe.each([AppDirection.LTR, AppDirection.RTL])("Focus on every window, %s",
     if (typeof child === "string") throw new Error("the place draws a part, not bare text");
     return child;
   };
+  const isRTL = direction === AppDirection.RTL;
+  const largeOn = (window: WindowSize) =>
+    athkarLarge({ window, frame: window.width, textScale: 1, folded: false });
+  const columnOn = (window: WindowSize) => largeOn(window)?.column ?? EXPANDED_WIDTH.COLUMN;
   /** The room inside a capped part, on each window. */
-  const columnSpans = (pad: number) =>
+  const columnSpans = (pad: number, column = columnOn) =>
     WINDOW_ROWS.map((window) => ({
       ...window,
-      span: cappedSpan(window, EXPANDED_WIDTH.COLUMN - 2 * pad, pad),
+      span: cappedSpan(window, column(window) - 2 * pad, pad),
     }));
-  const isRTL = direction === AppDirection.RTL;
+  /** The room inside the dhikr's side or the count's, where the two stand side by side. */
+  const sideSpans = (side: "pager" | "foot", pad: number, together: typeof cappedSpan) =>
+    WINDOW_ROWS.map((window) => {
+      const large = largeOn(window);
+      if (!large?.beside) {
+        return { ...window, span: together(window, columnOn(window) - 2 * pad, pad) };
+      }
+      // The count stands at the start edge, the dhikr after it.
+      const first = (side === "foot") !== isRTL;
+      const before = first ? 0 : large[side === "foot" ? "pager" : "foot"];
+      const left = Math.round((window.width - large.column) / 2) + before + pad;
+      return { ...window, span: { left, width: large[side] - 2 * pad } };
+    });
   const wear = (look: AthkarLookId | null) =>
     useAthkarStore.setState((state) => ({ settings: { ...state.settings, look } }));
   /** The room inside one part on each window. */
@@ -674,11 +713,31 @@ describe.each([AppDirection.LTR, AppDirection.RTL])("Focus on every window, %s",
     }
   );
 
+  it("draws Horizon's side hints under its figures, which share their edge", async () => {
+    wear(ATHKAR_LOOK.HORIZON);
+    await renderFocus(isRTL);
+
+    for (const window of WINDOW_ROWS) {
+      await setWindow(window);
+      const rows = await layOutHostRows(screen.container, {
+        width: window.width,
+        direction,
+        errata: YOGA_ERRATA.REACT_NATIVE,
+      });
+      const figures = rows(firstChildOf(screen.getByTestId(HORIZON_FOCUS_PART.FIGURES, hidden)));
+      expect(rows(screen.getByTestId(FOCUS_HINT_PART.SIDES, hidden)).top).toBeGreaterThanOrEqual(
+        figures.top + figures.height
+      );
+    }
+  });
+
   it("keeps a finished session and its way out in the column", async () => {
     seed({ counts: allDone });
     await renderFocus(isRTL);
 
-    expect(await spansOf(() => screen.getByTestId(SESSION_DONE_ID))).toEqual(columnSpans(ROW_PAD));
+    expect(await spansOf(() => screen.getByTestId(SESSION_DONE_ID))).toEqual(
+      columnSpans(ROW_PAD, () => EXPANDED_WIDTH.COLUMN)
+    );
     expect(await spansOf(() => close().parent!)).toEqual(columnSpans(ROW_PAD));
   });
 
@@ -693,7 +752,9 @@ describe.each([AppDirection.LTR, AppDirection.RTL])("Focus on every window, %s",
       wear(look);
       await renderFocus(isRTL);
 
-      expect(await spansOf(() => part(FOCUS_STAGE_PART.TEXT))).toEqual(columnSpans(STAGE_PAD));
+      expect(await spansOf(() => part(FOCUS_STAGE_PART.TEXT))).toEqual(
+        sideSpans("pager", STAGE_PAD, cappedSpan)
+      );
       expect(await spansOf(() => firstChildOf(part(place)))).toEqual(columnSpans(STAGE_PAD));
       expect(await spansOf(() => part(FOCUS_HINT_PART.SIDES))).toEqual(columnSpans(STAGE_PAD));
     });
@@ -702,7 +763,9 @@ describe.each([AppDirection.LTR, AppDirection.RTL])("Focus on every window, %s",
       wear(look);
       await renderFocus(isRTL);
 
-      expect(await spansOf(() => part(FOCUS_STAGE_PART.FOOT))).toEqual(columnSpans(STAGE_PAD));
+      expect(await spansOf(() => part(FOCUS_STAGE_PART.FOOT))).toEqual(
+        sideSpans("foot", STAGE_PAD, cappedSpan)
+      );
     });
 
     // The finished session's row has the same span, so the way out stays put.
@@ -713,16 +776,16 @@ describe.each([AppDirection.LTR, AppDirection.RTL])("Focus on every window, %s",
       expect(await spansOf(() => close().parent!)).toEqual(columnSpans(ROW_PAD));
     });
 
-    it("takes a touch, and turns its pages, across the whole window", async () => {
+    it("takes a touch across the whole window, and turns its pages across the dhikr's side", async () => {
       wear(look);
       await renderFocus(isRTL);
-      const wholeWindow = WINDOW_ROWS.map((window) => ({
-        ...window,
-        span: { left: 0, width: window.width },
-      }));
+      const whole = (window: WindowSize) => ({ left: 0, width: window.width });
+      const wholeWindow = WINDOW_ROWS.map((window) => ({ ...window, span: whole(window) }));
 
       expect(await spansOf(() => part(FOCUS_STAGE_PART.SURFACE))).toEqual(wholeWindow);
-      expect(await spansOf(() => part(FOCUS_STAGE_PART.PAGER))).toEqual(wholeWindow);
+      expect(await spansOf(() => part(FOCUS_STAGE_PART.PAGER))).toEqual(
+        sideSpans("pager", 0, whole)
+      );
     });
   });
 });

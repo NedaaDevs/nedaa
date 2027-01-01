@@ -1,22 +1,24 @@
 import { useEffect, useRef, useState } from "react";
-import { useWindowDimensions, type AccessibilityActionEvent } from "react-native";
+import { type AccessibilityActionEvent } from "react-native";
 import { useTranslation } from "react-i18next";
 
 import type { AthkarFocusProps } from "@/components/athkar/looks/types";
 import { signedCount } from "@/components/athkar/session/FocusHint";
 import { A11Y_ACTION } from "@/constants/Accessibility";
+import { ATHKAR_TIER, FOCUS_SIZES, type FocusSizes } from "@/constants/AthkarLarge";
 import { FOCUS_ACTION, FOCUS_TIMING, STEP, type StepDirection } from "@/constants/AthkarFocus";
 import { useRTL } from "@/contexts/RTLContext";
 import type { AthkarSession } from "@/hooks/useAthkarSession";
+import { useAthkarLarge } from "@/hooks/useAthkarLarge";
 import { useChangeOnly } from "@/hooks/useChangeOnly";
 import { useDhikrText } from "@/hooks/useDhikrText";
-import { useFocusGesture, type FocusGesture } from "@/hooks/useFocusGesture";
+import { useFocusGesture, type FocusGesture, type TouchZone } from "@/hooks/useFocusGesture";
+import { usePaneWidth } from "@/hooks/usePaneLayout";
 import { useCountText, useRatioText } from "@/hooks/useRatioText";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { COUNT_CHANGE } from "@/utils/countFeedback";
+import type { AthkarLarge } from "@/utils/athkarLarge";
 import { holdAmount } from "@/utils/focusGesture";
-
-type Zone = { top: number; bottom: number };
 
 /** True for `ms` after each change of `token`; false until the first one. */
 const useShownAfterChange = (token: number, ms: number): boolean => {
@@ -31,6 +33,9 @@ const useShownAfterChange = (token: number, ms: number): boolean => {
 };
 
 /** One Focus stage's state and rules, for a look to draw. */
+type FocusActionName =
+  typeof A11Y_ACTION.ACTIVATE | (typeof FOCUS_ACTION)[keyof typeof FOCUS_ACTION];
+
 export type FocusStage = {
   session: AthkarSession;
   current: NonNullable<AthkarSession["current"]>;
@@ -40,6 +45,10 @@ export type FocusStage = {
   target: number;
   canUndo: boolean;
   gesture: FocusGesture;
+  /** The large layout, or null for the phone's. */
+  large: AthkarLarge | null;
+  sizes: FocusSizes;
+  /** The width the dhikr pages across. */
   width: number;
   isRTL: boolean;
   reduceMotion: boolean;
@@ -65,12 +74,14 @@ export type FocusStage = {
   /** Each measured text is taller than its space, by text key. */
   tall: Readonly<Record<string, boolean>>;
   onTall: (textId: string, tall: boolean) => void;
-  /** Where the text sits, in the surface's y. */
-  onTextZone: (zone: Zone) => void;
+  /** The room held free under a count that stands below the dhikr; a tall text takes it. */
+  under: number;
+  /** Where the text sits on the surface. */
+  onTextZone: (zone: TouchZone) => void;
   /** The surface as a screen reader meets it. */
   label: string;
   hint: string | undefined;
-  actions: { name: string; label?: string }[];
+  actions: { name: FocusActionName; label?: string }[];
   act: (event: AccessibilityActionEvent) => void;
   /** Lines to speak as they change. */
   spoken: { change: string | null; edge: string | null };
@@ -93,7 +104,9 @@ export const useFocusStage = ({
 }: Options): FocusStage | null => {
   const { t } = useTranslation();
   const { isRTL } = useRTL();
-  const { width } = useWindowDimensions();
+  const large = useAthkarLarge();
+  const frame = usePaneWidth();
+  const width = large?.pager ?? frame;
   const reduceMotion = useReducedMotion();
   const countText = useCountText();
   const ratioText = useRatioText();
@@ -123,7 +136,12 @@ export const useFocusStage = ({
   if (edgeTry && edgeTry.place !== place) setEdgeTry(null);
   const edge = edgeTry?.place === place ? edgeTry : null;
   const [tall, setTall] = useState<Readonly<Record<string, boolean>>>({});
-  const [textZone, setTextZone] = useState<Zone | null>(null);
+  // Texts that took the room under the count, by text and tier. Never taken out: the
+  // room makes such a text fit, and giving it back would make it tall again.
+  const [crowded, setCrowded] = useState<Readonly<Record<string, boolean>>>({});
+  const lift = large && !large.beside ? large.under : 0;
+  const crowdKey = (textId: string) => `${textId}:${large?.tier}`;
+  const [textZone, setTextZone] = useState<TouchZone | null>(null);
   const placeShown = useShownAfterChange(place, FOCUS_TIMING.POSITION_MS);
 
   useEffect(() => {
@@ -250,6 +268,8 @@ export const useFocusStage = ({
     target,
     canUndo,
     gesture,
+    large,
+    sizes: FOCUS_SIZES[large?.tier ?? ATHKAR_TIER.PHONE],
     width,
     isRTL,
     reduceMotion,
@@ -265,8 +285,11 @@ export const useFocusStage = ({
     change,
     statusLine,
     tall,
-    onTall: (textId, isTall) =>
-      setTall((now) => (now[textId] === isTall ? now : { ...now, [textId]: isTall })),
+    onTall: (textId, isTall) => {
+      setTall((now) => (now[textId] === isTall ? now : { ...now, [textId]: isTall }));
+      if (isTall && lift > 0) setCrowded((now) => ({ ...now, [crowdKey(textId)]: true }));
+    },
+    under: crowded[crowdKey(current.textId)] ? 0 : lift,
     onTextZone: setTextZone,
     label,
     hint: canTap ? t("athkar.focus.tapToIncrement") : undefined,

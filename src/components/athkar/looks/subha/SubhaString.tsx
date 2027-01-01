@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { StyleSheet } from "react-native";
 import Animated, {
   Easing,
@@ -40,7 +40,13 @@ const travel = { duration: SUBHA_MOTION.BEAD_MS, easing: Easing.bezier(...SUBHA_
 const fade = { duration: SUBHA_MOTION.OPACITY_MS };
 const jump = { duration: 0 };
 
-type Drawing = (typeof SUBHA_STRING)[SubhaStringKind];
+type Drawing = Record<keyof (typeof SUBHA_STRING)[SubhaStringKind], number>;
+
+const scaled = ({ WIDTH, BEAD, SAG }: Drawing, by: number): Drawing => ({
+  WIDTH: Math.round(WIDTH * by),
+  BEAD: Math.round(BEAD * by),
+  SAG: Math.round(SAG * by),
+});
 
 type BeadProps = {
   index: number;
@@ -116,13 +122,23 @@ type SubhaStringProps = {
   reduceMotion: boolean;
   /** 0 to 1 as a hold builds; the string gives under it. */
   hold?: SharedValue<number>;
+  /** The string against its size on a phone. */
+  scale?: number;
 };
 
 /** The count as beads: each repeat slides one across the string. */
-export const SubhaString = ({ kind, count, target, reduceMotion, hold }: SubhaStringProps) => {
+export const SubhaString = ({
+  kind,
+  count,
+  target,
+  reduceMotion,
+  hold,
+  scale = 1,
+}: SubhaStringProps) => {
   const ink = useSubhaInk();
   const { isRTL } = useRTL();
-  const drawing = SUBHA_STRING[kind];
+  // One object for each scale: the beads move again when it changes.
+  const drawing = useMemo(() => scaled(SUBHA_STRING[kind], scale), [kind, scale]);
   const beads = beadsOn(target);
 
   // The string dips once as the count reaches its target.

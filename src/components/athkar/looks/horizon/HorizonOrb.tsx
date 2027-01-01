@@ -22,7 +22,7 @@ export const HORIZON_ORB_PART = {
   SHED: "horizon-orb-shed",
 } as const;
 
-const { SIZE, MIN_SCALE, RING, HALO, SHED } = HORIZON_ORB;
+const { MIN_SCALE, RING, HALO, SHED } = HORIZON_ORB;
 const ease = Easing.out(Easing.cubic);
 
 const scaleAt = (fraction: number) =>
@@ -34,10 +34,12 @@ type Props = {
   /** 0 to 1 as a hold builds. */
   hold: SharedValue<number>;
   reduceMotion: boolean;
+  /** The disc's diameter once full. */
+  size?: number;
 };
 
 /** The count as a sun: a disc that grows inside its ring until it fills it. */
-export const HorizonOrb = ({ fraction, hold, reduceMotion }: Props) => {
+export const HorizonOrb = ({ fraction, hold, reduceMotion, size = HORIZON_ORB.SIZE }: Props) => {
   const ink = useHorizonInk();
   const whole = fraction >= 1;
   const goal = scaleAt(fraction);
@@ -69,7 +71,7 @@ export const HorizonOrb = ({ fraction, hold, reduceMotion }: Props) => {
   }));
 
   return (
-    <View {...HIDDEN_FROM_READER} pointerEvents="none" style={styles.box}>
+    <View {...HIDDEN_FROM_READER} pointerEvents="none" style={{ width: size, height: size }}>
       <Animated.View testID={HORIZON_ORB_PART.HALO} style={[StyleSheet.absoluteFill, haloStyle]}>
         <Box
           flex={1}
@@ -116,5 +118,3 @@ export const HorizonOrb = ({ fraction, hold, reduceMotion }: Props) => {
     </View>
   );
 };
-
-const styles = StyleSheet.create({ box: { width: SIZE, height: SIZE } });
