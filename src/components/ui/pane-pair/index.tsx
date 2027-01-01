@@ -34,7 +34,7 @@ type Props = {
   narrow: Narrow;
   /** Give unused frame width to a detail that contains its own panes. */
   expandEnd?: boolean;
-  /** Draws one pane even where two fit, for a screen that fills the width itself. */
+  /** Follows `narrow` even where two panes fit, for a screen that fills the width itself. */
   single?: boolean;
   /** Stacked panes share the height left over: two parts to the start, one to the end. */
   spread?: boolean;
@@ -165,7 +165,7 @@ export const PanePair = ({
       <View
         testID={PANE_PART.PAIR}
         onLayout={onLayout}
-        style={[stacked ? shares && styles.endShare : styles.row, margin]}>
+        style={[stacked ? shares && styles.grown : styles.row, margin]}>
         {showsStart ? (
           <Pane
             key={PANE_PART.START}
@@ -193,6 +193,7 @@ export const PanePair = ({
 
 const styles = StyleSheet.create({
   row: { flex: 1, flexDirection: "row" },
+  grown: { flexGrow: 1 },
   startShare: { flexGrow: 2 },
   endShare: { flexGrow: 1 },
   // Yoga reuses the pane's last flex basis, its open width, when a fold changes

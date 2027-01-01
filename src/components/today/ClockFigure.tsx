@@ -38,7 +38,8 @@ export const ClockFigure = ({
 }: Props) => {
   const look = CLOCK_FIGURE_LOOK[size];
   const sheet = size === CLOCK_FIGURE_SIZE.SHEET;
-  // In a card the gap is the figure's end room, so the time keeps its line.
+  // Outside the sheet and a cell, the gap is the figure's end room, so the time
+  // keeps its line.
   const inCard = !sheet && size !== CLOCK_FIGURE_SIZE.CELL;
   const fitted = inCard && period !== "";
   return (

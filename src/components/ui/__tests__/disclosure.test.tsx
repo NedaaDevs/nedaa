@@ -80,6 +80,9 @@ describe("Disclosure", () => {
     );
     const view = await renderWithTheme(standing(true));
     await measure(96);
+    expect(summary().props.accessibilityState).toMatchObject({ expanded: true });
+    expect(style(DISCLOSURE_PART.BODY).height).toBe(96);
+
     await userEvent.setup().press(summary());
 
     expect(style(DISCLOSURE_PART.BODY).height).toBe(0);
