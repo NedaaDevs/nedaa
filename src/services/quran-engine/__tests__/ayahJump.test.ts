@@ -1,8 +1,14 @@
-import { MushafVersion } from "@/enums/quran";
+import { Platform } from "react-native";
+
+import { PlatformType } from "@/enums/app";
+import { MushafVersion, ReaderViewMode } from "@/enums/quran";
+import { EngineMushaf } from "@/enums/quranReader";
 import { TOTAL_PAGES } from "@/constants/Quran";
-import { openAtAyah } from "@/services/quran-engine/ayahJump";
+import { openAtAyah, openPageNumber } from "@/services/quran-engine/ayahJump";
+import { setShownMushaf } from "@/services/quran-engine/shownMushaf";
 import { useQuranStore } from "@/stores/quran";
-import { fixtureAtlas } from "@/test-helpers/engineAtlasMock";
+import { useQuranReaderStore } from "@/stores/quranReader";
+import { fixtureAtlas, pageIndexOf } from "@/test-helpers/engineAtlasMock";
 import {
   engineOpensAt,
   pageIndexFromAtlas,
@@ -15,6 +21,7 @@ import {
 import quranDbFixture from "@/utils/__tests__/fixtures/engine/quran-db-pages.json";
 
 let mockIndex: PageIndex | null = null;
+jest.mock("expo-device", () => ({ supportedCpuArchitectures: ["x86"] }));
 jest.mock("@/services/quran-engine/engineAtlas", () => ({
   getEnginePageIndex: () => mockIndex,
 }));
@@ -107,4 +114,58 @@ it("holds no pending jump when the engine page is known", () => {
   openAtAyah(setCurrentPage, { surah: 5, ayah: 80, page: 121 });
   expect(useQuranStore.getState().pendingAyah).toBeNull();
   expect(opensAt()).toBe(121);
+});
+
+describe("a page opened by its number", () => {
+  const EDITIONS = Object.values(MushafVersion);
+  const everyPage = Array.from({ length: TOTAL_PAGES }, (_, i) => i + 1);
+
+  beforeEach(() => {
+    useQuranReaderStore.setState({ engineEnabled: true });
+    useQuranStore.setState({ readerMode: ReaderViewMode.MADINAH });
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+    setShownMushaf(EngineMushaf.MADINAH_1441);
+  });
+
+  it.each(
+    Object.values(EngineMushaf).flatMap((mushaf) =>
+      EDITIONS.map((version) => ({ mushaf, version }))
+    )
+  )("is that page of the $mushaf print, with $version saved", ({ mushaf, version }) => {
+    const shown = pageIndexOf(mushaf);
+    mockIndex = shown;
+    setShownMushaf(mushaf);
+    useQuranStore.setState({ currentVersion: version });
+    const wrong = everyPage.filter((page) => {
+      openPageNumber(setCurrentPage, page);
+      const { currentPage, enginePlace } = useQuranStore.getState();
+      // With the engine's own place, and from the saved page alone.
+      return (
+        currentPage !== storedPageFor(shown, page, version) ||
+        engineOpensAt(shown, currentPage, version, enginePlace) !== page
+      );
+    });
+    expect(wrong).toEqual([]);
+  });
+
+  // These two count the saved edition's own pages.
+  it.each([
+    ["Classic", () => useQuranReaderStore.setState({ engineEnabled: false })],
+    [
+      "Classic, on a phone that cannot run the engine",
+      () => jest.replaceProperty(Platform, "OS", PlatformType.ANDROID),
+    ],
+    ["the text view", () => useQuranStore.setState({ readerMode: ReaderViewMode.TEXT })],
+  ])("is the edition's own page in %s", (_reader, choose) => {
+    mockIndex = pageIndexOf(EngineMushaf.MADINAH_1405);
+    useQuranStore.setState({ currentVersion: MushafVersion.V4 });
+    choose();
+    const wrong = everyPage.filter((page) => {
+      openPageNumber(setCurrentPage, page);
+      return useQuranStore.getState().currentPage !== page;
+    });
+    expect(wrong).toEqual([]);
+  });
 });
