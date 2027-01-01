@@ -7,7 +7,7 @@ import { act, userEvent, within } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 
 import { BOWL_FRAME_PART, RHYTHM_PART } from "@/components/today/CelestialRhythm";
-import { PRAYER_GRID_PART } from "@/components/today/PrayerGrid";
+import { PRAYER_GRID_PART, prayerCardId } from "@/components/today/PrayerGrid";
 import { TODAY_HEADER_PART } from "@/components/today/TodayHeader";
 import { OCCASIONS_PART } from "@/components/hijri/ComingOccasions";
 import { IMPORTANT_DAYS } from "@/constants/ImportantDays";
@@ -21,7 +21,7 @@ import { GRID_PART } from "@/components/ui/grid";
 import { FOCUS_COUNTDOWN_PART } from "@/components/today/FocusCountdown";
 import { PRAYER_COUNT_PART } from "@/components/today/PrayerCount";
 import { SKY_PART } from "@/components/ui/sky-background";
-import { AppLocale, AppMode } from "@/enums/app";
+import { AppLocale, AppMode, TextSize } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
 import { useLocationStore } from "@/stores/location";
@@ -37,7 +37,16 @@ import { UPGRADE_PATH_STATE } from "@/constants/UpgradePath";
 import type { ActiveAlarmInfo } from "@/utils/activeAlarmDetector";
 import type { HijriDate } from "@/utils/date";
 import { TODAY_SCREEN_PART, TODAY_STYLE } from "@/constants/Today";
+import { sizeValuesOf } from "@/components/ui/text/sizing";
+import { FOCUS_LOOK, FOCUS_SIZE } from "@/constants/Countdown";
+import { FoldProvider } from "@/hooks/useFold";
+import { division, reportRegions, resetRegions } from "@/test-helpers/reservedRegionsMock";
+import { bigSky } from "@/utils/bigSky";
 import config from "../../../tamagui.config";
+
+jest.mock("react-native-reserved-regions", () =>
+  jest.requireActual("@/test-helpers/reservedRegionsMock")
+);
 
 // Renders the whole Today screen under a router; a full parallel run passes 5 s.
 jest.setTimeout(20_000);
@@ -89,6 +98,8 @@ jest.mock("@/hooks/useNotificationPermission", () => ({
 }));
 
 const hidden = { includeHiddenElements: true };
+/** Any prayer's card. */
+const CARD = new RegExp(`^${prayerCardId(PRAYER_IDS[0]).replace(PRAYER_IDS[0], "")}`);
 const ALARM_ID = "alarm-1";
 const ALARM_TITLE = "Fajr";
 const FULL_ROW_WIDTH = "100%";
@@ -117,7 +128,11 @@ const renderToday = () =>
     { [BACK_DESTINATION.HOME.route]: () => <TodayScreen /> },
     {
       initialUrl: BACK_DESTINATION.HOME.href as string,
-      wrapper: ({ children }) => <ThemeProvider>{children}</ThemeProvider>,
+      wrapper: ({ children }) => (
+        <ThemeProvider>
+          <FoldProvider>{children}</FoldProvider>
+        </ThemeProvider>
+      ),
     }
   );
 
@@ -136,6 +151,7 @@ describe("Today", () => {
     usePreferencesStore.setState({
       showImportantDaysOnHome: false,
       todayStyle: TODAY_STYLE.BOWL,
+      textSize: TextSize.DEFAULT,
     });
     useLocationStore.setState({ localizedLocation: { city: "Makkah", country: "Saudi Arabia" } });
     usePrayerTimesStore.setState({
@@ -149,6 +165,7 @@ describe("Today", () => {
   });
   afterEach(async () => {
     await setWindow(PHONE);
+    resetRegions();
     jest.useRealTimers();
   });
 
@@ -156,23 +173,35 @@ describe("Today", () => {
     width: height,
     height: width,
   });
+  const DUO_TURNED = turned(WINDOWS.duoInner);
+  /** Expanded with two panes, and too short for the large bowl. */
+  const SHORT_EXPANDED = { width: 1000, height: 600 };
+  /** Bends the window on its middle, or opens it flat. */
+  const bend = ({ width, height }: { width: number; height: number }, bent: boolean) =>
+    reportRegions(bent ? [division({ x: width / 2 - 15, y: 0, width: 30, height })] : []);
+  const otherTimes = () =>
+    screen.getByRole("button", { name: new RegExp(`^${i18n.t("otherTimings.title")}`) });
+  const user = () => userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
 
   it.each([
-    [PHONE, PANES.ONE],
-    [WINDOWS.duoInner, PANES.ONE],
-    [turned(WINDOWS.duoInner), PANES.TWO],
-    [WINDOWS.ipad11, PANES.TWO],
-    [turned(WINDOWS.ipad11), PANES.TWO],
-    [WINDOWS.ipad11Half, PANES.ONE],
-    [WINDOWS.ipad13Half, PANES.ONE],
-    [WINDOWS.freeForm, PANES.TWO],
-  ])("lays out the day at %o in %s", async (window, panes) => {
+    [PHONE, PANES.ONE, false],
+    [WINDOWS.duoInner, PANES.ONE, false],
+    [DUO_TURNED, PANES.ONE, false],
+    [DUO_TURNED, PANES.TWO, true],
+    [WINDOWS.ipad11, PANES.ONE, false],
+    [turned(WINDOWS.ipad11), PANES.ONE, false],
+    [WINDOWS.ipad11Half, PANES.ONE, false],
+    [WINDOWS.ipad13Half, PANES.ONE, false],
+    [WINDOWS.freeForm, PANES.TWO, false],
+    [SHORT_EXPANDED, PANES.TWO, false],
+  ])("lays out the day at %o in %s, bent: %s", async (window, panes, bent) => {
     await setWindow(window);
+    await bend(window, bent);
     await renderToday();
     const ids = testIdsIn(screen.getByTestId(TODAY_SCREEN_PART.SCROLL));
 
     expect(screen.getAllByTestId(FOCUS_COUNTDOWN_PART.ROOT)).toHaveLength(1);
-    expect(screen.getAllByTestId(GRID_PART.ITEM)).toHaveLength(PRAYER_IDS.length);
+    expect(screen.getAllByTestId(CARD)).toHaveLength(PRAYER_IDS.length);
     // Read in one order at any width: the header, the countdown, then the prayers.
     expect(ids.indexOf(TODAY_HEADER_PART.PLACE)).toBeLessThan(ids.indexOf(TODAY_SCREEN_PART.FOCUS));
     expect(ids.indexOf(TODAY_SCREEN_PART.FOCUS)).toBeLessThan(ids.indexOf(GRID_PART.ITEM));
@@ -180,7 +209,7 @@ describe("Today", () => {
     const end = screen.getByTestId(PANE_PART.END);
     expect(within(start).getByTestId(TODAY_HEADER_PART.PLACE)).toBeTruthy();
     expect(within(start).getByTestId(FOCUS_COUNTDOWN_PART.ROOT)).toBeTruthy();
-    expect(within(end).getAllByTestId(GRID_PART.ITEM)).toHaveLength(PRAYER_IDS.length);
+    expect(within(end).getAllByTestId(CARD)).toHaveLength(PRAYER_IDS.length);
     // Beside the header the prayers start level with it; under the countdown, at the day's rhythm.
     const { space } = config.tokens;
     const top = screen.getByTestId(TODAY_SCREEN_PART.CONTENT).props.style;
@@ -198,9 +227,11 @@ describe("Today", () => {
 
   // A fold or a turn keeps the day mounted: the flipped count and each card stay.
   it.each([
-    [WINDOWS.duoInner, turned(WINDOWS.duoInner)],
-    [turned(WINDOWS.duoInner), WINDOWS.duoInner],
-  ])("keeps the flipped count and the cards from %o to %o", async (from, to) => {
+    [WINDOWS.duoInner, DUO_TURNED, false],
+    [DUO_TURNED, WINDOWS.duoInner, false],
+    [WINDOWS.duoOuter, DUO_TURNED, false],
+    [DUO_TURNED, DUO_TURNED, true],
+  ])("keeps the flipped count and the cards from %o to %o, bent: %s", async (from, to, bent) => {
     await setWindow(from);
     await renderToday();
     const since = i18n.t("today.focus.since", { prayer: i18n.t("prayerTimes.dhuhr") });
@@ -208,14 +239,137 @@ describe("Today", () => {
       .setup({ advanceTimers: jest.advanceTimersByTime })
       .press(screen.getByTestId(PRAYER_COUNT_PART.FLIP));
     const count = screen.getByTestId(FOCUS_COUNTDOWN_PART.ROOT);
-    const cards = screen.getAllByTestId(GRID_PART.ITEM);
+    const cards = screen.getAllByTestId(CARD);
     expect(screen.getAllByText(since, hidden)).not.toHaveLength(0);
 
     await setWindow(to);
+    await bend(to, bent);
 
     expect(screen.getAllByText(since, hidden)).not.toHaveLength(0);
     expect(screen.getByTestId(FOCUS_COUNTDOWN_PART.ROOT)).toBe(count);
-    screen.getAllByTestId(GRID_PART.ITEM).forEach((card, index) => expect(card).toBe(cards[index]));
+    screen.getAllByTestId(CARD).forEach((card, index) => expect(card).toBe(cards[index]));
+  });
+
+  describe("with room for a large bowl", () => {
+    const layoutAt = (window: { width: number; height: number }) => {
+      const layout = bigSky({ window, frame: window.width, textScale: 1, folded: false });
+      if (!layout) throw new Error("a large bowl expected");
+      return layout;
+    };
+
+    it.each([[WINDOWS.ipad13], [turned(WINDOWS.ipad13)], [WINDOWS.ipad11], [DUO_TURNED]])(
+      "sets the bowl, the count and one row of prayers by the window at %o",
+      async (window) => {
+        await setWindow(window);
+        await renderToday();
+        const { column, bowl, focus, cards } = layoutAt(window);
+
+        for (const part of [TODAY_SCREEN_PART.CONTENT, TODAY_SCREEN_PART.DAY]) {
+          expect(screen.getByTestId(part)).toHaveStyle({ maxWidth: column });
+        }
+        expect(screen.getByTestId(BOWL_FRAME_PART.FRAME)).toHaveStyle({
+          minHeight: bowl.height,
+          maxWidth: bowl.width,
+        });
+        const name = within(screen.getByTestId(FOCUS_COUNTDOWN_PART.NAME)).getByText(
+          i18n.t("prayerTimes.asr")
+        );
+        expect(name).toHaveStyle({ fontSize: sizeValuesOf(FOCUS_LOOK[focus].name).fontSize });
+        for (const id of PRAYER_IDS) {
+          expect(screen.getByTestId(prayerCardId(id))).toHaveStyle({
+            minHeight: cards.minHeight,
+            flexDirection: "column",
+          });
+        }
+        // The bowl and the cards are measured inside the drawn gutters.
+        const inner = column - 2 * config.tokens.space.screen.val;
+        expect(bowl.width).toBeLessThanOrEqual(inner);
+        expect(screen.getAllByTestId(GRID_PART.ITEM)[4]).not.toHaveStyle({ width: FULL_ROW_WIDTH });
+        expect(controlProblems()).toEqual([]);
+      }
+    );
+
+    it("keeps the five prayers in a row at a larger text size", async () => {
+      usePreferencesStore.setState({ textSize: TextSize.LARGE });
+      await setWindow(WINDOWS.ipad13);
+      await renderToday();
+
+      expect(screen.getByTestId(prayerCardId(PRAYER_IDS[0]))).toHaveStyle({
+        flexDirection: "column",
+      });
+    });
+
+    it("sets a larger count with no bowl in the simple style", async () => {
+      usePreferencesStore.setState({ todayStyle: TODAY_STYLE.SIMPLE });
+      await setWindow(WINDOWS.ipad13);
+      await renderToday();
+
+      expect(screen.queryByTestId(BOWL_FRAME_PART.FRAME, hidden)).toBeNull();
+      const name = within(screen.getByTestId(FOCUS_COUNTDOWN_PART.NAME)).getByText(
+        i18n.t("prayerTimes.asr")
+      );
+      expect(name).toHaveStyle({
+        fontSize: sizeValuesOf(FOCUS_LOOK[FOCUS_SIZE.LARGE].name).fontSize,
+      });
+    });
+
+    it.each([
+      [WINDOWS.ipad13, true],
+      [turned(WINDOWS.ipad11), true],
+      [DUO_TURNED, false],
+      [PHONE, false],
+    ])("stands Other Times open where it fits, %o: %s", async (window, expanded) => {
+      await setWindow(window);
+      await renderToday();
+
+      expect(otherTimes().props.accessibilityState).toMatchObject({ expanded });
+    });
+
+    // Spread only under an open list: a closed one would move from under the finger.
+    it.each([
+      [WINDOWS.ipad13, true],
+      [WINDOWS.tabletAndroid, true],
+      [WINDOWS.foldEmulator, true],
+      [DUO_TURNED, false],
+      [PHONE, false],
+    ])(
+      "shares the spare height out where Other Times stands open, %o: %s",
+      async (window, spread) => {
+        await setWindow(window);
+        await renderToday();
+
+        const grown = (testID: string) =>
+          StyleSheet.flatten(screen.getByTestId(testID).props.style)?.flexGrow;
+        const { contentContainerStyle } = screen.getByTestId(TODAY_SCREEN_PART.SCROLL).props;
+        expect(otherTimes().props.accessibilityState.expanded).toBe(spread);
+        expect(StyleSheet.flatten(contentContainerStyle).flexGrow).toBe(spread ? 1 : undefined);
+        // Above the bowl, under it, and under the prayers: three even parts.
+        expect([PANE_PART.START, PANE_PART.END].map(grown)).toEqual(
+          spread ? [2, 1] : [undefined, undefined]
+        );
+        expect(
+          [TODAY_SCREEN_PART.CONTENT, TODAY_SCREEN_PART.FOCUS, TODAY_SCREEN_PART.DAY].map(grown)
+        ).toEqual(spread ? [1, 1, 1] : [undefined, undefined, undefined]);
+      }
+    );
+
+    it("opens Other Times with the room, and leaves it as the reader set it", async () => {
+      await setWindow(WINDOWS.duoOuter);
+      await renderToday();
+      const expanded = () => otherTimes().props.accessibilityState.expanded;
+
+      await setWindow(WINDOWS.duoInner);
+      expect(expanded()).toBe(true);
+      await setWindow(WINDOWS.duoOuter);
+      expect(expanded()).toBe(false);
+
+      await setWindow(WINDOWS.duoInner);
+      await user().press(otherTimes());
+      expect(expanded()).toBe(false);
+      await setWindow(DUO_TURNED);
+      await setWindow(WINDOWS.duoInner);
+      expect(expanded()).toBe(false);
+    });
   });
 
   it("draws the sky behind its content", async () => {
@@ -235,6 +389,18 @@ describe("Today", () => {
     expect(StyleSheet.flatten(scroll.props.contentContainerStyle)).toMatchObject({
       paddingTop: mockInsets.top,
     });
+  });
+
+  // Beside side tabs no bar sits below, and the home indicator still does.
+  it("ends its content above the home indicator where no tab bar covers it", async () => {
+    mockInsets.bottom = 20;
+    try {
+      await renderToday();
+      const { contentContainerStyle } = screen.getByTestId(TODAY_SCREEN_PART.SCROLL).props;
+      expect(StyleSheet.flatten(contentContainerStyle).paddingBottom).toBe(20);
+    } finally {
+      mockInsets.bottom = 0;
+    }
   });
 
   it("scrolls an active alarm's banner with the day", async () => {
@@ -466,33 +632,34 @@ describe("Today", () => {
       return user;
     };
 
-    // An expanded window with room for two panes: the details take the countdown's place.
-    it.each([[WINDOWS.ipad11], [turned(WINDOWS.ipad11)], [turned(WINDOWS.duoInner)]])(
-      "sit beside the prayers at %o, the card chosen",
-      async (window) => {
-        await setWindow(window);
-        await renderToday();
-        await choose();
-        const start = screen.getByTestId(PANE_PART.START);
+    // An expanded window drawn in two panes: the details take the countdown's place.
+    it.each([
+      [DUO_TURNED, true],
+      [SHORT_EXPANDED, false],
+    ])("sit beside the prayers at %o, bent: %s, the card chosen", async (window, bent) => {
+      await setWindow(window);
+      await bend(window, bent);
+      await renderToday();
+      await choose();
+      const start = screen.getByTestId(PANE_PART.START);
 
-        const title = within(start).getByRole("header", { name: i18n.t("prayerTimes.maghrib") });
-        expect(screen.queryByTestId(ACTIONSHEET_PART.BODY, hidden)).toBeNull();
-        expect(screen.queryByTestId(FOCUS_COUNTDOWN_PART.ROOT)).toBeNull();
-        expect(maghrib().props.accessibilityState).toMatchObject({ selected: true });
-        // Read after the header and before the prayers, in the pane they sit in.
-        const ids = testIdsIn(screen.getByTestId(TODAY_SCREEN_PART.SCROLL));
-        expect(ids.indexOf(TODAY_HEADER_PART.PLACE)).toBeLessThan(
-          ids.indexOf(TODAY_SCREEN_PART.DETAIL)
-        );
-        expect(ids.indexOf(TODAY_SCREEN_PART.DETAIL)).toBeLessThan(ids.indexOf(GRID_PART.ITEM));
-        const detail = screen.getByTestId(TODAY_SCREEN_PART.DETAIL);
-        expect(within(detail).getAllByRole("header")[0]).toBe(title);
-        expect(controlProblems()).toEqual([]);
-      }
-    );
+      const title = within(start).getByRole("header", { name: i18n.t("prayerTimes.maghrib") });
+      expect(screen.queryByTestId(ACTIONSHEET_PART.BODY, hidden)).toBeNull();
+      expect(screen.queryByTestId(FOCUS_COUNTDOWN_PART.ROOT)).toBeNull();
+      expect(maghrib().props.accessibilityState).toMatchObject({ selected: true });
+      // Read after the header and before the prayers, in the pane they sit in.
+      const ids = testIdsIn(screen.getByTestId(TODAY_SCREEN_PART.SCROLL));
+      expect(ids.indexOf(TODAY_HEADER_PART.PLACE)).toBeLessThan(
+        ids.indexOf(TODAY_SCREEN_PART.DETAIL)
+      );
+      expect(ids.indexOf(TODAY_SCREEN_PART.DETAIL)).toBeLessThan(ids.indexOf(GRID_PART.ITEM));
+      const detail = screen.getByTestId(TODAY_SCREEN_PART.DETAIL);
+      expect(within(detail).getAllByRole("header")[0]).toBe(title);
+      expect(controlProblems()).toEqual([]);
+    });
 
     it("close beside the prayers and bring the countdown back", async () => {
-      await setWindow(WINDOWS.ipad11);
+      await setWindow(SHORT_EXPANDED);
       await renderToday();
       const user = await choose();
 
@@ -509,7 +676,7 @@ describe("Today", () => {
 
     // The bowl holds the sky's sun while it shows; hidden under the details, it hands it back.
     it("give the page sky its sun back while the bowl is hidden", async () => {
-      await setWindow(WINDOWS.ipad11);
+      await setWindow(SHORT_EXPANDED);
       await renderToday();
       expect(screen.queryAllByTestId(SKY_PART.SUN, hidden)).toHaveLength(0);
 
@@ -526,19 +693,24 @@ describe("Today", () => {
       expect(screen.queryAllByTestId(SKY_PART.SUN, hidden)).toHaveLength(0);
     });
 
-    // A phone, even turned wide, and an expanded window with one pane keep the sheet.
-    it.each([[PHONE], [turned(WINDOWS.phoneLarge)], [WINDOWS.freeForm], [WINDOWS.duoInner]])(
-      "open in the sheet at %o",
-      async (window) => {
-        await setWindow(window);
-        await renderToday();
-        await choose();
+    // A phone, even turned wide, and every window drawn in one pane keep the sheet.
+    it.each([
+      [PHONE],
+      [turned(WINDOWS.phoneLarge)],
+      [WINDOWS.freeForm],
+      [WINDOWS.duoInner],
+      [DUO_TURNED],
+      [WINDOWS.ipad11],
+      [turned(WINDOWS.ipad13)],
+    ])("open in the sheet at %o", async (window) => {
+      await setWindow(window);
+      await renderToday();
+      await choose();
 
-        expect(screen.getByTestId(ACTIONSHEET_PART.BODY, hidden)).toBeTruthy();
-        expect(screen.queryByTestId(TODAY_SCREEN_PART.DETAIL, hidden)).toBeNull();
-        expect(screen.getByTestId(FOCUS_COUNTDOWN_PART.ROOT, hidden)).toBeTruthy();
-      }
-    );
+      expect(screen.getByTestId(ACTIONSHEET_PART.BODY, hidden)).toBeTruthy();
+      expect(screen.queryByTestId(TODAY_SCREEN_PART.DETAIL, hidden)).toBeNull();
+      expect(screen.getByTestId(FOCUS_COUNTDOWN_PART.ROOT, hidden)).toBeTruthy();
+    });
   });
 
   it("gives every control a role, a name and a 44pt target", async () => {

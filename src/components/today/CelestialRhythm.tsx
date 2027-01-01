@@ -7,12 +7,14 @@ import { Box } from "@/components/ui/box";
 import { useClaimSkyBodies } from "@/components/ui/sky-background/bodies";
 import { usePageSky } from "@/components/ui/sky-background/useLiveSky";
 import { VStack } from "@/components/ui/vstack";
+import { FOCUS_LOOK, FOCUS_SIZE, type FocusSize } from "@/constants/Countdown";
 import { OTHER_TIMING, PRAYER_ID, type PrayerId } from "@/constants/Prayer";
 import { CELESTIAL_BODY } from "@/constants/Sky";
 import { BOWL, TICK_STATE } from "@/constants/Timeline";
 import { useShownDay } from "@/hooks/useShownDay";
 import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
+import type { BigSky } from "@/utils/bigSky";
 import { localizeDigits } from "@/utils/digits";
 import { moonPhaseFor } from "@/utils/moonPhase";
 import { prayerNameKey } from "@/utils/prayerName";
@@ -31,10 +33,21 @@ type Props = {
   hidden?: boolean;
   /** What the bowl holds, centred under its crest: the countdown. */
   children?: ReactNode;
+  /** A large bowl's widest and its least height; unset, the bowl spans its column. */
+  room?: BigSky["bowl"];
+  /** The size of what the bowl holds, which sets its top. */
+  size?: FocusSize;
 };
 
 /** The prayer day as a bowl: Fajr to Isha by day, walked back by night. */
-export const CelestialRhythm = ({ selected, dimmed, hidden = false, children }: Props) => {
+export const CelestialRhythm = ({
+  selected,
+  dimmed,
+  hidden = false,
+  children,
+  room,
+  size: focusSize = FOCUS_SIZE.BASE,
+}: Props) => {
   const { t } = useTranslation();
   const { now, day: today, following } = useShownDay();
   const { scene, hijriDay } = usePageSky();
@@ -90,7 +103,10 @@ export const CelestialRhythm = ({ selected, dimmed, hidden = false, children }: 
     setSize({ width: nativeEvent.layout.width, height: nativeEvent.layout.height });
 
   return (
-    <View testID={BOWL_FRAME_PART.FRAME} style={styles.frame} onLayout={onLayout}>
+    <View
+      testID={BOWL_FRAME_PART.FRAME}
+      style={[styles.frame, room && { minHeight: room.height, maxWidth: room.width }]}
+      onLayout={onLayout}>
       <Box
         testID={RHYTHM_PART.ROOT}
         accessible
@@ -108,7 +124,10 @@ export const CelestialRhythm = ({ selected, dimmed, hidden = false, children }: 
           />
         ) : null}
       </Box>
-      <VStack testID={BOWL_FRAME_PART.INSIDE} paddingTop={BOWL.insideTop} alignItems="center">
+      <VStack
+        testID={BOWL_FRAME_PART.INSIDE}
+        paddingTop={FOCUS_LOOK[focusSize].top}
+        alignItems="center">
         {children}
       </VStack>
     </View>
@@ -116,5 +135,5 @@ export const CelestialRhythm = ({ selected, dimmed, hidden = false, children }: 
 };
 
 const styles = StyleSheet.create({
-  frame: { minHeight: BOWL.leastHeight },
+  frame: { minHeight: BOWL.leastHeight, width: "100%", alignSelf: "center" },
 });

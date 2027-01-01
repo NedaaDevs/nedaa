@@ -56,6 +56,9 @@ export const FONT_SIZE_STEPS = {
   9: 36,
   10: 48,
   "10.5": 40,
+  "10.75": 52,
+  11: 54,
+  12: 80,
 } as const satisfies Record<string, number>;
 
 type FontStep = keyof typeof FONT_SIZE_STEPS;
@@ -113,6 +116,11 @@ export const SIZE_MAP = {
   headline: "$6.5",
   figure: "$8.5",
   display: "$10.5",
+  // Today's count in a large bowl.
+  figureMd: "$10.5",
+  figureLg: "$11",
+  displayMd: "$10.75",
+  displayLg: "$12",
 } as const satisfies Record<string, FontSizeToken>;
 
 export type TextSize = keyof typeof SIZE_MAP;

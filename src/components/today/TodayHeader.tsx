@@ -53,16 +53,17 @@ const fitsOneLine = ({ line, hijri, gregorian }: Widths) => {
 };
 
 /** Today's top: the brand, the dates, and the place that opens Location.
- * A short window (Tamagui's `short` media query) drops the brand and sets both
- * dates on one line. */
-export const TodayHeader = () => {
+ * A short window (Tamagui's `short` media query), or `brief`, drops the brand and
+ * sets both dates on one line. */
+export const TodayHeader = ({ brief = false }: { brief?: boolean }) => {
   const { t } = useTranslation();
   const { isRTL } = useRTL();
   const { hijri, gregorian } = useTodayDates();
   const { name: place } = usePlace();
   // Saved coordinates may have no name yet; the row still opens Location.
   const label = place ?? t("settings.location.title");
-  const short = useShortWindow();
+  const shortWindow = useShortWindow();
+  const short = brief || shortWindow;
   const [widths, setWidths] = useState<Widths>({});
   const measure = (key: keyof Widths) => (event: LayoutChangeEvent) => {
     const { width } = event.nativeEvent.layout;

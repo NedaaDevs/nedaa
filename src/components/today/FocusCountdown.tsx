@@ -1,13 +1,19 @@
 import { useEffect, useState } from "react";
 import { AppState, StyleSheet } from "react-native";
 
-import { PRAYER_COUNT_ALIGN, PRAYER_COUNT_SIZE, PrayerCount } from "@/components/today/PrayerCount";
+import { PRAYER_COUNT_ALIGN, PrayerCount } from "@/components/today/PrayerCount";
 import { HStack } from "@/components/ui/hstack";
 import { SkyOccluder } from "@/components/ui/sky-background";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 import { APP_STATE } from "@/constants/AppState";
-import { FOCUS_LAYOUT, type FocusLayout } from "@/constants/Countdown";
+import {
+  FOCUS_LAYOUT,
+  FOCUS_LOOK,
+  FOCUS_SIZE,
+  type FocusLayout,
+  type FocusSize,
+} from "@/constants/Countdown";
 import { useFocusPrayer } from "@/hooks/useFocusPrayer";
 
 export const FOCUS_COUNTDOWN_PART = {
@@ -22,10 +28,15 @@ type Props = {
   paused?: boolean;
   /** A row beside the name by default; centred inside Today's bowl. */
   layout?: FocusLayout;
+  size?: FocusSize;
 };
 
 /** The next prayer by name, and how long until it or since the last one. */
-export const FocusCountdown = ({ paused = false, layout = FOCUS_LAYOUT.ROW }: Props) => {
+export const FocusCountdown = ({
+  paused = false,
+  layout = FOCUS_LAYOUT.ROW,
+  size = FOCUS_SIZE.BASE,
+}: Props) => {
   const [flipped, setFlipped] = useState(false);
   const focus = useFocusPrayer({ flipped, paused });
 
@@ -42,6 +53,7 @@ export const FocusCountdown = ({ paused = false, layout = FOCUS_LAYOUT.ROW }: Pr
 
   const { count, label, name, counted } = focus;
   const flip = () => setFlipped((value) => !value);
+  const look = FOCUS_LOOK[size];
   const centred = layout === FOCUS_LAYOUT.CENTRED;
   const align = centred ? PRAYER_COUNT_ALIGN.CENTER : PRAYER_COUNT_ALIGN.START;
   const textAlign = centred ? "center" : undefined;
@@ -54,7 +66,7 @@ export const FocusCountdown = ({ paused = false, layout = FOCUS_LAYOUT.ROW }: Pr
       maxWidth="100%"
       alignItems={centred ? "center" : undefined}>
       <Text
-        size="md"
+        size={look.label}
         typography="helper"
         fontWeight="600"
         color="$accentText"
@@ -69,7 +81,7 @@ export const FocusCountdown = ({ paused = false, layout = FOCUS_LAYOUT.ROW }: Pr
         alignItems={centred ? "center" : "baseline"}
         justifyContent={centred ? "flex-start" : "space-between"}
         columnGap="$4"
-        rowGap={centred ? "$0" : "$1"}>
+        rowGap={centred ? look.gap : "$1"}>
         <VStack
           testID={FOCUS_COUNTDOWN_PART.NAME}
           maxWidth="100%"
@@ -78,7 +90,7 @@ export const FocusCountdown = ({ paused = false, layout = FOCUS_LAYOUT.ROW }: Pr
           alignItems={align}>
           <SkyOccluder>
             <Text
-              size="display"
+              size={look.name}
               bold
               typography="display"
               color="$fg"
@@ -95,7 +107,7 @@ export const FocusCountdown = ({ paused = false, layout = FOCUS_LAYOUT.ROW }: Pr
           <PrayerCount
             count={count}
             countedName={counted}
-            size={PRAYER_COUNT_SIZE.HERO}
+            size={size}
             openKey={opened}
             align={align}
             onFlip={flip}

@@ -5,6 +5,7 @@ import { Component } from "react";
 import { act, userEvent, within } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 import { AccessibilityInfo, AppState, Platform, Text } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ACTIONSHEET_PART } from "@/components/ui/actionsheet";
 
 import { APP_STATE } from "@/constants/AppState";
@@ -13,8 +14,10 @@ import { OTHER_TIMING, PRAYER_ID } from "@/constants/Prayer";
 import { TODAY_SCREEN_PART } from "@/constants/Today";
 import { AppLocale, PlatformType } from "@/enums/app";
 import i18n from "@/localization/i18n";
+import { FoldProvider } from "@/hooks/useFold";
 import { useAppStore } from "@/stores/app";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
+import { division, reportRegions, resetRegions } from "@/test-helpers/reservedRegionsMock";
 import { ThemeProvider } from "@/test-helpers/theme";
 import { PHONE, WINDOWS, setWindow } from "@/test-helpers/window";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
@@ -24,6 +27,9 @@ import { scheduleAllNotifications } from "@/utils/notificationScheduler";
 jest.setTimeout(20_000);
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
+jest.mock("react-native-reserved-regions", () =>
+  jest.requireActual("@/test-helpers/reservedRegionsMock")
+);
 jest.mock("@/utils/date", () => ({
   ...jest.requireActual("@/utils/date"),
   HijriNative: {
@@ -73,6 +79,10 @@ const DAY: DayPrayerTimes = {
   },
 };
 
+const NO_INSETS = {
+  frame: { x: 0, y: 0, ...PHONE },
+  insets: { top: 0, right: 0, bottom: 0, left: 0 },
+};
 const PROVIDER_SCREEN = "provider-settings";
 
 const renderToday = () =>
@@ -83,7 +93,13 @@ const renderToday = () =>
     },
     {
       initialUrl: BACK_DESTINATION.HOME.href as string,
-      wrapper: ({ children }) => <ThemeProvider>{children}</ThemeProvider>,
+      wrapper: ({ children }) => (
+        <ThemeProvider>
+          <SafeAreaProvider initialMetrics={NO_INSETS}>
+            <FoldProvider>{children}</FoldProvider>
+          </SafeAreaProvider>
+        </ThemeProvider>
+      ),
     }
   );
 
@@ -173,6 +189,12 @@ describe("The prayer sheet's edit session", () => {
 
 // Turned, the Duo's inner screen holds two panes; upright, one.
 const DUO_TURNED = { width: WINDOWS.duoInner.height, height: WINDOWS.duoInner.width };
+/** Bends the turned Duo on its middle, which splits the page in two panes. */
+const bend = () =>
+  reportRegions([
+    division({ x: DUO_TURNED.width / 2 - 15, y: 0, width: 30, height: DUO_TURNED.height }),
+  ]);
+const unbend = () => reportRegions([]);
 
 describe("A prayer's details across a fold", () => {
   const athan = () =>
@@ -200,6 +222,7 @@ describe("A prayer's details across a fold", () => {
   });
   afterEach(async () => {
     await setWindow(PHONE);
+    resetRegions();
     jest.useRealTimers();
   });
   afterAll(() => {
@@ -208,6 +231,7 @@ describe("A prayer's details across a fold", () => {
 
   it("keeps an unsaved change as the details move from beside the prayers to the sheet", async () => {
     await setWindow(DUO_TURNED);
+    await bend();
     const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
     await renderToday();
     await user.press(
@@ -218,7 +242,7 @@ describe("A prayer's details across a fold", () => {
     await user.press(athan());
     await settle();
 
-    await setWindow(WINDOWS.duoInner);
+    await unbend();
     await settle();
 
     expect(screen.getByTestId(ACTIONSHEET_PART.BODY, hidden)).toBeTruthy();
@@ -267,7 +291,7 @@ describe("The prayer sheet's reader focus", () => {
 
   // A fold hands the open details from the sheet to the pane: focus lands once, on their title.
   it("moves to the details' title once when a fold takes them out of the sheet", async () => {
-    await setWindow(WINDOWS.duoInner);
+    await setWindow(DUO_TURNED);
     try {
       const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
       await renderToday();
@@ -277,7 +301,7 @@ describe("The prayer sheet's reader focus", () => {
       await settle();
       focusEvent.mockClear();
 
-      await setWindow(DUO_TURNED);
+      await bend();
       await settle();
 
       const detail = screen.getByTestId(TODAY_SCREEN_PART.DETAIL);
@@ -289,6 +313,7 @@ describe("The prayer sheet's reader focus", () => {
       expect(node instanceof Component && node.props.children).toEqual(title.props.children);
     } finally {
       await setWindow(PHONE);
+      resetRegions();
     }
   });
 

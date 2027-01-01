@@ -4,6 +4,7 @@ import { act, fireEvent, screen } from "@testing-library/react-native";
 import { BOWL_PART, bowlMarkTestId } from "@/components/today/Bowl";
 import { BOWL_FRAME_PART, CelestialRhythm, RHYTHM_PART } from "@/components/today/CelestialRhythm";
 import { SKY_PART, SkyBackground } from "@/components/ui/sky-background";
+import { FOCUS_LOOK, FOCUS_SIZE } from "@/constants/Countdown";
 import { OTHER_TIMING, PRAYER_ID } from "@/constants/Prayer";
 import { BOWL } from "@/constants/Timeline";
 import { AppMode } from "@/enums/app";
@@ -221,7 +222,7 @@ describe("CelestialRhythm", () => {
 
     expect(screen.getByTestId(BOWL_FRAME_PART.FRAME)).toHaveStyle({ minHeight: BOWL.leastHeight });
     expect(screen.getByTestId(BOWL_FRAME_PART.INSIDE)).toHaveStyle({
-      paddingTop: BOWL.insideTop,
+      paddingTop: FOCUS_LOOK[FOCUS_SIZE.BASE].top,
       alignItems: "center",
     });
     expect(screen.getByText("inside")).toBeTruthy();

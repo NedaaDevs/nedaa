@@ -15,8 +15,6 @@ export const BOWL = {
   footName: { size: "helper", typography: "helper" },
   /** Between the horizon and the top of the feet's names' line box. */
   footGap: 4,
-  /** The countdown's top, clear of a body at the crest. */
-  insideTop: 30,
   /** How far each foot's name sits inward of its foot. */
   footNudge: 6,
   /** The sun's core or the moon's radius on the rim. */

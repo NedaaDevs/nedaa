@@ -71,6 +71,24 @@ describe("Disclosure", () => {
     expect(withTiming).toHaveBeenCalled();
   });
 
+  // Closing by hand leaves the page's height, so the summary stays under the finger.
+  it("keeps its open height while it is set to stand open", async () => {
+    const standing = (openWhile: boolean) => (
+      <Disclosure title="Other times" openWhile={openWhile}>
+        <Text>Sunrise</Text>
+      </Disclosure>
+    );
+    const view = await renderWithTheme(standing(true));
+    await measure(96);
+    await userEvent.setup().press(summary());
+
+    expect(style(DISCLOSURE_PART.BODY).height).toBe(0);
+    expect(style(DISCLOSURE_PART.HELD).minHeight).toBe(96);
+
+    await view.rerender(standing(false));
+    expect(style(DISCLOSURE_PART.HELD).minHeight).toBeUndefined();
+  });
+
   it("keeps its summary at the touch floor", async () => {
     await renderDisclosure();
 
