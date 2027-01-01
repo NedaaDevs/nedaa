@@ -671,6 +671,29 @@ describe("SkyBackground", () => {
       });
     });
 
+    it("keeps the moon and its halo clear of a camera column beside the page", async () => {
+      useAppStore.setState({ mode: AppMode.DARK });
+      clockAt("12:00");
+      const sky = (right: number) => (
+        <SafeAreaInsetsContext value={{ top: 0, bottom: 0, left: 0, right }}>
+          <Sky phase={PHASE.DAY} />
+        </SafeAreaInsetsContext>
+      );
+      const moonRight = () => {
+        const style = Object.assign({}, ...[part(SKY_PART.MOON)[0].props.style].flat());
+        const [{ translateX }] = style.transform as { translateX: number }[];
+        return translateX + style.width;
+      };
+      const halo = () => paints()[0].experimental_backgroundImage;
+      const { rerender } = await renderWithTheme(sky(0));
+      const bare = { right: moonRight(), halo: halo() };
+
+      await rerender(sky(100));
+
+      expect(moonRight()).toBeCloseTo(bare.right - 100);
+      expect(halo()).not.toBe(bare.halo);
+    });
+
     describe("where the status bar is not", () => {
       beforeEach(() => useAppStore.setState({ mode: AppMode.DARK }));
       afterEach(() => {

@@ -165,7 +165,7 @@ export const UmrahTimeLine = (props: TimeLineProps) => {
   );
 };
 
-type RestBeganProps = { at: Date } & Pick<TextProps, "textAlign">;
+type RestBeganProps = { at: Date } & Pick<TextProps, "textAlign" | "color">;
 
 /** When the rest began, in Makkah time, drawn and spoken. */
 export const useRestBegan = () => {
@@ -181,14 +181,14 @@ export const useRestBegan = () => {
 };
 
 /** The rest's start line; one look on every surface. */
-export const UmrahRestBegan = ({ at, textAlign }: RestBeganProps) => {
+export const UmrahRestBegan = ({ at, textAlign, color = "$muted" }: RestBeganProps) => {
   const began = useRestBegan()(at);
   return (
     <Text
       size="label"
       bold
       typography="helper"
-      color="$muted"
+      color={color}
       textAlign={textAlign}
       accessibilityLabel={began.spoken}>
       {began.shown}

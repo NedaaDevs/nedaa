@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Circle, Line, Path } from "react-native-svg";
 
-import { Drawing, useDrawingInk } from "@/components/umrah/illustrations/Drawing";
+import { Drawing, useDrawingInk, type DrawingLook } from "@/components/umrah/illustrations/Drawing";
 
 const VIEW_BOX = [0, 0, 200, 200] as const;
 const WIDTH = 196;
@@ -15,16 +15,16 @@ const BADGES = [
 
 /** The Kaaba from above, north up: a map, so it never mirrors. */
 // Tawaf runs counter-clockwise from the Black Stone at the east corner.
-export const KaabaPlan = () => {
+export const KaabaPlan = ({ width = WIDTH, decorative = false }: DrawingLook) => {
   const { t } = useTranslation();
   const ink = useDrawingInk();
   return (
     <Drawing
       name="kaaba"
       viewBox={VIEW_BOX}
-      width={WIDTH}
-      label={t("a11y.umrah.drawing.kaaba")}
-      badges={BADGES}>
+      width={width}
+      label={decorative ? undefined : t("a11y.umrah.drawing.kaaba")}
+      badges={decorative ? [] : BADGES}>
       <Circle cx="100" cy="100" r="74" fill="none" stroke={ink.body} opacity={0.18} />
       {/* From the Yemeni Corner to the Black Stone, where the round's dua is said. */}
       <Path

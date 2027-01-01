@@ -31,6 +31,25 @@ describe("StickyActionBar", () => {
     expect(screen.queryByTestId(STICKY_ACTION_PART.ROOT)).toBeNull();
   });
 
+  it("draws no ground of its own straight on the sky", async () => {
+    const bar = (onSky: boolean) => (
+      <StickyActionBar
+        state={STICKY_ACTION_STATE.READY}
+        label={LABEL}
+        busyStatus={BUSY}
+        onPress={jest.fn()}
+        onSky={onSky}
+      />
+    );
+    const ground = () =>
+      StyleSheet.flatten(screen.getByTestId(STICKY_ACTION_PART.ROOT).props.style).backgroundColor;
+    const { rerender } = await renderWithTheme(bar(false));
+    expect(ground()).toBeTruthy();
+
+    await rerender(bar(true));
+    expect(ground()).toBeUndefined();
+  });
+
   it("runs its action once when pressed", async () => {
     const onPress = jest.fn();
     await renderWithTheme(

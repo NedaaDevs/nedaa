@@ -47,13 +47,23 @@ const heightFor = (size: FocusSize, m: number): number => {
   return top + lines + gap + FLIP_HEIGHT + BIG_SKY.bowl.clear + bowlFootRoom(m);
 };
 
-/** Today's large layout for a window, or null where the window lacks the room. */
-export const bigSky = ({ window, frame, textScale, folded }: BigSkyRoom): BigSky | null => {
+/**
+ * The one wide column every large layout on the sky takes, with its width inside the
+ * gutters; null where the window lacks the room.
+ */
+export const bigSkyColumn = ({ window, frame, textScale, folded }: BigSkyRoom) => {
   if (folded || resolveDeviceClass(window) !== DEVICE_CLASS.EXPANDED) return null;
   if (frame < BIG_SKY.leastFrame * textScale || window.height < BIG_SKY.leastHeight) return null;
-
   const column = Math.min(frame, BIG_SKY.column);
-  const inner = column - GUTTERS;
+  return { column, inner: column - GUTTERS };
+};
+
+/** Today's large layout for a window, or null where the window lacks the room. */
+export const bigSky = (room: BigSkyRoom): BigSky | null => {
+  const wide = bigSkyColumn(room);
+  if (!wide) return null;
+  const { window, textScale } = room;
+  const { column, inner } = wide;
   const wanted = Math.max(
     clamp(window.height * BIG_SKY.bowl.share, BIG_SKY.bowl),
     Math.ceil(heightFor(FOCUS_SIZE.MEDIUM, textScale))

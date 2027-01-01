@@ -11,6 +11,7 @@ import Svg, { Path } from "react-native-svg";
 
 import { useThemeColor } from "@/components/ui/theme-color";
 import { Text } from "@/components/ui/text";
+import type { TextSize } from "@/components/ui/text/sizing";
 import { VStack } from "@/components/ui/vstack";
 import { UMRAH_LAPS } from "@/constants/UmrahGuide";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
@@ -30,6 +31,13 @@ const CUE = { RADIUS: 80, FROM: -16, TO: -58, HEAD: 6 } as const;
 const TICK = `M${CENTRE} 10V42`;
 /** On screen at the default text size, and how long an arc takes to darken. */
 export const RING_SIZE = 188;
+/** The words in the ring, by the least ring size that takes them at the base text size. */
+const RING_WORDS: readonly { from: number; figure: TextSize; label: TextSize }[] = [
+  { from: 320, figure: "displayLg", label: "2xl" },
+  { from: 240, figure: "displayMd", label: "lg" },
+  { from: 0, figure: "display", label: "label" },
+];
+
 /** The screen edge each side keeps clear of a ring grown with the text. */
 const RING_GUTTER = 20;
 export const ARC_FADE_MS = 240;
@@ -74,10 +82,12 @@ type Props = {
   numberText: string;
   totalText: string;
   label: string;
+  /** Its size where the screen sets one; otherwise it grows with the text. */
+  size?: number;
 };
 
 /** Seven arcs round the Kaaba; it never mirrors, as the walk never does. */
-export const UmrahRoundRing = ({ counted, numberText, totalText, label }: Props) => {
+export const UmrahRoundRing = ({ counted, numberText, totalText, label, size: given }: Props) => {
   const { t } = useTranslation();
   const reduceMotion = useReducedMotion();
   const done = useThemeColor("$fg");
@@ -87,8 +97,12 @@ export const UmrahRoundRing = ({ counted, numberText, totalText, label }: Props)
   const full = counted >= UMRAH_LAPS;
   // The centre text grows with the text size; the ring grows to hold it.
   const { width: screenWidth } = useWindowDimensions();
-  const grown = RING_SIZE * Math.max(1, useTextScale());
-  const size = Math.min(grown, screenWidth - 2 * RING_GUTTER);
+  const textScale = useTextScale();
+  const grown = RING_SIZE * Math.max(1, textScale);
+  const size = given ?? Math.min(grown, screenWidth - 2 * RING_GUTTER);
+  const words =
+    RING_WORDS.find(({ from }) => given !== undefined && given >= from * textScale) ??
+    RING_WORDS[RING_WORDS.length - 1];
 
   // The just-counted arc keeps the current colour on top, fading to done.
   const settled = useSharedValue(1);
@@ -152,13 +166,13 @@ export const UmrahRoundRing = ({ counted, numberText, totalText, label }: Props)
         justifyContent="center"
         importantForAccessibility="no-hide-descendants"
         accessibilityElementsHidden>
-        <Text size="label" fontWeight="600" color="$mutedSky">
+        <Text size={words.label} fontWeight="600" color="$mutedSky">
           {t(full ? "umrah.count.ringDone" : "umrah.count.round")}
         </Text>
-        <Text size="display" fontWeight="600" color="$fg" numeric>
+        <Text size={words.figure} fontWeight="600" color="$fg" numeric>
           {numberText}
         </Text>
-        <Text size="label" fontWeight="600" color="$mutedSky">
+        <Text size={words.label} fontWeight="600" color="$mutedSky">
           {t("umrah.count.of", { total: totalText })}
         </Text>
       </VStack>

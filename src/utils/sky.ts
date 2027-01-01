@@ -207,9 +207,30 @@ export const arcCentre = (progress: number, width: number, height: number, isRTL
   };
 };
 
+/** The widths of the columns the system keeps beside the page, over the sky. */
+export type SkySides = { left: number; right: number };
+const NO_SIDES: SkySides = { left: 0, right: 0 };
+
+/**
+ * The camera column beside the page, in the sky's own points. An even pair of insets is
+ * a turned phone's: its camera sits mid-edge, clear of the corners.
+ */
+export const sideColumns = (
+  insets: SkySides,
+  windowWidth: number,
+  sky: { x: number; width: number }
+): SkySides => {
+  const beyond = windowWidth - (sky.x + sky.width);
+  return {
+    left: insets.left > insets.right ? Math.max(0, insets.left - sky.x) : 0,
+    right: insets.right > insets.left ? Math.max(0, insets.right - beyond) : 0,
+  };
+};
+
 /**
  * A body's disc centre: on its arc while the body is up, else its corner. With
- * `clearTop`, the status bar's bottom edge, the disc never rises above it.
+ * `clearTop`, the status bar's bottom edge, the disc never rises above it. With `sides`,
+ * both lie in the room between the side columns.
  */
 export const bodyCentre = (
   body: CelestialBody,
@@ -218,13 +239,15 @@ export const bodyCentre = (
   height: number,
   isRTL: boolean,
   position?: CelestialPosition,
-  clearTop = 0
+  clearTop = 0,
+  sides: SkySides = NO_SIDES
 ) => {
+  const room = width - sides.left - sides.right;
   const { cx, cy } =
     position?.body === body
-      ? arcCentre(position.progress, width, height, isRTL)
-      : centreOf(disc, width);
-  return { cx, cy: Math.max(cy, clearTop + BODY_RADIUS[body]) };
+      ? arcCentre(position.progress, room, height, isRTL)
+      : centreOf(disc, room);
+  return { cx: sides.left + cx, cy: Math.max(cy, clearTop + BODY_RADIUS[body]) };
 };
 
 /** The scene's layers, front first: the order `skyBackgroundImage` paints them in. */
@@ -249,11 +272,12 @@ export const skyBackgroundImage = (
   width: number,
   height: number,
   isRTL: boolean,
-  celestial?: CelestialPosition
+  celestial?: CelestialPosition,
+  sides?: SkySides
 ): string => {
   const { base, light, glow, horizon, sun, moon, edgeWash } = scene;
   const onArc = (body: CelestialBody, disc: SkyDisc) =>
-    bodyCentre(body, disc, width, height, isRTL, celestial);
+    bodyCentre(body, disc, width, height, isRTL, celestial, 0, sides);
 
   const moonDiscs = (sky: NonNullable<SkyScene["moon"]>) => {
     const { cx, cy } = onArc(CELESTIAL_BODY.MOON, sky.moon.disc);

@@ -18,7 +18,7 @@ import { LiveSkyContext, useLiveSky } from "@/components/ui/sky-background/useLi
 import { useScreenLive } from "@/hooks/useScreenLive";
 import { useStatusBarFade } from "@/hooks/useStatusBarFade";
 import { measureNow } from "@/utils/measureNow";
-import { belowLine, type WindowRect } from "@/utils/sky";
+import { belowLine, sideColumns, type WindowRect } from "@/utils/sky";
 
 export { SKY_PART, SkyOccluder, SkyScrollView, SkyStaticView };
 
@@ -34,7 +34,8 @@ type Props = {
 export const SkyBackground = ({ children, paused = false, decorative = false }: Props) => {
   const window = useWindowDimensions();
   const [size, setSize] = useState({ width: window.width, height: window.height });
-  const insetTop = use(SafeAreaInsetsContext)?.top ?? 0;
+  const insets = use(SafeAreaInsetsContext);
+  const insetTop = insets?.top ?? 0;
   const sky = useLiveSky();
   const { scene, celestial, hijriDay, isRTL, reduced } = sky;
 
@@ -45,6 +46,10 @@ export const SkyBackground = ({ children, paused = false, decorative = false }: 
   // below the window's top has none over it. No provider, no bar. Until the sky
   // is measured, it is taken to start at the window's top, as a screen's does.
   const clearTop = decorative ? 0 : Math.max(0, insetTop - origin.y);
+  const sides =
+    decorative || !insets
+      ? undefined
+      : sideColumns(insets, window.width, { x: origin.x, width: size.width });
   const [epoch, setEpoch] = useState(0);
   const canvas = useRef<ViewInstance>(null);
   // Stable, and a no-op for an unchanged box: measuring never loops a render.
@@ -89,6 +94,7 @@ export const SkyBackground = ({ children, paused = false, decorative = false }: 
     ...sky,
     ...size,
     clearTop,
+    sides,
     boxes: onSky,
     claimed,
     claimedAtOnce,
@@ -111,6 +117,7 @@ export const SkyBackground = ({ children, paused = false, decorative = false }: 
         reduced={reduced || paused}
         {...size}
         clearTop={clearTop}
+        sides={sides}
         bodies={drawn}
         bodyOpacity={bodyOpacity}
         restFade={restFade}
