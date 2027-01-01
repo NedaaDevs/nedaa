@@ -28,7 +28,8 @@ src/
   contexts/ tasks/ config/ api/   React contexts, background tasks, app config, API clients.
 modules/          Local native modules: expo-alarm (AlarmKit), expo-orientation (compass),
                   expo-widget / expo-widgets, expo-custom-notification-sound, expo-diagnostics,
-                  expo-hms-* (Huawei replacements, see below).
+                  expo-hms-location, expo-local-notifications, expo-store-compat and
+                  expo-foss-platform (Android variant modules, see below).
 ios/NedaaWidget/  SwiftUI widget extension.
 plugins/          Custom Expo config plugins.
 scripts/          Build, verify, and clean scripts (build-local.ts, verify-hms-build.ts, nuke.sh).
@@ -76,9 +77,9 @@ bunx jest src/stores/__tests__/toast.test.ts   # one file
 
 CI (`.github/workflows/ci.yml`) runs lint, the Prettier format check, a lockfile audit, typecheck and the full jest suite; `.github/workflows/hms-android.yml` gates the HMS build.
 
-## Android ships two variants: GMS and HMS
+## Android ships three variants: GMS, HMS and FOSS
 
-The `BUILD_VARIANT` env var (`gms` by default, `hms` for Huawei devices without Google services) selects which native modules `android/settings.gradle` includes. HMS builds swap in the `modules/expo-hms-*` fail-closed replacements (notifications, location, app integrity, store review) and reject `com.google.android.gms` dependencies. `modules/expo-orientation` picks its `src/gms/java` or `src/hms/java` source set the same way.
+The `BUILD_VARIANT` env var (`gms` by default, `hms` for Huawei devices without Google services, `foss` for a build with no Google or Huawei library) selects which native modules `android/settings.gradle` includes. HMS builds swap in `modules/expo-hms-location`, `modules/expo-local-notifications` and `modules/expo-store-compat` (app integrity and store review, both unavailable) and reject `com.google.android.gms` dependencies. FOSS builds link the last two with `modules/expo-foss-platform` and reject Google and Huawei dependencies. `modules/expo-orientation` picks its `src/gms/java` or `src/hms/java` source set the same way.
 
 - After touching Android native code or dependencies, verify both variants: `bun run verify:android`.
 - HMS release builds need the `AGCONNECT_SERVICES_JSON` secret, copied to `android/app/agconnect-services.json` during `eas-build-pre-install`.

@@ -1,0 +1,9 @@
+{
+  "platforms": ["android"],
+  "android": {
+    "modules": [
+      "expo.modules.storecompat.UnavailableAppIntegrityModule",
+      "expo.modules.storecompat.UnavailableStoreReviewModule"
+    ]
+  }
+}

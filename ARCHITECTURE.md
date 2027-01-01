@@ -55,14 +55,17 @@ Tokens and themes are in `tamagui.config.ts`. `bunx tamagui generate-prompt` wri
 | `modules/expo-orientation`                             | Compass heading for Qibla.                                                     |
 | `modules/expo-diagnostics`                             | Reads OS crash, hang and memory reports.                                       |
 | `modules/expo-custom-notification-sound`               | Custom notification sounds.                                                    |
-| `modules/expo-hms-*`                                   | Huawei replacements for Google-only APIs, used by the HMS Android build.       |
+| `modules/expo-hms-location`                            | Huawei location, used by the HMS Android build.                                |
+| `modules/expo-local-notifications`                     | The notifications fork with no push service, for HMS and FOSS builds.          |
+| `modules/expo-store-compat`                            | App integrity and store review as unavailable, for HMS and FOSS.               |
+| `modules/expo-foss-platform`                           | Location and install source for the FOSS Android build.                        |
 | `plugins/`                                             | Custom Expo config plugins.                                                    |
 
 Local modules link automatically through their own `expo-module.config.json`. Code inside `modules/` doesn't import app code with `@/`.
 
 `ios/` and `android/` are committed and hold hand-written code (the widget target, alarm intent handling). `expo prebuild` would delete that code, so the project never runs it. A native dependency change is followed by `pod install` in `ios/`.
 
-Android ships two builds. `BUILD_VARIANT=gms` (the default) uses Google services; `BUILD_VARIANT=hms` swaps in the `expo-hms-*` modules for Huawei phones. A Google dependency sits behind an adapter or module boundary; anywhere else it breaks the HMS build. `bun run verify:android` builds both.
+Android ships three builds. `BUILD_VARIANT=gms` (the default) uses Google services; `BUILD_VARIANT=hms` swaps in `expo-hms-location`, `expo-local-notifications` and `expo-store-compat` for Huawei phones; `BUILD_VARIANT=foss` links the last two with `expo-foss-platform` and no Google or Huawei library. A Google dependency sits behind an adapter or module boundary; anywhere else it breaks the HMS and FOSS builds. `bun run verify:android` checks all three.
 
 ## Localization
 
