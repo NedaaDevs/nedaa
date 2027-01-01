@@ -48,7 +48,10 @@ const askServer = async (signal: AbortSignal): Promise<UpdateResult> => {
   if (response.status === UPDATE_STATUS.TOO_MANY) return { kind: UPDATE_RESULT.RATE_LIMITED };
   if (response.status === UPDATE_STATUS.NO_RELEASE) {
     const body: unknown = await response.json().catch(() => null);
-    return saysNoRelease(body) ? { kind: UPDATE_RESULT.NO_RELEASE } : failed("unknown 404");
+    if (!saysNoRelease(body)) return failed("unknown 404");
+    // A withdrawn release is no longer offered.
+    useUpdateCheckStore.getState().noteLatest(null);
+    return { kind: UPDATE_RESULT.NO_RELEASE };
   }
   if (!response.ok) return failed(`status ${response.status}`);
 

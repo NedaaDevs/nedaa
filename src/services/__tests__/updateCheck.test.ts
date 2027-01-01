@@ -144,6 +144,13 @@ describe("what a check finds", () => {
     expect(await checkForUpdate()).toEqual({ kind: UPDATE_RESULT.NO_RELEASE });
   });
 
+  it("forgets a release the server has withdrawn", async () => {
+    store().noteLatest(LATEST);
+    answer(404, { error: "No release", code: NO_RELEASE_CODE });
+    await checkForUpdate();
+    expect(store().latest).toBeNull();
+  });
+
   it("reads a 404 for a route the server does not have as a failure", async () => {
     answer(404, { error: "Route Not Found", code: 40400 });
     expect(await checkForUpdate()).toEqual({ kind: UPDATE_RESULT.FAILED });
