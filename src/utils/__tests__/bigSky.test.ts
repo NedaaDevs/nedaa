@@ -1,0 +1,77 @@
+import { BIG_SKY } from "@/constants/BigSky";
+import { FOCUS_SIZE } from "@/constants/Countdown";
+import { TEXT_SIZE_MULTIPLIERS } from "@/constants/TextSize";
+import { TextSize } from "@/enums/app";
+import { WINDOWS, WINDOW_ROWS } from "@/test-helpers/window";
+import { bigSky, type BigSkyRoom } from "@/utils/bigSky";
+
+const turned = ({ width, height }: { width: number; height: number }) => ({
+  width: height,
+  height: width,
+});
+const at = (window: { width: number; height: number }, room: Partial<BigSkyRoom> = {}) =>
+  bigSky({ window, frame: window.width, textScale: 1, folded: false, ...room });
+
+describe("bigSky", () => {
+  it.each([
+    ["iPad 13", WINDOWS.ipad13],
+    ["iPad 13 turned", turned(WINDOWS.ipad13)],
+    ["iPad 11", WINDOWS.ipad11],
+    ["iPad 11 turned", turned(WINDOWS.ipad11)],
+    ["open Duo", turned(WINDOWS.duoInner)],
+    ["open Duo upright", WINDOWS.duoInner],
+    ["an Android tablet", WINDOWS.tabletAndroid],
+    ["an Android tablet turned", turned(WINDOWS.tabletAndroid)],
+    ["an open Android fold", WINDOWS.foldEmulator],
+    ["an open Android fold turned", turned(WINDOWS.foldEmulator)],
+    ["an open, near-square Android fold", WINDOWS.pixelProFold],
+  ])("draws on %s", (_, window) => {
+    expect(at(window)).not.toBeNull();
+  });
+
+  it.each([
+    ["a phone", WINDOWS.phone],
+    ["a turned phone", turned(WINDOWS.phoneLarge)],
+    ["the closed Duo", WINDOWS.duoOuter],
+    ["a wide, short window", WINDOWS.freeForm],
+    ["half an iPad 11", WINDOWS.ipad11Half],
+  ])("leaves %s as it is", (_, window) => {
+    expect(at(window)).toBeNull();
+  });
+
+  it("leaves a window with a fold across it as it is", () => {
+    expect(at(turned(WINDOWS.duoInner), { folded: true })).toBeNull();
+  });
+
+  it("needs room for the five cards at the text size", () => {
+    const upright = (size: keyof typeof TEXT_SIZE_MULTIPLIERS) =>
+      at(WINDOWS.duoInner, { textScale: TEXT_SIZE_MULTIPLIERS[size] });
+    expect(upright(TextSize.DEFAULT)).not.toBeNull();
+    expect(upright(TextSize.LARGE)).toBeNull();
+    expect(
+      at(WINDOWS.ipad13, { textScale: TEXT_SIZE_MULTIPLIERS[TextSize.XLARGE] })
+    ).not.toBeNull();
+  });
+
+  it("measures the frame beside the side tabs, not the window", () => {
+    expect(at(WINDOWS.duoInner, { frame: 560 })).toBeNull();
+  });
+
+  // Feet at the frame's edge: past a half circle, the rim would bulge beyond them.
+  it("keeps the bowl inside the column and no more than a half circle", () => {
+    const drawn = WINDOW_ROWS.flatMap((window) => at(window) ?? []);
+    expect(drawn.length).toBeGreaterThan(0);
+    for (const { column, bowl } of drawn) {
+      expect(bowl.width).toBeLessThanOrEqual(column);
+      expect(column).toBeLessThanOrEqual(BIG_SKY.column);
+      expect(bowl.height).toBeLessThanOrEqual(bowl.width / 2 + BIG_SKY.bowl.footRise);
+    }
+  });
+
+  it("sets the largest count only where the bowl holds it", () => {
+    expect(at(WINDOWS.ipad13)?.focus).toBe(FOCUS_SIZE.LARGE);
+    expect(at(turned(WINDOWS.ipad13))?.focus).toBe(FOCUS_SIZE.LARGE);
+    expect(at(turned(WINDOWS.duoInner))?.focus).toBe(FOCUS_SIZE.MEDIUM);
+    expect(at(WINDOWS.ipad13, { textScale: 1.3 })?.focus).toBe(FOCUS_SIZE.MEDIUM);
+  });
+});

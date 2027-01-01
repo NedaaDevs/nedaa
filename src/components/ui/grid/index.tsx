@@ -27,14 +27,20 @@ type SpaceName = Extract<SpaceTokens, `$${string}`>;
 /** The columns for a grid `width` wide with `gap` between cells. */
 export type ColumnRule = (room: { width: number; gap: number }) => number;
 
-type GridProps = { columns: number | ColumnRule; gap: SpaceName; children: ReactNode };
+type GridProps = {
+  columns: number | ColumnRule;
+  gap: SpaceName;
+  /** The space between rows, where it differs from the columns'. */
+  rowGap?: SpaceName;
+  children: ReactNode;
+};
 
 /**
  * Equal columns, items wrapping row by row; a wide item takes a whole row. A rule
  * chooses the columns from the width the grid measures; the cells are not drawn
  * until it has one, so a layout is never drawn and then changed.
  */
-const GridRoot = ({ columns: wanted, gap, children }: GridProps) => {
+const GridRoot = ({ columns: wanted, gap, rowGap = gap, children }: GridProps) => {
   const reduced = useReducedMotion();
   const [width, setWidth] = useState<number>();
   const space = Number(getTokenValue(gap, "space"));
@@ -51,7 +57,7 @@ const GridRoot = ({ columns: wanted, gap, children }: GridProps) => {
         flexDirection: "row",
         flexWrap: "wrap",
         columnGap: space,
-        rowGap: space,
+        rowGap: Number(getTokenValue(rowGap, "space")),
       }}>
       <GridContext
         value={{

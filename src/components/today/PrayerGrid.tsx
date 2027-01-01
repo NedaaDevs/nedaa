@@ -35,6 +35,7 @@ import { useCardDay } from "@/hooks/useCardDay";
 import { useNotificationStore } from "@/stores/notification";
 import { usePreferencesStore } from "@/stores/preferences";
 import { getEffectiveConfig } from "@/types/notification";
+import type { BigSky } from "@/utils/bigSky";
 import { isLitCard, prayerCards, type PrayerCard } from "@/utils/prayerCards";
 import { prayerCardLayout, prayerGridColumns, spansRow } from "@/utils/prayerGridLayout";
 
@@ -60,6 +61,8 @@ type CardProps = {
   layout: PrayerCardLayout;
   /** In a pane beside another: less side padding, for the time's line. */
   snug: boolean;
+  /** Set in a tall row: the card's least height, and whether its text is large. */
+  tall?: BigSky["cards"];
   /** The share of the way to the next prayer, drawn as a bar when lit. */
   progress: number | null;
   /** A silent mark at the end of a card to read, such as a bell or a finger. */
@@ -120,25 +123,41 @@ type CardInset = (typeof CARD_INSET)[keyof typeof CARD_INSET];
 const CARD_GRID_GAP = "$2.5";
 
 const CARD_ICON_SIZE: IconSize = "md";
+const CARD_ICON_LARGE: IconSize = "xl";
 
 type FaceProps = Pick<CardProps, "card" | "name" | "figure" | "period" | "layout" | "snug"> & {
   lit: boolean;
   past: boolean;
   athanOff: boolean;
+  large: boolean;
 };
 
-const CardIcon = ({ card, lit, past }: Pick<FaceProps, "card" | "lit" | "past">) => (
+const CardIcon = ({
+  card,
+  lit,
+  past,
+  large,
+}: Pick<FaceProps, "card" | "lit" | "past" | "large">) => (
   <Box opacity={past ? 0.6 : 1}>
-    <Icon as={PRAYER_ICONS[card.id]} size={CARD_ICON_SIZE} color={lit ? "$accent" : "$muted"} />
+    <Icon
+      as={PRAYER_ICONS[card.id]}
+      size={large ? CARD_ICON_LARGE : CARD_ICON_SIZE}
+      color={lit ? "$accent" : "$muted"}
+    />
   </Box>
 );
 
 /** The prayer's name, and a bell beside it when its athan is off. */
-const CardName = ({ name, lit, athanOff }: Pick<FaceProps, "name" | "lit" | "athanOff">) => (
+const CardName = ({
+  name,
+  lit,
+  athanOff,
+  large,
+}: Pick<FaceProps, "name" | "lit" | "athanOff" | "large">) => (
   <HStack alignItems="center" gap="$1.5">
     <Text
       flexShrink={1}
-      size="md"
+      size={large ? "xl" : "md"}
       fontWeight={lit ? "600" : "500"}
       typography="title"
       color={lit ? "$accentText" : "$mutedSky"}>
@@ -161,11 +180,18 @@ const CardTime = ({
   period,
   layout,
   past,
-}: Pick<FaceProps, "figure" | "period" | "layout" | "past">) => (
+  large,
+}: Pick<FaceProps, "figure" | "period" | "layout" | "past" | "large">) => (
   <ClockFigure
     figure={figure}
     period={period}
-    size={layout === PRAYER_CARD_LAYOUT.STACKED ? CLOCK_FIGURE_SIZE.ROW : CLOCK_FIGURE_SIZE.CARD}
+    size={
+      large
+        ? CLOCK_FIGURE_SIZE.ROW_LARGE
+        : layout === PRAYER_CARD_LAYOUT.STACKED
+          ? CLOCK_FIGURE_SIZE.ROW
+          : CLOCK_FIGURE_SIZE.CARD
+    }
     color={past ? "$mutedSky" : "$fg"}
   />
 );
@@ -218,6 +244,7 @@ const PrayerCardView = ({
   selected,
   layout,
   snug,
+  tall,
   progress,
   mark,
   onPress,
@@ -233,7 +260,8 @@ const PrayerCardView = ({
   const athanOff = !useAthanOn(card.id);
   const stacked = layout === PRAYER_CARD_LAYOUT.STACKED;
   const Face = layout === PRAYER_CARD_LAYOUT.JOINED ? JoinedFace : CardFace;
-  const inset = stacked || snug ? CARD_INSET.TIGHT : CARD_INSET.WIDE;
+  const large = tall?.large ?? false;
+  const inset = (stacked && !large) || snug ? CARD_INSET.TIGHT : CARD_INSET.WIDE;
   const stateLabel = t(
     current
       ? "a11y.today.prayerCardCurrent"
@@ -251,9 +279,11 @@ const PrayerCardView = ({
     ...CARD_FRAME,
     testID: prayerCardId(card.id),
     accessibilityLabel: label,
+    minHeight: tall?.minHeight ?? CARD_FRAME.minHeight,
     paddingHorizontal: inset,
     flexDirection: stacked ? "column" : "row",
     alignItems: stacked ? "flex-start" : "center",
+    justifyContent: tall ? "center" : undefined,
     backgroundColor: next ? "$accentSoft" : "$surfaceQuiet",
     style: next ? { boxShadow: glow } : undefined,
   } as const;
@@ -270,6 +300,7 @@ const PrayerCardView = ({
         lit={next}
         past={past}
         athanOff={athanOff}
+        large={large}
       />
       {/* The bell-off already marks a silenced prayer. */}
       {mark && !athanOff ? (
@@ -338,6 +369,8 @@ type Props = Choice & {
   withPrevious?: boolean;
   /** A bar in the lit card, filling from the last prayer to the next. */
   progress?: boolean;
+  /** Draws every prayer in one tall row at any text size; the caller has measured the room. */
+  tall?: BigSky["cards"];
 };
 
 /** The day's prayers: two columns, or one row on a wide window outside a pane pair;
@@ -349,6 +382,7 @@ export const PrayerGrid = ({
   nextOnly = false,
   withPrevious = false,
   progress = false,
+  tall,
 }: Props) => {
   const { now, day, following, previous } = useCardDay();
   const cardText = usePrayerCardText();
@@ -363,7 +397,11 @@ export const PrayerGrid = ({
   const preview = withPrevious ? cards.slice(Math.max(leadAt - 1, 0), leadAt + 1) : [lead];
   const shown = nextOnly || withPrevious ? preview : cards;
   const alone = shown.length === 1;
-  const columns = alone ? 1 : prayerGridColumns({ device, paired }, textSize, shown.length);
+  const columns = alone
+    ? 1
+    : tall
+      ? shown.length
+      : prayerGridColumns({ device, paired }, textSize, shown.length);
 
   return (
     <Grid columns={columns} gap={CARD_GRID_GAP}>
@@ -380,6 +418,7 @@ export const PrayerGrid = ({
               selected={card.id === selected}
               layout={prayerCardLayout(index, shown.length, columns, textSize)}
               snug={paired}
+              tall={tall}
               progress={progress ? share : null}
               mark={card.id === lead.id ? mark : undefined}
               onPress={onSelect && ((opener) => onSelect(card.id, opener))}

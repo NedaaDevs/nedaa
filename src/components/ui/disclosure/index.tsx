@@ -19,6 +19,7 @@ import { useReducedMotion } from "@/hooks/useReducedMotion";
 /** Test ids for the parts that move. */
 export const DISCLOSURE_PART = {
   ROOT: "disclosure",
+  HELD: "disclosure-held",
   BODY: "disclosure-body",
   CONTENT: "disclosure-content",
   CHEVRON: "disclosure-chevron",
@@ -33,6 +34,8 @@ type Props = {
   title: string;
   /** Starts open, e.g. so a changed value inside is never hidden. */
   defaultOpen?: boolean;
+  /** Stands open while true, until the reader closes it; closed, it keeps its open height. */
+  openWhile?: boolean;
   /** A secondary door: a muted summary and no rule, the gap separating it. */
   quiet?: boolean;
   /** Drawn on the closed row before the chevron, and said after the title. */
@@ -44,15 +47,17 @@ type Props = {
 export const Disclosure = ({
   title,
   defaultOpen = false,
+  openWhile = false,
   quiet = false,
   summary,
   children,
 }: Props) => {
   const { t } = useTranslation();
   const reduced = useReducedMotion();
-  const [open, setOpen] = useState(defaultOpen);
+  const [chosen, setChosen] = useState<boolean | undefined>(defaultOpen || undefined);
+  const open = chosen ?? openWhile;
   const [height, setHeight] = useState(0);
-  const progress = useSharedValue(defaultOpen ? 1 : 0);
+  const progress = useSharedValue(open ? 1 : 0);
 
   useEffect(() => {
     const target = open ? 1 : 0;
@@ -70,7 +75,7 @@ export const Disclosure = ({
       borderBottomWidth={quiet ? undefined : 1}
       borderColor={quiet ? undefined : "$hairline"}>
       <Pressable
-        onPress={() => setOpen((value) => !value)}
+        onPress={() => setChosen(!open)}
         accessibilityLabel={
           summary ? t("a11y.join", { first: title, second: summary.spoken }) : title
         }
@@ -93,19 +98,21 @@ export const Disclosure = ({
           </Animated.View>
         </HStack>
       </Pressable>
-      <Animated.View
-        testID={DISCLOSURE_PART.BODY}
-        style={[styles.body, body]}
-        accessibilityElementsHidden={!open}
-        importantForAccessibility={open ? "auto" : "no-hide-descendants"}>
-        {/* Laid out apart from the body, so its height is known while closed. */}
-        <View
-          testID={DISCLOSURE_PART.CONTENT}
-          style={styles.content}
-          onLayout={({ nativeEvent }: LayoutChangeEvent) => setHeight(nativeEvent.layout.height)}>
-          {children}
-        </View>
-      </Animated.View>
+      <View testID={DISCLOSURE_PART.HELD} style={openWhile && { minHeight: height }}>
+        <Animated.View
+          testID={DISCLOSURE_PART.BODY}
+          style={[styles.body, body]}
+          accessibilityElementsHidden={!open}
+          importantForAccessibility={open ? "auto" : "no-hide-descendants"}>
+          {/* Laid out apart from the body, so its height is known while closed. */}
+          <View
+            testID={DISCLOSURE_PART.CONTENT}
+            style={styles.content}
+            onLayout={({ nativeEvent }: LayoutChangeEvent) => setHeight(nativeEvent.layout.height)}>
+            {children}
+          </View>
+        </Animated.View>
+      </View>
     </VStack>
   );
 };

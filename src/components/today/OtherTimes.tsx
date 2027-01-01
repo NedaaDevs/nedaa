@@ -6,6 +6,7 @@ import { parseISO } from "date-fns";
 import { DuhaTimeChoice } from "@/components/today/DuhaTimeChoice";
 import { NotificationAccessCallout } from "@/components/NotificationAccessCallout";
 import { Disclosure } from "@/components/ui/disclosure";
+import { Grid } from "@/components/ui/grid";
 import { HStack } from "@/components/ui/hstack";
 import { SwitchGroup } from "@/components/ui/switch-group";
 import { Text } from "@/components/ui/text";
@@ -57,10 +58,14 @@ const NIGHT_NOTE_KEY: Record<AladhanMidnightModeId, string> = {
 type Props = {
   /** A note above already asks for notifications, so the list does not ask again. */
   askedAbove?: boolean;
+  /** Stands open until the reader closes it. */
+  open?: boolean;
+  /** How many times sit side by side. */
+  columns?: number;
 };
 
 // One time when closed; opened, every time, with a switch where it can remind.
-export const OtherTimes = ({ askedAbove = false }: Props) => {
+export const OtherTimes = ({ askedAbove = false, open = false, columns = 1 }: Props) => {
   const { t } = useTranslation();
   const { day, following, now } = useShownDay();
   const hijriOffset = useAppStore((state) => state.hijriDaysOffset);
@@ -156,6 +161,7 @@ export const OtherTimes = ({ askedAbove = false }: Props) => {
     <Disclosure
       key={shownOpen ? "open" : "closed"}
       defaultOpen={shownOpen}
+      openWhile={open}
       title={t("otherTimings.title")}
       quiet
       summary={summary}>
@@ -167,7 +173,16 @@ export const OtherTimes = ({ askedAbove = false }: Props) => {
             denied={t("otherTimes.permission.denied")}
           />
         )}
-        <VStack>{listed.map(row)}</VStack>
+        {columns > 1 ? (
+          <Grid columns={columns} gap="$6" rowGap="$1">
+            {listed.map((name) => {
+              const drawn = row(name);
+              return drawn && <Grid.Item key={name}>{drawn}</Grid.Item>;
+            })}
+          </Grid>
+        ) : (
+          <VStack>{listed.map(row)}</VStack>
+        )}
         <Text size="sm" typography="helper" color="$mutedSky" paddingTop="$2">
           {t(NIGHT_NOTE_KEY[midnightMode])}
         </Text>

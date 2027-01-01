@@ -6,7 +6,7 @@ import { COUNT_DIRECTION, Countdown, Rolling } from "@/components/ui/countdown";
 import { Icon } from "@/components/ui/icon";
 import { Pressable } from "@/components/ui/pressable";
 import { VStack } from "@/components/ui/vstack";
-import { COUNT_AXIS } from "@/constants/Countdown";
+import { COUNT_AXIS, FOCUS_LOOK, FOCUS_SIZE, type FocusSize } from "@/constants/Countdown";
 import { I18N_NAMESPACE } from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
@@ -20,15 +20,18 @@ import {
 } from "@/utils/focusCount";
 import { spokenDuration } from "@/utils/spokenDuration";
 
-/** The figure's two sizes: Today's hero, and the prayer's sheet. */
-export const PRAYER_COUNT_SIZE = { HERO: "figure", SHEET: "xl" } as const;
+/** Where the count is drawn: Today's hero, or the prayer's sheet. */
+export const PRAYER_COUNT_SIZE = { HERO: FOCUS_SIZE.BASE, SHEET: "sheet" } as const;
+
+const SHEET_LOOK = { figure: "xl", caption: "sm" } as const;
 
 /** Where the figure and its caption sit: centred, or at the start edge. */
 export const PRAYER_COUNT_ALIGN = { CENTER: "center", START: "flex-start" } as const;
 
 export const PRAYER_COUNT_PART = { ROOT: "prayer-count", FLIP: "prayer-count-flip" } as const;
 
-type PrayerCountSize = (typeof PRAYER_COUNT_SIZE)[keyof typeof PRAYER_COUNT_SIZE];
+/** The sheet's, or the hero's at any focus size. */
+type PrayerCountSize = FocusSize | typeof PRAYER_COUNT_SIZE.SHEET;
 
 export type PrayerCountAlign = (typeof PRAYER_COUNT_ALIGN)[keyof typeof PRAYER_COUNT_ALIGN];
 
@@ -66,7 +69,8 @@ export const PrayerCount = ({ count, countedName, size, openKey, align, onFlip }
   // A locale without the short caption names the prayer in its own words.
   const athanCaption = i18n.getResource(i18n.language, I18N_NAMESPACE, athanKey) !== undefined;
   const caption = own && athanCaption ? t(athanKey) : t(prayerKey, { prayer: countedName });
-  const hero = size === PRAYER_COUNT_SIZE.HERO;
+  const hero = size !== PRAYER_COUNT_SIZE.SHEET;
+  const look = hero ? FOCUS_LOOK[size] : SHEET_LOOK;
   const quiet = hero ? "$mutedSky" : "$muted";
 
   return (
@@ -80,7 +84,7 @@ export const PrayerCount = ({ count, countedName, size, openKey, align, onFlip }
           openKey={openKey}
           switchKey={count.axis}
           centred={align === PRAYER_COUNT_ALIGN.CENTER}
-          size={size}
+          size={look.figure}
           fontWeight="600"
           typography="title"
           color="$fg"
@@ -108,7 +112,7 @@ export const PrayerCount = ({ count, countedName, size, openKey, align, onFlip }
         <Icon as={ArrowDownUp} size="sm" color={quiet} />
         <Rolling
           value={caption}
-          size={hero ? "helper" : "sm"}
+          size={look.caption}
           typography="helper"
           fontWeight="500"
           color={quiet}

@@ -7,6 +7,7 @@ export const CLOCK_FIGURE_LOOK = {
   [CLOCK_FIGURE_SIZE.CARD]: { figure: "headline", period: "helper", gap: "$1" },
   // At the default text size, the widest time keeps one line in a full column's row.
   [CLOCK_FIGURE_SIZE.ROW]: { figure: "xl", period: "helper", gap: "$1" },
+  [CLOCK_FIGURE_SIZE.ROW_LARGE]: { figure: "3xl", period: "md", gap: "$1" },
   [CLOCK_FIGURE_SIZE.SHEET]: { figure: "figure", period: "label", gap: "$1.5" },
   [CLOCK_FIGURE_SIZE.CELL]: { figure: "sm", period: "2xs", gap: "$0.5" },
 } as const;
@@ -38,7 +39,7 @@ export const ClockFigure = ({
   const look = CLOCK_FIGURE_LOOK[size];
   const sheet = size === CLOCK_FIGURE_SIZE.SHEET;
   // In a card the gap is the figure's end room, so the time keeps its line.
-  const inCard = size === CLOCK_FIGURE_SIZE.CARD || size === CLOCK_FIGURE_SIZE.ROW;
+  const inCard = !sheet && size !== CLOCK_FIGURE_SIZE.CELL;
   const fitted = inCard && period !== "";
   return (
     <HStack
