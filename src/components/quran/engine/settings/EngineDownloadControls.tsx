@@ -17,7 +17,7 @@ const ACTION_COPY = {
 type Props = {
   /** What is downloaded, as the progress bar names it. */
   name: string;
-  status: Exclude<DownloadStatus, DownloadStatus.COMPLETE>;
+  status: DownloadStatus.IDLE | keyof typeof ACTION_COPY;
   /** 0 to 1, of the running download. */
   progress: number;
   sizeBytes: number | null;

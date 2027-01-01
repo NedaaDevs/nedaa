@@ -45,7 +45,7 @@ import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import { PlatformType } from "@/enums/app";
 import { QuranThemeType } from "@/enums/quran";
-import { ReaderSheetSize } from "@/enums/quranReader";
+import { PanelPlacement, ReaderSheetSize } from "@/enums/quranReader";
 import { RTLContext, useRTL } from "@/contexts/RTLContext";
 import { useThemeColor } from "@/components/ui/theme-color";
 import { useDismissOnBack } from "@/hooks/useDismissOnBack";
@@ -99,10 +99,6 @@ export const READER_PANEL_PART = {
 
 const PANEL_WIDTH = 400;
 const PANEL_BACKDROP = "rgba(0,0,0,0.4)";
-
-const PanelPlacement = { BESIDE: "beside", CENTRED: "centred" } as const;
-// eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
-type PanelPlacement = (typeof PanelPlacement)[keyof typeof PanelPlacement];
 
 type ReaderBesidePanelProps = PropsWithChildren<
   ReaderPanelFocus & {

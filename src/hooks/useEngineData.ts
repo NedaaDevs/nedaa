@@ -25,9 +25,9 @@ const NO_SIZES: MushafSizes = {
 };
 
 // Each print's download; the ornaments come with the first one alone.
-const downloadSizes = (data: QuranEngineData | undefined): MushafSizes => {
+const downloadSizes = (data: QuranEngineData | null, hasOrnaments: boolean): MushafSizes => {
   if (!data) return NO_SIZES;
-  const ornaments = EngineData.ornamentsUri() ? 0 : (data.ornaments?.bytes ?? 0);
+  const ornaments = hasOrnaments ? 0 : (data.ornaments?.bytes ?? 0);
   const sizeOf = (pages: QuranEnginePages | null | undefined) =>
     pages ? pages.bytes + ornaments : null;
   return {
@@ -46,7 +46,9 @@ export const useEngineInstall = () => {
   const [answered, setAnswered] = useState(false);
   // The check answered, failed or outran its wait; only an answer starts work.
   const [settled, setSettled] = useState(false);
-  const [sizes, setSizes] = useState(NO_SIZES);
+  const [published, setPublished] = useState<QuranEngineData | null>(null);
+  const hasOrnaments = useSyncExternalStore(EngineData.subscribe, EngineData.ornamentsUri) !== "";
+  const offline = useIsOffline();
 
   useEffect(() => {
     let live = true;
@@ -56,15 +58,26 @@ export const useEngineInstall = () => {
       .then(() => live && setAnswered(true))
       .catch((error: unknown) => log.w("Check", `Install check failed: ${String(error)}`))
       .finally(settle);
-    void getEngineSource().then((source) => {
-      if (live) setSizes(downloadSizes(source?.data));
-    });
     return () => {
       live = false;
       clearTimeout(wait);
     };
   }, []);
 
+  // A lookup that found nothing is made again when the connection changes.
+  const known = published !== null;
+  useEffect(() => {
+    if (known) return;
+    let live = true;
+    void getEngineSource().then((source) => {
+      if (live && source) setPublished(source.data);
+    });
+    return () => {
+      live = false;
+    };
+  }, [known, offline]);
+
+  const sizes = downloadSizes(published, hasOrnaments);
   return { state, answered, settled, sizes, sizeBytes: sizes[state.mushaf] };
 };
 

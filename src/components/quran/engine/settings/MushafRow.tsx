@@ -4,12 +4,12 @@ import { useTranslation } from "react-i18next";
 
 import EngineDownloadControls from "@/components/quran/engine/settings/EngineDownloadControls";
 import MushafCompareSheet from "@/components/quran/engine/settings/MushafCompareSheet";
-import MushafPicture, { MUSHAF_PICTURE } from "@/components/quran/engine/settings/MushafPicture";
+import MushafPicture from "@/components/quran/engine/settings/MushafPicture";
 import { Button } from "@/components/ui/button";
 import { ChoiceGroup, ChoiceRow } from "@/components/ui/choice-row";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
-import { ENGINE_MUSHAF_COPY } from "@/constants/EngineMushafs";
+import { ENGINE_MUSHAF_COPY, MUSHAF_PICTURE } from "@/constants/EngineMushafs";
 import { DownloadStatus } from "@/enums/quran";
 import { useEngineMushafs } from "@/hooks/useEngineMushafs";
 import { useMushafDetail } from "@/hooks/useMushafDetail";

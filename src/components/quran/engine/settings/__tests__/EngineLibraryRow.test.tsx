@@ -10,7 +10,7 @@ import { renderWithTheme } from "@/test-helpers/theme";
 
 jest.mock("@/hooks/useEngineData", () => ({
   useEngineData: () => ({
-    state: { status: "complete", progress: 1 },
+    state: { status: jest.requireActual("@/enums/quran").DownloadStatus.COMPLETE, progress: 1 },
     sizeBytes: null,
     savedBytes: null,
     spendsMobileData: false,

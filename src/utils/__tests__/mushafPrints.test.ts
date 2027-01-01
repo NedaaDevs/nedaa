@@ -66,14 +66,18 @@ describe("the reading place when the print changes", () => {
     expect(lost).toEqual([]);
   });
 
-  it.each(changes)("%s to %s and back opens the same page, edition %s", (_f, _t, version, from) => {
-    const moved = PAGES.filter((page) => {
-      const stored = storedPageFor(from, page, version);
-      const place = { page, stored, version, mushaf: from.mushaf };
-      return engineOpensAt(from, stored, version, place) !== page;
-    });
-    expect(moved).toEqual([]);
-  });
+  it.each(changes)(
+    "%s to %s and back opens the same page, edition %s",
+    (_f, _t, version, from, to) => {
+      const moved = PAGES.filter((page) => {
+        const stored = storedPageFor(from, page, version);
+        const place = { page, stored, version, mushaf: from.mushaf };
+        engineOpensAt(to, stored, version, place);
+        return engineOpensAt(from, stored, version, place) !== page;
+      });
+      expect(moved).toEqual([]);
+    }
+  );
 
   it("reads a place saved without a print as one on the 1441 pages", () => {
     const place = { page: 600, stored: 600, version: MushafVersion.V2 };

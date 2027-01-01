@@ -525,12 +525,14 @@ const createMushafData = (
   };
 
   // Installed pages no engine here can read only take space. The record goes
-  // last, so a launch cut short tries again.
+  // last, so a launch cut short or a failed removal tries again.
   const removeOtherFormat = (): void => {
     const installed = parseRecord(markerUri);
     if (!installed || !isOtherFormat(installed)) return;
     removeOtherVersions([], installed.dataVersion);
-    tidy(() => io.remove(markerUri));
+    tidy(() => {
+      if (!io.exists(dirOf(installed.dataVersion))) io.remove(markerUri);
+    });
   };
 
   // Once a launch, before a page is read: a marker move a kill cut short is

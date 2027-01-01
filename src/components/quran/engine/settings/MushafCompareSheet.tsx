@@ -3,14 +3,14 @@ import { useTranslation } from "react-i18next";
 import type { HostInstance } from "react-native";
 
 import { PaperTheme } from "@/components/quran/engine/PaperTheme";
-import MushafPicture, { MUSHAF_PICTURE } from "@/components/quran/engine/settings/MushafPicture";
+import MushafPicture from "@/components/quran/engine/settings/MushafPicture";
 import ReaderBottomSheet from "@/components/quran/sheets/ReaderBottomSheet";
 import { Card } from "@/components/ui/card";
 import { ChoiceCheck } from "@/components/ui/choice-row";
 import { HStack } from "@/components/ui/hstack";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
-import { ENGINE_MUSHAF_COPY } from "@/constants/EngineMushafs";
+import { ENGINE_MUSHAF_COPY, MUSHAF_PICTURE } from "@/constants/EngineMushafs";
 import { type EngineMushaf, ReaderSheetSize } from "@/enums/quranReader";
 import type { EngineMushafChoice } from "@/hooks/useEngineMushafs";
 import { useMushafDetail } from "@/hooks/useMushafDetail";

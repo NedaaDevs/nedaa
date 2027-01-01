@@ -231,3 +231,8 @@ export const ANDROID_ABI = {
   X86: "x86",
 } as const;
 export type AndroidAbi = (typeof ANDROID_ABI)[keyof typeof ANDROID_ABI];
+
+// Where a reader panel sits: along the page's side, or in the window's middle.
+export const PanelPlacement = { BESIDE: "beside", CENTRED: "centred" } as const;
+// eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
+export type PanelPlacement = (typeof PanelPlacement)[keyof typeof PanelPlacement];
