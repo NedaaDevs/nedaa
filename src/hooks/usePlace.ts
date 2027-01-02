@@ -6,6 +6,7 @@ import { knownPlaceName } from "@/constants/Location";
 import { isArabicScript } from "@/constants/Fonts";
 import { LANGUAGE_ORDER } from "@/constants/Locales";
 import { AppLocale } from "@/enums/app";
+import { useShownPlace } from "@/contexts/ShownPlaceContext";
 import { LocationMode } from "@/enums/location";
 import { useLocationStore } from "@/stores/location";
 import type { ManualLocation, PlaceRecord } from "@/types/location";
@@ -98,11 +99,27 @@ export const storedPlace = (t: TFunction, language: string): Place => {
   return placeOf(state.previousPlace ?? currentSource(state), t, language);
 };
 
-/** The place the stored times belong to, in the app's language. */
+/** A chosen city's place, named in the app's language. */
+const placeOfCity = (city: ManualLocation, t: TFunction, language: string): Place =>
+  placeOf(
+    {
+      locationMode: LocationMode.MANUAL,
+      manualLocation: city,
+      localizedLocation: { city: "", country: "" },
+      localizedLocale: null,
+      address: null,
+    },
+    t,
+    language
+  );
+
+/** The place the times on screen belong to, in the app's language. */
 export const usePlace = (): Place => {
   const { t, i18n } = useTranslation();
+  const shown = useShownPlace();
   // Set from a new point's write until its times are read back.
   const previous = useLocationStore((state) => state.previousPlace);
   const newest = useNewestPlace();
+  if (shown) return placeOfCity(shown.city, t, i18n.language);
   return previous ? placeOf(previous, t, i18n.language) : newest;
 };

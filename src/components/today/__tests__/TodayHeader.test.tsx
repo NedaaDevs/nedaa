@@ -80,6 +80,7 @@ const renderHeader = () =>
         </>
       ),
       [BACK_DESTINATION.SETTINGS_LOCATION.route]: () => <Pathname />,
+      [BACK_DESTINATION.PLACES.route]: () => <Pathname />,
     },
     {
       initialUrl: BACK_DESTINATION.HOME.href as string,
@@ -361,15 +362,33 @@ describe("TodayHeader", () => {
     );
   });
 
-  // Only the place row opens Location; the dates are read, not pressed.
-  it("opens the location settings from the place row", async () => {
+  const pressPlace = () =>
+    userEvent
+      .setup({ advanceTimers: jest.advanceTimersByTime })
+      .press(screen.getByTestId(TODAY_HEADER_PART.PLACE));
+
+  // Only the place row opens a screen; the dates are read, not pressed.
+  it("opens Places from the place row", async () => {
     await renderHeader();
 
-    await userEvent
-      .setup({ advanceTimers: jest.advanceTimersByTime })
-      .press(
-        screen.getByRole("button", { name: i18n.t("a11y.location.currentCity", { city: PLACE }) })
-      );
+    expect(screen.getByTestId(TODAY_HEADER_PART.PLACE)).toHaveAccessibleName(
+      i18n.t("a11y.location.currentCity", { city: PLACE })
+    );
+    await pressPlace();
+
+    expect(screen.getByTestId("pathname")).toHaveTextContent(
+      normalizeRoutePath(BACK_DESTINATION.PLACES.href)
+    );
+  });
+
+  it("opens the location settings while the place has no name", async () => {
+    useLocationStore.setState({ localizedLocation: { city: "", country: "" } });
+    await renderHeader();
+
+    expect(screen.getByTestId(TODAY_HEADER_PART.PLACE).props.accessibilityHint).toBe(
+      i18n.t("a11y.today.locationHint")
+    );
+    await pressPlace();
 
     expect(screen.getByTestId("pathname")).toHaveTextContent(
       normalizeRoutePath(BACK_DESTINATION.SETTINGS_LOCATION.href)
@@ -384,7 +403,7 @@ describe("TodayHeader", () => {
       (node) => node.props.onResponderRelease !== undefined
     );
 
-    expect(place.props.accessibilityHint).toBe(i18n.t("a11y.today.locationHint"));
+    expect(place.props.accessibilityHint).toBe(i18n.t("a11y.places.listHint"));
     expect(pressable).toEqual([place]);
   });
 

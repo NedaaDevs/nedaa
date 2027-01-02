@@ -47,7 +47,7 @@ export type ScreenHeaderIconAction = {
   icon: ComponentProps<typeof Icon>["as"];
   /** What a reader says; with `text`, it starts with that text. */
   label: string;
-  hint: string;
+  hint?: string;
   onPress: () => void;
 };
 

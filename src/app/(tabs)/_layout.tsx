@@ -37,6 +37,7 @@ import { useKeyboardShown } from "@/hooks/useKeyboardShown";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useScreenReader } from "@/hooks/useScreenReader";
 import { useTextScale } from "@/hooks/useTextScale";
+import { useTodayPlace } from "@/hooks/useTodayPlace";
 
 import { QuranContentDB } from "@/services/quran-content-db";
 
@@ -47,6 +48,7 @@ import { tabBarMayCollapse } from "@/utils/tabBarScroll";
 
 // Components
 import { AudioPlayer } from "@/components/audio/AudioPlayer";
+import { PlaceScope } from "@/components/places/PlaceScope";
 import { Box } from "@/components/ui/box";
 import {
   RAIL_PLAYER_ID,
@@ -93,6 +95,7 @@ const AppTabBar = ({ state, tabs, readerActive }: AppTabBarProps) => {
   const focused = state.routes[state.index].name;
   // Quran is full screen, so the mini player pads the bottom inset.
   const tabBarHidden = focused === OpeningTab.QURAN;
+  const todayPlace = useTodayPlace();
   // The open tab decides, so a page pushed over Quran leaves its reader alone.
   const placement = useTabPlacement(tabBarHidden);
   const bar = useTabBarScroll();
@@ -174,53 +177,60 @@ const AppTabBar = ({ state, tabs, readerActive }: AppTabBarProps) => {
   // tab change only moves them; side tabs fill the frame on their side, read
   // before the player at the start edge and after it at the end.
   return (
-    <Box
-      testID={TAB_BAR_PART.FRAME}
-      // The frame spans the screen; the gaps beside the pill stay the screen's.
-      pointerEvents="box-none"
-      onLayout={side ? undefined : ({ nativeEvent }) => report(nativeEvent.layout.height)}
-      {...sides}
-      {...(tabBarHidden
-        ? { backgroundColor: "$backgroundSecondary" }
-        : side
-          ? {
-              position: "absolute",
-              top: 0,
-              bottom: 0,
-              start: 0,
-              end: 0,
-              // Above the scenes, which follow the frame when it is read first.
-              zIndex: "$1",
-              alignItems: atEnd ? "flex-end" : "flex-start",
-            }
-          : { position: "absolute", start: 0, end: 0, bottom: 0 })}>
-      {side && !atEnd ? rail : null}
-      <View
-        testID={RAIL_PLAYER_ID}
+    // Today can be dark for its city while the app is light, and the tabs lie over it.
+    <PlaceScope place={focused === OpeningTab.HOME ? todayPlace : null}>
+      <Box
+        testID={TAB_BAR_PART.FRAME}
+        // The frame spans the screen; the gaps beside the pill stay the screen's.
         pointerEvents="box-none"
-        // Beside side tabs only the player takes room at the foot.
-        onLayout={
-          side
-            ? ({ nativeEvent }) => {
-                const { height } = nativeEvent.layout;
-                report(height > 0 ? height + edgeGap : 0);
+        onLayout={side ? undefined : ({ nativeEvent }) => report(nativeEvent.layout.height)}
+        {...sides}
+        {...(tabBarHidden
+          ? { backgroundColor: "$backgroundSecondary" }
+          : side
+            ? {
+                position: "absolute",
+                top: 0,
+                bottom: 0,
+                start: 0,
+                end: 0,
+                // Above the scenes, which follow the frame when it is read first.
+                zIndex: "$1",
+                alignItems: atEnd ? "flex-end" : "flex-start",
               }
-            : undefined
-        }
-        style={side ? { position: "absolute", bottom: edgeGap, ...pane } : undefined}>
-        <TabBarDock progress={fold?.progress} fade={fade} overBar={!tabBarHidden}>
-          <AudioPlayer hideQuran={readerActive && tabBarHidden} padBottomInset={tabBarHidden} />
-        </TabBarDock>
-      </View>
-      {side
-        ? atEnd && rail
-        : !tabBarHidden &&
-          !covered && (
-            <TabBar selectedIndex={selectedIndex} count={tabs.length} fold={fold} edgeGap={edgeGap}>
-              {items}
-            </TabBar>
-          )}
-    </Box>
+            : { position: "absolute", start: 0, end: 0, bottom: 0 })}>
+        {side && !atEnd ? rail : null}
+        <View
+          testID={RAIL_PLAYER_ID}
+          pointerEvents="box-none"
+          // Beside side tabs only the player takes room at the foot.
+          onLayout={
+            side
+              ? ({ nativeEvent }) => {
+                  const { height } = nativeEvent.layout;
+                  report(height > 0 ? height + edgeGap : 0);
+                }
+              : undefined
+          }
+          style={side ? { position: "absolute", bottom: edgeGap, ...pane } : undefined}>
+          <TabBarDock progress={fold?.progress} fade={fade} overBar={!tabBarHidden}>
+            <AudioPlayer hideQuran={readerActive && tabBarHidden} padBottomInset={tabBarHidden} />
+          </TabBarDock>
+        </View>
+        {side
+          ? atEnd && rail
+          : !tabBarHidden &&
+            !covered && (
+              <TabBar
+                selectedIndex={selectedIndex}
+                count={tabs.length}
+                fold={fold}
+                edgeGap={edgeGap}>
+                {items}
+              </TabBar>
+            )}
+      </Box>
+    </PlaceScope>
   );
 };
 

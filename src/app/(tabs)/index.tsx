@@ -9,13 +9,16 @@ import {
   OCCASIONS_SURFACE,
   TodayOccasion,
 } from "@/components/hijri/ComingOccasions";
+import { PlaceScope } from "@/components/places/PlaceScope";
 import { Box } from "@/components/ui/box";
 import { NARROW, PanePair } from "@/components/ui/pane-pair";
 import { ScreenContent } from "@/components/ui/screen-content";
+import { ScreenStatusBar } from "@/components/ui/screen-status-bar";
 import { ScreenSky, SkyScrollView } from "@/components/ui/sky-background";
 import { DaySimulator } from "@/components/today/DaySimulator";
 import { DebugMenu } from "@/components/today/DebugMenu";
 import { OtherTimes } from "@/components/today/OtherTimes";
+import { PlacePager } from "@/components/today/PlacePager";
 import { PrayerGrid } from "@/components/today/PrayerGrid";
 import { PrayerTimesState } from "@/components/today/PrayerTimesState";
 import { TodayHeader } from "@/components/today/TodayHeader";
@@ -28,6 +31,7 @@ import { UpdateNotice } from "@/components/update/UpdateNotice";
 
 // Contexts
 import { PanePairedContext } from "@/contexts/PaneWidthContext";
+import { useShownPlace } from "@/contexts/ShownPlaceContext";
 
 // Constants
 import { DAY_RUN_KIND } from "@/constants/DayRun";
@@ -41,6 +45,7 @@ import { usePaneLayout } from "@/hooks/usePaneLayout";
 import { usePrayerDetail } from "@/hooks/usePrayerDetail";
 import { useScreenLive } from "@/hooks/useScreenLive";
 import { useTabBarInset } from "@/hooks/useTabBarInset";
+import { useTodayPlace } from "@/hooks/useTodayPlace";
 import { useUpdateToShow } from "@/hooks/useUpdateToShow";
 
 // Stores
@@ -67,7 +72,11 @@ const DayColumn = ({
   );
 };
 
-const MainScreen = () => {
+/** Today for one place: the user's own, or the saved one a swipe turned to. */
+const TodayPage = () => {
+  // Notes, prompts and prayer settings belong to the user's own place.
+  const shownPlace = useShownPlace();
+  const own = shownPlace === null;
   const live = useScreenLive();
   const insets = useSafeAreaInsets();
   const tabBarInset = useTabBarInset();
@@ -76,6 +85,7 @@ const MainScreen = () => {
   const bowl = todayStyle === TODAY_STYLE.BOWL;
   // A card opens its prayer's details; the card and its mark on the line stay lit.
   const detail = usePrayerDetail();
+  const selected = own ? detail.prayerId : undefined;
   // With room for a large bowl the page is one wide column, its details in the sheet.
   const large = useBigSky();
   // Under a list that stands open, the spare height goes around the bowl and under the prayers.
@@ -87,16 +97,16 @@ const MainScreen = () => {
   const deviceClass = useDeviceClass();
   const panes = usePaneLayout().panes;
   const besideRoom = !large && deviceClass === DEVICE_CLASS.EXPANDED && panes === PANES.TWO;
-  const beside = besideRoom ? detail.prayerId : undefined;
-  const sheetPrayer = besideRoom ? undefined : detail.prayerId;
+  const beside = besideRoom ? selected : undefined;
+  const sheetPrayer = besideRoom ? undefined : selected;
   // A fold that moves open details out of the sheet leaves reader focus to the
   // sheet, which hands it to the pane's title once it is gone; a choice clears it.
-  const [seen, setSeen] = useState({ sheet: sheetPrayer, prayer: detail.prayerId });
+  const [seen, setSeen] = useState({ sheet: sheetPrayer, prayer: selected });
   const [handedOver, setHandedOver] = useState(false);
-  if (seen.sheet !== sheetPrayer || seen.prayer !== detail.prayerId) {
-    setSeen({ sheet: sheetPrayer, prayer: detail.prayerId });
+  if (seen.sheet !== sheetPrayer || seen.prayer !== selected) {
+    setSeen({ sheet: sheetPrayer, prayer: selected });
     setHandedOver(
-      seen.sheet !== undefined && sheetPrayer === undefined && seen.prayer === detail.prayerId
+      seen.sheet !== undefined && sheetPrayer === undefined && seen.prayer === selected
     );
   }
   const paneTitle = useRef<ViewInstance>(null);
@@ -114,17 +124,19 @@ const MainScreen = () => {
   const update = useUpdateToShow();
 
   return (
-    <DaySimulator kind={DAY_RUN_KIND.DEBUG}>
-      <ScreenSky>
-        {/* The sky runs under both bars; the content pads itself clear of them. */}
-        <SkyScrollView
-          testID={TODAY_SCREEN_PART.SCROLL}
-          contentContainerStyle={{
-            flexGrow: grow,
-            paddingTop: insets.top,
-            paddingBottom: Math.max(tabBarInset, insets.bottom),
-          }}
-          showsVerticalScrollIndicator={false}>
+    <ScreenSky>
+      {/* The sky there can be dark while the app's own is light. */}
+      {shownPlace ? <ScreenStatusBar /> : null}
+      {/* The sky runs under both bars; the content pads itself clear of them. */}
+      <SkyScrollView
+        testID={TODAY_SCREEN_PART.SCROLL}
+        contentContainerStyle={{
+          flexGrow: grow,
+          paddingTop: insets.top,
+          paddingBottom: Math.max(tabBarInset, insets.bottom),
+        }}
+        showsVerticalScrollIndicator={false}>
+        <PlacePager grow={grow}>
           {/* One tree at any width, so a fold keeps the count's state and the opened card. */}
           <PanePair
             start={
@@ -137,7 +149,7 @@ const MainScreen = () => {
                 <ActiveAlarmBanner />
                 <TodayHeader brief={large?.briefHeader} />
                 {/* A note on the times or the alerts comes before the count it qualifies. */}
-                <TodayNote />
+                {shownPlace ? null : <TodayNote />}
                 {/* The countdown, in its bowl or alone; hidden, not unmounted, under a prayer's details. */}
                 <Box
                   testID={TODAY_SCREEN_PART.FOCUS}
@@ -146,7 +158,7 @@ const MainScreen = () => {
                   justifyContent="center">
                   <TodayHero
                     todayStyle={todayStyle}
-                    selected={detail.prayerId}
+                    selected={selected}
                     paused={!live || beside !== undefined}
                     hidden={beside !== undefined}
                     large={large ?? undefined}
@@ -169,32 +181,45 @@ const MainScreen = () => {
               <DayColumn {...column}>
                 <Box marginBottom={spread ? "auto" : undefined}>
                   <PrayerGrid
-                    selected={detail.prayerId}
-                    onSelect={detail.open}
+                    selected={selected}
+                    onSelect={own ? detail.open : undefined}
                     progress={!bowl}
                     tall={large?.cards}
                   />
                 </Box>
-                {showOccasions ? <TodayOccasion /> : null}
-                <UpdateNotice />
-                {update ? null : <PromptCard />}
+                {own && showOccasions ? <TodayOccasion /> : null}
+                {own ? <UpdateNotice /> : null}
+                {own && !update ? <PromptCard /> : null}
                 <OtherTimes askedAbove={note === TODAY_NOTE.NOTIFICATIONS} {...large?.otherTimes} />
                 <PrayerTimesState />
-                {showOccasions ? <ComingOccasions surface={OCCASIONS_SURFACE.TODAY} /> : null}
+                {own && showOccasions ? (
+                  <ComingOccasions surface={OCCASIONS_SURFACE.TODAY} />
+                ) : null}
               </DayColumn>
             }
             narrow={NARROW.STACKED}
             single={large !== null}
             spread={spread}
           />
-        </SkyScrollView>
-        <DebugMenu bottom={tabBarInset} />
-        <PrayerDetailSheet
-          prayerId={sheetPrayer}
-          onClose={detail.close}
-          finalFocusRef={sheetReturn}
-        />
-      </ScreenSky>
+        </PlacePager>
+      </SkyScrollView>
+      <DebugMenu bottom={tabBarInset} />
+      <PrayerDetailSheet
+        prayerId={sheetPrayer}
+        onClose={detail.close}
+        finalFocusRef={sheetReturn}
+      />
+    </ScreenSky>
+  );
+};
+
+const MainScreen = () => {
+  const place = useTodayPlace();
+  return (
+    <DaySimulator kind={DAY_RUN_KIND.DEBUG}>
+      <PlaceScope place={place}>
+        <TodayPage />
+      </PlaceScope>
     </DaySimulator>
   );
 };

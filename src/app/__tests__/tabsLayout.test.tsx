@@ -17,6 +17,8 @@ import { useTabBarInset } from "@/hooks/useTabBarInset";
 import { PHONE, WINDOWS, setWindow } from "@/test-helpers/window";
 import { useAppStore } from "@/stores/app";
 import { useQuranStore } from "@/stores/quran";
+import { useSavedPlacesStore } from "@/stores/savedPlaces";
+import { DUBAI_PLACE, keepPlaces } from "@/test-helpers/savedPlaces";
 import { normalizeRoutePath, REPO_ROOT } from "@/test-helpers/routeTree";
 import config from "../../../tamagui.config";
 import { isDarkMode } from "@/utils/appearance";
@@ -212,6 +214,23 @@ describe("tabs layout", () => {
 
     expect(backgrounds()).toContain(config.themes.dark.bar.val);
     expect(backgrounds()).not.toContain(config.themes.light.bar.val);
+  });
+
+  // Today turns dark for a city at night; the bar lies over that page alone.
+  it("paints the tab bar for the city Today shows", async () => {
+    jest.useFakeTimers({ now: new Date("2026-09-23T19:40:00.000Z") });
+    useAppStore.setState({ mode: AppMode.SYSTEM });
+    keepPlaces(DUBAI_PLACE);
+    await renderTabs();
+    expect(backgrounds()).toContain(config.themes.light.bar.val);
+
+    await act(() => useSavedPlacesStore.getState().show(DUBAI_PLACE.id));
+    expect(backgrounds()).toContain(config.themes.dark.bar.val);
+
+    await act(() => router.navigate(BACK_DESTINATION.TOOLS.href));
+    expect(backgrounds()).toContain(config.themes.light.bar.val);
+    keepPlaces();
+    jest.useRealTimers();
   });
 
   const tabNames = () => screen.queryAllByRole("tab").map((node) => node.props.accessibilityLabel);

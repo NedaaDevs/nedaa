@@ -2,6 +2,7 @@ import { format } from "date-fns";
 import { toZonedTime } from "date-fns-tz";
 import { useTranslation } from "react-i18next";
 
+import { useShownPlace } from "@/contexts/ShownPlaceContext";
 import { useTodayClock } from "@/hooks/useTodayClock";
 import { useAppStore } from "@/stores/app";
 import { useLocationStore } from "@/stores/location";
@@ -18,14 +19,15 @@ export type TodayDates = {
   gregorian: string;
 };
 
-/** Today's Hijri and Gregorian dates in the location's day, Hijri moved by
+/** Today's Hijri and Gregorian dates in the shown place's day, Hijri moved by
  * `offset` days, or by the saved correction when none is given. */
 export const useTodayDates = (offset?: number): TodayDates => {
   const { t } = useTranslation();
   const locale = useAppStore((state) => state.locale);
   const savedOffset = useAppStore((state) => state.hijriDaysOffset);
   const useWesternNumerals = usePreferencesStore((state) => state.useWesternNumerals);
-  const timezone = useLocationStore((state) => state.locationDetails.timezone);
+  const ownTimezone = useLocationStore((state) => state.locationDetails.timezone);
+  const timezone = useShownPlace()?.city.timezone ?? ownTimezone;
   // Re-renders on the minute so the dates turn over at midnight; a store
   // screenshot holds its seeded moment instead.
   const now = useTodayClock();

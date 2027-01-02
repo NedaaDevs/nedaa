@@ -116,8 +116,11 @@ export type LocationUpdateSurface =
 /** The failure offer's frame: a screen's body, or the city-change card. */
 export const FAILURE_OFFER_VARIANT = { SCREEN: "screen", CARD: "card" } as const;
 
-/** The search param naming the city picker's view. */
-export const LOCATION_PICKER = { viewParam: "view" } as const;
+/** What a pick does when it does not set the user's own place. */
+export const CITY_PICKER_USE = { SAVE: "save" } as const;
+
+/** The search params naming the city picker's view and what its pick does. */
+export const LOCATION_PICKER = { viewParam: "view", useParam: "use" } as const;
 
 /** Test ids for the picker screen's parts. */
 export const LOCATION_PICKER_PART = { COORDINATES: "location-picker-coordinates" } as const;
@@ -126,6 +129,15 @@ export const LOCATION_PICKER_PART = { COORDINATES: "location-picker-coordinates"
 export const locationPickerRoute = (view: CityPickerView) => ({
   pathname: BACK_DESTINATION.SETTINGS_LOCATION_PICKER.href,
   params: { [LOCATION_PICKER.viewParam]: view },
+});
+
+/** The route that picks a city to save beside the user's own. */
+export const addPlaceRoute = (view: CityPickerView = CITY_PICKER_VIEW.LIST) => ({
+  pathname: BACK_DESTINATION.SETTINGS_LOCATION_PICKER.href,
+  params: {
+    [LOCATION_PICKER.viewParam]: view,
+    [LOCATION_PICKER.useParam]: CITY_PICKER_USE.SAVE,
+  },
 });
 
 /** What the Location screen shows below its hero. */

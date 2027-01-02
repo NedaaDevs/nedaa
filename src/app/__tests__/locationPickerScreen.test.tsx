@@ -7,10 +7,17 @@ import { router, type Href } from "expo-router";
 import { renderRouter, screen } from "expo-router/testing-library";
 
 import config from "../../../tamagui.config";
+import { MessageToast } from "@/components/feedback/MessageToast";
 import { LOCATION_UPDATE_PART } from "@/components/LocationUpdateProgress";
 import { PLACE_HERO_PART } from "@/components/ui/place-hero";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
-import { CITY_PICKER_VIEW, LOCATION_PICKER, LOCATION_PICKER_PART } from "@/constants/Location";
+import {
+  addPlaceRoute,
+  CITY_PICKER_VIEW,
+  LOCATION_PICKER,
+  LOCATION_PICKER_PART,
+} from "@/constants/Location";
+import { MAX_SAVED_PLACES } from "@/constants/Places";
 import { AppLocale } from "@/enums/app";
 import { LocationMode } from "@/enums/location";
 import i18n from "@/localization/i18n";
@@ -18,6 +25,7 @@ import { useLocationStore } from "@/stores/location";
 import { useLocationUpdateStore } from "@/stores/locationUpdate";
 import { useNotificationStore } from "@/stores/notification";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
+import { useSavedPlacesStore } from "@/stores/savedPlaces";
 import { MAKKAH_CITY, placeFacts } from "@/test-helpers/place";
 import { later } from "@/test-helpers/promises";
 import { normalizeRoutePath } from "@/test-helpers/routeTree";
@@ -32,6 +40,14 @@ jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMo
 // Reached through the notification store; its database never opens here.
 jest.mock("@/stores/athkar", () => ({ useAthkarStore: { getState: jest.fn() } }));
 jest.mock("@/utils/alarmScheduler", () => ({ rescheduleAllAlarms: jest.fn(async () => {}) }));
+jest.mock("@/services/savedPlaces", () => ({
+  // The store's own list; the fetch and the widgets have their own suite.
+  savePlace: (city: unknown) =>
+    jest
+      .requireActual("@/stores/savedPlaces")
+      .useSavedPlacesStore.getState()
+      .add(jest.requireActual("@/utils/places").savedPlaceOf(city)),
+}));
 jest.mock("@/utils/location", () => ({
   ...jest.requireActual("@/utils/location"),
   checkLocationPermission: jest.fn(),
@@ -88,6 +104,7 @@ const renderPicker = (url: string, { withRoot = false } = {}) =>
         ? {
             [BACK_DESTINATION.HOME.route]: () => null,
             [BACK_DESTINATION.SETTINGS_LOCATION.route]: () => <LocationScreen />,
+            [BACK_DESTINATION.PLACES.route]: () => null,
           }
         : {}),
       [PICKER_ROUTE]: () => <LocationPickerScreen />,
@@ -180,6 +197,52 @@ describe("Settings › Location › city picker", () => {
 
     expect(header("location.picker.title")).toBeTruthy();
     expect(opened.getPathname()).toBe(normalizeRoutePath(PICKER_HREF));
+  });
+
+  describe("adding a place beside the user's own", () => {
+    const openFromPlaces = () =>
+      openOver(BACK_DESTINATION.PLACES.href, addPlaceRoute() as unknown as Href);
+
+    beforeEach(() => useSavedPlacesStore.setState({ places: [], times: {}, shownId: null }));
+
+    it("saves the picked city and returns to Places, the own place unchanged", async () => {
+      const opened = await openFromPlaces();
+      expect(header("places.add")).toBeTruthy();
+
+      await userEvent.press(screen.getByTestId(PICK));
+
+      expect(opened.getPathname()).toBe(normalizeRoutePath(BACK_DESTINATION.PLACES.href));
+      expect(useSavedPlacesStore.getState().places.map(({ city }) => city)).toEqual([MAKKAH_CITY]);
+      expect(useLocationStore.getState().locationMode).toBe(LocationMode.DEVICE);
+      expect(useLocationStore.getState().manualLocation).toBeNull();
+    });
+
+    it("keeps adding through the coordinates", async () => {
+      const opened = await openFromPlaces();
+      await userEvent.press(screen.getByTestId(TO_COORDINATES));
+      expect(header("location.coordinates.title")).toBeTruthy();
+
+      await userEvent.press(screen.getByTestId(SAVE));
+
+      expect(opened.getPathname()).toBe(normalizeRoutePath(BACK_DESTINATION.PLACES.href));
+      expect(useSavedPlacesStore.getState().places).toHaveLength(1);
+    });
+
+    it("says when the list is full", async () => {
+      const full = Array.from({ length: MAX_SAVED_PLACES }, (_, i) => ({
+        id: `place-${i}`,
+        city: MAKKAH_CITY,
+      }));
+      useSavedPlacesStore.setState({ places: full });
+      const shown = jest.spyOn(MessageToast, "showInfo").mockImplementation(() => {});
+      await openFromPlaces();
+
+      await userEvent.press(screen.getByTestId(PICK));
+
+      expect(shown).toHaveBeenCalledWith(t("places.full", { max: MAX_SAVED_PLACES }));
+      expect(useSavedPlacesStore.getState().places).toEqual(full);
+      shown.mockRestore();
+    });
   });
 
   describe("handing a chosen place to Location", () => {

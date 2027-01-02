@@ -18,7 +18,8 @@ import type { UpcomingImportantDay, upcomingImportantDays } from "@/utils/import
 import { ACTIONSHEET_PART } from "@/components/ui/actionsheet";
 import { PANE_PART } from "@/components/ui/pane-pair";
 import { PANES } from "@/constants/Panes";
-import { PRAYER_IDS } from "@/constants/Prayer";
+import { PLACES_PART } from "@/constants/Places";
+import { PRAYER_ID, PRAYER_IDS } from "@/constants/Prayer";
 import { PHONE, WINDOWS, setWindow } from "@/test-helpers/window";
 import { GRID_PART } from "@/components/ui/grid";
 import { FOCUS_COUNTDOWN_PART } from "@/components/today/FocusCountdown";
@@ -30,16 +31,18 @@ import { useAppStore } from "@/stores/app";
 import { useLocationStore } from "@/stores/location";
 import { usePreferencesStore } from "@/stores/preferences";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
+import { useSavedPlacesStore } from "@/stores/savedPlaces";
 import { useUpdateCheckStore } from "@/stores/updateCheck";
 import { controlProblems } from "@/test-helpers/controls";
 import { UTC_DAY } from "@/test-helpers/prayerDay";
 import { hostNodesIn, styleOf, type HostElement } from "@/test-helpers/text";
+import { DUBAI_PLACE, keepPlaces } from "@/test-helpers/savedPlaces";
 import { ThemeProvider } from "@/test-helpers/theme";
 import { ALARM_TYPE } from "@/constants/Alarm";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { UPGRADE_PATH_STATE } from "@/constants/UpgradePath";
 import type { ActiveAlarmInfo } from "@/utils/activeAlarmDetector";
-import type { HijriDate } from "@/utils/date";
+import { deviceTimeZone, type HijriDate } from "@/utils/date";
 import { TODAY_SCREEN_PART, TODAY_STYLE } from "@/constants/Today";
 import { sizeValuesOf } from "@/components/ui/text/sizing";
 import { FOCUS_LOOK, FOCUS_SIZE } from "@/constants/Countdown";
@@ -86,6 +89,7 @@ jest.mock("@/utils/date", () => {
   const serial = ({ year, month, day }: HijriDate) => year * 360 + (month - 1) * 30 + day;
   return {
     ...jest.requireActual("@/utils/date"),
+    deviceTimeZone: jest.fn(jest.requireActual("@/utils/date").deviceTimeZone),
     HijriNative: {
       fromTimestamp: () => ({ year: 1448, month: 4, day: 12 }),
       addDays: (date: { day: number }, days: number) => ({ ...date, day: date.day + days }),
@@ -257,6 +261,48 @@ describe("Today", () => {
     expect(screen.getAllByText(since, hidden)).not.toHaveLength(0);
     expect(screen.getByTestId(FOCUS_COUNTDOWN_PART.ROOT)).toBe(count);
     screen.getAllByTestId(CARD).forEach((card, index) => expect(card).toBe(cards[index]));
+  });
+
+  describe("another place", () => {
+    beforeEach(() => {
+      jest.mocked(deviceTimeZone).mockReturnValue("UTC");
+      keepPlaces(DUBAI_PLACE);
+    });
+    afterEach(() => act(() => keepPlaces()));
+
+    const showDubai = async () => {
+      await renderToday();
+      await act(() => useSavedPlacesStore.getState().show(DUBAI_PLACE.id));
+    };
+    const asrCard = () => screen.getByTestId(prayerCardId(PRAYER_ID.ASR));
+
+    it("shows its times, its clock and when each prayer is for the reader", async () => {
+      await showDubai();
+
+      const clock = within(screen.getByTestId(PLACES_PART.CLOCK));
+      expect(clock.getByText("18:02", hidden)).toBeTruthy();
+      expect(clock.getByText(i18n.t("places.ahead", { duration: "4 hours" }), hidden)).toBeTruthy();
+      expect(
+        within(asrCard()).getByText(i18n.t("places.yourTime", { time: "15:20" }), hidden)
+      ).toBeTruthy();
+    });
+
+    it("opens no prayer settings, and goes back to the own place when it is removed", async () => {
+      await showDubai();
+      expect(asrCard().props.accessibilityHint).toBeUndefined();
+
+      await act(() => useSavedPlacesStore.getState().remove(DUBAI_PLACE.id));
+      expect(screen.queryByTestId(PLACES_PART.CLOCK)).toBeNull();
+      expect(asrCard().props.accessibilityHint).toBe(i18n.t("a11y.today.prayerCardHint"));
+    });
+
+    it("leaves the own page without a clock or a second time", async () => {
+      await renderToday();
+
+      expect(screen.getByTestId(PLACES_PART.DOTS)).toBeTruthy();
+      expect(screen.queryByTestId(PLACES_PART.CLOCK)).toBeNull();
+      expect(screen.queryByText(/your time/, hidden)).toBeNull();
+    });
   });
 
   describe("with room for a large bowl", () => {

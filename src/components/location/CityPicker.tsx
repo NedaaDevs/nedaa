@@ -115,10 +115,11 @@ type RowsProps = {
   onPick: (city: CitySearchResult) => void;
   /** An update runs; a pick now would be dropped. */
   busy: boolean;
+  hint?: string;
 };
 
-const ResultRows = ({ results, onPick, busy }: RowsProps) => {
-  const { t, i18n } = useTranslation();
+const ResultRows = ({ results, onPick, busy, hint }: RowsProps) => {
+  const { i18n } = useTranslation();
   return (
     <ListGroup>
       {results.map((city) => {
@@ -129,7 +130,7 @@ const ResultRows = ({ results, onPick, busy }: RowsProps) => {
             variant={LIST_ROW_VARIANT.GROUPED}
             title={label.city}
             status={label.secondary}
-            hint={t("a11y.location.picker.selectCityHint")}
+            hint={hint}
             testID={E2E_ID.CITY_RESULT}
             disabled={busy}
             onPress={() => onPick(city)}
@@ -144,10 +145,12 @@ type Props = {
   /** A city was chosen; the host applies it and says what happens next. */
   onPick: (place: ManualLocation) => void;
   onEnterCoordinates: () => void;
+  /** A pick adds a city; otherwise it sets the user's own, which a reader is told. */
+  adding?: boolean;
 };
 
 /** City search in Arabic or English; the host decides what a pick does. */
-const CityPicker = ({ onPick, onEnterCoordinates }: Props) => {
+const CityPicker = ({ onPick, onEnterCoordinates, adding = false }: Props) => {
   const { t } = useTranslation();
   const { query, setQuery, results, status, foundNothing, reachedLimit, retry, offersFullPack } =
     useCitySearch();
@@ -211,7 +214,16 @@ const CityPicker = ({ onPick, onEnterCoordinates }: Props) => {
       case CITY_SEARCH_STATUS.SEARCHING:
       case CITY_SEARCH_STATUS.DONE:
         // The last answer holds while the next search runs.
-        if (results.length > 0) return <ResultRows results={results} onPick={pick} busy={busy} />;
+        if (results.length > 0) {
+          return (
+            <ResultRows
+              results={results}
+              onPick={pick}
+              busy={busy}
+              hint={adding ? undefined : t("a11y.location.picker.selectCityHint")}
+            />
+          );
+        }
         if (foundNothing) return noneNote;
         return <SkeletonRows />;
       case CITY_SEARCH_STATUS.FAILED:

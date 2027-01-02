@@ -14,6 +14,7 @@ export type BackDestinationEntry = {
 /** Screens a back control can land on, so it can say where it goes. */
 export const BACK_DESTINATION = {
   HOME: { route: "(tabs)/index", href: "/", title: "a11y.tab.home", sky: true },
+  PLACES: { route: "places", href: "/places", title: "places.title", sky: true },
   TOOLS: { route: "(tabs)/tools", href: "/(tabs)/tools", title: "tools.title", sky: true },
   SETTINGS: { route: "(tabs)/settings", href: "/settings", title: "settings.title", sky: true },
   ATHKAR: { route: "(tabs)/athkar", href: "/athkar", title: "athkar.title", sky: true },

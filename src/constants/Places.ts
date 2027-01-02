@@ -6,10 +6,12 @@ export const PLACE_DAYS = { before: 1, after: 4 } as const;
 
 /** The small arc on a place's card, in points. */
 export const PLACE_ARC = {
-  width: 104,
-  height: 50,
-  /** Today's bowl at a phone's width, which the small one shrinks. */
-  art: { width: 350, height: 176, foot: 14 },
+  /** Its share of the size of Today's least bowl. */
+  shrink: 0.3125,
+  /** Its width over its height. */
+  aspect: 2.08,
+  /** Under the horizon, before it shrinks: no names stand there. */
+  foot: 6,
   /** The sun's core or the moon's radius. */
   body: 5,
   /** Room round the arc for the sun's bloom. */
@@ -36,12 +38,10 @@ export const PLACE_SWIPE = {
 export const PLACES_PART = {
   ADD: "places-add",
   OWN_CARD: "places-own",
-  EMPTY: "places-empty",
   CHANGE_OWN: "places-change-own",
   CLOCK: "places-clock",
   DOTS: "places-dots",
   PAGER: "places-pager",
-  REMOVE: "places-remove",
   LOADING: "places-loading",
 } as const;
 

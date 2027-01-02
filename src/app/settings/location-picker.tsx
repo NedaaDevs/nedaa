@@ -12,6 +12,8 @@ import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-backg
 import { VStack } from "@/components/ui/vstack";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import {
+  addPlaceRoute,
+  CITY_PICKER_USE,
   CITY_PICKER_VIEW,
   LOCATION_PICKER,
   LOCATION_PICKER_PART,
@@ -20,19 +22,26 @@ import {
 } from "@/constants/Location";
 import { PLACE_HERO_TONE } from "@/constants/PlaceHero";
 import { usePlaceHandOver } from "@/hooks/usePlaceHandOver";
+import { useSavePlace } from "@/hooks/useSavePlace";
 
 const TITLES: Record<CityPickerView, ParseKeys> = {
   [CITY_PICKER_VIEW.LIST]: "location.picker.title",
   [CITY_PICKER_VIEW.COORDINATES]: "location.coordinates.title",
 };
 
-/** The city list or coordinate entry; a chosen place goes back to Location. */
+type PickerParams = Partial<Record<(typeof LOCATION_PICKER)[keyof typeof LOCATION_PICKER], string>>;
+
+/** The city list or coordinate entry; a chosen place goes back to Location,
+ * or joins the saved places when opened to add one. */
 const PickerContent = () => {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const params = useLocalSearchParams<PickerParams>();
+  const saving = params[LOCATION_PICKER.useParam] === CITY_PICKER_USE.SAVE;
   const handOver = usePlaceHandOver();
-  const params = useLocalSearchParams<Partial<Record<typeof LOCATION_PICKER.viewParam, string>>>();
+  const save = useSavePlace();
+  const pick = saving ? save : handOver;
   // Anything but coordinates opens the list.
   const view =
     params[LOCATION_PICKER.viewParam] === CITY_PICKER_VIEW.COORDINATES
@@ -40,7 +49,8 @@ const PickerContent = () => {
       : CITY_PICKER_VIEW.LIST;
 
   // Pushed over the list, so back from coordinates returns to it.
-  const openCoordinates = () => router.push(locationPickerRoute(CITY_PICKER_VIEW.COORDINATES));
+  const openCoordinates = () =>
+    router.push((saving ? addPlaceRoute : locationPickerRoute)(CITY_PICKER_VIEW.COORDINATES));
 
   return (
     // The sky runs under the status bar; the content pads itself clear of it.
@@ -55,15 +65,17 @@ const PickerContent = () => {
       }}>
       <SkyOccluder column>
         <ScreenHeader
-          title={t(TITLES[view])}
-          back={{ fallback: BACK_DESTINATION.SETTINGS_LOCATION }}
+          title={t(saving && view === CITY_PICKER_VIEW.LIST ? "places.add" : TITLES[view])}
+          back={{
+            fallback: saving ? BACK_DESTINATION.PLACES : BACK_DESTINATION.SETTINGS_LOCATION,
+          }}
         />
       </SkyOccluder>
 
       <SkyOccluder column>
         <ScreenContent paddingTop="$2" paddingBottom="$8">
           {view === CITY_PICKER_VIEW.LIST ? (
-            <CityPicker onPick={handOver} onEnterCoordinates={openCoordinates} />
+            <CityPicker onPick={pick} onEnterCoordinates={openCoordinates} adding={saving} />
           ) : (
             <VStack testID={LOCATION_PICKER_PART.COORDINATES} gap="$3">
               {/* A typed place is a chosen one, so it takes the city tint. */}
@@ -74,7 +86,10 @@ const PickerContent = () => {
                 subtitle={t("location.hero.coordinatesNote")}
                 terrain={null}
               />
-              <CoordinateEntry onSave={handOver} />
+              <CoordinateEntry
+                onSave={pick}
+                saveLabel={saving ? t("places.addShort") : undefined}
+              />
             </VStack>
           )}
         </ScreenContent>

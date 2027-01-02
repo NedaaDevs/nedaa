@@ -19,6 +19,7 @@ import {
   type OtherTimingName,
 } from "@/constants/Prayer";
 import { MIDNIGHT_MODE } from "@/constants/providers";
+import { useShownPlace } from "@/contexts/ShownPlaceContext";
 import { useClockTime } from "@/hooks/useClockTime";
 import { useFocusWhenUnblocked, useNotificationAccess } from "@/hooks/useNotificationAccess";
 import { useShownDay } from "@/hooks/useShownDay";
@@ -73,6 +74,8 @@ export const OtherTimes = ({ askedAbove = false, open = false, columns = 1 }: Pr
   const clock = useClockTime();
   const access = useNotificationAccess();
   const { blocked } = access;
+  // Reminders and the night's rule are set for the user's own place only.
+  const away = useShownPlace() !== null;
   const reminders = useNotificationStore((state) => state.otherTimingNotifications);
   const duhaTime = useNotificationStore((state) => state.duhaTime);
   const setReminder = useNotificationStore((state) => state.updateOtherTimingNotification);
@@ -119,7 +122,7 @@ export const OtherTimes = ({ askedAbove = false, open = false, columns = 1 }: Pr
     const face = timeOf(name);
     if (!face) return null;
     const label = t(LABEL_KEY[name]);
-    if (blocked || !canRemind(name)) return plainRow(name, label, face);
+    if (away || blocked || !canRemind(name)) return plainRow(name, label, face);
     return (
       <SwitchGroup
         key={name}
@@ -167,7 +170,7 @@ export const OtherTimes = ({ askedAbove = false, open = false, columns = 1 }: Pr
       quiet
       summary={summary}>
       <VStack gap="$1" paddingBottom="$2">
-        {askedAbove ? null : (
+        {askedAbove || away ? null : (
           <NotificationAccessCallout
             access={access}
             notAsked={t("otherTimes.permission.notAsked")}
@@ -184,9 +187,11 @@ export const OtherTimes = ({ askedAbove = false, open = false, columns = 1 }: Pr
         ) : (
           <VStack>{listed.map(row)}</VStack>
         )}
-        <Text size="sm" typography="helper" color="$mutedSky" paddingTop="$2">
-          {t(NIGHT_NOTE_KEY[midnightMode])}
-        </Text>
+        {away ? null : (
+          <Text size="sm" typography="helper" color="$mutedSky" paddingTop="$2">
+            {t(NIGHT_NOTE_KEY[midnightMode])}
+          </Text>
+        )}
       </VStack>
     </Disclosure>
   );
