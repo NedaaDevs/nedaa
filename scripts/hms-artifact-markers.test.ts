@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { findDexViolations, findRawViolations, readDexStrings } from "./hms-artifact-markers.ts";
+import {
+  findDexViolations,
+  findRawViolations,
+  isDexEntry,
+  readDexStrings,
+  scannedEntriesOf,
+} from "./hms-artifact-markers.ts";
 
 const HEADER_SIZE = 0x70;
 const CONSCRYPT_PROBE = "com.google.android.gms.org.conscrypt";
@@ -118,6 +124,55 @@ describe("HMS artifact markers", () => {
 
     test("with a header shorter than the string_ids fields", () => {
       expect(() => readDexStrings(new TextEncoder().encode("dex\n035\0"))).toThrow();
+    });
+  });
+
+  describe("reads a binary manifest", () => {
+    const utf16 = (text: string): number[] => [...text].flatMap((char) => [char.charCodeAt(0), 0]);
+
+    test("with a UTF-16 string at an even byte", () => {
+      const manifest = Uint8Array.from(utf16("com.google.firebase.provider"));
+      expect(findRawViolations(manifest)).toEqual(["com.google.firebase"]);
+    });
+
+    test("with a UTF-16 string at an odd byte", () => {
+      const manifest = Uint8Array.from([3, ...utf16("com.google.firebase.provider")]);
+      expect(findRawViolations(manifest)).toEqual(["com.google.firebase"]);
+    });
+
+    test("with no banned name", () => {
+      expect(findRawViolations(Uint8Array.from(utf16("dev.nedaa.android")))).toEqual([]);
+    });
+  });
+
+  describe("picks the entries to scan", () => {
+    const AAB = [
+      "base/dex/classes.dex",
+      "base/dex/classes2.dex",
+      "base/manifest/AndroidManifest.xml",
+      "BUNDLE-METADATA/com.android.tools.build.libraries/dependencies.pb",
+      "base/lib/arm64-v8a/libhermes.so",
+    ];
+    const APK = ["AndroidManifest.xml", "classes.dex", "classes2.dex", "resources.arsc"];
+
+    test("in an AAB", () => {
+      expect(scannedEntriesOf(AAB)).toEqual(AAB.slice(0, 4));
+    });
+
+    test("in an APK", () => {
+      expect(scannedEntriesOf(APK)).toEqual(APK.slice(0, 3));
+    });
+
+    test("and refuses an archive with no DEX", () => {
+      expect(() => scannedEntriesOf(["AndroidManifest.xml"])).toThrow();
+    });
+
+    test("and refuses an archive with no manifest", () => {
+      expect(() => scannedEntriesOf(["classes.dex"])).toThrow();
+    });
+
+    test("and tells a DEX entry from the rest", () => {
+      expect(APK.filter(isDexEntry)).toEqual(["classes.dex", "classes2.dex"]);
     });
   });
 });

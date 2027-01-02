@@ -115,14 +115,14 @@ For a test run, tick `prerelease`. The app's update check ignores drafts and pre
 The run stops, and no complete draft appears, when:
 
 - the tag is not `vX.Y.Z`, is not in the repository, differs from `app.json`, or is already published;
-- a build fails, or the foss APK holds a Google or Huawei library;
+- a build fails, the foss APK holds a Google or Huawei library, or the huawei APK holds a Google one;
 - an APK is missing, is not signed with the release certificate, or has another package or version;
 - the three version codes differ. EAS supplies the code, so a store build started during the run can change it. Re-run all jobs;
 - the files read back from the draft differ from the ones that were checked.
 
 A failed job can be re-run while the tag stays on the same commit. Running the workflow again for a tag that still has a draft keeps the draft's notes, replaces its files and sets its prerelease mark from the input.
 
-The workflow file and the checks in `scripts/ci/` come from `master`; the build and the foss library check come from the tag. The tag must therefore contain the `production-apk`, `production-hms-apk` and `production-foss-apk` profiles in `eas.json`, and `scripts/verify-foss-build.ts`. The draft's notes start from [`release-notes-template.md`](../.github/release-notes-template.md).
+The workflow file and the checks in `scripts/ci/` come from `master`; the build and the foss and huawei library checks come from the tag. The tag must therefore contain the `production-apk`, `production-hms-apk` and `production-foss-apk` profiles in `eas.json`, `scripts/verify-foss-build.ts`, and a `scripts/verify-hms-build.ts` that reads an APK. The draft's notes start from [`release-notes-template.md`](../.github/release-notes-template.md).
 
 ## Local CI Testing
 

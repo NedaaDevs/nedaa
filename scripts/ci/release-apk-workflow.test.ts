@@ -246,6 +246,17 @@ describe("structure", () => {
     const upload = names.indexOf("Upload the APK");
     expect(names.indexOf("Check the signing certificate")).toBeWithin(0, upload);
     expect(names.indexOf("Check the foss APK")).toBeWithin(0, upload);
+    expect(names.indexOf("Check the huawei APK")).toBeWithin(0, upload);
+  });
+
+  test("runs each library check on its own variant only", () => {
+    const checks = build.steps.filter(({ name }) =>
+      /^Check the (foss|huawei) APK$/.test(name ?? "")
+    );
+    expect(checks.map((step) => [step.if, step.run])).toEqual([
+      ["matrix.variant == 'foss'", 'bun scripts/verify-foss-build.ts "$APK"'],
+      ["matrix.variant == 'hms'", 'bun scripts/verify-hms-build.ts "$APK"'],
+    ]);
   });
 
   test("passes no expression into shell text", () => {

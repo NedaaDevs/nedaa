@@ -1,5 +1,10 @@
 import path from "node:path";
-import { findDexViolations, findRawViolations } from "./hms-artifact-markers.ts";
+import {
+  findDexViolations,
+  findRawViolations,
+  isDexEntry,
+  scannedEntriesOf,
+} from "./hms-artifact-markers.ts";
 
 const [artifactArgument] = Bun.argv.slice(2);
 const projectRoot = path.resolve(import.meta.dir, "..");
@@ -37,41 +42,32 @@ console.log("Verifying the HMS release dependency graph...");
 await run(["./gradlew", ":app:verifyHmsReleaseDependencies"], path.join(projectRoot, "android"));
 
 if (!artifactArgument) {
-  console.log("HMS dependency graph passed. Pass an AAB path to verify packaged bytecode too.");
+  console.log("HMS dependency graph passed. Pass an APK or AAB path to verify the package too.");
   process.exit(0);
 }
 
 const artifactPath = path.resolve(projectRoot, artifactArgument);
 if (!(await Bun.file(artifactPath).exists())) {
-  throw new Error(`AAB not found: ${artifactPath}`);
+  throw new Error(`Artifact not found: ${artifactPath}`);
 }
 
 const archiveEntries = new TextDecoder()
   .decode(await capture(["unzip", "-Z1", artifactPath]))
   .split("\n")
   .filter(Boolean);
-const entriesToScan = archiveEntries.filter(
-  (entry) =>
-    (entry.includes("/dex/") && entry.endsWith(".dex")) ||
-    entry.endsWith("/dependencies.pb") ||
-    entry.endsWith("/AndroidManifest.xml")
-);
-
-if (!entriesToScan.some((entry) => entry.includes("/dex/") && entry.endsWith(".dex"))) {
-  throw new Error("The AAB contains no DEX entries to inspect");
-}
 
 const violations: string[] = [];
 
-for (const entry of entriesToScan) {
+for (const entry of scannedEntriesOf(archiveEntries)) {
   const content = await capture(["unzip", "-p", artifactPath, entry]);
-  const markers = entry.endsWith(".dex") ? findDexViolations(content) : findRawViolations(content);
+  if (content.length === 0) throw new Error(`Empty archive entry: ${entry}`);
+  const markers = isDexEntry(entry) ? findDexViolations(content) : findRawViolations(content);
   violations.push(...markers.map((marker) => `${entry}: ${marker}`));
 }
 
 if (violations.length > 0) {
   throw new Error(
-    `HMS AAB contains forbidden Google runtime markers:\n - ${violations.join("\n - ")}`
+    `HMS artifact contains forbidden Google runtime markers:\n - ${violations.join("\n - ")}`
   );
 }
 

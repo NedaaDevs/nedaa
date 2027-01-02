@@ -78,5 +78,29 @@ export const findDexViolations = (dex: Uint8Array): string[] => [
   ),
 ];
 
-export const findRawViolations = (content: Uint8Array): string[] =>
-  markersIn(new TextDecoder("latin1").decode(content));
+const utf16 = new TextDecoder("utf-16le");
+
+// An APK's binary manifest stores strings as UTF-8 or UTF-16, and a UTF-16
+// string starts at an even or an odd byte, so all three are read.
+export const findRawViolations = (content: Uint8Array): string[] => [
+  ...new Set([
+    ...markersIn(new TextDecoder("latin1").decode(content)),
+    ...markersIn(utf16.decode(content)),
+    ...markersIn(utf16.decode(content.subarray(1))),
+  ]),
+];
+
+export const isDexEntry = (entry: string): boolean => entry.endsWith(".dex");
+
+const isManifestEntry = (entry: string): boolean => entry.endsWith("AndroidManifest.xml");
+
+/** The entries of an APK or AAB that name classes, components or libraries. */
+export const scannedEntriesOf = (entries: readonly string[]): string[] => {
+  const scanned = entries.filter(
+    (entry) => isDexEntry(entry) || isManifestEntry(entry) || entry.endsWith("/dependencies.pb")
+  );
+  if (!scanned.some(isDexEntry) || !scanned.some(isManifestEntry)) {
+    throw new Error("The artifact lacks a DEX entry or a manifest to inspect");
+  }
+  return scanned;
+};
