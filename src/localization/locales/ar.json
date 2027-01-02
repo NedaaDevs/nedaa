@@ -3095,6 +3095,7 @@
   "settings.widgets.persistentNotificationDesc": "أبقِ مواقيت الصلوات الخمس لليوم في شريط الإشعارات.",
   "settings.widgets.phoneColours": "الأدوات المصغّرة بألوان جهازك",
   "settings.widgets.phoneColoursDesc": "تأخذ الأدوات المصغّرة ألوانها من مظهر جهازك بدلًا من ألوان $t(brand.name).",
+  "settings.widgets.placesDesc": "الصلاة القادمة في مدنك",
   "settings.widgets.prayer": "مواقيت الصلاة",
   "settings.widgets.prayerDesc": "الصلاة القادمة ومواقيت اليوم",
   "settings.widgets.qada": "تتبع القضاء",
