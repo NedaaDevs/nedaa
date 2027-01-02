@@ -96,13 +96,19 @@ Each app version gets one GitHub Release with one tag. [`release-apk.yml`](../.g
 | `nedaa-<version>-foss.apk`   | No Google or Huawei libraries (`foss`). The only one that checks for updates in the app. |
 | `checksums.txt`              | The SHA-256 of the three APKs.                                                           |
 
+Before the first run, set up in the repository's settings:
+
+- the environment `release`, with a required reviewer. GitHub creates a missing environment without one;
+- its secrets `EXPO_TOKEN` and `AGCONNECT_SERVICES_JSON` (the file's content). The Expo token must be able to read the Android signing credentials;
+- the repository variable `RELEASE_CERT_SHA256`: the SHA-256 fingerprint of the release certificate.
+
 To make a release:
 
 1. Push the tag `v<version>`. It must equal `expo.version` in `app.json`, such as `v3.0.0`.
 2. Run **Release APK** from the Actions tab, on `master`, with that tag.
 3. Check the tag's commit, then approve the `release` environment. The three builds start.
 4. Open the draft linked in the run's summary. Write what changed, and check the four files.
-5. Publish the draft. The workflow never does.
+5. Publish the draft. The workflow never does. Do not publish while a run for that tag is active.
 
 For a test run, tick `prerelease`. The app's update check ignores drafts and prereleases.
 
@@ -116,7 +122,7 @@ The run stops, and no complete draft appears, when:
 
 A failed job can be re-run while the tag stays on the same commit. Running the workflow again for a tag that still has a draft keeps the draft's notes, replaces its files and sets its prerelease mark from the input.
 
-The workflow file and the checks in `scripts/ci/check-release-set.ts` come from `master`; everything in the build comes from the tag. The draft's notes start from [`release-notes-template.md`](../.github/release-notes-template.md).
+The workflow file and the checks in `scripts/ci/` come from `master`; the build and the foss library check come from the tag. The tag must therefore contain the `production-apk`, `production-hms-apk` and `production-foss-apk` profiles in `eas.json`, and `scripts/verify-foss-build.ts`. The draft's notes start from [`release-notes-template.md`](../.github/release-notes-template.md).
 
 ## Local CI Testing
 

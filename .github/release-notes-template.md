@@ -12,7 +12,9 @@ All three are signed with the same key. You can install one over another without
 
 ## Check your download
 
-Download `checksums.txt` to the same folder on a computer, then run one of these there. If no error appears, the file is intact.
+Download `checksums.txt` to the same folder on a computer, then run one of these there. The file is intact if the output shows its name followed by `OK`, such as `nedaa-3.0.0-google.apk: OK`.
+
+If your file's name is not in the output, the file was not checked. Give it its original name back, then run the command again.
 
 Linux:
 
@@ -44,7 +46,9 @@ shasum -a 256 --check --ignore-missing checksums.txt
 
 ## التحقق من سلامة الملف
 
-يُرجى تنزيل <code dir="ltr">checksums.txt</code> إلى المجلد نفسه على الحاسوب، ثم تشغيل الأمر المناسب من داخل ذلك المجلد. إذا لم يظهر أي خطأ، فالملف سليم.
+يُرجى تنزيل <code dir="ltr">checksums.txt</code> إلى المجلد نفسه على الحاسوب، ثم تشغيل الأمر المناسب من داخل ذلك المجلد. الملف سليم إذا ظهر اسمه في النتيجة وبعده كلمة <code dir="ltr">OK</code>، مثل: <code dir="ltr">nedaa-3.0.0-google.apk: OK</code>
+
+إذا لم يظهر اسم الملف في النتيجة، فهذا يعني أنه لم يُفحص. يُرجى إعادة اسمه الأصلي إليه، ثم تشغيل الأمر مرة أخرى.
 
 على لينكس:
 
