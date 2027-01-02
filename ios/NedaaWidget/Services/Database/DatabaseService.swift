@@ -11,10 +11,20 @@ class DatabaseService {
     let columnOtherTimings = "other_timings"
     
     let prayerTimesTable = "prayer_times"
+    private let placeTimesTable = "place_times"
+    private let savedPlacesTable = "saved_places"
+
+    /// The saved place whose days are read; nil for the user's own.
+    private let place: SavedPlace?
     
     private var db: OpaquePointer?
     
-    var timeZone: String = ""
+    var timeZone: String
+
+    init(place: SavedPlace? = nil) {
+        self.place = place
+        timeZone = place?.timeZone.identifier ?? ""
+    }
     
     // Timezone utilities
     func getTimezone(identifier: String) -> TimeZone {
@@ -39,8 +49,8 @@ class DatabaseService {
         return DateUtils.dateToInt(date, in: timeZone)
     }
     
-    // Retry configuration
-    private let maxRetries = 3
+    // Retry configuration. A saved place can lack a day for good, so it is asked once.
+    private var maxRetries: Int { place == nil ? 3 : 1 }
     private let retryDelay: TimeInterval = 0.5
     
     /// Database error types
@@ -91,8 +101,7 @@ class DatabaseService {
                 Thread.sleep(forTimeInterval: retryDelay * Double(attempt))
             }
             
-            let query = "SELECT \(columnTimings), \(columnOtherTimings) FROM \(prayerTimesTable) WHERE \(columnDate) = ?"
-            result = executePrayerTimesQuery(query, withParameter: Int32(dateInt))
+            result = readTimings(dateInt: dateInt)
             attempt += 1
         }
         
@@ -188,8 +197,47 @@ class DatabaseService {
         let imsak: String
     }
     
-    /// Executes a query that returns prayer timings data
-    private func executePrayerTimesQuery(_ query: String, withParameter parameter: Int32? = nil) -> PrayerTimingsResult? {
+    /// Selects `columns` of one day, the place's own when it is a saved one.
+    private func dayQuery(_ columns: String) -> String {
+        place == nil
+            ? "SELECT \(columns) FROM \(prayerTimesTable) WHERE \(columnDate) = ?"
+            : "SELECT \(columns) FROM \(placeTimesTable) WHERE \(columnDate) = ? AND place_id = ?"
+    }
+
+    private func bindDay(_ dateInt: Int, to statement: OpaquePointer?) {
+        sqlite3_bind_int(statement, 1, Int32(dateInt))
+        guard let place else { return }
+        // SQLite copies the text, which does not outlive this call.
+        let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+        sqlite3_bind_text(statement, 2, place.id, -1, transient)
+    }
+
+    /// The places saved beside the user's own, in the app's order; none when an
+    /// older app wrote the database.
+    func getSavedPlaces() -> [SavedPlace] {
+        do {
+            try openDB()
+            defer { closeDB() }
+
+            var statement: OpaquePointer?
+            defer { sqlite3_finalize(statement) }
+            let query = "SELECT id, name, timezone FROM \(savedPlacesTable) ORDER BY sort"
+            guard sqlite3_prepare_v2(db, query, -1, &statement, nil) == SQLITE_OK else { return [] }
+
+            var places: [SavedPlace] = []
+            while sqlite3_step(statement) == SQLITE_ROW {
+                let texts = (0..<3).compactMap { sqlite3_column_text(statement, Int32($0)).map { String(cString: $0) } }
+                guard texts.count == 3, let zone = TimeZone(identifier: texts[2]) else { continue }
+                places.append(SavedPlace(id: texts[0], name: texts[1], timeZone: zone))
+            }
+            return places
+        } catch {
+            return []
+        }
+    }
+
+    /// One day's timings as stored.
+    private func readTimings(dateInt: Int) -> PrayerTimingsResult? {
         do {
             try openDB()
             defer { closeDB() }
@@ -199,10 +247,9 @@ class DatabaseService {
                 sqlite3_finalize(statement)
             }
             
+            let query = dayQuery("\(columnTimings), \(columnOtherTimings)")
             if sqlite3_prepare_v2(db, query, -1, &statement, nil) == SQLITE_OK {
-                if let parameter = parameter {
-                    sqlite3_bind_int(statement, 1, parameter)
-                }
+                bindDay(dateInt, to: statement)
                 
                 if sqlite3_step(statement) == SQLITE_ROW {
                     // Check if we have both columns
@@ -283,7 +330,7 @@ class DatabaseService {
     /// - Parameter dateInt: Date in YYYYMMDD format
     /// - Returns: Imsak time string if found, nil otherwise
     func getImsakTime(dateInt: Int) -> String? {
-        let query = "SELECT \(columnOtherTimings) FROM \(prayerTimesTable) WHERE \(columnDate) = ?"
+        let query = dayQuery(columnOtherTimings)
 
         do {
             try openDB()
@@ -296,7 +343,7 @@ class DatabaseService {
                 return nil
             }
 
-            sqlite3_bind_int(statement, 1, Int32(dateInt))
+            bindDay(dateInt, to: statement)
 
             guard sqlite3_step(statement) == SQLITE_ROW,
                   let otherTimingsText = sqlite3_column_text(statement, 0) else {

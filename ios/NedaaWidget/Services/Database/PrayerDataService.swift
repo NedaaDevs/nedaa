@@ -3,8 +3,15 @@ import Foundation
 
 
 struct PrayerDataService {
-    var dbService = DatabaseService()
-    
+    var dbService: DatabaseService
+    private let place: SavedPlace?
+
+    /// Reads a saved place's days, or the user's own.
+    init(place: SavedPlace? = nil) {
+        self.place = place
+        dbService = DatabaseService(place: place)
+    }
+
     func getDayPrayerTimes(for date: Date, showSunrise: Bool = true) -> [PrayerData]? {
         if dbService.timeZone.isEmpty {
             dbService.getTimezone()
@@ -131,9 +138,10 @@ struct PrayerDataService {
     
     
     
-    /// Imsak today and tomorrow in the city; the timeline keeps the fasting ones.
+    /// Imsak today and tomorrow in the place; the timeline keeps the fasting ones.
     func imsakCandidates(from date: Date = Date()) -> [PrayerData] {
-        let tomorrow = PrayerTimelineUtils.cityCalendar().date(byAdding: .day, value: 1, to: date) ?? date
+        let calendar = place.map { PrayerTimelineUtils.calendar(in: $0.timeZone) } ?? PrayerTimelineUtils.cityCalendar()
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: date) ?? date
         return [getImsakTime(for: date), getImsakTime(for: tomorrow)].compactMap { $0 }
     }
 

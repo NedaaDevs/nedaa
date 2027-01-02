@@ -9,8 +9,9 @@ struct PrayerTimesHomeScreen: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: kind, intent: PrayerTimesConfigurationIntent.self, provider: PrayerHomeScreenProvider()) { entry in
             PrayerTimesHomeScreenEntryView(entry: entry)
+                .placeScheme(entry.away ? entry.phase : nil)
                 .standByAware()
-                .widgetSky(entry.phase)
+                .widgetSky(entry.phase, away: entry.away)
         }
         .configurationDisplayName(NSLocalizedString("prayerTimesWidgetTitle", comment: ""))
         .description(NSLocalizedString("prayerTimesWidgetDesc", comment: ""))

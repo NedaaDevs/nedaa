@@ -42,6 +42,21 @@ struct WidgetClock {
 
     var calendar: Calendar { DateUtils.calendar(in: timeZone) }
 
+    /// The same clock in another zone.
+    func on(_ timeZone: TimeZone) -> WidgetClock {
+        WidgetClock(westernNumerals: false, timeZone: timeZone, language: language, locale: locale)
+    }
+
+    /// "11:19 AM your time": `date` by this phone's clock; nil when the phone
+    /// keeps the same time, and for a time already past.
+    func yourTime(_ date: Date, from now: Date, phone: TimeZone = .current, spoken: Bool = false) -> String? {
+        guard date >= now, phone.secondsFromGMT(for: date) != timeZone.secondsFromGMT(for: date) else { return nil }
+        let yours = on(phone)
+        return String(
+            format: language.text("widget_your_time"), spoken ? yours.spoken(date, sunset: nil) : yours.text(date)
+        )
+    }
+
     /// "2:54" and "PM", or "14:54" and nil on a 24-hour phone.
     func parts(_ date: Date) -> (time: String, meridiem: String?) {
         let template = DateFormatter.dateFormat(fromTemplate: "jmm", options: 0, locale: locale) ?? "h:mm a"

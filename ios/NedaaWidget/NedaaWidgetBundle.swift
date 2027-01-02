@@ -45,6 +45,7 @@ struct WidgetsBundle26: WidgetBundle {
 
         // Home Screen Widgets
         PrayerTimesHomeScreen()
+        PlacesWidget()
         QadaHomeScreen()
         AthkarProgressWidget()
         PrayerAthkarWidget()
@@ -83,6 +84,7 @@ struct WidgetsBundle17: WidgetBundle {
 
         // Home Screen Widgets
         PrayerTimesHomeScreen()
+        PlacesWidget()
         QadaHomeScreen()
         AthkarProgressWidget()
         PrayerAthkarWidget()

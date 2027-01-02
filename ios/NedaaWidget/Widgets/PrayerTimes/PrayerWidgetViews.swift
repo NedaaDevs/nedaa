@@ -64,7 +64,8 @@ extension PrayerHomeScreenEntry {
     /// What VoiceOver hears for the hero and for a list's ticking row: the
     /// prayer and its time, then while a count runs, the count and its direction.
     func spoken(_ hero: PrayerHero) -> Text {
-        let head = Text(verbatim: spokenNameAndTime(hero.prayer))
+        let yours = yourTime(hero.prayer, spoken: true).map { ", \($0)" } ?? ""
+        let head = Text(verbatim: spokenNameAndTime(hero.prayer) + yours)
         guard let count = hero.count(now: date), let caption = hero.caption else { return head }
         return head + Text(verbatim: ", ") + Text(timerInterval: count.range, countsDown: count.down)
             + Text(verbatim: ", ") + Text(LocalizedStringKey(caption))
@@ -261,8 +262,9 @@ struct PrayerHeroView: View {
                             font: countFont)
                 .foregroundStyle(ink.accentText)
                 .widgetAccentable()
-            if let caption = hero.caption {
-                Text(LocalizedStringKey(caption))
+            if let caption = hero.caption.map({ NSLocalizedString($0, comment: "") })
+                ?? entry.yourTime(hero.prayer) {
+                Text(caption)
                     .font(WidgetType.caption)
                     .foregroundStyle(ink.inkMutedOnSky)
                     .lineLimit(1)
@@ -291,6 +293,57 @@ struct WidgetFooter: View {
             .foregroundStyle(ink.inkMutedOnSky)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
+    }
+}
+
+@available(iOS 17.0, *)
+/// The footer of a widget that can turn to other places: the line, then the arrows.
+struct PlaceFooter: View {
+    /// What stands before the city's name.
+    let extras: [String]
+    let entry: PrayerHomeScreenEntry
+    let ink: WidgetInk
+
+    var body: some View {
+        if entry.turns {
+            HStack(spacing: 8) {
+                WidgetFooter(parts: extras + [entry.city], ink: ink)
+                Spacer(minLength: 0)
+                PlaceArrows(ink: ink)
+            }
+        } else {
+            WidgetFooter(parts: extras + [entry.city], ink: ink)
+        }
+    }
+}
+
+@available(iOS 17.0, *)
+/// The previous and the next place, as one pill.
+struct PlaceArrows: View {
+    let ink: WidgetInk
+
+    var body: some View {
+        HStack(spacing: 0) {
+            arrow("chevron.backward", step: -1, label: "a11y_place_previous")
+            Rectangle().fill(ink.track).frame(width: 1, height: 16)
+            arrow("chevron.forward", step: 1, label: "a11y_place_next")
+        }
+        .background(Capsule().fill(ink.surfaceQuiet))
+        .overlay(Capsule().strokeBorder(ink.hairline, lineWidth: 1))
+    }
+
+    private func arrow(_ symbol: String, step: Int, label: String) -> some View {
+        Button(intent: TurnPlaceIntent(step: step)) {
+            Image(systemName: symbol)
+                .font(WidgetType.detailStrong)
+                .foregroundStyle(ink.accentText)
+                .widgetAccentable()
+                .frame(width: 32, height: 32)
+                // The touch area reaches past the small pill.
+                .contentShape(Rectangle().inset(by: -6))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(LocalizedStringKey(label)))
     }
 }
 
@@ -532,7 +585,10 @@ struct PrayerMediumView: View {
                 if let hero {
                     PrayerHeroView(hero: hero, entry: entry, showsTime: true, ink: ink)
                     Spacer(minLength: 4)
-                    WidgetFooter(parts: [entry.hijri, entry.city], ink: ink)
+                    PlaceFooter(extras: entry.turns ? [] : [entry.hijri], entry: entry, ink: ink)
+                } else if entry.turns {
+                    PrayerUnavailableNotice(entry: entry, ink: ink, footer: [])
+                    PlaceFooter(extras: [], entry: entry, ink: ink)
                 } else {
                     PrayerUnavailableNotice(entry: entry, ink: ink, footer: [entry.hijri, entry.city])
                 }
@@ -570,8 +626,10 @@ struct PrayerLargeView: View {
                     .padding(.top, 10)
                     .padding(.bottom, 6)
                 PrayerColumns(entry: entry, hero: hero, ink: ink)
-                WidgetFooter(parts: [entry.hijri, entry.ramadanLine, entry.city], ink: ink)
-                    .padding(.top, 12)
+                PlaceFooter(
+                    extras: entry.turns ? [entry.hijri] : [entry.hijri, entry.ramadanLine], entry: entry, ink: ink
+                )
+                .padding(.top, entry.turns ? 8 : 12)
             }
         } else {
             PrayerUnavailableHero(entry: entry, ink: ink)
@@ -594,7 +652,7 @@ struct PrayerExtraLargeView: View {
                         .padding(.top, 10)
                         .padding(.bottom, 6)
                     Spacer(minLength: 4)
-                    WidgetFooter(parts: [entry.hijri, entry.city], ink: ink)
+                    PlaceFooter(extras: [entry.hijri], entry: entry, ink: ink)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             } trailing: {
@@ -681,7 +739,7 @@ struct PrayerUnavailableHero: View {
                 .padding(.top, 4)
             if showsFooter {
                 Spacer(minLength: 8)
-                WidgetFooter(parts: [entry.hijri, entry.city], ink: ink)
+                PlaceFooter(extras: [entry.hijri], entry: entry, ink: ink)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: showsFooter ? .infinity : nil, alignment: .topLeading)
