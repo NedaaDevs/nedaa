@@ -10,6 +10,8 @@
 
 All three are signed with the same key. You can install one over another without losing your data, as long as it is not older than the version on your phone.
 
+The Google Play version is signed with a different key. To move between it and one of these files, uninstall Nedaa first. Uninstalling deletes the app's data from your phone.
+
 ## Check your download
 
 Download `checksums.txt` to the same folder on a computer, then run one of these there. The file is intact if the output shows its name followed by `OK`, such as `nedaa-3.0.0-google.apk: OK`.
@@ -43,6 +45,8 @@ shasum -a 256 --check --ignore-missing checksums.txt
 - <code dir="ltr">-foss.apk</code>: لا يحتوي على أي مكتبة برمجية من غوغل أو هواوي، وهو الوحيد الذي يتيح التحقق من وجود إصدار جديد من داخل التطبيق.
 
 الملفات الثلاثة موقّعة بالمفتاح نفسه، لذلك يمكن تثبيت أي منها فوق الآخر دون فقدان بياناتك، بشرط ألا يكون أقدم من الإصدار المثبّت على هاتفك.
+
+أما نسخة متجر غوغل بلاي فموقّعة بمفتاح آخر. للانتقال بينها وبين أحد هذه الملفات، يجب إلغاء تثبيت التطبيق أولًا، وهذا يحذف بياناته من الهاتف.
 
 ## التحقق من سلامة الملف
 
