@@ -96,11 +96,13 @@ Each app version gets one GitHub Release with one tag. [`release-apk.yml`](../.g
 | `nedaa-<version>-foss.apk`   | No Google or Huawei libraries (`foss`). The only one that checks for updates in the app. |
 | `checksums.txt`              | The SHA-256 of the three APKs.                                                           |
 
+The three APKs carry the EAS keystore's certificate, so one installs over another. Google Play signs its installs with its own app signing key, so a Play install and one of these APKs do not install over each other.
+
 Before the first run, set up in the repository's settings:
 
 - the environment `release`, with a required reviewer. GitHub creates a missing environment without one;
 - its secrets `EXPO_TOKEN` and `AGCONNECT_SERVICES_JSON` (the file's content). The Expo token must be able to read the Android signing credentials;
-- the repository variable `RELEASE_CERT_SHA256`: the SHA-256 fingerprint of the release certificate.
+- the repository variable `RELEASE_CERT_SHA256`: the SHA-256 fingerprint of the certificate EAS signs with. Play Console lists it as the upload key, not as the app signing key.
 
 To make a release:
 
