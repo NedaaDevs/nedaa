@@ -138,6 +138,14 @@
     <string name="widget_suhoor_ends">سحری کا اختتام</string>
     <string name="widget_ramadan_day_of">%2$s میں سے دن %1$s</string>
     <string name="widget_ramadan_off_body">رمضان میں سحری اور افطار کے اوقات یہاں نظر آئیں گے۔</string>
+    <!-- Places widget, and the arrows of the prayer widget -->
+    <string name="widget_places_name">شہر</string>
+    <string name="widget_places_description">آپ کے شہروں کی اگلی نماز</string>
+    <string name="widget_places_own">آپ کا شہر</string>
+    <string name="widget_places_empty">شہر شامل کریں</string>
+    <string name="widget_your_time">آپ کے وقت %1$s</string>
+    <string name="widget_place_next">اگلا شہر</string>
+    <string name="widget_place_previous">پچھلا شہر</string>
     <!-- Every widget string above is translated: see WidgetStringsCompleteTest. -->
     <string name="widget_strings_language">ur</string>
 </resources>

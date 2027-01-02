@@ -50,7 +50,7 @@ class PickerPreviewsTest {
 
     @Test
     fun `every widget in the picker has a preview`() {
-        assertEquals(5, shownPreviews.size)
+        assertEquals(6, shownPreviews.size)
         shownPreviews.forEach { assertTrue("missing preview layout $it", File("$res/layout/$it.xml").exists()) }
     }
 

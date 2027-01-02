@@ -22,9 +22,14 @@ class PrayerTimesWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
             val clock = System.currentTimeMillis()
-            val config = WidgetConfig.get(context)
-            val local = config.localized(context)
-            val prayers = PrayerDataService(context)
+            val layout = LocalSize.current.let { PrayerLayout.forSize(it.width.value, it.height.value) }
+            val ownConfig = WidgetConfig.get(context)
+            val local = ownConfig.localized(context)
+            val own = PrayerDataService(context)
+            val arrows = layout.holdsArrows && own.places.isNotEmpty()
+            val away = if (arrows) PlaceTurn.current(context, own.places, clock)?.place else null
+            val prayers = away?.let(own::at) ?: own
+            val config = if (away == null) ownConfig else ownConfig.copy(timezone = prayers.zone)
             val ticking = CountdownSwitch.on(context, config)
             val (now, day) = PrayerHero.drawnDay(
                 redrawStamp(), clock, config,
@@ -37,17 +42,18 @@ class PrayerTimesWidget : GlanceAppWidget() {
                 hijri = day.hijri,
                 weekday = day.weekday,
                 gregorian = day.gregorian,
-                city = config.snapshotText(prayers.city),
-                occasions = Occasions.upcoming(local, config, OCCASIONS, clock),
+                city = if (away == null) config.snapshotText(own.city) else away.name,
+                occasions = Occasions.upcoming(local, ownConfig, OCCASIONS, clock),
                 now = now,
                 clock = clock,
                 imsak = prayers.getRamadanImsak(now),
                 ticking = ticking,
+                arrows = arrows,
+                yours = away?.let { YourClock(local, config) },
             )
-            val size = LocalSize.current
             WidgetLanguage(config) {
                 NedaaWidgetTheme {
-                    PrayerWidgetContent(data, PrayerLayout.forSize(size.width.value, size.height.value), WidgetClock(local, config))
+                    PrayerWidgetContent(data, layout, WidgetClock(local, config))
                 }
             }
         }

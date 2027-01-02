@@ -21,6 +21,7 @@ class WidgetRedrawSourcesTest {
         Family.QADA to ("qada/QadaWidget.kt" to "QadaWorker"),
         Family.SUHOOR_IFTAR to ("ramadan/SuhoorIftarWidget.kt" to "SuhoorIftarWorker"),
         Family.HIJRI_DATE to ("hijri/HijriDateWidget.kt" to "HijriDateWorker"),
+        Family.PLACES to ("places/PlacesWidget.kt" to "PlacesWorker"),
     )
 
     private fun texts(dir: File): Map<String, String> {

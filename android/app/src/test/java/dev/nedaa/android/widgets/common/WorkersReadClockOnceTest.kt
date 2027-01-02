@@ -18,9 +18,12 @@ class WorkersReadClockOnceTest {
     }
 
     @Test
-    fun `the five widget workers are found`() {
+    fun `the six widget workers are found`() {
         assertEquals(
-            setOf("AthkarWorker.kt", "HijriDateWidget.kt", "PrayerTimesWorker.kt", "QadaWorker.kt", "SuhoorIftarWidget.kt"),
+            setOf(
+                "AthkarWorker.kt", "HijriDateWidget.kt", "PlacesWidget.kt", "PrayerTimesWorker.kt", "QadaWorker.kt",
+                "SuhoorIftarWidget.kt",
+            ),
             workers.keys,
         )
     }

@@ -25,4 +25,9 @@
     <dimen name="widget_preview_athkar_figure">26sp</dimen>
     <dimen name="widget_preview_qada_figure">40sp</dimen>
     <dimen name="widget_preview_qada_caption">13sp</dimen>
+    <!-- The sky drawables' 24dp corners, pushed out of a place's band. -->
+    <dimen name="widget_band_sky_overhang">-24dp</dimen>
+    <dimen name="widget_preview_band_pad">16dp</dimen>
+    <dimen name="widget_preview_band_glyph">16dp</dimen>
+    <dimen name="widget_preview_band_name">16sp</dimen>
 </resources>

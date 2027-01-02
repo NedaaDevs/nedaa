@@ -3,6 +3,7 @@ package dev.nedaa.android.widgets.data
 import android.content.Context
 import android.util.Log
 import dev.nedaa.android.widgets.common.Snapshot
+import dev.nedaa.android.widgets.common.SnapshotPlace
 import dev.nedaa.android.widgets.common.SnapshotPrayerTimes
 import dev.nedaa.android.widgets.common.WidgetDiagnosticEvent
 import dev.nedaa.android.widgets.common.WidgetDiagnosticLog
@@ -18,8 +19,16 @@ import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
-/** Prayer times for the widgets, read from the snapshot JS writes. */
-class PrayerDataService(private val context: Context) {
+/** Prayer times for the widgets, read from the snapshot JS writes: the user's own, or [place]'s. */
+class PrayerDataService private constructor(
+    private val context: Context,
+    private val place: SnapshotPlace?,
+    private val loaded: Lazy<Snapshot?>,
+) {
+    constructor(context: Context) : this(context, null, lazy { WidgetSnapshot.load(context) })
+
+    /** The times of a saved place, from the same read. */
+    fun at(place: SnapshotPlace): PrayerDataService = PrayerDataService(context, place, loaded)
 
     companion object {
         private const val TAG = "PrayerDataService"
@@ -127,7 +136,7 @@ class PrayerDataService(private val context: Context) {
     }
 
     // One read per service instance; every public call on the same instance sees one document.
-    private val snapshot: Snapshot? by lazy { WidgetSnapshot.load(context) }
+    private val snapshot: Snapshot? by loaded
 
     private var reportedOldSnapshot = false
 
@@ -138,14 +147,20 @@ class PrayerDataService(private val context: Context) {
                 WidgetDiagnosticLog.record(context, WidgetDiagnosticEvent.SNAPSHOT_OLD, durationMs = age)
             }
         }
-        return current?.prayerTimes
+        return place?.times ?: current?.prayerTimes
     }
 
     private val timezone: String
-        get() = snapshot?.prayerTimes?.timezone?.takeIf { it.isNotEmpty() } ?: TimeZone.getDefault().id
+        get() = (place?.times ?: snapshot?.prayerTimes)?.timezone?.takeIf { it.isNotEmpty() } ?: TimeZone.getDefault().id
 
-    /** The place the times are for, as the app names it. */
+    /** The zone the times are kept in. */
+    val zone: TimeZone get() = TimeZone.getTimeZone(timezone)
+
+    /** The user's own city, as the app names it. */
     val city: String? get() = snapshot?.city
+
+    /** The places saved beside the user's own. */
+    val places: List<SnapshotPlace> get() = snapshot?.places.orEmpty()
 
     fun getTodaysPrayerTimes(now: Long, showSunrise: Boolean = true): DayPrayers? {
         val tz = timezone

@@ -70,24 +70,32 @@ class PrayerTimesWorker(
 
         private fun drawnAt(context: Context, prayers: PrayerDataService, now: Long): Long {
             val ticking = CountdownSwitch.on(context, WidgetConfig.get(context))
-            return PrayerHero.drawnAt(now, PrayerHero.ends(prayers.rows(now), prayers.getRamadanImsak(now), ticking))
+            val shown = listOfNotNull(prayers, PlaceTurn.current(context, prayers.places, now)?.place?.let(prayers::at))
+            return PrayerHero.drawnAt(now, shown.flatMap { PrayerHero.ends(it.rows(now), it.getRamadanImsak(now), ticking) })
         }
 
-        private fun nextUpdate(context: Context, prayerService: PrayerDataService, now: Long): Long {
-            val config = WidgetConfig.get(context)
-            val ticking = CountdownSwitch.on(context, config)
+        private fun nextUpdate(context: Context, prayers: PrayerDataService, now: Long): Long {
+            val ticking = CountdownSwitch.on(context, WidgetConfig.get(context))
+            // The small sizes and the shade stay on the user's own place while the arrows
+            // hold another, so both have their say.
+            val turn = PlaceTurn.current(context, prayers.places, now)
+            val shown = listOfNotNull(prayers, turn?.place?.let(prayers::at))
             // The same rows the widget draws from, so each tick is a change of its figure.
-            val rows = prayerService.rows(now)
-            val imsak = prayerService.getRamadanImsak(now)
-            val ticks = PrayerHero.ticks(rows, imsak, ticking)
+            val ticks = shown.flatMap { PrayerHero.ticks(it.rows(now), it.getRamadanImsak(now), ticking) } +
+                listOfNotNull(turn?.until)
             // Never throws, so the chain below is always scheduled.
-            PrayerEdgeAlarm.sync(context, now, ticks, PrayerHero.earlyEnds(rows, imsak, ticking))
-            return WidgetBoundaries.nextPrayerRedraw(
-                now,
-                prayerService.getNextPrayer(now, showSunrise = true)?.time?.time,
-                ticks,
-                config.timezone,
+            PrayerEdgeAlarm.sync(
+                context, now, ticks,
+                wakeAt = shown.flatMap { PrayerHero.earlyEnds(it.rows(now), it.getRamadanImsak(now), ticking) },
             )
+            return shown.minOf {
+                WidgetBoundaries.nextPrayerRedraw(
+                    now,
+                    it.getNextPrayer(now, showSunrise = true)?.time?.time,
+                    ticks,
+                    it.zone,
+                )
+            }
         }
 
         /**

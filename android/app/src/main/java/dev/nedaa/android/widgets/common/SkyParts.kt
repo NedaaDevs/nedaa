@@ -8,6 +8,7 @@ import android.util.TypedValue
 import android.widget.RemoteViews
 import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
@@ -49,19 +50,28 @@ import androidx.glance.unit.ColorProvider as GlanceColor
 /** The alpha byte of past items, 62%: the sky's past inks and the shade's past cells use it. */
 internal const val PAST_ALPHA = 0x9E
 
-/** V3 sky tokens, light and night; Glance swaps them with the system theme. */
+/** True for a part that draws another place by its own night, whatever the phone's theme. */
+internal val LocalDarkSky = staticCompositionLocalOf { false }
+
+/** One ink of the sky: Glance swaps its colours with the system theme; [dark] stays the night's. */
+private class Ink(day: Color, night: Color) {
+    val themed: GlanceColor = ColorProvider(day = day, night = night)
+    val dark: GlanceColor = GlanceColor(night)
+}
+
+/** V3 sky tokens, light and night. */
 private object Sky {
-    val fg = ColorProvider(day = Color(0xFF081D36), night = Color(0xFFDCEAF2))
-    val mutedSky = ColorProvider(day = Color(0xFF18364A), night = Color(0xFF96ABBD))
-    val muted = ColorProvider(day = Color(0xFF3B596E), night = Color(0xFF93A7BA))
-    val accent = ColorProvider(day = Color(0xFF005372), night = Color(0xFF9CCBE6))
-    val accentText = ColorProvider(day = Color(0xFF00354B), night = Color(0xFF9CCBE6))
-    val track = ColorProvider(day = Color(0x2E081D36), night = Color(0x2EDCEAF2))
+    val fg = Ink(day = Color(0xFF081D36), night = Color(0xFFDCEAF2))
+    val mutedSky = Ink(day = Color(0xFF18364A), night = Color(0xFF96ABBD))
+    val muted = Ink(day = Color(0xFF3B596E), night = Color(0xFF93A7BA))
+    val accent = Ink(day = Color(0xFF005372), night = Color(0xFF9CCBE6))
+    val accentText = Ink(day = Color(0xFF00354B), night = Color(0xFF9CCBE6))
+    val track = Ink(day = Color(0x2E081D36), night = Color(0x2EDCEAF2))
 
     // Past items carry PAST_ALPHA.
-    val pastFg = ColorProvider(day = Color(0x9E081D36), night = Color(0x9EDCEAF2))
-    val pastMutedSky = ColorProvider(day = Color(0x9E18364A), night = Color(0x9E96ABBD))
-    val pastMuted = ColorProvider(day = Color(0x9E3B596E), night = Color(0x9E93A7BA))
+    val pastFg = Ink(day = Color(0x9E081D36), night = Color(0x9EDCEAF2))
+    val pastMutedSky = Ink(day = Color(0x9E18364A), night = Color(0x9E96ABBD))
+    val pastMuted = Ink(day = Color(0x9E3B596E), night = Color(0x9E93A7BA))
 }
 
 /**
@@ -90,15 +100,28 @@ internal object SkyColors {
     val fill: GlanceColor @Composable get() = GlanceTheme.colors.surfaceVariant
 
     @Composable
-    private inline fun ink(sky: GlanceColor, phone: ColorProviders.() -> GlanceColor): GlanceColor =
-        if (LocalPhoneColours.current) GlanceTheme.colors.phone() else sky
+    private inline fun ink(sky: Ink, phone: ColorProviders.() -> GlanceColor): GlanceColor = when {
+        LocalPhoneColours.current -> GlanceTheme.colors.phone()
+        LocalDarkSky.current -> sky.dark
+        else -> sky.themed
+    }
 }
+
+/** Opaque, as a tint keeps the light shape's own alpha; each lands on drawable-night's fill. */
+private val DARK_LIT = GlanceColor(Color(0xFF1C344A))
+private val DARK_COLUMN = GlanceColor(Color(0xFF273954))
 
 /** A shape drawable as a background; in the phone's colours it is tinted [phone]. */
 @Composable
-internal fun GlanceModifier.skyFill(@DrawableRes shape: Int, phone: GlanceColor): GlanceModifier =
-    if (LocalPhoneColours.current) background(ImageProvider(shape), colorFilter = ColorFilter.tint(phone))
-    else background(ImageProvider(shape))
+internal fun GlanceModifier.skyFill(@DrawableRes shape: Int, phone: GlanceColor): GlanceModifier {
+    val tint = when {
+        LocalPhoneColours.current -> phone
+        !LocalDarkSky.current -> return background(ImageProvider(shape))
+        shape == R.drawable.widget_col -> DARK_COLUMN
+        else -> DARK_LIT
+    }
+    return background(ImageProvider(shape), colorFilter = ColorFilter.tint(tint))
+}
 
 internal fun skyStyle(color: GlanceColor, size: TextUnit, weight: FontWeight = FontWeight.Medium) =
     TextStyle(color = color, fontSize = size, fontWeight = weight)
@@ -119,6 +142,7 @@ internal fun SkyRoot(
     description: String,
     link: String?,
     padV: Dp = 14.dp,
+    padH: Dp = 14.dp,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -134,7 +158,7 @@ internal fun SkyRoot(
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         root = root.cornerRadius(android.R.dimen.system_app_widget_background_radius)
     }
-    Box(modifier = root.padding(horizontal = 14.dp, vertical = padV)) { content() }
+    Box(modifier = root.padding(horizontal = padH, vertical = padV)) { content() }
 }
 
 @Composable

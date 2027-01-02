@@ -95,6 +95,22 @@ class WidgetSnapshotTest {
     }
 
     @Test
+    fun `reads the saved places in order, without one that lacks an id, a name or a zone`() {
+        fun place(id: String, name: String, zone: String) =
+            """{ "id": "$id", "name": "$name", "timezone": "$zone", "days": [
+                { "date": 20260906, "timings": { "fajr": "2026-09-06T04:30:00+03:00" }, "otherTimings": {} } ] }"""
+        val list = listOf(
+            place("cairo", "Cairo", "Africa/Cairo"), place("london", "London", "Europe/London"),
+            place("", "No id", "Asia/Dubai"), place("x", "", "Asia/Dubai"), place("y", "No zone", ""),
+        )
+        val places = WidgetSnapshot.parse(full.replaceFirst("{", """{ "places": $list,"""))!!.places
+        assertEquals(listOf("cairo" to "Cairo", "london" to "London"), places.map { it.id to it.name })
+        assertEquals("Europe/London", places[1].times.timezone)
+        assertEquals(listOf(20260906), places[1].times.days.map { it.date })
+        assertEquals(emptyList<SnapshotPlace>(), WidgetSnapshot.parse(full)!!.places)
+    }
+
+    @Test
     fun `a snapshot without a city reads as no city`() {
         assertNull(WidgetSnapshot.parse("""{ "version": 1 }""")!!.city)
         assertNull(WidgetSnapshot.parse("""{ "version": 1, "city": "" }""")!!.city)

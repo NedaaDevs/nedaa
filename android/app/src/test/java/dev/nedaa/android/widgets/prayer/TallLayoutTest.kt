@@ -12,16 +12,16 @@ class TallLayoutTest {
     @Test
     fun `every tall column draws its blocks with a gap between each two`() {
         tall.forEach {
-            assertEquals("$it", it.tallBlocks, it.tallColumn.filterNotNull())
-            assertTrue("$it", it.tallColumn.zipWithNext().none { (a, b) -> a == null && b == null })
-            assertTrue("$it", it.tallColumn.first() != null && it.tallColumn.last() != null)
+            assertEquals("$it", it.tallBlocks, it.tallColumn().filterNotNull())
+            assertTrue("$it", it.tallColumn().zipWithNext().none { (a, b) -> a == null && b == null })
+            assertTrue("$it", it.tallColumn().first() != null && it.tallColumn().last() != null)
         }
     }
 
     @Test
     fun `every tall column fits the children Glance draws`() {
         tall.forEach {
-            assertTrue("$it draws ${it.tallColumn.size}", it.tallColumn.size <= PrayerLayout.MAX_CHILDREN)
+            assertTrue("$it draws ${it.tallColumn().size}", it.tallColumn().size <= PrayerLayout.MAX_CHILDREN)
         }
     }
 
@@ -46,15 +46,15 @@ class TallLayoutTest {
     @Test
     fun `the arc keeps its shape inside the narrowest width its layout gets`() {
         tall.filter { TallBlock.ARC in it.tallBlocks }.forEach {
-            val width = it.arcBowl.widthDp
+            val width = it.arcBowl().widthDp
             assertTrue("$it arc is $width dp wide", width <= it.minWidth - 2 * PrayerLayout.SIDE_PAD)
-            assertTrue("$it arc is ${it.arcDp} dp tall", it.arcDp >= 40f)
+            assertTrue("$it arc is ${it.arcDp()} dp tall", it.arcDp() >= 40f)
         }
     }
 
     @Test
     fun `the 4-column arc is wider than the dense grid's`() {
-        assertTrue(PrayerLayout.forSize(266f, 464f).arcDp > PrayerLayout.forSize(203f, 464f).arcDp)
+        assertTrue(PrayerLayout.forSize(266f, 464f).arcDp() > PrayerLayout.forSize(203f, 464f).arcDp())
     }
 
     // Empty dp in each gap at [height], the count ticking.

@@ -44,7 +44,8 @@ class ExpoWidgetsModule : Module() {
         "athkar" to ATHKAR_RECEIVER,
         "qada" to QADA_RECEIVER,
         "suhoor_iftar" to "dev.nedaa.android.widgets.ramadan.SuhoorIftarReceiver",
-        "hijri_date" to HIJRI_RECEIVER
+        "hijri_date" to HIJRI_RECEIVER,
+        "places" to "dev.nedaa.android.widgets.places.PlacesReceiver"
     )
 
     // Keys of the widgets merged into one entry each; pinning one pins that entry.
