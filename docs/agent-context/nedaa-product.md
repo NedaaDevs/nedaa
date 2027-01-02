@@ -22,6 +22,7 @@ Nedaa keeps a Muslim's daily worship on track without clutter, ads, or surveilla
 - **Set your location without giving up your location** — the user can pick their city from an offline database or type coordinates directly, instead of granting location permission. Offered during onboarding to anyone who declines the permission, and available later in settings. Prayer times and Qibla both work from it.
 - **Never miss Fajr** — a smart alarm with optional wake-up challenges, distinct from system notifications. Challenges range from a tap to a maths problem to typing out a dhikr. Users can rehearse an alarm before trusting it, and a Fajr streak with shareable cards tracks the habit.
 - **Get reminded the way you want** — deeply customizable notifications: per-prayer Athan sound, pre-prayer warnings, Iqama reminders.
+- **Follow family in other cities** — add up to ten places and see their prayer times beside your own: in a list or by swiping the home screen. Each time is also given by the user's own clock.
 - **See prayer times at a glance** — home-screen and lock-screen widgets, including Ramadan-specific Suhoor/Iftar widgets (iOS).
 - **Build a daily Athkar habit** — morning and evening remembrances with audio recitations, plus user-created custom athkar.
 - **Find the Qibla** — built-in compass with native heading sensors.
