@@ -15,9 +15,11 @@ import { HIDDEN_FROM_READER } from "@/constants/Accessibility";
 import { RINGING_PART } from "@/constants/AlarmRinging";
 import { TASK_ENTER_MS } from "@/constants/WakeTaskShell";
 import { ScheduledAlarmType } from "@/enums/alarm";
+import { useAlarmLarge } from "@/hooks/useAlarmLarge";
 import { useAlarmPrayer } from "@/hooks/useAlarmPrayer";
 import { useClockTime } from "@/hooks/useClockTime";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { TextScaleContext } from "@/hooks/useTextScale";
 import { focusOn } from "@/utils/accessibilityFocus";
 import { solvedLineKey } from "@/utils/alarmRinging";
 
@@ -49,6 +51,7 @@ export const SolvedClose = ({ onClose }: { onClose: () => void }) => {
 const SolvedPanel = ({ alarmId, alarmType, onClose, carriedMoment, children }: Props) => {
   const { t } = useTranslation();
   const reduceMotion = useReducedMotion();
+  const large = useAlarmLarge();
   const clockTime = useClockTime();
   const { prayer, moment } = useAlarmPrayer(alarmId, alarmType, carriedMoment);
   // An alarm can ring before its prayer, so the sentence reads from the solve.
@@ -62,48 +65,50 @@ const SolvedPanel = ({ alarmId, alarmType, onClose, carriedMoment, children }: P
   const key = solvedLineKey(alarmType, moment?.time.getTime() ?? null, solvedAt);
 
   return (
-    <Animated.View entering={reduceMotion ? undefined : FadeIn.duration(TASK_ENTER_MS)}>
-      <VStack
-        testID={RINGING_PART.SOLVED}
-        gap="$stack"
-        padding="$group"
-        borderRadius="$card"
-        borderWidth={1.5}
-        borderColor="$hairline"
-        backgroundColor="$surface">
-        <HStack gap="$stack" alignItems="center">
-          <Box
-            {...HIDDEN_FROM_READER}
-            width="$10"
-            height="$10"
-            borderRadius="$pill"
-            borderWidth={2}
-            borderColor="$fg"
-            alignItems="center"
-            justifyContent="center">
-            <Icon as={Check} size="xl" color="$fg" />
-          </Box>
-          <VStack flex={1} gap="$tight">
-            <View ref={title} accessible accessibilityRole="header">
-              <Text size="headline" bold color="$fg">
-                {t("alarm.solved.title")}
-              </Text>
-            </View>
-            {prayer && time && key ? (
-              <Text
-                size="lg"
-                fontWeight="500"
-                color="$muted"
-                accessibilityLabel={t(key, { prayer, time: time.spoken })}>
-                {t(key, { prayer, time: time.shown })}
-              </Text>
-            ) : null}
-          </VStack>
-        </HStack>
-        {children}
-        {onClose ? <SolvedClose onClose={onClose} /> : null}
-      </VStack>
-    </Animated.View>
+    <TextScaleContext value={large?.boardText ?? null}>
+      <Animated.View entering={reduceMotion ? undefined : FadeIn.duration(TASK_ENTER_MS)}>
+        <VStack
+          testID={RINGING_PART.SOLVED}
+          gap="$stack"
+          padding="$group"
+          borderRadius="$card"
+          borderWidth={1.5}
+          borderColor="$hairline"
+          backgroundColor="$surface">
+          <HStack gap="$stack" alignItems="center">
+            <Box
+              {...HIDDEN_FROM_READER}
+              width="$10"
+              height="$10"
+              borderRadius="$pill"
+              borderWidth={2}
+              borderColor="$fg"
+              alignItems="center"
+              justifyContent="center">
+              <Icon as={Check} size="xl" color="$fg" />
+            </Box>
+            <VStack flex={1} gap="$tight">
+              <View ref={title} accessible accessibilityRole="header">
+                <Text size="headline" bold color="$fg">
+                  {t("alarm.solved.title")}
+                </Text>
+              </View>
+              {prayer && time && key ? (
+                <Text
+                  size="lg"
+                  fontWeight="500"
+                  color="$muted"
+                  accessibilityLabel={t(key, { prayer, time: time.spoken })}>
+                  {t(key, { prayer, time: time.shown })}
+                </Text>
+              ) : null}
+            </VStack>
+          </HStack>
+          {children}
+          {onClose ? <SolvedClose onClose={onClose} /> : null}
+        </VStack>
+      </Animated.View>
+    </TextScaleContext>
   );
 };
 

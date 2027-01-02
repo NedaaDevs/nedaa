@@ -22,7 +22,7 @@ import { reportRegions, resetRegions } from "@/test-helpers/reservedRegionsMock"
 import { hostNodesIn, styleOf } from "@/test-helpers/text";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { DUO_FOLD, FoldingTheme, TURNED_DUO } from "@/test-helpers/wideWindows";
-import { PHONE, setWindow } from "@/test-helpers/window";
+import { PHONE, WINDOWS, setWindow } from "@/test-helpers/window";
 import { YOGA_ERRATA, layOutHostRows } from "@/test-helpers/yogaPlacement";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 
@@ -121,6 +121,22 @@ describe.each([AppLocale.EN, AppLocale.AR])("AlarmCompleteScreen in %s", (locale
     expect(within(half).getByTestId(RINGING_PART.SOLVED)).toBeVisible();
     expect(within(half).getByRole("button", { name: t("alarm.guide.done") })).toBeVisible();
     await act(async () => resetRegions());
+  });
+
+  it("draws the whole message larger in a window with a large ring, and a phone's size elsewhere", async () => {
+    const sizes = () =>
+      [
+        screen.getByText(t("alarm.solved.title")),
+        screen.getByText(t("alarm.complete.encouragement")),
+      ].map((line) => Number(styleOf(line)?.fontSize));
+    await renderWithTheme(<AlarmCompleteScreen />);
+    const phone = sizes();
+
+    await setWindow(WINDOWS.ipad13);
+    sizes().forEach((size, line) => expect(size).toBeGreaterThan(phone[line] * 1.3));
+
+    await setWindow(PHONE);
+    expect(sizes()).toEqual(phone);
   });
 
   it("shows the prayer moment its link carried", async () => {
