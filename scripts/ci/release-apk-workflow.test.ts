@@ -45,18 +45,25 @@ const COMMIT = "1".repeat(40);
 const APKS = apkNamesOf(VERSION);
 const FILES = [...APKS, CHECKSUMS_FILE].toSorted();
 
+type Release = {
+  readonly tag_name: string;
+  readonly draft: boolean;
+  readonly prerelease: boolean;
+  readonly body: string;
+};
 const RELEASE = {
   DRAFT: { tag_name: TAG, draft: true, prerelease: false, body: "Owner's notes" },
   PUBLISHED: { tag_name: TAG, draft: false, prerelease: false, body: "Live" },
   OTHER: { tag_name: "v3.0.0", draft: false, prerelease: false, body: "Older" },
-} as const;
-type Release = (typeof RELEASE)[keyof typeof RELEASE];
+} as const satisfies Record<string, Release>;
 
 // Keeps releases in releases.json and the assets of TAG in assets/.
 const FAKE_GH = `#!/bin/bash
 set -eo pipefail
 cd "$FAKE_GH_STATE"
 echo "$*" >> calls.log
+# The arguments after "release <command> <tag>" that are not flags.
+files() { shift 3; for arg in "$@"; do [[ "$arg" == -* ]] || echo "$arg"; done; }
 edit() { jq --arg tag "$TAG" "$@" releases.json > next.json && mv next.json releases.json; }
 case "$1 $2" in
   "api repos/$GITHUB_REPOSITORY/commits/tags/"*)
@@ -67,31 +74,33 @@ case "$1 $2" in
     jq -r "$5" releases.json ;;
   "api -H") cat app.json ;;
   "release create")
-    prerelease=false; notes=""
+    draft=false; prerelease=false; notes=""
     while [ $# -gt 0 ]; do
       case "$1" in
+        --draft) draft=true ;;
         --prerelease) prerelease=true ;;
         --notes-file) notes="$(cat "$FAKE_GH_CWD/$2")"; shift ;;
       esac
       shift
     done
-    edit --argjson pre "$prerelease" --arg notes "$notes" \\
-      '. + [{tag_name: $tag, draft: true, prerelease: $pre, body: $notes}]' ;;
-  "release edit") edit --argjson pre "\${4#--prerelease=}" \\
-    'map(if .tag_name == $tag then .prerelease = $pre else . end)' ;;
+    edit --argjson draft "$draft" --argjson pre "$prerelease" --arg notes "$notes" \\
+      '. + [{tag_name: $tag, draft: $draft, prerelease: $pre, body: $notes}]' ;;
+  "release edit")
+    for arg in "$@"; do
+      [[ "$arg" != --prerelease=* ]] || edit --argjson pre "\${arg#--prerelease=}" \\
+        'map(if .tag_name == $tag then .prerelease = $pre else . end)'
+    done ;;
   "release view") jq -r --arg tag "$TAG" '.[] | select(.tag_name == $tag)
     | {isDraft: .draft, url: "https://example.test/draft"}' releases.json | jq -r "$7" ;;
   "release upload")
-    shift 3
-    for file in "$@"; do
-      [ "$file" != "--clobber" ] || continue
+    for file in $(files "$@"); do
       [ "$(basename "$file")" != "$(cat fail-upload 2>/dev/null)" ] || exit 1
       cp "$FAKE_GH_CWD/$file" assets/
     done
     [ ! -f corrupt ] || echo damaged >> "assets/$(cat corrupt)"
     [ ! -f swap ] || (cd assets && echo other > "$(cat ../swap)" && sha256sum *.apk > checksums.txt) ;;
   "release download") cp assets/* "$FAKE_GH_CWD/$5/" ;;
-  "release delete-asset") rm "assets/$4" ;;
+  "release delete-asset") rm "assets/$(files "$@")" ;;
   "release delete") edit 'map(select(.tag_name != $tag))'; rm -f assets/* ;;
   *) echo "fake gh does not know: $*" >&2; exit 64 ;;
 esac
@@ -221,11 +230,22 @@ describe("structure", () => {
 });
 
 describe("tag job", () => {
-  test("stops first when the certificate pin is not set", () => {
-    const [{ name }] = tag.steps;
-    expect(runStep(tag, name, { RELEASE_CERT_SHA256: "" }).exitCode).toBe(1);
-    expect(runStep(tag, name, { RELEASE_CERT_SHA256: "ab" }).exitCode).toBe(0);
-  });
+  const [{ name: firstStep }] = tag.steps;
+  const HEX_PAIRS = Array<string>(32).fill("AB");
+
+  test.each(["", "  ", "ab", "12".repeat(20), "zz".repeat(32), `${"ab".repeat(32)}0`])(
+    "stops first for the certificate pin %j",
+    (pin) => {
+      expect(runStep(tag, firstStep, { RELEASE_CERT_SHA256: pin }).exitCode).toBe(1);
+    }
+  );
+
+  test.each([HEX_PAIRS.join(""), HEX_PAIRS.join(":"), ` ${HEX_PAIRS.join(" ").toLowerCase()}\n`])(
+    "accepts the certificate pin %j",
+    (pin) => {
+      expect(runStep(tag, firstStep, { RELEASE_CERT_SHA256: pin }).exitCode).toBe(0);
+    }
+  );
 
   const check = (env: Readonly<Record<string, string>> = {}) => runStep(tag, "Check the tag", env);
 
@@ -353,7 +373,7 @@ describe("draft job", () => {
 
     expect(fill({ PRERELEASE: "true" }).exitCode).toBe(0);
 
-    expect(await releases()).toEqual([{ ...RELEASE.DRAFT, prerelease: true }] as never);
+    expect(await releases()).toEqual([{ ...RELEASE.DRAFT, prerelease: true }]);
     expect(await calls()).not.toContain("release create");
     expect(await Bun.file(inState(`assets/${APKS[0]}`)).text()).toBe(`new ${APKS[0]}`);
   });

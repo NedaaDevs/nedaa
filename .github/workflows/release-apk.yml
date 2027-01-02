@@ -39,12 +39,12 @@ jobs:
       version: ${{ steps.tag.outputs.version }}
       commit: ${{ steps.tag.outputs.commit }}
     steps:
-      - name: Check the certificate pin is set
+      - name: Check the certificate pin
         env:
           RELEASE_CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 }}
         run: |
-          if [ -z "$RELEASE_CERT_SHA256" ]; then
-            echo "::error::Set the RELEASE_CERT_SHA256 repository variable."
+          if [[ ! "${RELEASE_CERT_SHA256//[:[:space:]]/}" =~ ^[0-9a-fA-F]{64}$ ]]; then
+            echo "::error::Set the RELEASE_CERT_SHA256 repository variable to a SHA-256 fingerprint."
             exit 1
           fi
 
