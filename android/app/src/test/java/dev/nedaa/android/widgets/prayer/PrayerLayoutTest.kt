@@ -37,6 +37,29 @@ class PrayerLayoutTest {
     }
 
     @Test
+    fun `with the arrows every layout that has them still holds its tallest column`() {
+        val held = PrayerLayout.entries.filter { it.holdsArrows }
+        assertEquals(
+            listOf(
+                PrayerLayout.WIDE, PrayerLayout.TALL, PrayerLayout.TALL_ARC, PrayerLayout.TALL_LEAF,
+                PrayerLayout.TALL_LEAF_WIDE, PrayerLayout.LARGE,
+            ),
+            held,
+        )
+        held.forEach {
+            val needs = it.contentHeight(counting = true, arrows = true) + 2 * it.padV
+            assertTrue("$it needs $needs dp, gets ${it.minHeight}", needs <= it.minHeight)
+        }
+    }
+
+    @Test
+    fun `the arrows leave the arc its shape`() {
+        PrayerLayout.entries.filter { TallBlock.ARC in it.tallBlocks }.forEach {
+            assertTrue("$it arc is ${it.arcDp(arrows = true)} dp tall", it.arcDp(arrows = true) >= 40f)
+        }
+    }
+
+    @Test
     fun `the ticking envelope holds the time column a ticking widget draws between counts`() {
         PrayerLayout.entries.forEach {
             assertTrue("$it", it.contentHeight(counting = true) >= it.contentHeight())

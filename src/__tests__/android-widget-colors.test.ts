@@ -41,7 +41,7 @@ const source = readFileSync(join(REPO_ROOT, COLORS_PATH), "utf8");
 /** The day and night ARGB literals of one SkyColors value. */
 const pair = (name: string): { day: string; night: string } => {
   const match = new RegExp(
-    `val ${name} = ColorProvider\\(day = Color\\(0x(\\w{8})\\), night = Color\\(0x(\\w{8})\\)\\)`
+    `val ${name} = Ink\\(day = Color\\(0x(\\w{8})\\), night = Color\\(0x(\\w{8})\\)\\)`
   ).exec(source);
   if (!match) throw new Error(`SkyColors.${name} not found`);
   return { day: match[1], night: match[2] };
@@ -186,12 +186,12 @@ const within = (colour: string, stops: string[]): boolean =>
 const SKIES = ["plain", "dawn", "asr", "maghrib"] as const;
 
 describe("Android widget picker previews", () => {
-  it("are the five the picker shows", () => {
+  it("are the six the picker shows", () => {
     const shown = readdirSync(join(REPO_ROOT, RES_PATH, "xml"))
       .map((file) => readFileSync(join(REPO_ROOT, RES_PATH, "xml", file), "utf8"))
       .flatMap((xml) => /android:previewLayout="@layout\/(\w+)"/.exec(xml)?.[1] ?? []);
     expect(shown.map((name) => `${name}.xml`).sort()).toEqual([...previews].sort());
-    expect(previews).toHaveLength(5);
+    expect(previews).toHaveLength(6);
   });
 
   it.each(previews)("%s reads only resources, never a literal colour or size", (file) => {
@@ -249,6 +249,12 @@ describe("Android widget picker previews", () => {
       (colour) => !exact.has(colour) && !layers.some((stops) => within(colour, stops))
     );
     expect(stray).toEqual([]);
+  });
+
+  it.each(["plain", "maghrib"])("the dark %s sky is drawable-night's own", (sky) => {
+    expect(drawableColours("drawable", `widget_sky_${sky}_dark`)).toEqual(
+      drawableColours("drawable-night", `widget_sky_${sky}`)
+    );
   });
 
   it("read strings that exist in English and Arabic", () => {

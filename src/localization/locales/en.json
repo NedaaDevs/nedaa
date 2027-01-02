@@ -2572,6 +2572,7 @@
   "settings.widgets.persistentNotificationDesc": "Keep today's five prayer times in your notification shade.",
   "settings.widgets.phoneColours": "Widgets in your device's colours",
   "settings.widgets.phoneColoursDesc": "Widgets take their colours from your device's theme instead of $t(brand.name)'s.",
+  "settings.widgets.placesDesc": "Next prayer in your cities",
   "settings.widgets.prayer": "Prayer Times",
   "settings.widgets.prayerDesc": "The next prayer and today's times",
   "settings.widgets.qada": "Qada Tracker",

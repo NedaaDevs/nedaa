@@ -19,6 +19,8 @@ data class SnapshotConfig(
 )
 data class SnapshotDay(val date: Int, val timings: JSONObject, val otherTimings: JSONObject)
 data class SnapshotPrayerTimes(val timezone: String, val days: List<SnapshotDay>)
+/** A place saved beside the user's own, named as the app names it. */
+data class SnapshotPlace(val id: String, val name: String, val times: SnapshotPrayerTimes)
 /** Today's Hijri date as the app shows it; the parts are 0 in an older snapshot. */
 data class SnapshotHijriToday(
     val date: Int,
@@ -74,6 +76,8 @@ data class Snapshot(
     val qada: SnapshotQada?,
     /** The place the times are for, as the app names it; null when unknown. */
     val city: String?,
+    /** The places saved beside the user's own, in the app's order. */
+    val places: List<SnapshotPlace> = emptyList(),
 )
 
 /**
@@ -125,15 +129,7 @@ object WidgetSnapshot {
                     language = it.optString("language", "").ifEmpty { null },
                 )
             },
-            prayerTimes = root.optJSONObject("prayerTimes")?.let { p ->
-                SnapshotPrayerTimes(
-                    timezone = p.optString("timezone", ""),
-                    days = objects(p.optJSONArray("days")).mapNotNull { d ->
-                        val timings = d.optJSONObject("timings") ?: return@mapNotNull null
-                        SnapshotDay(d.optInt("date", 0), timings, d.optJSONObject("otherTimings") ?: JSONObject())
-                    },
-                )
-            },
+            prayerTimes = root.optJSONObject("prayerTimes")?.let(::prayerTimes),
             hijriToday = root.optJSONObject("hijriToday")?.let {
                 SnapshotHijriToday(
                     it.optInt("date", 0),
@@ -179,8 +175,22 @@ object WidgetSnapshot {
                 )
             },
             city = root.optString("city", "").takeIf { it.isNotBlank() },
+            places = objects(root.optJSONArray("places")).mapNotNull(::place),
         )
     }
+
+    private fun prayerTimes(o: JSONObject) = SnapshotPrayerTimes(
+        timezone = o.optString("timezone", ""),
+        days = objects(o.optJSONArray("days")).mapNotNull { d ->
+            val timings = d.optJSONObject("timings") ?: return@mapNotNull null
+            SnapshotDay(d.optInt("date", 0), timings, d.optJSONObject("otherTimings") ?: JSONObject())
+        },
+    )
+
+    // Without a zone its times would be drawn by the phone's, so such a place is left out.
+    private fun place(o: JSONObject): SnapshotPlace? =
+        SnapshotPlace(o.optString("id", ""), o.optString("name", ""), prayerTimes(o))
+            .takeIf { it.id.isNotBlank() && it.name.isNotBlank() && it.times.timezone.isNotBlank() }
 
     /** YYYYMMDD for the instant in the zone, matching JS's `dateToInt(toZonedTime(...))`. */
     internal fun dateIntFor(nowMillis: Long, tz: TimeZone): Int {

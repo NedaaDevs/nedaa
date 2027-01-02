@@ -8,6 +8,14 @@ import AppIntents
 
 // MARK: - Data Structures
 
+/// A place saved beside the user's own, as the app wrote it for the widgets.
+struct SavedPlace: Equatable {
+    let id: String
+    /// The place's name in the app's language.
+    let name: String
+    let timeZone: TimeZone
+}
+
 /// Single prayer data point with name and date
 struct PrayerData: Decodable, Hashable, Identifiable {
     var id: String { "\(name)-\(date.timeIntervalSince1970)" }

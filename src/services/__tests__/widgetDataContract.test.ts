@@ -7,6 +7,7 @@ jest.mock("expo-file-system", () => ({ Directory: class {}, File: class {}, Path
 
 /* eslint-disable import/first -- imports must follow jest.mock hoisting */
 import { buildWidgetSnapshot } from "@/services/widgetSnapshotFile";
+import { PLACE_TIMES_TABLE, SAVED_PLACES_TABLE } from "@/constants/DB";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 import fixture from "@/utils/__tests__/fixtures/athkar-widget-periods.json";
 /* eslint-enable import/first */
@@ -58,11 +59,36 @@ describe("widget data the native widgets read", () => {
       },
       qadaTotals: { totalMissed: 0, totalCompleted: 0 },
       qadaCompletedToday: 0,
+      places: [
+        {
+          id: "cairo",
+          name: "Cairo",
+          timezone: "Africa/Cairo",
+          prayerDays: fixture.scenarios[0].days as unknown as DayPrayerTimes[],
+        },
+      ],
     });
     const written = keysIn(snapshot);
 
     expect(parsed.length).toBeGreaterThan(0);
     expect(parsed.filter((k) => !written.has(k))).toEqual([]);
+  });
+
+  test("the iOS widgets read the saved places' tables as the app writes them", () => {
+    const places = read("src/services/places-db.ts");
+    const inserted = [...places.matchAll(/INTO \$\{\w+\}\s+\((.+?)\)/g)].map((m) =>
+      columnList(m[1])
+    );
+    const database = IOS_DATA_SERVICES.join("\n");
+    const [, listed, order] =
+      /SELECT (.+?) FROM \\\(savedPlacesTable\) ORDER BY (\w+)/.exec(database) ?? [];
+
+    expect(inserted).toEqual([
+      ["place_id", "date", "timezone", "timings", "other_timings"],
+      expect.arrayContaining([...columnList(listed), order]),
+    ]);
+    expect(database).toContain(`savedPlacesTable = "${SAVED_PLACES_TABLE}"`);
+    expect(database).toContain(`placeTimesTable = "${PLACE_TIMES_TABLE}"`);
   });
 
   // Every SELECT from a widget_* table in the widget's Swift, table names resolved where

@@ -151,6 +151,7 @@ enum PrayerTimelineUtils {
         skyChanges: Bool,
         ramadanMarks: Bool,
         tick: TimeInterval? = nil,
+        extra: [Date] = [],
         imsak: Date?,
         imsakCandidates: [PrayerData],
         isRamadan: (Date) -> Bool,
@@ -176,6 +177,7 @@ enum PrayerTimelineUtils {
             cursor = next
         }
         if let tick { dates += tickDates(from: now, every: tick, until: horizon) }
+        dates += extra.filter { $0 > now && $0 < horizon }
         let tomorrowStart = nextDayStart(after: now, calendar: calendar)
         return timerEntries(
             at: dates, from: now, imsakCandidates: imsakCandidates, timerEnabled: showTimer, isRamadan: isRamadan

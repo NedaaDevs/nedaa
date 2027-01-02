@@ -15,4 +15,13 @@
     <string name="widget_preview_asr">3:53</string>
     <string name="widget_preview_maghrib">6:21</string>
     <string name="widget_preview_isha">8:21</string>
+    <string name="widget_preview_makkah">مکہ</string>
+    <string name="widget_preview_london">لندن</string>
+    <string name="widget_preview_karachi">کراچی</string>
+    <string name="widget_preview_london_now">12:10 PM</string>
+    <string name="widget_preview_karachi_now">5:10 PM</string>
+    <string name="widget_preview_london_dhuhr">12:14</string>
+    <string name="widget_preview_karachi_maghrib">6:26</string>
+    <string name="widget_preview_london_yours">آپ کے وقت 3:14 PM</string>
+    <string name="widget_preview_karachi_yours">آپ کے وقت 4:26 PM</string>
 </resources>

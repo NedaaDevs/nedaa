@@ -15,7 +15,8 @@ export type WidgetType =
   | "important_days"
   | "all_prayers"
   | "suhoor_iftar"
-  | "hijri_date";
+  | "hijri_date"
+  | "places";
 
 export function isPinningSupported(): boolean {
   if (Platform.OS !== "android" || !NativeModule) return false;

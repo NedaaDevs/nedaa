@@ -7,7 +7,7 @@ import org.junit.Test
 // The arc's bitmaps, at the whole pixels PrayerBowl draws them in.
 class BowlGeometryTest {
     private val tall = PrayerLayout.entries.filter { TallBlock.ARC in it.tallBlocks }
-    private val bowls = tall.map { "$it" to it.arcBowl } + ("LARGE" to LARGE_BOWL)
+    private val bowls = tall.map { "$it" to it.arcBowl() } + ("LARGE" to LARGE_BOWL)
     private val scales = listOf(1f, 1.75f, PrayerBowl.MAX_SCALE)
 
     private fun each(check: (name: String, g: BowlGeometry, w: Float, h: Float, scale: Float) -> Unit) {
@@ -43,7 +43,7 @@ class BowlGeometryTest {
     @Test
     fun `a tall layout's arc bitmap keeps the arc's 20 to 7 shape`() {
         tall.forEach {
-            assertEquals("$it", PrayerType.ARC_RATIO, it.arcBowl.heightDp / it.arcBowl.widthDp, 0.001f)
+            assertEquals("$it", PrayerType.ARC_RATIO, it.arcBowl().heightDp / it.arcBowl().widthDp, 0.001f)
         }
     }
 

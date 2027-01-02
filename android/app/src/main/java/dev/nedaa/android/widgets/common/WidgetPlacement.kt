@@ -40,6 +40,7 @@ object WidgetPlacement {
                 "dev.nedaa.android.widgets.importantdays.ImportantDaysReceiver",
             )
         ),
+        PLACES(listOf("dev.nedaa.android.widgets.places.PlacesReceiver")),
     }
 
     fun has(context: Context, family: Family): Boolean {

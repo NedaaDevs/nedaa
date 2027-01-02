@@ -116,7 +116,7 @@ class PrayerShadeTest {
     @Test
     fun `past cells dim by the alpha the widget's past inks carry`() {
         val sky = File("src/main/java/dev/nedaa/android/widgets/common/SkyParts.kt").readText()
-        val alphas = Regex("""val past\w+ = ColorProvider\(day = Color\(0x(\w\w)\w{6}\), night = Color\(0x(\w\w)""")
+        val alphas = Regex("""val past\w+ = Ink\(day = Color\(0x(\w\w)\w{6}\), night = Color\(0x(\w\w)""")
             .findAll(sky).flatMap { it.groupValues.drop(1) }.map { it.toInt(16) }.toList()
         assertEquals(6, alphas.size)
         alphas.forEach { assertEquals(PAST_ALPHA, it) }

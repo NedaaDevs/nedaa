@@ -130,8 +130,22 @@ struct WidgetSky: View {
 
 extension View {
     /// The sky as a removable background: tinted and clear modes drop it.
-    func widgetSky(_ phase: WidgetPhase?) -> some View {
-        widgetBackground(WidgetSky(phase: phase))
+    func widgetSky(_ phase: WidgetPhase?, away: Bool = false) -> some View {
+        widgetBackground(WidgetSky(phase: phase).placeScheme(away ? phase : nil))
+    }
+
+    /// Draws another place dark through its own night; a dark phone stays dark.
+    func placeScheme(_ phase: WidgetPhase?) -> some View {
+        modifier(PlaceScheme(dark: phase?.isDark == true))
+    }
+}
+
+private struct PlaceScheme: ViewModifier {
+    let dark: Bool
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        content.environment(\.colorScheme, dark ? .dark : scheme)
     }
 }
 

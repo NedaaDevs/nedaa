@@ -135,6 +135,14 @@
     <string name="widget_suhoor_ends">Sahur berakhir</string>
     <string name="widget_ramadan_day_of">Hari %1$s daripada %2$s</string>
     <string name="widget_ramadan_off_body">Waktu sahur dan berbuka dipaparkan di sini pada bulan Ramadan.</string>
+    <!-- Places widget, and the arrows of the prayer widget -->
+    <string name="widget_places_name">Bandar</string>
+    <string name="widget_places_description">Solat seterusnya di bandar anda</string>
+    <string name="widget_places_own">Bandar anda</string>
+    <string name="widget_places_empty">Tambah bandar</string>
+    <string name="widget_your_time">%1$s waktu anda</string>
+    <string name="widget_place_next">Bandar seterusnya</string>
+    <string name="widget_place_previous">Bandar sebelumnya</string>
     <!-- Every widget string above is translated: see WidgetStringsCompleteTest. -->
     <string name="widget_strings_language">ms</string>
 </resources>

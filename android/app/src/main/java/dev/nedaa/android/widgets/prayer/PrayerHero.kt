@@ -37,9 +37,12 @@ object CountdownSwitch {
             WidgetConfig.sameLanguage(system, widget) &&
             systemZero == if (arabicNumerals) ARABIC_ZERO else '0'
 
-    fun on(context: Context, config: WidgetConfig): Boolean {
-        val showTimer = context.getSharedPreferences(WidgetHeartbeat.PREFS, Context.MODE_PRIVATE)
-            .getBoolean(KEY_SHOW_TIMER, true)
+    fun on(context: Context, config: WidgetConfig): Boolean =
+        context.getSharedPreferences(WidgetHeartbeat.PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_SHOW_TIMER, true) && launcherWrites(context, config)
+
+    /** Whether a clock the launcher draws comes out in the widget's language and digits. */
+    fun launcherWrites(context: Context, config: WidgetConfig): Boolean {
         val system = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             // The in-process system resources hold the app's language here, so without
             // the phone's own language the count stays off.
@@ -47,7 +50,7 @@ object CountdownSwitch {
         } else {
             Resources.getSystem().configuration.locales[0]
         }
-        return on(showTimer, system, DecimalFormatSymbols.getInstance(system).zeroDigit, config.locale, config.arabicNumerals)
+        return on(showTimer = true, system, DecimalFormatSymbols.getInstance(system).zeroDigit, config.locale, config.arabicNumerals)
     }
 }
 

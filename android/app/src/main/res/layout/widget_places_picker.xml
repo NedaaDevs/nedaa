@@ -1,0 +1,320 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The places widget, as the picker places it: the user's own city, then two others. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_sky_plain"
+    android:clipToOutline="true"
+    android:orientation="vertical">
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+        <ImageView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_marginStart="@dimen/widget_band_sky_overhang"
+            android:layout_marginTop="@dimen/widget_band_sky_overhang"
+            android:layout_marginEnd="@dimen/widget_band_sky_overhang"
+            android:layout_marginBottom="@dimen/widget_band_sky_overhang"
+            android:importantForAccessibility="no"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_sky_plain" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical"
+            android:orientation="vertical"
+            android:paddingStart="@dimen/widget_preview_band_pad"
+            android:paddingEnd="@dimen/widget_preview_band_pad">
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:text="@string/widget_preview_makkah"
+                    android:textColor="@color/widget_ink"
+                    android:textSize="@dimen/widget_preview_band_name"
+                    android:textStyle="bold" />
+                <ImageView
+                    android:layout_width="@dimen/widget_preview_band_glyph"
+                    android:layout_height="@dimen/widget_preview_band_glyph"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/widget_glyph_asr"
+                    android:tint="@color/widget_accent"
+                    tools:ignore="UseAppTint" />
+                <FrameLayout
+                    android:layout_width="@dimen/widget_preview_name_gap"
+                    android:layout_height="match_parent" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:text="@string/prayer_asr"
+                    android:textColor="@color/widget_accent_text"
+                    android:textSize="@dimen/widget_preview_band_name"
+                    android:fontFamily="sans-serif-medium" />
+                <FrameLayout
+                    android:layout_width="@dimen/widget_preview_name_gap"
+                    android:layout_height="match_parent" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:text="@string/widget_preview_asr"
+                    android:textColor="@color/widget_ink"
+                    android:textSize="@dimen/widget_preview_band_name"
+                    android:fontFamily="sans-serif-medium" />
+                <FrameLayout
+                    android:layout_width="@dimen/widget_preview_marker_gap"
+                    android:layout_height="match_parent" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:text="@string/widget_preview_pm"
+                    android:textColor="@color/widget_ink"
+                    android:textSize="@dimen/widget_preview_line_marker"
+                    android:fontFamily="sans-serif-medium" />
+            </LinearLayout>
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:text="@string/widget_places_own"
+                    android:textColor="@color/widget_ink_muted_sky"
+                    android:textSize="@dimen/widget_preview_foot"
+                    android:fontFamily="sans-serif-medium" />
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+        <ImageView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_marginStart="@dimen/widget_band_sky_overhang"
+            android:layout_marginTop="@dimen/widget_band_sky_overhang"
+            android:layout_marginEnd="@dimen/widget_band_sky_overhang"
+            android:layout_marginBottom="@dimen/widget_band_sky_overhang"
+            android:importantForAccessibility="no"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_sky_plain" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical"
+            android:orientation="vertical"
+            android:paddingStart="@dimen/widget_preview_band_pad"
+            android:paddingEnd="@dimen/widget_preview_band_pad">
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:text="@string/widget_preview_london"
+                    android:textColor="@color/widget_ink"
+                    android:textSize="@dimen/widget_preview_band_name"
+                    android:textStyle="bold" />
+                <ImageView
+                    android:layout_width="@dimen/widget_preview_band_glyph"
+                    android:layout_height="@dimen/widget_preview_band_glyph"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/widget_glyph_dhuhr"
+                    android:tint="@color/widget_accent"
+                    tools:ignore="UseAppTint" />
+                <FrameLayout
+                    android:layout_width="@dimen/widget_preview_name_gap"
+                    android:layout_height="match_parent" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:text="@string/prayer_dhuhr"
+                    android:textColor="@color/widget_accent_text"
+                    android:textSize="@dimen/widget_preview_band_name"
+                    android:fontFamily="sans-serif-medium" />
+                <FrameLayout
+                    android:layout_width="@dimen/widget_preview_name_gap"
+                    android:layout_height="match_parent" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:text="@string/widget_preview_london_dhuhr"
+                    android:textColor="@color/widget_ink"
+                    android:textSize="@dimen/widget_preview_band_name"
+                    android:fontFamily="sans-serif-medium" />
+                <FrameLayout
+                    android:layout_width="@dimen/widget_preview_marker_gap"
+                    android:layout_height="match_parent" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:text="@string/widget_preview_pm"
+                    android:textColor="@color/widget_ink"
+                    android:textSize="@dimen/widget_preview_line_marker"
+                    android:fontFamily="sans-serif-medium" />
+            </LinearLayout>
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:text="@string/widget_preview_london_now"
+                    android:textColor="@color/widget_ink_muted_sky"
+                    android:textSize="@dimen/widget_preview_foot"
+                    android:fontFamily="sans-serif-medium" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:text="@string/widget_preview_london_yours"
+                    android:textColor="@color/widget_ink_muted_sky"
+                    android:textSize="@dimen/widget_preview_foot"
+                    android:fontFamily="sans-serif-medium" />
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+        <ImageView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_marginStart="@dimen/widget_band_sky_overhang"
+            android:layout_marginTop="@dimen/widget_band_sky_overhang"
+            android:layout_marginEnd="@dimen/widget_band_sky_overhang"
+            android:layout_marginBottom="@dimen/widget_band_sky_overhang"
+            android:importantForAccessibility="no"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_sky_asr" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical"
+            android:orientation="vertical"
+            android:paddingStart="@dimen/widget_preview_band_pad"
+            android:paddingEnd="@dimen/widget_preview_band_pad">
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:text="@string/widget_preview_karachi"
+                    android:textColor="@color/widget_ink"
+                    android:textSize="@dimen/widget_preview_band_name"
+                    android:textStyle="bold" />
+                <ImageView
+                    android:layout_width="@dimen/widget_preview_band_glyph"
+                    android:layout_height="@dimen/widget_preview_band_glyph"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/widget_glyph_maghrib"
+                    android:tint="@color/widget_accent"
+                    tools:ignore="UseAppTint" />
+                <FrameLayout
+                    android:layout_width="@dimen/widget_preview_name_gap"
+                    android:layout_height="match_parent" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:text="@string/prayer_maghrib"
+                    android:textColor="@color/widget_accent_text"
+                    android:textSize="@dimen/widget_preview_band_name"
+                    android:fontFamily="sans-serif-medium" />
+                <FrameLayout
+                    android:layout_width="@dimen/widget_preview_name_gap"
+                    android:layout_height="match_parent" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:text="@string/widget_preview_karachi_maghrib"
+                    android:textColor="@color/widget_ink"
+                    android:textSize="@dimen/widget_preview_band_name"
+                    android:fontFamily="sans-serif-medium" />
+                <FrameLayout
+                    android:layout_width="@dimen/widget_preview_marker_gap"
+                    android:layout_height="match_parent" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:text="@string/widget_preview_pm"
+                    android:textColor="@color/widget_ink"
+                    android:textSize="@dimen/widget_preview_line_marker"
+                    android:fontFamily="sans-serif-medium" />
+            </LinearLayout>
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:text="@string/widget_preview_karachi_now"
+                    android:textColor="@color/widget_ink_muted_sky"
+                    android:textSize="@dimen/widget_preview_foot"
+                    android:fontFamily="sans-serif-medium" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:text="@string/widget_preview_karachi_yours"
+                    android:textColor="@color/widget_ink_muted_sky"
+                    android:textSize="@dimen/widget_preview_foot"
+                    android:fontFamily="sans-serif-medium" />
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
+</LinearLayout>

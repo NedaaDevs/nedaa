@@ -44,6 +44,7 @@ import {
   ChevronDown,
   Moon,
   CalendarRange,
+  MapPin,
   Timer,
   Globe,
   Palette,
@@ -112,6 +113,13 @@ const WIDGETS: WidgetItem[] = [
     descKey: "settings.widgets.hijriDateDesc",
     icon: CalendarRange,
     size: "2×1",
+  },
+  {
+    type: "places",
+    nameKey: "places.title",
+    descKey: "settings.widgets.placesDesc",
+    icon: MapPin,
+    size: "4×3",
   },
 ];
 

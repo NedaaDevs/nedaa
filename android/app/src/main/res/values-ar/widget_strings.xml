@@ -160,6 +160,14 @@
   <string name="widget_suhoor_ends">ينتهي السحور</string>
   <string name="widget_ramadan_day_of">اليوم %1$s من %2$s</string>
   <string name="widget_ramadan_off_body">تظهر هنا أوقات السحور والإفطار في رمضان.</string>
+    <!-- Places widget, and the arrows of the prayer widget -->
+    <string name="widget_places_name">المدن</string>
+    <string name="widget_places_description">الصلاة القادمة في مدنك</string>
+    <string name="widget_places_own">مدينتك</string>
+    <string name="widget_places_empty">أضف مدينة</string>
+    <string name="widget_your_time">%1$s بتوقيتك</string>
+    <string name="widget_place_next">المدينة التالية</string>
+    <string name="widget_place_previous">المدينة السابقة</string>
     <!-- The language every widget string in this folder is translated for. Set it only when
          the folder is complete: WidgetStringsCompleteTest checks it. Any other phone language
          shows the whole widget in English. -->

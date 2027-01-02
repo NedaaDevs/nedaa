@@ -54,6 +54,16 @@ const HIJRI_MONTH_SOURCES = [
   "ios/NedaaWidgetChecks/HijriMonths/main.swift",
 ];
 
+const PLACE_TURN_SOURCES = [
+  "ios/NedaaWidget/Services/AppGroup.swift",
+  "ios/NedaaWidget/Models/Types.swift",
+  "ios/NedaaWidget/Services/Database/DatabaseService.swift",
+  "ios/NedaaWidget/Services/Logger.swift",
+  "ios/NedaaWidget/Services/WidgetClock.swift",
+  "ios/NedaaWidget/Widgets/PrayerTimes/WidgetPlaceTurn.swift",
+  "ios/NedaaWidgetChecks/PlaceTurn/main.swift",
+];
+
 (hasSwift ? describe : describe.skip)("widget Swift checks", () => {
   // The same table the JS rule passes in qadaRecordRule.test.ts.
   test("the widget records and undoes a Qada day as the app does", () => {
@@ -86,6 +96,23 @@ const HIJRI_MONTH_SOURCES = [
       );
       const strings = join(REPO_ROOT, "src/localization/locales/en.json");
       expect(execFileSync(binary, [strings], { encoding: "utf8", timeout: 20_000 })).toContain(
+        "all passed"
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 180_000);
+
+  test("another place shows by the user's clock, and for an hour", () => {
+    const dir = mkdtempSync(join(tmpdir(), "widget-place-turn-"));
+    const binary = join(dir, "place-turn");
+    try {
+      execFileSync(
+        "xcrun",
+        ["swiftc", "-o", binary, ...PLACE_TURN_SOURCES.map((s) => join(REPO_ROOT, s))],
+        { stdio: "pipe", timeout: 150_000 }
+      );
+      expect(execFileSync(binary, [], { encoding: "utf8", timeout: 20_000 })).toContain(
         "all passed"
       );
     } finally {

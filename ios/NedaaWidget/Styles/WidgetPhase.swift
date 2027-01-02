@@ -76,6 +76,9 @@ enum WidgetPhase: String, CaseIterable {
         return dates.sorted()
     }
 
+    /// Whether the app draws the phase dark, as src/utils/phase.ts has it.
+    var isDark: Bool { self == .maghrib || self == .night }
+
     /// The design-system sky the phase draws. Day and night share the plain sky.
     var sky: WidgetDesignTokens.Sky {
         switch self {

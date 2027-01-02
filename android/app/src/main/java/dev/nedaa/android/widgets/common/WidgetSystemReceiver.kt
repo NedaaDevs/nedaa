@@ -8,6 +8,7 @@ import dev.nedaa.android.widgets.athkar.AthkarWorker
 import dev.nedaa.android.widgets.common.WidgetPlacement.Family
 import dev.nedaa.android.widgets.hijri.HijriDateWorker
 import dev.nedaa.android.widgets.notification.PrayerNotificationPublisher
+import dev.nedaa.android.widgets.places.PlacesWorker
 import dev.nedaa.android.widgets.prayer.PrayerTimesWorker
 import dev.nedaa.android.widgets.qada.QadaWorker
 import dev.nedaa.android.widgets.ramadan.SuhoorIftarWorker
@@ -43,6 +44,7 @@ class WidgetSystemReceiver : BroadcastReceiver() {
             Family.QADA -> QadaWorker.scheduleUpdate(context)
             Family.SUHOOR_IFTAR -> SuhoorIftarWorker.scheduleUpdate(context, 0)
             Family.HIJRI_DATE -> HijriDateWorker.scheduleUpdate(context, 0)
+            Family.PLACES -> PlacesWorker.scheduleUpdate(context, 0)
         }
     }
 }

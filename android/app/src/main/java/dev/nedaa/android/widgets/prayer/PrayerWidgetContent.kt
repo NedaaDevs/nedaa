@@ -2,7 +2,10 @@ package dev.nedaa.android.widgets.prayer
 
 import android.content.Context
 import android.text.format.DateFormat
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -12,7 +15,9 @@ import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
-import androidx.glance.background
+import androidx.glance.action.Action
+import androidx.glance.action.clickable
+import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.ColumnScope
@@ -32,6 +37,8 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
 import androidx.glance.unit.ColorProvider
 import dev.nedaa.android.R
+import dev.nedaa.android.widgets.common.LocalDarkSky
+import dev.nedaa.android.widgets.common.LocalWidgetConfig
 import dev.nedaa.android.widgets.common.Occasion
 import dev.nedaa.android.widgets.common.OccasionRow
 import dev.nedaa.android.widgets.common.SkyColors
@@ -48,6 +55,7 @@ import dev.nedaa.android.widgets.common.reading
 import dev.nedaa.android.widgets.data.PrayerData
 import dev.nedaa.android.widgets.hijri.splitHijriDay
 import java.text.SimpleDateFormat
+import java.util.TimeZone
 
 /** Everything one render of the prayer widget draws. */
 internal data class PrayerWidgetData(
@@ -68,6 +76,10 @@ internal data class PrayerWidgetData(
     /** Today's weekday and Gregorian date, for the date leaf. */
     val weekday: String = "",
     val gregorian: String = "",
+    /** Whether the arrows to the other places show. */
+    val arrows: Boolean = false,
+    /** The user's own clock while another place is on show, else null. */
+    val yours: YourClock? = null,
 )
 
 /** Prayer times as the widget prints them: the clock and its AM/PM apart. */
@@ -84,6 +96,25 @@ internal class WidgetClock(context: Context, private val config: WidgetConfig) {
     fun digits(text: String): String = config.localizeNumber(text)
 }
 
+/** Another place's times by this phone's clock, in [context]'s language. */
+internal class YourClock(
+    private val context: Context,
+    private val there: WidgetConfig,
+    private val phone: TimeZone = TimeZone.getDefault(),
+) {
+    private val clock = WidgetClock(context, there.copy(timezone = phone))
+
+    /** "11:19 AM your time"; null when both keep the same time. */
+    fun line(prayer: PrayerData): String? =
+        if (sameTime(prayer.time.time, there.timezone, phone)) null
+        else context.getString(R.string.widget_your_time, clock.full(prayer))
+
+    companion object {
+        internal fun sameTime(at: Long, there: TimeZone, phone: TimeZone): Boolean =
+            phone.getOffset(at) == there.getOffset(at)
+    }
+}
+
 /** "Asr at 2:54 PM", in [context]'s language. */
 internal fun prayerAt(prayer: PrayerData, clock: WidgetClock, context: Context): String =
     context.getString(R.string.widget_prayer_at, getPrayerDisplayName(prayer.name, context), clock.full(prayer))
@@ -95,7 +126,7 @@ internal fun followerLine(followers: List<PrayerData>, clock: WidgetClock, conte
 private val FIVE = listOf(PrayerData.FAJR, PrayerData.DHUHR, PrayerData.ASR, PrayerData.MAGHRIB, PrayerData.ISHA)
 private const val DASHES = "–:––"
 
-private fun glyphFor(name: String): Int = when (name) {
+internal fun glyphFor(name: String): Int = when (name) {
     PrayerData.FAJR -> R.drawable.widget_glyph_fajr
     PrayerData.ASR -> R.drawable.widget_glyph_asr
     PrayerData.MAGHRIB -> R.drawable.widget_glyph_maghrib
@@ -115,10 +146,18 @@ internal fun PrayerWidgetContent(data: PrayerWidgetData, layout: PrayerLayout, c
     val description = if (rows == null) {
         context.getString(R.string.widget_unavailable_title)
     } else {
-        prayerAt(rows.next, clock, context)
+        // The arrows show whose times these are, so the widget says it too.
+        listOfNotNull(
+            data.city.takeIf { data.arrows },
+            prayerAt(rows.next, clock, context),
+            data.yours?.line(rows.next),
+        ).joinToString(", ")
     }
-    SkyRoot(data.phase.background, description, link = null, padV = layout.padV.dp) {
-        if (rows == null) Unavailable(data, layout) else Available(data, rows, layout, clock)
+    val dark = data.phase.dark.takeIf { data.yours != null }
+    CompositionLocalProvider(LocalDarkSky provides (dark != null)) {
+        SkyRoot(dark ?: data.phase.background, description, link = null, padV = layout.padV.dp) {
+            if (rows == null) Unavailable(data, layout) else Available(data, rows, layout, clock)
+        }
     }
 }
 
@@ -183,9 +222,9 @@ private fun Available(data: PrayerWidgetData, rows: PrayerRows, layout: PrayerLa
             cell {
                 ReadingColumn(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) {
                     Head(hero.prayer, PrayerType.HEAD.sp, clock = clock)
-                    Figure(hero, data.clock, clock, PrayerType.FIGURE.sp)
+                    Figure(hero, data.clock, clock, PrayerType.FIGURE.sp, data.yours)
                     Spacer(GlanceModifier.defaultWeight())
-                    SkyFoot(hijriCity)
+                    if (data.arrows) PlaceFoot(data) else SkyFoot(hijriCity)
                 }
             }
             cell { Spacer(GlanceModifier.width(16.dp)) }
@@ -204,7 +243,7 @@ private fun Available(data: PrayerWidgetData, rows: PrayerRows, layout: PrayerLa
         }
         PrayerLayout.TALL, PrayerLayout.TALL_ARC, PrayerLayout.TALL_LEAF, PrayerLayout.TALL_LEAF_WIDE ->
             ReadingColumn(modifier = GlanceModifier.fillMaxSize()) {
-                layout.tallColumn.forEach { block ->
+                layout.tallColumn(data.arrows).forEach { block ->
                     when (block) {
                         null -> Spacer(GlanceModifier.defaultWeight())
                         TallBlock.HIJRI -> Text(data.hijri, style = style(SkyColors.fg, PrayerType.HEAD.sp, FontWeight.Bold), maxLines = 1)
@@ -212,8 +251,8 @@ private fun Available(data: PrayerWidgetData, rows: PrayerRows, layout: PrayerLa
                         // The box is the arc's height across the width: the arc fits it whole.
                         TallBlock.ARC -> Bowl(
                             rows,
-                            layout.arcBowl,
-                            GlanceModifier.height(layout.arcDp.dp).fillMaxWidth(),
+                            layout.arcBowl(data.arrows),
+                            GlanceModifier.height(layout.arcDp(data.arrows).dp).fillMaxWidth(),
                             ContentScale.Fit,
                         )
                         TallBlock.COUNT -> ReadingColumn(
@@ -221,7 +260,7 @@ private fun Available(data: PrayerWidgetData, rows: PrayerRows, layout: PrayerLa
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Head(hero.prayer, PrayerType.TALL_NAME.sp, clock = clock, color = SkyColors.accentText)
-                            Figure(hero, data.clock, clock, PrayerType.TALL_FIGURE.sp)
+                            Figure(hero, data.clock, clock, PrayerType.TALL_FIGURE.sp, data.yours)
                         }
                         TallBlock.ROWS -> ReadingColumn(modifier = GlanceModifier.fillMaxWidth()) {
                             rows.prayers.forEachIndexed { r, prayer ->
@@ -231,13 +270,13 @@ private fun Available(data: PrayerWidgetData, rows: PrayerRows, layout: PrayerLa
                                 )
                             }
                         }
-                        TallBlock.CITY -> SkyFoot(data.city.orEmpty())
+                        TallBlock.CITY -> if (data.arrows) PlaceFoot(data) else SkyFoot(data.city.orEmpty())
                     }
                 }
             }
         PrayerLayout.LARGE -> ReadingColumn(modifier = GlanceModifier.fillMaxSize()) {
             Head(hero.prayer, PrayerType.HEAD.sp, clock = clock)
-            Figure(hero, data.clock, clock, PrayerType.FIGURE.sp)
+            Figure(hero, data.clock, clock, PrayerType.FIGURE.sp, data.yours)
             Bowl(
                 rows,
                 LARGE_BOWL,
@@ -248,8 +287,59 @@ private fun Available(data: PrayerWidgetData, rows: PrayerRows, layout: PrayerLa
             if (data.occasions.isNotEmpty()) Spacer(GlanceModifier.height(12.dp))
             data.occasions.forEach { OccasionRow(it) }
             Spacer(GlanceModifier.height(4.dp))
-            SkyFoot(hijriCity)
+            if (data.arrows) PlaceFoot(data, before = data.hijri) else SkyFoot(hijriCity)
         }
+    }
+}
+
+/** The place on show, after [before] when there is room for it, and the arrows to the others. */
+@Composable
+private fun PlaceFoot(data: PrayerWidgetData, before: String? = null) {
+    // No city name in this language: the arrows still need to say where they start.
+    val city = data.city ?: LocalContext.current.getString(R.string.widget_places_own)
+    ReadingRow(
+        modifier = GlanceModifier.fillMaxWidth().height(PrayerType.ARROWS_DP.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        cell {
+            Text(
+                listOfNotNull(before, city).joinToString(" · "),
+                modifier = GlanceModifier.defaultWeight(),
+                style = style(SkyColors.fg, PrayerType.FOOT.sp).reading(),
+                maxLines = 2,
+            )
+        }
+        cell { Spacer(GlanceModifier.width(6.dp)) }
+        cell { PlaceArrows() }
+    }
+}
+
+/** The place before and the next one, as one pill. */
+@Composable
+private fun PlaceArrows() {
+    // Drawn for the widget's language, not the launcher's direction.
+    val rtl = LocalWidgetConfig.current.rtl
+    val back = if (rtl) R.drawable.widget_glyph_right else R.drawable.widget_glyph_left
+    val forward = if (rtl) R.drawable.widget_glyph_left else R.drawable.widget_glyph_right
+    Box(contentAlignment = Alignment.Center) {
+        Box(GlanceModifier.size((2 * PrayerType.ARROW_DP).dp, 28.dp).skyFill(R.drawable.widget_col, SkyColors.fill)) {}
+        ReadingRow(verticalAlignment = Alignment.CenterVertically) {
+            cell { PlaceArrow(back, R.string.widget_place_previous, actionRunCallback<PreviousPlaceAction>()) }
+            cell { PlaceArrow(forward, R.string.widget_place_next, actionRunCallback<NextPlaceAction>()) }
+        }
+    }
+}
+
+@Composable
+private fun PlaceArrow(@DrawableRes glyph: Int, @StringRes label: Int, action: Action) {
+    val spoken = LocalContext.current.getString(label)
+    Box(
+        modifier = GlanceModifier.size(PrayerType.ARROW_DP.dp, PrayerType.ARROWS_DP.dp)
+            .clickable(action)
+            .semantics { contentDescription = spoken },
+        contentAlignment = Alignment.Center,
+    ) {
+        SkyGlyph(glyph, SkyColors.accentText)
     }
 }
 
@@ -307,16 +397,14 @@ private fun Head(
 @Composable
 private fun Glyph(name: String, color: ColorProvider) = SkyGlyph(glyphFor(name), color, PrayerType.GLYPH_DP.dp)
 
-/** The accent figure: the next prayer's time, or a ticking count. */
+/** The accent figure: a ticking count over its words, or the next prayer's time over that moment by [yours]. */
 @Composable
-private fun Figure(hero: Hero, wall: Long, clock: WidgetClock, size: TextUnit) {
-    if (hero.mode == HeroMode.TIME) {
-        Clock(hero.prayer, clock, size, SkyColors.accentText, markerScale = 0.5f)
-        return
-    }
+private fun Figure(hero: Hero, wall: Long, clock: WidgetClock, size: TextUnit, yours: YourClock? = null) {
     val context = LocalContext.current
-    Ticker(hero, wall, size)
-    Text(context.getString(PrayerHero.caption(hero)), style = style(SkyColors.mutedSky, PrayerType.CAPTION.sp), maxLines = 1)
+    val time = hero.mode == HeroMode.TIME
+    if (time) Clock(hero.prayer, clock, size, SkyColors.accentText, markerScale = 0.5f) else Ticker(hero, wall, size)
+    val caption = if (time) yours?.line(hero.prayer) ?: return else context.getString(PrayerHero.caption(hero))
+    Text(caption, style = style(SkyColors.mutedSky, PrayerType.CAPTION.sp), maxLines = 1)
 }
 
 @Composable
@@ -505,9 +593,9 @@ private fun Unavailable(data: PrayerWidgetData, layout: PrayerLayout) {
             cell {
                 ReadingColumn(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) {
                     Spacer(GlanceModifier.defaultWeight())
-                    UnavailableText(bodyLines = 3)
+                    UnavailableText(bodyLines = layout.emptyBodyLines(data.arrows))
                     Spacer(GlanceModifier.height(8.dp))
-                    SkyFoot(listOfNotNull(data.hijri, data.city).joinToString(" · "))
+                    UnavailableFoot(data)
                 }
             }
             cell { Spacer(GlanceModifier.width(16.dp)) }
@@ -526,10 +614,15 @@ private fun Unavailable(data: PrayerWidgetData, layout: PrayerLayout) {
             Spacer(GlanceModifier.height(4.dp))
             UnavailableText(bodyLines = 3)
             Spacer(GlanceModifier.height(8.dp))
-            SkyFoot(listOfNotNull(data.hijri, data.city).joinToString(" · "))
+            UnavailableFoot(data)
         }
     }
 }
+
+// The arrows stay, so a place without times does not hold the widget for its hour.
+@Composable
+private fun UnavailableFoot(data: PrayerWidgetData) =
+    if (data.arrows) PlaceFoot(data) else SkyFoot(listOfNotNull(data.hijri, data.city).joinToString(" · "))
 
 /** The empty state's figure: dashes where the time would be. */
 @Composable

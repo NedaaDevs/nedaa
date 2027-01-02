@@ -143,6 +143,14 @@
     <string name="widget_suhoor_ends">Suhoor ends</string>
     <string name="widget_ramadan_day_of">Day %1$s of %2$s</string>
     <string name="widget_ramadan_off_body">Times for suhoor and iftar appear here in Ramadan.</string>
+    <!-- Places widget, and the arrows of the prayer widget -->
+    <string name="widget_places_name">Cities</string>
+    <string name="widget_places_description">Next prayer in your cities</string>
+    <string name="widget_places_own">Your city</string>
+    <string name="widget_places_empty">Add a city</string>
+    <string name="widget_your_time">%1$s your time</string>
+    <string name="widget_place_next">Next city</string>
+    <string name="widget_place_previous">Previous city</string>
     <!-- The language every widget string in this folder is translated for. Set it only when
          the folder is complete: WidgetStringsCompleteTest checks it. Any other phone language
          shows the whole widget in English. -->

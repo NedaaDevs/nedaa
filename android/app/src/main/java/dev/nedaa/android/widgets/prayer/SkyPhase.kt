@@ -5,12 +5,16 @@ import dev.nedaa.android.R
 import dev.nedaa.android.widgets.data.PrayerData
 
 /** The V3 sky behind the widget; each drawable has a night variant. */
-enum class SkyPhase(@param:DrawableRes val background: Int) {
+enum class SkyPhase(
+    @param:DrawableRes val background: Int,
+    /** The night variant on its own, for another place's night; null in the phases the app draws light. */
+    @param:DrawableRes val dark: Int? = null,
+) {
     DAWN(R.drawable.widget_sky_dawn),
     DAY(R.drawable.widget_sky_plain),
     ASR(R.drawable.widget_sky_asr),
-    MAGHRIB(R.drawable.widget_sky_maghrib),
-    NIGHT(R.drawable.widget_sky_plain);
+    MAGHRIB(R.drawable.widget_sky_maghrib, R.drawable.widget_sky_maghrib_dark),
+    NIGHT(R.drawable.widget_sky_plain, R.drawable.widget_sky_plain_dark);
 
     companion object {
         private val starts = listOf(
