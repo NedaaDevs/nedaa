@@ -9,9 +9,8 @@ import { ScreenContent } from "@/components/ui/screen-content";
 import { ScreenHeader } from "@/components/ui/screen-header";
 import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
-import { PANES } from "@/constants/Panes";
 import { useFoldReady } from "@/hooks/useFold";
-import { usePaneLayout } from "@/hooks/usePaneLayout";
+import { useQadaLedgerFits } from "@/hooks/useQadaLarge";
 import { useScreenshotSeed } from "@/screenshot-mode/useScreenshotSeed";
 import { useQadaStore } from "@/stores/qada";
 
@@ -23,13 +22,13 @@ const QadaBatches = () => {
   const router = useRouter();
   const { key } = useRoute();
   const { act, add, sheets, open } = useBatchSheets();
-  // Where two panes fit, the Qada tab shows the ledger beside its counter.
-  const besideCounter = usePaneLayout().panes === PANES.TWO;
+  // Where it fits, the Qada tab shows the ledger with its counter.
+  const withCounter = useQadaLedgerFits();
   // A pushed page mounts before the stack lists it; it closes once listed.
   const stack = useNavigationState((state) => state);
   // An open sheet keeps the page until it closes, so nothing typed is lost.
   const foldReady = useFoldReady();
-  const closing = foldReady && besideCounter && !open;
+  const closing = foldReady && withCounter && !open;
 
   useEffect(() => {
     if (!closing || !stack.routes.some((route) => route.key === key)) return;
@@ -47,7 +46,7 @@ const QadaBatches = () => {
         index: stack.index - 1,
       })
     );
-    // From the top, the Qada tab shows the ledger beside its counter.
+    // From the top, the Qada tab shows the ledger with its counter.
     if (onTop) router.navigate(BACK_DESTINATION.QADA.href);
   }, [closing, stack, key, navigation, router]);
 

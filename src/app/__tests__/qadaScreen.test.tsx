@@ -19,6 +19,7 @@ import { BACK_DESTINATION, TAB_GROUP } from "@/constants/BackDestinations";
 import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
 import { PANES } from "@/constants/Panes";
 import { QADA_ENTRY_STATUS, QADA_ENTRY_TYPE, QADA_SCREEN_PART } from "@/constants/Qada";
+import { QADA_LARGE } from "@/constants/QadaLarge";
 import { TOAST_KIND } from "@/constants/Toast";
 import { AppDirection, AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
@@ -45,6 +46,7 @@ import { PHONE, WINDOWS, WINDOW_ROWS, cappedSpan, setWindow } from "@/test-helpe
 import { YOGA_ERRATA, layOutHost, layOutHostRows } from "@/test-helpers/yogaPlacement";
 import { countText } from "@/utils/digits";
 import { paneLayout } from "@/utils/paneLayout";
+import { qadaLarge } from "@/utils/qadaLarge";
 
 jest.mock("react-native-reserved-regions", () =>
   jest.requireActual("@/test-helpers/reservedRegionsMock")
@@ -622,7 +624,9 @@ describe("Qada home", () => {
       await renderHome();
 
       const column = screen.getByTestId(QADA_SCREEN_PART.COLUMN);
-      expect(growingDownColumns(column)).toEqual([]);
+      // The ledger's rows fill their own swipe track; nothing else grows.
+      const ledger = screen.queryByTestId(QADA_SCREEN_PART.LEDGER);
+      expect(growingDownColumns(column)).toEqual(ledger ? growingDownColumns(ledger) : []);
 
       const layout = await layOutHost(screen.getByTestId(PANE_PART.PAIR), {
         width: window.width,
@@ -635,10 +639,11 @@ describe("Qada home", () => {
         insets: { left: 0, right: 0 },
         textScale: 1,
       });
+      const large = qadaLarge({ window, frame: window.width, textScale: 1, folded: false });
       const room =
-        panes.panes === PANES.TWO
+        panes.panes === PANES.TWO && !large?.stack
           ? { left: panes.lead, width: panes.start }
-          : cappedSpan(window, EXPANDED_WIDTH.COLUMN);
+          : cappedSpan(window, large?.stack?.column ?? EXPANDED_WIDTH.COLUMN);
       const gutter = screenGutterWidth();
       expect(layout.content(column)).toEqual({
         left: room.left + gutter,
@@ -897,9 +902,178 @@ describe("Qada home", () => {
     });
   });
 
+  describe("on a large upright window", () => {
+    afterEach(() => setWindow(PHONE));
+    const UPRIGHT = [
+      ["an iPad", WINDOWS.ipad13],
+      ["an open Duo", WINDOWS.duoInner],
+    ] as const;
+
+    it.each(UPRIGHT)("stacks what is owed under the days on %s", async (_name, window) => {
+      await setWindow(window);
+      seed([NEWER, OLDER], { missed: 5, completed: 2 });
+      await renderHome();
+
+      const column = within(screen.getByTestId(QADA_SCREEN_PART.COLUMN));
+      expect(column.getByLabelText(heroLabel(5))).toBeOnTheScreen();
+      expect(column.getByRole("header", { name: t("qada.home.owedAndMadeUp") })).toBeOnTheScreen();
+      expect(column.getByText(t("qada.batches.owed"))).toBeOnTheScreen();
+      expect(screen.queryByTestId(PANE_PART.END)).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: opensWith(t("qada.home.owedAndMadeUp")) })
+      ).toBeNull();
+    });
+
+    it.each(UPRIGHT)("keeps every control on a 44 pt target on %s", async (_name, window) => {
+      await setWindow(window);
+      seed([NEWER, OLDER], { missed: 5, completed: 2 });
+      await renderHome();
+      await userEvent.press(recordButton());
+
+      expect(undoButton()).toBeOnTheScreen();
+      expect(controlProblems()).toEqual([]);
+    });
+
+    it.each(UPRIGHT)("sets the button beside the days on %s", async (_name, window) => {
+      await setWindow(window);
+      seed([NEWER, OLDER], { missed: 5, completed: 2 });
+      await renderHome();
+
+      const layout = { width: window.width, direction: AppDirection.LTR };
+      const pair = screen.getByTestId(PANE_PART.PAIR);
+      const rows = await layOutHostRows(pair, { ...layout, errata: YOGA_ERRATA.REACT_NATIVE });
+      const button = rows(recordButton());
+      const ledger = rows(screen.getByText(t("qada.batches.owed")));
+      const lastLine = rows(screen.getByText(opensWith(t("qada.home.lastMadeUp", { date: "" }))));
+      // Each box rounds to the grid on its own.
+      const apart = button.top + button.height - (lastLine.top + lastLine.height);
+      expect(Math.abs(apart)).toBeLessThanOrEqual(1);
+      expect(ledger.top).toBeGreaterThan(button.top + button.height);
+    });
+
+    it.each(UPRIGHT)("gives the figure a line its digits fit in on %s", async (_name, window) => {
+      await setWindow(window);
+      seed([NEWER, OLDER], { missed: 5, completed: 2 });
+      await renderHome();
+
+      const figure = within(screen.getByLabelText(heroLabel(5))).getByText(
+        countText(5, AppLocale.EN, false)
+      );
+      const { fontSize, lineHeight } = StyleSheet.flatten(figure.props.style);
+      expect(lineHeight).toBeGreaterThanOrEqual(Number(fontSize) * 1.25);
+    });
+
+    it.each(UPRIGHT)("sizes a long count itself on %s", async (_name, window) => {
+      await setWindow(window);
+      seed([{ ...OLDER, count: 1284 }], { missed: 1284, completed: 0 });
+      await renderHome();
+
+      const text = countText(1284, AppLocale.EN, false);
+      const figure = within(screen.getByLabelText(heroLabel(1284))).getByText(text);
+      const { counter } = qadaLarge({ window, frame: window.width, textScale: 1, folded: false })
+        ?.stack ?? { counter: 0 };
+      const { fontSize } = StyleSheet.flatten(figure.props.style);
+      // Shrunk by the system, the digits drop in their line onto the caption.
+      expect(figure.props.adjustsFontSizeToFit).toBeFalsy();
+      expect(Number(fontSize) * QADA_LARGE.digit.share * text.length).toBeLessThanOrEqual(counter);
+    });
+
+    it.each(UPRIGHT)("keeps a thousands comma off the caption on %s", async (_name, window) => {
+      await setWindow(window);
+      seed([{ ...OLDER, count: 1284 }], { missed: 1284, completed: 0 });
+      await renderHome();
+
+      const layout = { width: window.width, direction: AppDirection.LTR };
+      const pair = screen.getByTestId(PANE_PART.PAIR);
+      const rows = await layOutHostRows(pair, { ...layout, errata: YOGA_ERRATA.REACT_NATIVE });
+      const figure = rows(screen.getByText(countText(1284, AppLocale.EN, false)));
+      const caption = rows(screen.getByText(t("qada.home.daysLeft", { count: 1284 })));
+      expect(caption.top).toBeGreaterThanOrEqual(figure.top + figure.height - 1);
+    });
+
+    it("leaves the ledger where it is when a day is recorded", async () => {
+      await setWindow(WINDOWS.ipad13);
+      seed([NEWER, OLDER], { missed: 5, completed: 2 });
+      await renderHome();
+      const ledgerTop = async () => {
+        const rows = await layOutHostRows(screen.getByTestId(PANE_PART.PAIR), {
+          width: WINDOWS.ipad13.width,
+          direction: AppDirection.LTR,
+          errata: YOGA_ERRATA.REACT_NATIVE,
+        });
+        return rows(screen.getByText(t("qada.batches.owed"))).top;
+      };
+      const before = await ledgerTop();
+
+      await userEvent.press(recordButton());
+
+      expect(undoButton()).toBeOnTheScreen();
+      expect(await ledgerTop()).toBe(before);
+    });
+
+    it("shows one add once every day is made up: the ledger's", async () => {
+      await setWindow(WINDOWS.ipad13);
+      seed([DONE], { missed: 0, completed: DONE.count });
+      await renderHome();
+
+      expect(screen.getByRole("header", { name: t("qada.home.done.title") })).toBeOnTheScreen();
+      expect(screen.getAllByRole("button", { name: t("qada.home.empty.add") })).toHaveLength(1);
+    });
+
+    it("has no ledger while nothing is owed or made up", async () => {
+      await setWindow(WINDOWS.ipad13);
+      seed([], { missed: 0, completed: 0 });
+      await renderHome();
+
+      expect(screen.getByText(t("qada.home.empty.title"))).toBeOnTheScreen();
+      expect(screen.queryByRole("header", { name: t("qada.home.owedAndMadeUp") })).toBeNull();
+      expect(screen.getAllByRole("button", { name: t("qada.home.empty.add") })).toHaveLength(1);
+    });
+
+    it("waits for the batches before it draws, so the counter does not move", async () => {
+      await setWindow(WINDOWS.duoInner);
+      seed([NEWER, OLDER], { missed: 5, completed: 2 });
+      useQadaStore.setState({
+        loaded: false,
+        history: [],
+        pendingEntries: [],
+        loadData: jest.fn(async () => {}),
+      });
+      await renderHome();
+
+      expect(screen.queryByTestId(PANE_PART.PAIR)).toBeNull();
+    });
+
+    it("opens the counter over the ledger from a link to what is owed", async () => {
+      await setWindow(WINDOWS.duoInner);
+      seed([NEWER, OLDER], { missed: 5, completed: 2 });
+      await renderBatches();
+
+      expect(
+        screen.getAllByTestId("pathname").map(({ props }) => props.children as string)
+      ).toEqual([BACK_DESTINATION.QADA.href]);
+      expect(screen.getAllByText(t("qada.batches.owed"), HIDDEN)).toHaveLength(1);
+    });
+
+    it("moves the reader to the counter once the last batch is deleted", async () => {
+      await setWindow(WINDOWS.duoInner);
+      const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent");
+      seed([OLDER], { missed: OLDER.count, completed: 0 });
+      await renderHome();
+      focus.mockClear();
+
+      await act(async () => seed([], { missed: 0, completed: 0 }));
+
+      const [node] = focus.mock.lastCall ?? [];
+      expect(node).toMatchObject({ props: { children: t("qada.home.empty.title") } });
+      focus.mockRestore();
+    });
+  });
+
   describe("across the two-pane threshold while open", () => {
-    const AT = { width: 696, height: 900 };
-    const SHORT = { width: 695, height: 900 };
+    // Too short for the large layout, so only the panes decide.
+    const AT = { width: 696, height: 600 };
+    const SHORT = { width: 695, height: 600 };
     afterEach(() => setWindow(PHONE));
 
     const opener = () =>
