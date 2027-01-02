@@ -10,6 +10,7 @@ type Step = {
   readonly if?: string;
   readonly run?: string;
   readonly uses?: string;
+  readonly with?: Readonly<Record<string, string | boolean>>;
   readonly "working-directory"?: string;
   readonly env?: Readonly<Record<string, string>>;
 };
@@ -62,10 +63,11 @@ const FAKE_GH = `#!/bin/bash
 set -eo pipefail
 cd "$FAKE_GH_STATE"
 echo "$*" >> calls.log
+command="$1 $2"
 # The arguments after "release <command> <tag>" that are not flags.
 files() { shift 3; for arg in "$@"; do [[ "$arg" == -* ]] || echo "$arg"; done; }
 edit() { jq --arg tag "$TAG" "$@" releases.json > next.json && mv next.json releases.json; }
-case "$1 $2" in
+case "$command" in
   "api repos/$GITHUB_REPOSITORY/commits/tags/"*)
     [ -f "tags/\${2##*/}" ] || { echo '{"message":"No commit found"}'; exit 1; }
     cat "tags/\${2##*/}" ;;
@@ -104,6 +106,10 @@ case "$1 $2" in
   "release delete") edit 'map(select(.tag_name != $tag))'; rm -f assets/* ;;
   *) echo "fake gh does not know: $*" >&2; exit 64 ;;
 esac
+# Someone else publishes the draft right after this command.
+if [ "$command" = "$(cat publish-after 2>/dev/null)" ]; then
+  edit 'map(if .tag_name == $tag then .draft = false else . end)'
+fi
 `;
 
 let root = "";
@@ -210,6 +216,29 @@ describe("structure", () => {
         .includes(mention)
     );
     expect(step?.if).toBe("matrix.variant == 'hms'");
+  });
+
+  test("installs the build's dependencies without a cache or the tag's own actions", () => {
+    const actions = build.steps.map(({ uses }) => uses ?? "");
+    expect(actions.filter((uses) => /^\.|^actions\/cache/.test(uses))).toEqual([]);
+    const bun = build.steps.find(({ uses }) => uses?.startsWith("oven-sh/setup-bun@"));
+    expect(bun?.with).toEqual({ "bun-version-file": ".bun-version", "no-cache": true });
+    expect(build.steps.map(({ run }) => run)).toContain("bun install --frozen-lockfile");
+  });
+
+  test("adds the workflow's own checker after the build has read the tag's files", () => {
+    const names = build.steps.map(({ name }) => name);
+    const checkout = names.indexOf("Check out the checker");
+    expect(build.steps[checkout]?.with).toEqual({
+      ref: "${{ github.sha }}",
+      path: "checker",
+      "sparse-checkout": "scripts/ci",
+      "persist-credentials": false,
+    });
+    expect(checkout).toBeWithin(
+      names.indexOf("Build") + 1,
+      names.indexOf("Check the signing certificate")
+    );
   });
 
   test("checks each APK before its upload", () => {
@@ -324,6 +353,61 @@ describe("build job", () => {
   test("rejects a tag that moved after the check", () => {
     expect(check(VERSION, COMMIT)).toMatchObject({ exitCode: 1 });
   });
+
+  const PIN = "ab".repeat(32);
+
+  test.each([
+    ["accepts the pinned certificate", PIN, 0],
+    ["rejects another certificate", "cd".repeat(32), 1],
+  ])("%s with the workflow's checker, not the tag's", async (_case, digest, exitCode) => {
+    const sdk = path.join(root, "sdk");
+    const tools = [
+      path.join(sdk, "cmdline-tools/latest/bin/sdkmanager"),
+      path.join(sdk, "build-tools/36.0.0/apksigner"),
+    ];
+    const line = `Signer #1 certificate SHA-256 digest: ${digest}`;
+    await Promise.all([
+      ...tools.map((tool) => Bun.write(tool, `#!/bin/bash\necho "${line}"\n`)),
+      cp(path.join(ROOT, "scripts/ci"), path.join(workspace, "checker/scripts/ci"), {
+        recursive: true,
+      }),
+      Bun.write(
+        path.join(workspace, "scripts/ci/check-release-cert.ts"),
+        'console.log("tag checker"); process.exit(7);'
+      ),
+    ]);
+    await Promise.all(tools.map((tool) => chmod(tool, 0o755)));
+
+    const result = runStep(build, "Check the signing certificate", {
+      ANDROID_HOME: sdk,
+      BUILD_TOOLS: "36.0.0",
+      APK: `release/${APKS[0]}`,
+      RELEASE_CERT_SHA256: PIN,
+    });
+
+    expect(result.output).not.toContain("tag checker");
+    expect(result.exitCode).toBe(exitCode);
+  });
+});
+
+describe("release notes template", () => {
+  const EXAMPLE = "nedaa-3.0.0-google.apk";
+
+  test("shows, in both languages, the line its command prints for an intact file", async () => {
+    const template = await Bun.file(path.join(ROOT, ".github/release-notes-template.md")).text();
+    const command = template.match(/^sha256sum .*$/m)?.[0] ?? "";
+    const verifyDownload = () =>
+      Bun.spawnSync(["bash", "-c", command], { cwd: workspace }).stdout.toString().trim();
+    await Bun.write(path.join(workspace, EXAMPLE), "apk");
+    const sums = Bun.spawnSync(["sha256sum", EXAMPLE], { cwd: workspace });
+    await Bun.write(path.join(workspace, CHECKSUMS_FILE), sums.stdout);
+
+    expect(verifyDownload()).toBe(`${EXAMPLE}: OK`);
+    expect(template.split(`${EXAMPLE}: OK`)).toHaveLength(3);
+
+    await rm(path.join(workspace, EXAMPLE));
+    expect(verifyDownload()).toBe("");
+  });
 });
 
 describe("draft job", () => {
@@ -401,6 +485,34 @@ describe("draft job", () => {
     expect(await releases()).toEqual(before);
     expect(await assets()).toEqual([]);
     expect(await calls()).not.toMatch(/^release (create|edit|upload|delete)/m);
+  });
+
+  test.each([
+    ["before the edit", "api --paginate", [RELEASE.DRAFT], /^release (edit|upload|delete)/m],
+    ["before the upload", "release edit", [RELEASE.DRAFT], /^release (upload|delete)/m],
+    ["after its creation", "release create", [], /^release (upload|delete)/m],
+  ] as const)(
+    "leaves a draft alone once someone publishes it %s",
+    async (_case, command, existing, forbidden) => {
+      await setReleases(...existing);
+      await Bun.write(inState("publish-after"), command);
+
+      const { exitCode, output } = fill({ PRERELEASE: "true" });
+
+      expect(exitCode).not.toBe(0);
+      expect(output).toContain("no longer a draft");
+      expect(output).not.toContain("being removed");
+      expect(await calls()).not.toMatch(forbidden);
+    }
+  );
+
+  test("removes no file from a release published during a failing upload", async () => {
+    await setReleases(RELEASE.DRAFT);
+    await Bun.write(inState("publish-after"), "release upload");
+    await Bun.write(inState("corrupt"), APKS[2]);
+    expect(fill().exitCode).not.toBe(0);
+    expect(await calls()).not.toContain("release delete");
+    expect(await assets()).toEqual(FILES);
   });
 
   const faults: [string, string, string][] = [

@@ -150,10 +150,15 @@ jobs:
           distribution: temurin
 
       # No cache: another workflow could have written what this job signs.
-      - name: Set up dependencies
-        uses: ./.github/actions/setup-deps # zizmor: ignore[self-repository] -- actionlint rejects $/
+      # Inline, because a local action would come from the tag.
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          cache: "false"
+          bun-version-file: .bun-version
+          no-cache: true
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
 
       # eas-cli 28 keeps credentials out of the build plugin's arguments,
       # which a failed build prints to the public log.
@@ -198,6 +203,15 @@ jobs:
           mv "${apks[0]}" "$APK"
           mv "${mappings[0]}" "$MAPPING"
 
+      # After the build, because EAS copies the whole working tree.
+      - name: Check out the checker
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: checker
+          sparse-checkout: scripts/ci
+          persist-credentials: false
+
       - name: Check the signing certificate
         env:
           RELEASE_CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 }}
@@ -205,6 +219,7 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;$BUILD_TOOLS" >/dev/null
           certs="$RUNNER_TEMP/certs.txt"
           "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" verify --print-certs "$APK" > "$certs"
+          cd checker
           bun scripts/ci/check-release-cert.ts < "$certs"
 
       - name: Check the foss APK
@@ -335,12 +350,18 @@ jobs:
               ;;
           esac
 
+          # Someone can publish the draft while this step runs.
+          is_draft() { [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true ]; }
+
           # An incomplete draft must not look ready to publish.
           complete=false
           undo() {
             if [ "$complete" = true ]; then return; fi
+            if ! is_draft; then
+              echo "::error::$TAG is no longer a draft, or cannot be read. Its files stay as they are: check them."
+              return
+            fi
             echo "::error::The draft is incomplete, so its files are being removed."
-            if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" != true ]; then return; fi
             if [ "$created" = true ]; then
               gh release delete "$TAG" --yes || true
               return
@@ -357,8 +378,10 @@ jobs:
             gh release create "$TAG" "${flags[@]}" --title "Nedaa $VERSION" \
               --notes-file .github/release-notes-template.md
           else
+            is_draft || exit 1
             gh release edit "$TAG" --prerelease="$PRERELEASE"
           fi
+          is_draft || exit 1
           gh release upload "$TAG" "${names[@]/#/release/}" --clobber
 
           # The proof reads back what GitHub stored.
