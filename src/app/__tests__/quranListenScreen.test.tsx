@@ -29,6 +29,7 @@ import { useQuranAudioStore } from "@/stores/quranAudio";
 import { downloadKey, useQuranDownloadStore } from "@/stores/quranDownload";
 import { useListenVoices } from "@/services/quran-audio/listenVoices";
 import { useListenPlaceStore, type ListenPlace } from "@/stores/quranListenPlace";
+import { useListenSavedStore } from "@/stores/quranListenSaved";
 import { usePlaybackTimerStore } from "@/stores/playbackTimer";
 import { usePreferencesStore } from "@/stores/preferences";
 import { liveView } from "@/test-helpers/audioPlayerView";
@@ -276,13 +277,131 @@ describe("Quran Listening", () => {
     expect(screen.getByLabelText(SPEED_ROW)).toBeOnTheScreen();
   });
 
-  it("gives the surah list the whole window when there is no player", async () => {
-    await setWindow(WINDOWS.ipad11);
-    await renderScreen();
+  describe("the library beside the list", () => {
+    const endPane = () => within(screen.getByTestId(PANE_PART.END));
+    const savedForLater = () =>
+      useListenSavedStore.setState({ saved: [{ recitationId: RECITATION.id, surah: YA_SIN }] });
+    const addASurah = () => endPane().findByRole("button", { name: t("quran.listen.saved.add") });
 
-    expect(screen.getByTestId(QURAN_LISTEN_TEST_ID.LIST)).toBeOnTheScreen();
-    expect(screen.queryByTestId(PANE_PART.END)).toBeNull();
-    expect(screen.queryByTestId(AUDIO_PLAYER_PART.BAR)).toBeNull();
+    it.each(LISTEN_WINDOWS)(
+      "shows it where two panes fit, nothing playing: %j",
+      async (window, panes) => {
+        await setWindow(window);
+        savedForLater();
+        useListenPlaceStore.setState({ recent: [finishedPlace(AL_KAHF)] });
+        await renderScreen();
+
+        const listPane = within(screen.getByTestId(PANE_PART.START));
+        expect(listPane.getByTestId(QURAN_LISTEN_TEST_ID.LIST)).toBeOnTheScreen();
+        if (panes === PANES.TWO) {
+          expect(endPane().getByTestId(QURAN_LISTEN_TEST_ID.SAVED_LATER)).toBeOnTheScreen();
+          expect(endPane().getByTestId(QURAN_LISTEN_TEST_ID.SAVED_RECENT)).toBeOnTheScreen();
+        } else {
+          expect(screen.queryByTestId(PANE_PART.END)).toBeNull();
+          expect(screen.queryByTestId(QURAN_LISTEN_TEST_ID.SAVED_LATER)).toBeNull();
+        }
+      }
+    );
+
+    it("keeps the list and the library in place as the player comes and goes above them", async () => {
+      await setWindow(WINDOWS.ipad11);
+      savedForLater();
+      await renderScreen();
+      const list = screen.getByTestId(QURAN_LISTEN_TEST_ID.LIST);
+      const later = screen.getByTestId(QURAN_LISTEN_TEST_ID.SAVED_LATER);
+
+      await act(async () => startPlayback());
+      expect(endPane().getByTestId(AUDIO_PLAYER_PART.PLAY)).toBeOnTheScreen();
+      expect(screen.getByTestId(QURAN_LISTEN_TEST_ID.LIST)).toBe(list);
+      expect(screen.getByTestId(QURAN_LISTEN_TEST_ID.SAVED_LATER)).toBe(later);
+
+      await act(async () =>
+        useQuranAudioStore.setState({ playerState: QURAN_PLAYER_STATE.IDLE, currentSurah: null })
+      );
+      expect(screen.queryByTestId(AUDIO_PLAYER_PART.PLAY)).toBeNull();
+      expect(screen.getByTestId(QURAN_LISTEN_TEST_ID.LIST)).toBe(list);
+      expect(screen.getByTestId(QURAN_LISTEN_TEST_ID.SAVED_LATER)).toBe(later);
+    });
+
+    it("marks a row beside the list with its surah's number", async () => {
+      await setWindow(WINDOWS.ipad11);
+      savedForLater();
+      await renderScreen();
+      const later = within(endPane().getByTestId(QURAN_LISTEN_TEST_ID.SAVED_LATER));
+      expect(later.getByText(String(YA_SIN))).toBeOnTheScreen();
+    });
+
+    it("leaves out of Recently played the surah shown above it", async () => {
+      await setWindow(WINDOWS.ipad11);
+      const MARYAM = 19;
+      useListenPlaceStore.setState({
+        recent: [
+          stoppedPlace(AL_KAHF, { recitationId: RECITATION.id, position: 760 }),
+          finishedPlace(MARYAM),
+        ],
+      });
+      await renderScreen();
+      const recent = () => within(endPane().getByTestId(QURAN_LISTEN_TEST_ID.SAVED_RECENT));
+
+      expect(await endPane().findByTestId(QURAN_LISTEN_TEST_ID.CONTINUE)).toBeOnTheScreen();
+      expect(recent().getByText(String(MARYAM))).toBeOnTheScreen();
+      expect(recent().queryByText(String(AL_KAHF))).toBeNull();
+
+      await act(async () => {
+        startPlayback();
+        useQuranAudioStore.setState({
+          queue: {
+            kind: QURAN_QUEUE_KIND.SURAH,
+            surah: AL_KAHF,
+            fromAyah: 1,
+            toAyah: 110,
+            recitationId: RECITATION.id,
+          },
+        });
+      });
+      expect(recent().queryByText(String(AL_KAHF))).toBeNull();
+    });
+
+    it("plays a saved surah from the side", async () => {
+      await setWindow(WINDOWS.ipad11);
+      savedForLater();
+      await renderScreen();
+
+      await userEvent.press(await endPane().findByRole("button", { name: /^Surah Ya-Sin, / }));
+      expect(quranAudioPlayer.playSurah).toHaveBeenCalledWith(YA_SIN, RECITATION, undefined);
+    });
+
+    it("says how to save a surah on a first visit", async () => {
+      await setWindow(WINDOWS.ipad11);
+      await renderScreen();
+
+      expect(endPane().getByText(t("quran.listen.saved.empty.title"))).toBeOnTheScreen();
+      expect(await addASurah()).toBeOnTheScreen();
+      expect(screen.queryByTestId(QURAN_LISTEN_TEST_ID.SAVED_RECENT)).toBeNull();
+      expect(controlProblems()).toEqual([]);
+    });
+
+    it("opens the sheet on Add a surah, and Done returns to the library", async () => {
+      await setWindow(WINDOWS.ipad11);
+      await renderScreen();
+
+      await userEvent.press(await addASurah());
+      expect(screen.getByTestId(QURAN_LISTEN_TEST_ID.SAVED_ADD)).toBeOnTheScreen();
+
+      await userEvent.press(screen.getByRole("button", { name: t("quran.listen.saved.done") }));
+      expect(screen.queryByTestId(QURAN_LISTEN_TEST_ID.SAVED_ADD)).toBeNull();
+      expect(screen.queryByTestId(QURAN_LISTEN_TEST_ID.SAVED_SHEET)).toBeNull();
+    });
+
+    it("opens the sheet on its list from the bar after an add from the side", async () => {
+      await setWindow(WINDOWS.ipad11);
+      await renderScreen();
+      await userEvent.press(await addASurah());
+      await userEvent.press(screen.getByRole("button", { name: t("quran.listen.saved.done") }));
+
+      await userEvent.press(screen.getByRole("button", { name: t("quran.listen.saved.title") }));
+      expect(screen.getByTestId(QURAN_LISTEN_TEST_ID.SAVED_SHEET)).toBeOnTheScreen();
+    });
   });
 
   beforeAll(() => usePreferencesStore.setState({ useWesternNumerals: true }));
@@ -305,6 +424,7 @@ describe("Quran Listening", () => {
       .mockImplementation(async (id) => (id === HUSARY_VOICE.id ? HUSARY_VOICE : RECITATION));
     jest.mocked(quranAudioDownload.getSurahFilePath).mockReturnValue(null);
     useListenPlaceStore.setState({ recent: [] });
+    useListenSavedStore.setState({ saved: [] });
     usePlaybackTimerStore.setState({ timer: null, owner: null, playing: false });
     useListenVoices.setState({ voices: {} });
     jest.mocked(QuranContentDB.getAllSurahs).mockResolvedValue([meta(1, 7), meta(AL_KAHF, 110)]);
@@ -951,6 +1071,34 @@ describe("Quran Listening", () => {
       await screen.findByRole("button", { name: /^Reciter: / });
 
       expect(continueCard()).toBeNull();
+    });
+
+    it.each(LISTEN_WINDOWS)(
+      "is offered once, beside the list where it fits: %j",
+      async (window, panes) => {
+        await setWindow(window);
+        stoppedIn(RECITATION.id);
+        await renderScreen();
+
+        const card = await screen.findByTestId(QURAN_LISTEN_TEST_ID.CONTINUE);
+        const pane = panes === PANES.TWO ? PANE_PART.END : PANE_PART.START;
+        expect(within(screen.getByTestId(pane)).getByTestId(QURAN_LISTEN_TEST_ID.CONTINUE)).toBe(
+          card
+        );
+        await userEvent.press(card);
+        expect(quranAudioPlayer.playSurah).toHaveBeenCalledWith(AL_KAHF, RECITATION, 760);
+      }
+    );
+
+    it("gives its place beside the list to the player", async () => {
+      await setWindow(WINDOWS.ipad11);
+      listened(stoppedPlace(YA_SIN, { position: 300 }));
+      await renderScreen();
+      expect(await screen.findByTestId(QURAN_LISTEN_TEST_ID.CONTINUE)).toBeTruthy();
+
+      await act(async () => startPlayback());
+      expect(continueCard()).toBeNull();
+      expect(screen.getByTestId(QURAN_LISTEN_TEST_ID.SAVED_RECENT)).toBeOnTheScreen();
     });
 
     it("offline, shows only a surah saved on this device", async () => {

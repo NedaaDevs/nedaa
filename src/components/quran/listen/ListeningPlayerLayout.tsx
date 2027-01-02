@@ -9,11 +9,17 @@ import { SkyOccluder } from "@/components/ui/sky-background";
 import { SkyOccluderContext } from "@/components/ui/sky-background/occluder";
 import { VStack } from "@/components/ui/vstack";
 
+type Props = {
+  children: ReactNode;
+  /** Stands beside the list where two panes fit, under the player while one plays. */
+  beside?: ReactNode;
+};
+
 /**
  * A Listening list with its player: the bar under the list on one pane, the
  * full player beside it where two fit.
  */
-export const ListeningPlayerLayout = ({ children }: { children: ReactNode }) => {
+export const ListeningPlayerLayout = ({ children, beside }: Props) => {
   const insets = useSafeAreaInsets();
   const remeasure = use(SkyOccluderContext)?.remeasure;
 
@@ -29,7 +35,7 @@ export const ListeningPlayerLayout = ({ children }: { children: ReactNode }) => 
             </VStack>
           }
           end={
-            panel ? (
+            panel || beside ? (
               // Its own scroll: the screen's status-bar fade stays with the list.
               <ScrollView
                 onLayout={remeasure}
@@ -41,7 +47,10 @@ export const ListeningPlayerLayout = ({ children }: { children: ReactNode }) => 
                   paddingBottom: insets.bottom + screenGutterWidth(),
                 }}>
                 <SkyOccluder column>
-                  <ScreenContent paddingTop="$1">{panel}</ScreenContent>
+                  <ScreenContent paddingTop={panel ? "$1" : "$4"} gap="$section">
+                    {panel}
+                    {beside}
+                  </ScreenContent>
                 </SkyOccluder>
               </ScrollView>
             ) : null

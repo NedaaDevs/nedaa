@@ -1,8 +1,11 @@
 import { useTranslation } from "react-i18next";
+import { Play } from "lucide-react-native";
 
 import { PlaceLine } from "@/components/quran/listen/PlaceLine";
 import { ReciterMark } from "@/components/quran/listen/ReciterMark";
+import { SurahMedallion } from "@/components/quran/listen/SurahMedallion";
 import { SurahName } from "@/components/quran/listen/SurahName";
+import { Icon } from "@/components/ui/icon";
 import { Pressable } from "@/components/ui/pressable";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
@@ -18,10 +21,12 @@ type Props = {
   onPlay: (row: LibraryRow) => void;
   /** Takes the row off the saved list; a recent row has none. */
   onRemove?: (row: LibraryRow) => void;
+  /** Insets the row to its card's edges, leads with the surah's number and marks that it plays. */
+  inCard?: boolean;
 };
 
 /** A surah in a voice: a tap plays it from its place; a saved one can leave. */
-export const SavedRow = ({ row, onPlay, onRemove }: Props) => {
+export const SavedRow = ({ row, onPlay, onRemove, inCard = false }: Props) => {
   const { t } = useTranslation();
   const remove = t("quran.listen.saved.remove");
   const held = row.play === null;
@@ -45,9 +50,14 @@ export const SavedRow = ({ row, onPlay, onRemove }: Props) => {
       flexDirection="row"
       alignItems="center"
       gap="$3"
+      paddingHorizontal={inCard ? "$3.5" : undefined}
       opacity={held ? HELD_OPACITY : 1}
       pressStyle={held ? undefined : { opacity: 0.8 }}>
-      <ReciterMark name={row.voice?.reciter ?? ""} size={QURAN_LISTEN_SIZE.SHEET_MARK} />
+      {inCard ? (
+        <SurahMedallion surah={row.surah} />
+      ) : (
+        <ReciterMark name={row.voice?.reciter ?? ""} size={QURAN_LISTEN_SIZE.SHEET_MARK} />
+      )}
       <VStack flex={1} minWidth={0}>
         <SurahName name={localizedSurahName(row.surah)} size="md" />
         {row.voice ? (
@@ -64,6 +74,7 @@ export const SavedRow = ({ row, onPlay, onRemove }: Props) => {
           </Text>
         ) : null}
       </VStack>
+      {inCard && !held ? <Icon as={Play} size="sm" color="$accentText" /> : null}
     </Pressable>
   );
 };

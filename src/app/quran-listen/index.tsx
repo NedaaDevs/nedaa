@@ -10,6 +10,7 @@ import { ContinueCard } from "@/components/quran/listen/ContinueCard";
 import { FirstVisitCard } from "@/components/quran/listen/FirstVisitCard";
 import { ListNote } from "@/components/quran/listen/ListNote";
 import { ListeningPlayerLayout } from "@/components/quran/listen/ListeningPlayerLayout";
+import { ListenLibrary } from "@/components/quran/listen/ListenLibrary";
 import { TimerLine } from "@/components/audio/PlaybackTimer";
 import { useTimerHeaderEntry } from "@/components/audio/TimerHeaderEntry";
 import { useMobileDataAsk } from "@/components/quran/listen/MobileDataSheet";
@@ -32,15 +33,19 @@ import { useThemeColor } from "@/components/ui/theme-color";
 import { VStack } from "@/components/ui/vstack";
 import { TIMER_ITEM } from "@/constants/AudioPlayer";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { PANES } from "@/constants/Panes";
 import {
   QURAN_LISTEN_SIZE,
   QURAN_LISTEN_TEST_ID,
+  SAVED_SHEET_PAGE,
   SKELETON_ROWS,
   SURAH_LIST_STATUS,
+  type SavedSheetPage,
   type SurahListStatus,
 } from "@/constants/QuranListen";
 import { useContinuePlace } from "@/hooks/useContinuePlace";
 import { useIsOffline } from "@/hooks/useIsOffline";
+import { usePaneLayout } from "@/hooks/usePaneLayout";
 import { QuranContentDB } from "@/services/quran-content-db";
 import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
 import { quranReciterRegistry } from "@/services/quran-audio/quranReciterRegistry";
@@ -103,6 +108,8 @@ const QuranListenScreen = () => {
   const duration = useQuranAudioStore((s) => s.duration);
   const queue = useQuranAudioStore((s) => s.queue);
   const continuePlace = useContinuePlace();
+  const paired = usePaneLayout().panes === PANES.TWO;
+  const idle = playerState === QURAN_PLAYER_STATE.IDLE;
   const timerEntry = useTimerHeaderEntry(TIMER_ITEM.SURAH);
 
   const downloadsFor = useQuranDownloadStore((s) => s.recitationId);
@@ -134,7 +141,8 @@ const QuranListenScreen = () => {
   // The surah whose actions sheet is open.
   const [actionsFor, setActionsFor] = useState<number | null>(null);
   const [reciterSheetOpen, setReciterSheetOpen] = useState(false);
-  const [savedOpen, setSavedOpen] = useState(false);
+  // The page Saved and recent opens on; null while it is closed.
+  const [savedPage, setSavedPage] = useState<SavedSheetPage | null>(null);
   // A surah tapped before any reciter was chosen; it plays after the pick.
   const [waitingSurah, setWaitingSurah] = useState<number | null>(null);
 
@@ -319,6 +327,36 @@ const QuranListenScreen = () => {
   // Failed with no saved list for this recitation, the device's surahs are unknown.
   const savedUnknown = status === SURAH_LIST_STATUS.FAILED && !savedKnown;
 
+  const continueCard = continuePlace ? (
+    <ContinueCard
+      surah={continuePlace.surah}
+      reciter={continuePlace.reciter}
+      style={continuePlace.style}
+      position={continuePlace.position}
+      duration={continuePlace.duration}
+      spoken={continuePlace.spoken}
+      onPress={() => {
+        setTapped(continuePlace.surah);
+        continuePlace.resume();
+      }}
+    />
+  ) : null;
+  const playing =
+    queue && currentSurah !== null
+      ? { recitationId: queue.recitationId, surah: currentSurah }
+      : null;
+  // Continue stands beside the list while nothing plays; the player takes its place.
+  const beside = (
+    <VStack gap="$group">
+      {idle ? continueCard : null}
+      <ListenLibrary
+        cards
+        above={idle ? continuePlace : playing}
+        onAdd={recitation ? () => setSavedPage(SAVED_SHEET_PAGE.ADD) : null}
+      />
+    </VStack>
+  );
+
   const header = (
     <VStack paddingBottom="$2">
       <SkyOccluder column>
@@ -331,7 +369,7 @@ const QuranListenScreen = () => {
               icon: Bookmark,
               label: t("quran.listen.saved.title"),
               hint: t("a11y.quran.listen.savedHint"),
-              onPress: () => setSavedOpen(true),
+              onPress: () => setSavedPage(SAVED_SHEET_PAGE.LIST),
             },
             {
               icon: Download,
@@ -353,24 +391,9 @@ const QuranListenScreen = () => {
         ) : (
           <FirstVisitCard onOpen={openReciters} />
         )}
-        {continuePlace ? (
-          <ContinueCard
-            surah={continuePlace.surah}
-            reciter={continuePlace.reciter}
-            style={continuePlace.style}
-            position={continuePlace.position}
-            duration={continuePlace.duration}
-            spoken={continuePlace.spoken}
-            onPress={() => {
-              setTapped(continuePlace.surah);
-              continuePlace.resume();
-            }}
-          />
-        ) : null}
+        {paired ? null : continueCard}
         {/* A timer set with nothing playing waits here for the next surah. */}
-        {playerState === QURAN_PLAYER_STATE.IDLE ? (
-          <TimerLine item={TIMER_ITEM.SURAH} waiting />
-        ) : null}
+        {idle ? <TimerLine item={TIMER_ITEM.SURAH} waiting /> : null}
         <HStack alignItems="center" gap="$2">
           <VStack flex={1} minWidth={0}>
             <SearchField
@@ -422,7 +445,7 @@ const QuranListenScreen = () => {
   return (
     // The sky runs under the status bar; the list scrolls clear of the mini player.
     <ScreenSky>
-      <ListeningPlayerLayout>
+      <ListeningPlayerLayout beside={beside}>
         {failedOnline ? (
           <SkyScrollView contentContainerStyle={{ paddingTop: insets.top, flexGrow: 1 }}>
             {header}
@@ -468,8 +491,9 @@ const QuranListenScreen = () => {
       {mobileDataSheet}
       {timerEntry.sheet}
       <SavedSheet
-        isOpen={savedOpen}
-        onClose={() => setSavedOpen(false)}
+        isOpen={savedPage !== null}
+        startOn={savedPage ?? undefined}
+        onClose={() => setSavedPage(null)}
         // Only a resolved voice saves; a stored id may have left the catalogue.
         recitationId={recitation?.id ?? null}
       />
