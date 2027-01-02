@@ -6,6 +6,7 @@ import { PlatformType } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { AthkarDB } from "@/services/athkar-db";
 import { PrayerTimesDB } from "@/services/db";
+import { PlacesDB } from "@/services/places-db";
 import { QadaDB } from "@/services/qada-db";
 import { widgetCity } from "@/services/widgetCity";
 import {
@@ -16,6 +17,7 @@ import {
 import {
   athkarDayAt,
   buildWidgetSnapshot,
+  snapshotDates,
   todayUtcBounds,
   writeSnapshotFile,
 } from "@/services/widgetSnapshotFile";
@@ -25,12 +27,31 @@ import { usePreferencesStore } from "@/stores/preferences";
 import { useQadaStore } from "@/stores/qada";
 import { AppLogger } from "@/utils/appLogger";
 import { dateToInt } from "@/utils/date";
+import { errorText } from "@/utils/errorText";
 import { refreshAllWidgets } from "expo-widgets";
 
-import type { WidgetSnapshotInputs } from "@/services/widgetSnapshotFile";
+import type { SnapshotPlaceInput, WidgetSnapshotInputs } from "@/services/widgetSnapshotFile";
 
 const log = AppLogger.create("widgets");
 let pendingWrite: Promise<void> = Promise.resolve();
+
+/** The saved places with the days the widgets draw, each by its own calendar. */
+const gatherPlaces = async (nowMs: number): Promise<SnapshotPlaceInput[]> => {
+  const places: SnapshotPlaceInput[] = [];
+  try {
+    for (const place of await PlacesDB.readWidgetPlaces()) {
+      const dates = snapshotDates(nowMs, place.timezone);
+      places.push({
+        ...place,
+        prayerDays: await PlacesDB.readDays(place.id, dates[0], dates[dates.length - 1]),
+      });
+    }
+  } catch (e) {
+    // The user's own times still reach the widgets.
+    log.w("Snapshot", `saved places read failed: ${errorText(e)}`);
+  }
+  return places;
+};
 
 // Each database read completes before the next begins: the two locks are non-reentrant
 // and nesting one run() inside another deadlocks.
@@ -53,6 +74,7 @@ const gatherSnapshotInputs = async (): Promise<WidgetSnapshotInputs> => {
   const qadaCompletedToday = await QadaDB.getCompletedCountBetween(startIso, endIso);
   const { totalMissed, totalCompleted } = useQadaStore.getState();
   const qadaLedger = await QadaDB.getWidgetLedger();
+  const places = await gatherPlaces(nowMs);
   const hijri = buildHijriTodayPayload(t, timezone, hijriDaysOffset);
 
   return {
@@ -73,6 +95,7 @@ const gatherSnapshotInputs = async (): Promise<WidgetSnapshotInputs> => {
     qadaTotals: { totalMissed, totalCompleted },
     qadaCompletedToday,
     qadaLedger,
+    places,
   };
 };
 

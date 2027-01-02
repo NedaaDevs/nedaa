@@ -12,7 +12,7 @@ import { BODY_BEHIND_TEXT, CELESTIAL_BODY, MOON_GLYPH, SUN_GLYPH } from "@/const
 import { BOWL, TICK_STATE } from "@/constants/Timeline";
 import { useRTL } from "@/contexts/RTLContext";
 import { useTextScale } from "@/hooks/useTextScale";
-import { bowlFootRoom, bowlPath, bowlPoint } from "@/utils/bowl";
+import { bowlFootRoom, bowlPath, bowlPoint, type BowlFrame } from "@/utils/bowl";
 import type { RhythmLine, RhythmMark, RhythmTimingId } from "@/utils/rhythm";
 
 export const BOWL_PART = {
@@ -49,22 +49,58 @@ const MOON_SCALE = BOWL.body / MOON_GLYPH.radius;
 /** Room round the bowl for the sun's bloom, which reaches past its frame. */
 const BLOOM_PAD = SUN_GLYPH.bloom * SUN_SCALE;
 
+type RimProps = {
+  line: RhythmLine;
+  frame: BowlFrame;
+  /** How much to thicken its lines, for a bowl shown smaller than it is drawn. */
+  weight?: number;
+};
+
+/** A bowl's rim, lit from Fajr to now by day and from now to Isha by night. */
+export const BowlRim = ({ line, frame, weight = 1 }: RimProps) => {
+  const { isRTL } = useRTL();
+  const ink = useThemeColor("$fg");
+  const trail = useThemeColor("$trail");
+  const { track, lit } = BOWL;
+  const [litFrom, litTo] = line.night ? [line.now, 1] : [0, line.now];
+  return (
+    <>
+      <Path
+        testID={BOWL_PART.TRACK}
+        d={bowlPath(0, 1, frame, isRTL)}
+        stroke={ink}
+        strokeOpacity={track.opacity}
+        strokeWidth={track.stroke * weight}
+        strokeDasharray={track.dash.map((length) => length * weight)}
+        strokeLinecap="round"
+        fill="none"
+      />
+      {litTo > litFrom ? (
+        <Path
+          testID={BOWL_PART.LIT}
+          d={bowlPath(litFrom, litTo, frame, isRTL)}
+          stroke={trail}
+          strokeWidth={lit.stroke * weight}
+          strokeLinecap="round"
+          fill="none"
+        />
+      ) : null}
+    </>
+  );
+};
+
 /** Today's bowl: the rim, its marks, the body at now and the feet's names. */
 export const Bowl = ({ line, width, height, selected, body, feet }: Props) => {
   const { isRTL } = useRTL();
   const ink = useThemeColor("$fg");
   const accent = useThemeColor("$accent");
-  const trail = useThemeColor("$trail");
   const textScale = useTextScale();
-  const { track, lit, tick, foot, focus, selected: ring } = BOWL;
+  const { tick, foot, focus, selected: ring } = BOWL;
 
   const frame = { width, height, footRoom: bowlFootRoom(textScale) };
   const at = (share: number) => bowlPoint(share, frame, isRTL);
-  const path = (from: number, to: number) => bowlPath(from, to, frame, isRTL);
   const shareOf = (id: RhythmTimingId) => line.marks.find((mark) => mark.id === id)?.share ?? 0;
 
-  // By day the rim is lit behind the body; by night, from the body to Isha.
-  const [litFrom, litTo] = line.night ? [line.now, 1] : [0, line.now];
   const ticks: RhythmMark<string>[] =
     line.night ?? line.marks.filter(({ id }) => id !== PRAYER_ID.FAJR && id !== PRAYER_ID.ISHA);
   const feetMarks = [PRAYER_ID.FAJR, PRAYER_ID.ISHA] as const;
@@ -107,26 +143,7 @@ export const Bowl = ({ line, width, height, selected, body, feet }: Props) => {
   return (
     <View testID={BOWL_PART.ROOT} {...HIDDEN_FROM_READER} style={StyleSheet.absoluteFill}>
       <Svg width={width} height={height}>
-        <Path
-          testID={BOWL_PART.TRACK}
-          d={path(0, 1)}
-          stroke={ink}
-          strokeOpacity={track.opacity}
-          strokeWidth={track.stroke}
-          strokeDasharray={[...track.dash]}
-          strokeLinecap="round"
-          fill="none"
-        />
-        {litTo > litFrom ? (
-          <Path
-            testID={BOWL_PART.LIT}
-            d={path(litFrom, litTo)}
-            stroke={trail}
-            strokeWidth={lit.stroke}
-            strokeLinecap="round"
-            fill="none"
-          />
-        ) : null}
+        <BowlRim line={line} frame={frame} />
         {line.focus ? glowAt(shareOf(line.focus)) : null}
         {ticks.map(({ id, share, state }) => {
           if (id === line.focus) return dotAt(id, share);

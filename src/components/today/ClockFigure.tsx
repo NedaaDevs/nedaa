@@ -18,7 +18,7 @@ type Props = {
   period: string;
   size: ClockFigureSize;
   /** The figure's ink; a card dims it for a past prayer, a cell while it loads. */
-  color?: "$fg" | "$mutedSky";
+  color?: "$fg" | "$mutedSky" | "$accentText";
   /** The time in words; given, the row is one stop for a screen reader. */
   spoken?: string;
   /** Centres each line, so a wrapped period sits under the figure's middle. */

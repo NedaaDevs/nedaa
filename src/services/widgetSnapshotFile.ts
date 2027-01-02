@@ -19,6 +19,10 @@ const SNAPSHOT_TMP = "snapshot.json.tmp";
 
 export type SnapshotDay = { date: number; timings: PrayerTimings; otherTimings: OtherTimings };
 
+/** A saved place beside the user's own, with its name in the app's language. */
+export type SnapshotPlace = { id: string; name: string; timezone: string; days: SnapshotDay[] };
+export type SnapshotPlaceInput = Omit<SnapshotPlace, "days"> & { prayerDays: DayPrayerTimes[] };
+
 // The document the Android widgets read. Every today-keyed group carries the YYYYMMDD
 // it was computed for, in `config.timezone`, so a widget waking after midnight can tell
 // the values are yesterday's.
@@ -54,6 +58,8 @@ export type WidgetSnapshot = {
   };
   /** The place the times are for, as the app names it; empty when unknown. */
   city: string;
+  /** The places saved beside the user's own, in the app's order. */
+  places: SnapshotPlace[];
 };
 
 export type WidgetSnapshotInputs = {
@@ -72,6 +78,7 @@ export type WidgetSnapshotInputs = {
   qadaCompletedToday: number;
   qadaLedger?: QadaWidgetLedger | null;
   city?: string;
+  places?: SnapshotPlaceInput[];
 };
 
 const qadaLedgerGroup = (ledger: QadaWidgetLedger | null | undefined) => {
@@ -87,14 +94,28 @@ export const athkarDayAt = (
   timezone: string
 ): number => athkarPeriodAt(new Date(nowMs), prayerDays, timezone).day;
 
-// Yesterday, so an Isha count-up runs on past midnight; then today and enough days to
-// survive a full day with no app run plus one failed background refresh. Days absent
-// from the database are left out, not fabricated. Readers look a day up by its date.
+/** The dates (YYYYMMDD) the snapshot holds for a place in `timezone`: yesterday, so an Isha
+ * count-up runs on past midnight, then enough days for one with no app run and a failed refresh. */
+export const snapshotDates = (nowMs: number, timezone: string): number[] => {
+  const zonedNow = toZonedTime(nowMs, timezone);
+  return [-1, 0, 1, 2].map((n) => dateToInt(addDays(zonedNow, n)));
+};
+
+// Days absent from the database are left out, not fabricated. Readers look a day up by its date.
+const snapshotDays = (
+  nowMs: number,
+  timezone: string,
+  prayerDays: DayPrayerTimes[]
+): SnapshotDay[] => {
+  const byDate = new Map(prayerDays.map((d) => [d.date, d]));
+  return snapshotDates(nowMs, timezone).flatMap((date) => {
+    const d = byDate.get(date);
+    return d ? [{ date, timings: d.timings, otherTimings: d.otherTimings }] : [];
+  });
+};
+
 export const buildWidgetSnapshot = (input: WidgetSnapshotInputs): WidgetSnapshot => {
-  const zonedNow = toZonedTime(input.nowMs, input.timezone);
-  const today = dateToInt(zonedNow);
-  const wanted = [-1, 0, 1, 2].map((n) => dateToInt(addDays(zonedNow, n)));
-  const byDate = new Map(input.prayerDays.map((d) => [d.date, d]));
+  const today = dateToInt(toZonedTime(input.nowMs, input.timezone));
   return {
     version: WIDGET_SNAPSHOT_VERSION,
     writtenAt: input.nowMs,
@@ -106,10 +127,7 @@ export const buildWidgetSnapshot = (input: WidgetSnapshotInputs): WidgetSnapshot
     },
     prayerTimes: {
       timezone: input.timezone,
-      days: wanted.flatMap((date) => {
-        const d = byDate.get(date);
-        return d ? [{ date, timings: d.timings, otherTimings: d.otherTimings }] : [];
-      }),
+      days: snapshotDays(input.nowMs, input.timezone, input.prayerDays),
     },
     hijriToday: { date: today, hijriLabel: input.hijriLabel, ...input.hijriDate },
     importantDays: input.importantDays,
@@ -128,6 +146,10 @@ export const buildWidgetSnapshot = (input: WidgetSnapshotInputs): WidgetSnapshot
       ...qadaLedgerGroup(input.qadaLedger),
     },
     city: input.city ?? "",
+    places: (input.places ?? []).map(({ prayerDays, ...place }) => ({
+      ...place,
+      days: snapshotDays(input.nowMs, place.timezone, prayerDays),
+    })),
   };
 };
 

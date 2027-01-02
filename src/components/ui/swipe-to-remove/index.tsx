@@ -26,12 +26,14 @@ type Props = {
   /** What the row reads as; the row is one element to a reader. */
   rowLabel: string;
   hint?: string;
+  /** What a tap on the row does, for a reader; the row's own content takes the touch. */
+  onPress?: () => void;
   onRemove: () => void;
   children: ReactNode;
 };
 
 /** A row that slides toward its start edge to show a remove control behind it. */
-export const SwipeToRemove = ({ label, rowLabel, hint, onRemove, children }: Props) => {
+export const SwipeToRemove = ({ label, rowLabel, hint, onPress, onRemove, children }: Props) => {
   const { isRTL } = useRTL();
   const reduced = useReducedMotion();
   const shift = useSharedValue(0);
@@ -79,6 +81,7 @@ export const SwipeToRemove = ({ label, rowLabel, hint, onRemove, children }: Pro
 
   const onAction = ({ nativeEvent }: AccessibilityActionEvent) => {
     if (nativeEvent.actionName === A11Y_ACTION.REMOVE) onRemove();
+    if (nativeEvent.actionName === A11Y_ACTION.ACTIVATE) onPress?.();
   };
 
   return (
@@ -106,10 +109,14 @@ export const SwipeToRemove = ({ label, rowLabel, hint, onRemove, children }: Pro
         <Animated.View
           style={slid}
           accessible
+          accessibilityRole={onPress ? "button" : undefined}
           accessibilityLabel={rowLabel}
           accessibilityHint={hint}
           // The reader's custom action: the swipe, for anyone who cannot make it.
-          accessibilityActions={[{ name: A11Y_ACTION.REMOVE, label }]}
+          accessibilityActions={[
+            ...(onPress ? [{ name: A11Y_ACTION.ACTIVATE }] : []),
+            { name: A11Y_ACTION.REMOVE, label },
+          ]}
           onAccessibilityAction={onAction}>
           {children}
         </Animated.View>

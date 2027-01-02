@@ -14,6 +14,7 @@ import { TIMES_FETCH } from "@/constants/PrayerTimes";
 // Services
 import { PrayerTimesDB } from "@/services/db";
 import { BackgroundTaskLog } from "@/services/background-task-log";
+import { refreshSavedPlaces } from "@/services/savedPlaces";
 import { syncWidgetPayloads } from "@/services/widgetPayloads";
 
 // Stores
@@ -233,6 +234,8 @@ const runBackgroundRefresh = async (
         `${summary.details}; fetched=${fetchedNewData}`,
         durationMs
       );
+      // Last, so a slow fetch for another place delays none of the user's own alerts.
+      await refreshSavedPlaces();
       // A skip (permission revoked, notifications off) is a user state, not a
       // system failure — a retry cannot resolve it, so the task reports Success.
       if (summary.result === TASK_RESULT.FAILED) {

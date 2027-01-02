@@ -191,10 +191,12 @@ const NearestPreview = ({ lookup, onRetry }: PreviewProps) => {
 type CoordinateEntryProps = {
   /** The typed place, with the nearest city's names and time zone. */
   onSave: (place: ManualLocation) => void;
+  /** The save button's text, when it does not set the user's own place. */
+  saveLabel?: string;
 };
 
 /** Typed coordinates; the nearest city lends the time zone, never a guess. */
-const CoordinateEntry = ({ onSave }: CoordinateEntryProps) => {
+const CoordinateEntry = ({ onSave, saveLabel }: CoordinateEntryProps) => {
   const { t } = useTranslation();
   const lookupLine = useLookupLine();
   const busy = useLocationUpdateStore((state) => isRunning(state.run));
@@ -282,8 +284,8 @@ const CoordinateEntry = ({ onSave }: CoordinateEntryProps) => {
       <Button
         onPress={handleSave}
         disabled={!canSave}
-        accessibilityLabel={t("a11y.location.coordinates.save")}>
-        <Button.Text>{t("location.coordinates.save")}</Button.Text>
+        accessibilityLabel={saveLabel ?? t("a11y.location.coordinates.save")}>
+        <Button.Text>{saveLabel ?? t("location.coordinates.save")}</Button.Text>
       </Button>
     </Card>
   );

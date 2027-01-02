@@ -15,7 +15,11 @@ import { formatNumberToLocale } from "@/utils/number";
 import { refreshAllWidgets } from "expo-widgets";
 import { reloadAllWidgets } from "expo-widget";
 import { AppLogger } from "@/utils/appLogger";
+import { PlacesDB } from "@/services/places-db";
 import { widgetCity } from "@/services/widgetCity";
+import { useSavedPlacesStore } from "@/stores/savedPlaces";
+import { resolveLocalizedName } from "@/utils/cities";
+import { errorText } from "@/utils/errorText";
 
 const log = AppLogger.create("widgets");
 
@@ -84,6 +88,23 @@ export const buildRamadanPayload = (args: {
   };
 };
 
+/** Hands the saved places to the widgets, named in the app's language. */
+const syncSavedPlaces = async (): Promise<void> => {
+  // An unread store would empty the widgets' list.
+  if (!useSavedPlacesStore.persist.hasHydrated()) return;
+  const places = useSavedPlacesStore.getState().places.map(({ id, city }) => ({
+    id,
+    name: resolveLocalizedName(city.name, city.names, i18n.language),
+    timezone: city.timezone,
+  }));
+  try {
+    await PlacesDB.writeWidgetPlaces(places);
+  } catch (e) {
+    // The user's own times still reach the widgets.
+    log.w("Sync", `saved places write failed: ${errorText(e)}`);
+  }
+};
+
 // Writes Important Days, the Hijri date, the config and, on iOS, the athkar
 // spans over the shared connection (a second one NPEs); failures stay inside.
 export const syncWidgetPayloads = async (): Promise<void> => {
@@ -150,6 +171,7 @@ export const syncWidgetPayloads = async (): Promise<void> => {
         );
       });
     });
+    await syncSavedPlaces();
     if (Platform.OS === PlatformType.IOS) {
       await syncAthkarSpans();
       reloadAllWidgets();

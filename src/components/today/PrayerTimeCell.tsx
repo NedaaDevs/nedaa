@@ -27,6 +27,8 @@ type Props = {
   centered?: boolean;
   /** Draws the time quiet, as while it loads. */
   muted?: boolean;
+  /** Draws both lines in the accent, for the prayer that is next. */
+  lit?: boolean;
   /** A motion of the time alone, such as its fade. */
   timeStyle?: ComponentProps<typeof Animated.View>["style"];
   timeTestID?: string;
@@ -41,11 +43,12 @@ export const PrayerTimeCell = ({
   size = PRAYER_TIME_CELL_SIZE.REGULAR,
   centered = false,
   muted = false,
+  lit = false,
   timeStyle,
   timeTestID,
 }: Props) => (
   <VStack flex={1} alignItems={centered ? "center" : undefined}>
-    <Text size={PRAYER_TIME_CELL_TEXT[size].name} color="$mutedSky">
+    <Text size={PRAYER_TIME_CELL_TEXT[size].name} color={lit ? "$accentText" : "$mutedSky"}>
       {name}
     </Text>
     <Animated.View testID={timeTestID} style={timeStyle}>
@@ -53,7 +56,7 @@ export const PrayerTimeCell = ({
         figure={figure}
         period={period}
         size={PRAYER_TIME_CELL_TEXT[size].clock}
-        color={muted ? "$mutedSky" : "$fg"}
+        color={lit ? "$accentText" : muted ? "$mutedSky" : "$fg"}
         centered={centered}
       />
     </Animated.View>

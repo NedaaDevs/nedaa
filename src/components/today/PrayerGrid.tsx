@@ -1,5 +1,6 @@
 import { use, useRef } from "react";
 import type { ViewInstance } from "react-native";
+import { parseISO } from "date-fns";
 import { useTranslation } from "react-i18next";
 import { BellOff } from "lucide-react-native";
 
@@ -29,9 +30,12 @@ import {
 import { NOTIFICATION_TYPE } from "@/constants/Notification";
 import type { PrayerId } from "@/constants/Prayer";
 import { PanePairedContext } from "@/contexts/PaneWidthContext";
+import { useShownPlace } from "@/contexts/ShownPlaceContext";
+import type { ClockTime } from "@/hooks/useClockTime";
 import { useDeviceClass } from "@/hooks/useDeviceClass";
 import { usePrayerCardText } from "@/hooks/usePrayerCardText";
 import { useCardDay } from "@/hooks/useCardDay";
+import { useYourTime } from "@/hooks/useYourTime";
 import { useNotificationStore } from "@/stores/notification";
 import { usePreferencesStore } from "@/stores/preferences";
 import { getEffectiveConfig } from "@/types/notification";
@@ -63,6 +67,8 @@ type CardProps = {
   snug: boolean;
   /** Set in a tall row: the card's least height, and whether its text is large. */
   tall?: BigSky["cards"];
+  /** The time by the reader's own clock, when the place keeps another. */
+  yours?: ClockTime;
   /** The share of the way to the next prayer, drawn as a bar when lit. */
   progress: number | null;
   /** A silent mark at the end of a card to read, such as a bell or a finger. */
@@ -125,7 +131,10 @@ const CARD_GRID_GAP = "$2.5";
 const CARD_ICON_SIZE: IconSize = "md";
 const CARD_ICON_LARGE: IconSize = "xl";
 
-type FaceProps = Pick<CardProps, "card" | "name" | "figure" | "period" | "layout" | "snug"> & {
+type FaceProps = Pick<
+  CardProps,
+  "card" | "name" | "figure" | "period" | "layout" | "snug" | "yours"
+> & {
   lit: boolean;
   past: boolean;
   athanOff: boolean;
@@ -180,20 +189,33 @@ const CardTime = ({
   period,
   layout,
   past,
+  lit,
   large,
-}: Pick<FaceProps, "figure" | "period" | "layout" | "past" | "large">) => (
-  <ClockFigure
-    figure={figure}
-    period={period}
-    size={
-      large
-        ? CLOCK_FIGURE_SIZE.ROW_LARGE
-        : layout === PRAYER_CARD_LAYOUT.STACKED
-          ? CLOCK_FIGURE_SIZE.ROW
-          : CLOCK_FIGURE_SIZE.CARD
-    }
-    color={past ? "$mutedSky" : "$fg"}
-  />
+  yours,
+}: Pick<FaceProps, "figure" | "period" | "layout" | "past" | "lit" | "large" | "yours">) => (
+  <>
+    <ClockFigure
+      figure={figure}
+      period={period}
+      size={
+        large
+          ? CLOCK_FIGURE_SIZE.ROW_LARGE
+          : layout === PRAYER_CARD_LAYOUT.STACKED
+            ? CLOCK_FIGURE_SIZE.ROW
+            : CLOCK_FIGURE_SIZE.CARD
+      }
+      color={past ? "$mutedSky" : "$fg"}
+    />
+    {yours ? (
+      <Text
+        size="sm"
+        typography="helper"
+        fontWeight="500"
+        color={lit ? "$accentText" : "$mutedSky"}>
+        {yours.shown}
+      </Text>
+    ) : null}
+  </>
 );
 
 /** A card's inside: its glyph, its name, and its time leading. */
@@ -245,6 +267,7 @@ const PrayerCardView = ({
   layout,
   snug,
   tall,
+  yours,
   progress,
   mark,
   onPress,
@@ -257,7 +280,9 @@ const PrayerCardView = ({
   const current = card.state === PRAYER_CARD_STATE.CURRENT;
   const next = isLitCard(card);
   const past = card.state === PRAYER_CARD_STATE.PAST;
-  const athanOff = !useAthanOn(card.id);
+  const athanOn = useAthanOn(card.id);
+  // Alerts belong to the user's own place, so another's cards carry no bell.
+  const athanOff = !useShownPlace() && !athanOn;
   const stacked = layout === PRAYER_CARD_LAYOUT.STACKED;
   const Face = layout === PRAYER_CARD_LAYOUT.JOINED ? JoinedFace : CardFace;
   const large = tall?.large ?? false;
@@ -272,9 +297,8 @@ const PrayerCardView = ({
   );
 
   // The state shows only as colour on screen, so the label carries it.
-  const label = athanOff
-    ? t("a11y.join", { first: stateLabel, second: t("a11y.today.athanOff") })
-    : stateLabel;
+  const extra = athanOff ? t("a11y.today.athanOff") : yours?.spoken;
+  const label = extra ? t("a11y.join", { first: stateLabel, second: extra }) : stateLabel;
   const frame = {
     ...CARD_FRAME,
     testID: prayerCardId(card.id),
@@ -297,6 +321,7 @@ const PrayerCardView = ({
         period={period}
         layout={layout}
         snug={snug}
+        yours={yours}
         lit={next}
         past={past}
         athanOff={athanOff}
@@ -355,8 +380,9 @@ type Choice =
   | {
       /** The prayer chosen on Today, ringed here and lit on the day's arc. */
       selected?: PrayerId;
-      /** Gets the pressed card too, where reader focus returns after its sheet. */
-      onSelect: (id: PrayerId, opener: ViewInstance | null) => void;
+      /** Gets the pressed card too, where reader focus returns after its sheet;
+       * undefined for another place, whose prayers have no settings to open. */
+      onSelect: ((id: PrayerId, opener: ViewInstance | null) => void) | undefined;
       mark?: never;
     }
   /** Cards to read, which open nothing; the leading one may carry a mark. */
@@ -386,6 +412,7 @@ export const PrayerGrid = ({
 }: Props) => {
   const { now, day, following, previous } = useCardDay();
   const cardText = usePrayerCardText();
+  const yourTime = useYourTime();
   const device = useDeviceClass();
   const paired = use(PanePairedContext);
   const textSize = usePreferencesStore((state) => state.textSize);
@@ -419,6 +446,7 @@ export const PrayerGrid = ({
               layout={prayerCardLayout(index, shown.length, columns, textSize)}
               snug={paired}
               tall={tall}
+              yours={yourTime?.(parseISO(card.time))}
               progress={progress ? share : null}
               mark={card.id === lead.id ? mark : undefined}
               onPress={onSelect && ((opener) => onSelect(card.id, opener))}

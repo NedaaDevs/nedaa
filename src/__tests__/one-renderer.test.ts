@@ -33,12 +33,13 @@ type Rule = {
 
 const ONE_RENDERER: readonly Rule[] = [
   { concept: "a prayer's count figure", shows: /\bformatCount\(/, drawsWith: /<Countdown\b/ },
-  // Today's cards and the prayer's sheet draw a prayer's time alike.
+  // Today's cards and the prayer's sheet draw a prayer's time alike, and so does
+  // a row of prayers, through its cell.
   {
     concept: "a prayer's time as a figure and its AM/PM mark",
     shows: /\busePrayerCardText\(/,
     within: /^(app|components)\//,
-    drawsWith: /<ClockFigure\b/,
+    drawsWith: /<(ClockFigure|PrayerTimeCell)\b/,
     home: "components/today/ClockFigure.tsx",
     fails: {
       path: "components/today/Fixture.tsx",
@@ -766,12 +767,13 @@ const ONE_RENDERER: readonly Rule[] = [
       },
     ],
   },
-  // The day's timings placed by rhythmLine are drawn on the one bowl.
+  // The day's timings placed by rhythmLine are drawn on the one bowl, or a small
+  // copy on its rim.
   {
     concept: "the day's rhythm",
     shows: /\brhythmLine\(/,
     within: /^(app|components)\/.*\.tsx$/,
-    drawsWith: /<Bowl\b/,
+    drawsWith: /<Bowl(Rim)?\b/,
     home: "components/today/Bowl.tsx",
   },
   // Every view that shows a mode's swatch draws it with SkySwatch.

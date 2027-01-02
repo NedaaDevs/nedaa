@@ -22,6 +22,7 @@ import { pushSavedWakeTasks } from "@/utils/alarmSettingsSync";
 import { registerForegroundReschedule } from "@/utils/foregroundReschedule";
 import { finishAlertsSwitchRemoval } from "@/utils/alertsSwitchRemoval";
 import { reloadPrayerWidgets, setWidgetReloadErrorHandler } from "expo-widget";
+import { refreshSavedPlaces } from "@/services/savedPlaces";
 import { syncWidgetPayloads } from "@/services/widgetPayloads";
 import { logLaunchWidgetAttachContext, logWidgetReloadError } from "@/services/widgetDiagnostics";
 
@@ -44,6 +45,8 @@ export const appSetup = async (
 
   // Not awaited: the check can wait on a fix and must not hold launch scheduling.
   if (!IS_SCREENSHOT_MODE) void runCityCheck(CITY_CHECK_TRIGGER.LAUNCH);
+  // Not awaited either: the user's own times and alerts never wait on another place.
+  void refreshSavedPlaces();
 
   // Ahead of every booking, and of the fallible loads below: until it finishes,
   // a person who had the in-app switch off gets nothing. It never throws.

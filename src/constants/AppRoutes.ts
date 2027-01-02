@@ -45,6 +45,7 @@ export const APP_ROUTE_NAMES: ReadonlySet<string> = new Set([
   "new",
   "notification",
   "otherReminders",
+  "places",
   "preferences",
   "prepare",
   "privacy",
