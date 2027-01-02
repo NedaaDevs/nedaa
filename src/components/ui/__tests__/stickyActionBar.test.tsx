@@ -3,6 +3,7 @@ import { screen, userEvent, within } from "@testing-library/react-native";
 
 import { STICKY_ACTION_PART, StickyActionBar } from "@/components/ui/sticky-action-bar";
 import { STICKY_ACTION_STATE, type StickyActionState } from "@/constants/StickyActionBar";
+import { PanePairedContext } from "@/contexts/PaneWidthContext";
 import { PlatformType } from "@/enums/app";
 import { layOut } from "@/test-helpers/layout";
 import { renderWithTheme } from "@/test-helpers/theme";
@@ -40,6 +41,27 @@ describe("StickyActionBar", () => {
         onPress={jest.fn()}
         onSky={onSky}
       />
+    );
+    const ground = () =>
+      StyleSheet.flatten(screen.getByTestId(STICKY_ACTION_PART.ROOT).props.style).backgroundColor;
+    const { rerender } = await renderWithTheme(bar(false));
+    expect(ground()).toBeTruthy();
+
+    await rerender(bar(true));
+    expect(ground()).toBeUndefined();
+  });
+
+  // A ground under one pane of two would end in the middle of the screen.
+  it("draws no ground under one pane of two", async () => {
+    const bar = (paired: boolean) => (
+      <PanePairedContext value={paired}>
+        <StickyActionBar
+          state={STICKY_ACTION_STATE.READY}
+          label={LABEL}
+          busyStatus={BUSY}
+          onPress={jest.fn()}
+        />
+      </PanePairedContext>
     );
     const ground = () =>
       StyleSheet.flatten(screen.getByTestId(STICKY_ACTION_PART.ROOT).props.style).backgroundColor;

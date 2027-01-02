@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { use, type ReactNode } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getTokenValue } from "tamagui";
 
@@ -11,6 +11,7 @@ import { LiveRegion } from "@/components/ui/live-region";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 import { STICKY_ACTION_STATE, type StickyActionState } from "@/constants/StickyActionBar";
+import { PanePairedContext } from "@/contexts/PaneWidthContext";
 import { useIosAnnouncement } from "@/hooks/useIosAnnouncement";
 import { useSideBleed } from "@/hooks/useSideBleed";
 
@@ -38,7 +39,8 @@ type Props = {
 };
 
 // Drawn like the tab bar; it sits in the layout, so no row scrolls beneath it.
-// The surface spans the window; its content takes the bar's column.
+// The surface spans the window, and a bar under one of two panes has none;
+// its content takes the bar's column.
 export const StickyActionBar = ({
   state,
   label,
@@ -52,6 +54,7 @@ export const StickyActionBar = ({
 }: Props) => {
   const insets = useSafeAreaInsets();
   const bleed = useSideBleed();
+  const paired = use(PanePairedContext);
   const busy = state === STICKY_ACTION_STATE.BUSY;
 
   const disabled = busy || state === STICKY_ACTION_STATE.DISABLED;
@@ -66,7 +69,7 @@ export const StickyActionBar = ({
       testID={STICKY_ACTION_PART.ROOT}
       paddingTop="$2.5"
       paddingBottom={(keyboardVisible ? 0 : insets.bottom) + getTokenValue("$2.5", "space")}
-      backgroundColor={onSky ? undefined : "$bar"}
+      backgroundColor={onSky || paired ? undefined : "$bar"}
       style={bleed}>
       <ActionBarColumn surface={surface} testID={STICKY_ACTION_PART.CONTENT}>
         <LiveRegion testID={STICKY_ACTION_PART.STATUS} message={busy ? busyStatus : null}>
