@@ -27,6 +27,14 @@ const mockAthkar = jest.fn<Promise<AthkarStub>, [number]>(async () => ({
   evening: { completed: 0, total: 0, completedAt: null },
   streak: { current: 0, longest: 0 },
 }));
+const mockReadPlaceDays = jest.fn<Promise<unknown[]>, [string, number, number]>(async () => []);
+const mockReadPlaces = jest.fn<Promise<unknown[]>, []>(async () => []);
+jest.mock("@/services/places-db", () => ({
+  PlacesDB: {
+    readWidgetPlaces: () => mockReadPlaces(),
+    readDays: (id: string, from: number, to: number) => mockReadPlaceDays(id, from, to),
+  },
+}));
 jest.mock("@/services/athkar-db", () => ({
   AthkarDB: { getWidgetSnapshotData: (d: number) => mockAthkar(d) },
 }));
@@ -152,6 +160,29 @@ describe("writeWidgetSnapshot", () => {
       month: 9,
       year: 1448,
     });
+  });
+
+  test("carries each saved place's days by its own calendar", async () => {
+    const cairo = { id: "360630", name: "القاهرة", timezone: "Africa/Cairo" };
+    mockReadPlaces.mockResolvedValueOnce([cairo]);
+    mockReadPlaceDays.mockResolvedValueOnce([
+      { date: 20260906, timezone: cairo.timezone, timings: { fajr: "f" }, otherTimings: {} },
+    ]);
+    await writeWidgetSnapshot();
+
+    expect(mockReadPlaceDays).toHaveBeenCalledWith(cairo.id, 20260905, 20260908);
+    const written = mockWriteSnapshotFile.mock.calls[0][0] as { places: unknown };
+    expect(written.places).toEqual([
+      { ...cairo, days: [{ date: 20260906, timings: { fajr: "f" }, otherTimings: {} }] },
+    ]);
+  });
+
+  test("a failed read of the saved places still writes the user's own times", async () => {
+    mockReadPlaces.mockRejectedValueOnce(new Error("locked"));
+    await writeWidgetSnapshot();
+
+    expect(mockWriteSnapshotFile).toHaveBeenCalledTimes(1);
+    expect((mockWriteSnapshotFile.mock.calls[0][0] as { places: unknown }).places).toEqual([]);
   });
 
   test("a failed place read still writes the snapshot, with no city", async () => {

@@ -9,6 +9,8 @@ import { useNotificationStore } from "@/stores/notification";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { drainWidgetOps } from "@/services/qadaWidgetOps";
 import { useQadaStore } from "@/stores/qada";
+import { useSavedPlacesStore } from "@/stores/savedPlaces";
+import { refreshSavedPlaces } from "@/services/savedPlaces";
 import { markAppLeft, runCityCheck } from "@/services/cityCheck";
 import { syncWidgetSnapshot } from "@/services/widgetSnapshot";
 import { syncAthkarSpans } from "@/services/widgetAthkarPeriods";
@@ -35,7 +37,11 @@ export const registerForegroundReschedule = (): void => {
   registered = true;
 
   AppState.addEventListener("change", (state: AppStateStatus) => {
-    if (state === APP_STATE.BACKGROUND) markAppLeft(Date.now());
+    if (state === APP_STATE.BACKGROUND) {
+      markAppLeft(Date.now());
+      // A return shows the user's own times, never another city's by surprise.
+      useSavedPlacesStore.getState().show(null);
+    }
     if (state !== APP_STATE.ACTIVE) return;
     void runForegroundWork();
   });
@@ -66,6 +72,7 @@ const runForegroundWork = async (): Promise<void> => {
   await step("widgets", syncWidgetSnapshot);
   await step("athkarSpans", syncAthkarSpans);
   await step("reschedule", () => useNotificationStore.getState().rescheduleIfNeeded(false));
+  await step("savedPlaces", refreshSavedPlaces);
 };
 
 // One attempt per process: a fix or a fetch that keeps failing would

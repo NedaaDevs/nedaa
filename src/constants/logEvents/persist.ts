@@ -13,6 +13,7 @@ import {
   QURAN_STORE_KEY,
   QURAN_BOOKMARKS_STORE_KEY,
   QURAN_READER_STORE_KEY,
+  SAVED_PLACES_STORE_KEY,
 } from "@/constants/DB";
 import type { LogEventSpec } from "@/constants/LogEvents";
 
@@ -47,6 +48,7 @@ export const PERSIST_STORE = {
   QURAN_LISTEN_SAVED: LISTEN_SAVED_STORE.NAME,
   QURAN_READER: QURAN_READER_STORE_KEY,
   QURAN_REMINDERS: "quran-reminders-storage",
+  SAVED_PLACES: SAVED_PLACES_STORE_KEY,
   UMRAH_GUIDE: "umrah-guide-storage",
   UPDATE_CHECK: "update-check-storage",
 } as const;

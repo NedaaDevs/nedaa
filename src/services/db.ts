@@ -5,7 +5,7 @@ import { Paths } from "expo-file-system";
 import { z } from "zod";
 
 // Constants
-import { DB_NAME, TABLE_NAME } from "@/constants/DB";
+import { DB_NAME, PLACE_TIMES_TABLE, SAVED_PLACES_TABLE, TABLE_NAME } from "@/constants/DB";
 import { appGroupId } from "@/constants/App";
 
 // Enums
@@ -79,6 +79,20 @@ const sdb = createSerializedDatabase(async () => {
       timezone TEXT NOT NULL,
       timings TEXT NOT NULL,
       other_timings TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS ${SAVED_PLACES_TABLE} (
+      id TEXT PRIMARY KEY,
+      sort INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      timezone TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS ${PLACE_TIMES_TABLE} (
+      place_id TEXT NOT NULL,
+      date INTEGER NOT NULL,
+      timezone TEXT NOT NULL,
+      timings TEXT NOT NULL,
+      other_timings TEXT NOT NULL,
+      PRIMARY KEY (place_id, date)
     );`
   );
   return db;
@@ -193,6 +207,21 @@ const insertPrayerTimes = async (data: PrayerTimesResponse) => {
   }
 };
 
+/** A stored row as a day of times; null, and logged, when it does not hold one. */
+export const toPrayerDay = (row: PrayerTimesDBEntry): DayPrayerTimes | null => {
+  try {
+    const timings = JSON.parse(row.timings) as PrayerTimings;
+    const otherTimings = JSON.parse(row.other_timings) as OtherTimings;
+    if (isPrayerTimings(timings) && isOtherTimings(otherTimings)) {
+      return { date: row.date, timezone: row.timezone, timings, otherTimings };
+    }
+    log.e("PrayerTimes", `Invalid timings format for date ${row.date}`);
+  } catch (parseError) {
+    log.e("PrayerTimes", `Error parsing timings for date ${row.date}`, parseError);
+  }
+  return null;
+};
+
 const getPrayerTimesByDate = (date: number): Promise<DayPrayerTimes | null> =>
   sdb.run(async (db) => {
     try {
@@ -201,33 +230,7 @@ const getPrayerTimesByDate = (date: number): Promise<DayPrayerTimes | null> =>
         [date]
       );
 
-      if (!result) {
-        return null;
-      }
-
-      const parsedTimings = JSON.parse(result.timings) as PrayerTimings;
-      const parsedOtherTimings = JSON.parse(result.other_timings) as OtherTimings;
-
-      // Validate parsed data matches our types
-      if (!isPrayerTimings(parsedTimings)) {
-        log.e("PrayerTimes", "Invalid prayer timings format");
-        return null;
-      }
-
-      if (!isOtherTimings(parsedOtherTimings)) {
-        log.e("PrayerTimes", "Invalid other timings format");
-        return null;
-      }
-
-      const timings: PrayerTimings = parsedTimings;
-      const otherTimings: OtherTimings = parsedOtherTimings;
-
-      return {
-        date: result.date,
-        timezone: result.timezone,
-        timings,
-        otherTimings,
-      };
+      return result ? toPrayerDay(result) : null;
     } catch (dbError) {
       log.e("PrayerTimes", "Error accessing database", dbError);
       return null;
@@ -252,37 +255,8 @@ const getPrayerTimesByDateRange = async (
   return sdb.run(async (db) => {
     try {
       const query = `SELECT * FROM ${TABLE_NAME} WHERE date BETWEEN ? AND ? ORDER BY date ASC;`;
-      const results = await db.getAllAsync(query, [startDate, endDate]);
-
-      if (!results || results.length === 0) {
-        return [];
-      }
-
-      const prayerTimes: DayPrayerTimes[] = [];
-
-      for (const result of results as PrayerTimesDBEntry[]) {
-        try {
-          const parsedTimings = JSON.parse(result.timings) as PrayerTimings;
-          const parsedOtherTimings = JSON.parse(result.other_timings) as OtherTimings;
-
-          // Validate parsed data
-          if (!isPrayerTimings(parsedTimings) || !isOtherTimings(parsedOtherTimings)) {
-            log.e("PrayerTimes", `Invalid timings format for date ${result.date}`);
-            continue;
-          }
-
-          prayerTimes.push({
-            date: result.date,
-            timezone: result.timezone,
-            timings: parsedTimings,
-            otherTimings: parsedOtherTimings,
-          });
-        } catch (parseError) {
-          log.e("PrayerTimes", `Error parsing timings for date ${result.date}`, parseError);
-        }
-      }
-
-      return prayerTimes;
+      const rows = await db.getAllAsync<PrayerTimesDBEntry>(query, [startDate, endDate]);
+      return rows.map(toPrayerDay).filter((day): day is DayPrayerTimes => day !== null);
     } catch (dbError) {
       log.e("PrayerTimes", "Error accessing database for date range", dbError);
       return [];

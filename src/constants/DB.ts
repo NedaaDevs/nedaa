@@ -1,5 +1,8 @@
 export const DB_NAME = "nedaa.db" as const;
 export const TABLE_NAME = "prayer_times" as const;
+// The saved places and their days, which the widgets read too.
+export const SAVED_PLACES_TABLE = "saved_places" as const;
+export const PLACE_TIMES_TABLE = "place_times" as const;
 export const ATHKAR_DB_NAME = "athkar.db" as const;
 export const SQLITE_BEGIN_IMMEDIATE = "BEGIN IMMEDIATE;" as const;
 
@@ -77,3 +80,6 @@ export const ALARM_SETTINGS_STORE_KEY = "alarm-settings-storage" as const;
 export const PREFERENCES_STORE_KEY = "display-storage" as const;
 export const ATHKAR_STORE_KEY = "athkar-storage" as const;
 export const NOTIFICATION_STORE_KEY = "notification-storage" as const;
+
+// The places saved beside the user's own, in the shared kv-store file.
+export const SAVED_PLACES_STORE_KEY = "saved-places-storage" as const;
