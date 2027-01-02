@@ -1,7 +1,7 @@
 // First, before expo-router's testing library: that library re-mocks Reanimated
 // as it loads, and the screen must bind to the mock below, not to its empty one.
 import ToolsScreen from "@/app/(tabs)/tools";
-import { Text } from "react-native";
+import { StyleSheet, Text } from "react-native";
 import { useLocalSearchParams, usePathname } from "expo-router";
 import { userEvent } from "@testing-library/react-native";
 import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
@@ -11,33 +11,43 @@ import { PLAYBACK_MARK_PART } from "@/components/audio/PlaybackMark";
 import { PANE_PART } from "@/components/ui/pane-pair";
 import { GRID_PART } from "@/components/ui/grid";
 import { spaceWidth } from "@/components/ui/screen-content";
+import { ROLE_RATIO } from "@/components/ui/text/sizing";
 import { SKY_PART } from "@/components/ui/sky-background";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
-import { PHONE, setWindow, WINDOWS } from "@/test-helpers/window";
+import { FIX_SOURCE } from "@/constants/Location";
+import { MORE_LARGE, MORE_PART } from "@/constants/MoreLarge";
+import { FOLD, PHONE, setWindow, WINDOWS } from "@/test-helpers/window";
 import { AppLocale, TextSize } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { PLACE_STATE } from "@/constants/QuranListen";
 import { useContinuePlace } from "@/hooks/useContinuePlace";
+import { DEVICE_CLASS, resolveDeviceClass } from "@/hooks/useDeviceClass";
 import { useAppStore } from "@/stores/app";
+import { useCompassStore } from "@/stores/compass";
 import { useLocationStore } from "@/stores/location";
 import { usePreferencesStore } from "@/stores/preferences";
+import { useQadaStore } from "@/stores/qada";
 import { useQuranAudioStore } from "@/stores/quranAudio";
+import { useUmrahGuideStore } from "@/stores/umrahGuide";
+import { initialLocationDetails } from "@/types/location";
 import { QURAN_PLAYER_STATE } from "@/types/quran-audio";
 import { localizedSurahName } from "@/utils/surahName";
 import { LISTEN_VOICE } from "@/test-helpers/listenPlace";
 import { normalizeRoutePath } from "@/test-helpers/routeTree";
 import { reportRegions, resetRegions } from "@/test-helpers/reservedRegionsMock";
-import {
-  DUO_FOLD,
-  FoldingTheme,
-  ONE_PANE_WINDOWS,
-  TURNED_DUO,
-  TWO_PANE_WINDOWS,
-} from "@/test-helpers/wideWindows";
+import { DUO_FOLD, FoldingTheme, TURNED_DUO } from "@/test-helpers/wideWindows";
 
 jest.mock("react-native-reserved-regions", () =>
   jest.requireActual("@/test-helpers/reservedRegionsMock")
 );
+// hijri-native is a native module; the calendar tile reads the day from it.
+jest.mock("@/utils/date", () => ({
+  ...jest.requireActual("@/utils/date"),
+  HijriNative: {
+    fromTimestamp: () => ({ year: 1448, month: 4, day: 3 }),
+    addDays: (date: { day: number }, days: number) => ({ ...date, day: date.day + days }),
+  },
+}));
 jest.mock("@/hooks/useAlarmSupported", () => ({ useAlarmSupported: () => true }));
 jest.mock("@/hooks/useContinuePlace", () => ({ useContinuePlace: jest.fn(() => null) }));
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
@@ -246,6 +256,9 @@ describe("More", () => {
   });
 
   describe("tool columns", () => {
+    const COMPACT_WINDOWS = Object.entries(WINDOWS).filter(
+      ([, window]) => resolveDeviceClass(window) === DEVICE_CLASS.COMPACT
+    );
     const GAP = spaceWidth("$2");
 
     const columns = () => {
@@ -261,7 +274,7 @@ describe("More", () => {
 
     // An even count, so no tile lies where a display folds.
     it.each(
-      Object.entries(WINDOWS).flatMap(([name, window]) =>
+      COMPACT_WINDOWS.flatMap(([name, window]) =>
         Object.values(TextSize).map((textSize) => ({ name, window, textSize }))
       )
     )("two on $name at $textSize text", async ({ window, textSize }) => {
@@ -280,50 +293,178 @@ describe("More", () => {
   });
 });
 
-describe("More on a wide window", () => {
-  const rows = [
-    new RegExp(`^${i18n.t("tools.alarm.title")}`),
-    new RegExp(`^${i18n.t("settings.title")}, `),
-  ];
-  const namesIn = (pane: string) =>
-    within(screen.getByTestId(pane))
-      .getAllByRole("button")
-      .map(({ props }) => props.accessibilityLabel);
+/** Windows with room for the live cards: the tiles upright two by two, turned in one row. */
+const LARGE_WINDOWS = [
+  { name: "the upright Duo", window: FOLD, columns: 2 },
+  { name: "the turned Duo", window: TURNED_DUO, columns: 4 },
+  { name: "an Android foldable", window: WINDOWS.foldEmulator, columns: 2 },
+  { name: "an upright tablet", window: WINDOWS.tabletLarge, columns: 2 },
+  { name: "a turned tablet", window: WINDOWS.tabletLargeTurned, columns: 4 },
+];
+
+const label = (key: string) => i18n.t(key);
+const namesIn = (part: string) =>
+  within(screen.getByTestId(part))
+    .getAllByRole("button")
+    .map(({ props }) => props.accessibilityLabel);
+
+describe("More on a large window", () => {
+  const RIYADH = { latitude: 24.7136, longitude: 46.6753 };
+
+  beforeEach(() => {
+    jest.mocked(useContinuePlace).mockReturnValue(null);
+    useAppStore.setState({ locale: AppLocale.EN, hijriDaysOffset: 0 });
+    useCompassStore.setState({ lastVerifiedFix: null });
+    useUmrahGuideStore.setState({ activeProgress: null });
+    useQadaStore.setState({
+      loaded: true,
+      hasError: false,
+      privacyMode: false,
+      totalOriginal: 12,
+      totalMissed: 9,
+      totalCompleted: 3,
+    });
+    const { locationDetails } = useLocationStore.getState();
+    useLocationStore.setState({
+      localizedLocation: { city: "Riyadh", country: "Saudi Arabia" },
+      locationDetails: {
+        ...locationDetails,
+        coords: { ...locationDetails.coords, ...RIYADH },
+        fix: { source: FIX_SOURCE.FRESH, at: 1 },
+      },
+    });
+  });
 
   afterEach(async () => {
     await act(async () => resetRegions());
     await setWindow(PHONE);
   });
 
-  it.each(TWO_PANE_WINDOWS)("holds the rows beside the tiles on $name", async (window) => {
+  const tileNames = () => namesIn(GRID_PART.ROOT);
+
+  it.each(LARGE_WINDOWS)("sets $columns tiles a row on $name", async ({ window, columns }) => {
     await setWindow(window);
     await renderMore();
-    const end = within(screen.getByTestId(PANE_PART.END));
 
-    expect(namesIn(PANE_PART.START)).toEqual(TILE_ORDER.map((key) => i18n.t(key)));
-    rows.forEach((name) => expect(end.getByRole("button", { name })).toBeTruthy());
-    expect(controlProblems()).toEqual([]);
-  });
-
-  it.each(ONE_PANE_WINDOWS)("keeps the rows after the tiles on $name", async (window) => {
-    await setWindow(window);
-    await renderMore();
-    const names = namesIn(PANE_PART.START);
-
+    const cap = StyleSheet.flatten(screen.getAllByTestId(GRID_PART.ITEM)[0].props.style)
+      .maxWidth as number;
+    const gap = spaceWidth(MORE_LARGE.gap.token);
+    expect(Math.round((PHONE_GRID_WIDTH + gap) / (cap + gap))).toBe(columns);
     expect(screen.queryByTestId(PANE_PART.END)).toBeNull();
-    expect(names.slice(0, TILE_ORDER.length)).toEqual(TILE_ORDER.map((key) => i18n.t(key)));
-    rows.forEach((name) =>
-      expect(names.slice(TILE_ORDER.length).join("\n")).toMatch(new RegExp(name.source, "m"))
-    );
     expect(controlProblems()).toEqual([]);
   });
 
-  it("leaves every control on its side when the display half folds", async () => {
+  it("says something live on every tile", async () => {
     await setWindow(TURNED_DUO);
     await renderMore();
-    const open = [namesIn(PANE_PART.START), namesIn(PANE_PART.END)];
-    await reportRegions([DUO_FOLD]);
 
-    expect([namesIn(PANE_PART.START), namesIn(PANE_PART.END)]).toEqual(open);
+    // The day and month alone: the year is on the calendar itself.
+    const hijriDay = `${label("hijriCalendar.title")}, 3 ${i18n.t("hijriMonths.3")}`;
+    expect(tileNames()).toEqual([
+      `${label("tools.compass.title")}, ${i18n.t("a11y.compass.degrees", { count: 244 })}`,
+      hijriDay,
+      `${label("tools.qada.title")}, 9 days left`,
+      `${label("umrah.title")}, ${label("tools.umrah.notStarted")}`,
+    ]);
+    expect(screen.getByText(/244°.* SW/)).toBeTruthy();
+  });
+
+  it.each([
+    ["no days", { totalOriginal: 0, totalMissed: 0, totalCompleted: 0 }, "tools.qada.empty"],
+    [
+      "every day made up",
+      { totalOriginal: 3, totalMissed: 0, totalCompleted: 3 },
+      "tools.qada.done",
+    ],
+  ])("names the Qada state with %s", async (_, totals, key) => {
+    useQadaStore.setState(totals);
+    await setWindow(TURNED_DUO);
+    await renderMore();
+
+    expect(tileNames()[2]).toBe(`${label("tools.qada.title")}, ${label(key)}`);
+  });
+
+  it("gives a tile's name a line tall enough for the dots under an Arabic letter", async () => {
+    await setWindow(TURNED_DUO);
+    await renderMore();
+
+    const name = within(screen.getByTestId(GRID_PART.ROOT)).getByText(label("hijriCalendar.title"));
+    const { fontSize, lineHeight } = StyleSheet.flatten(name.props.style);
+    expect(lineHeight / fontSize).toBeGreaterThanOrEqual(ROLE_RATIO.body);
+  });
+
+  it("keeps a hidden Qada count off the tile", async () => {
+    useQadaStore.setState({ privacyMode: true });
+    await setWindow(TURNED_DUO);
+    await renderMore();
+
+    expect(tileNames()[2]).toBe(label("tools.qada.title"));
+  });
+
+  it("reads the Qada record when none is loaded, and says nothing until it is", async () => {
+    const loadData = jest.fn(async () => {});
+    useQadaStore.setState({ loaded: false, loadData });
+    await setWindow(TURNED_DUO);
+    await renderMore();
+
+    expect(loadData).toHaveBeenCalledTimes(1);
+    expect(tileNames()[2]).toBe(label("tools.qada.title"));
+  });
+
+  it("leaves the Qibla tile to its name before a place is known", async () => {
+    useLocationStore.setState({ locationDetails: initialLocationDetails });
+    await setWindow(TURNED_DUO);
+    await renderMore();
+
+    expect(tileNames()[0]).toBe(label("tools.compass.title"));
+  });
+
+  it("counts an Umrah under way on its tile, under its card", async () => {
+    useUmrahGuideStore.getState().startUmrah();
+    await setWindow(TURNED_DUO);
+    await renderMore();
+
+    expect(tileNames()[3]).toMatch(new RegExp(`^${label("umrah.title")}, 0/\\d+ done$`));
+    expect(
+      screen.getByRole("button", { name: new RegExp(label("tools.umrah.continue")) })
+    ).toBeTruthy();
+  });
+
+  it("sets the alarm beside listening, with Settings under both", async () => {
+    await setWindow(TURNED_DUO);
+    await renderMore();
+
+    const pair = namesIn(MORE_PART.REMINDERS);
+    expect(pair).toHaveLength(2);
+    expect(pair[0]).toMatch(new RegExp(`^${label("tools.alarm.title")}`));
+    expect(pair[1]).toMatch(new RegExp(`^${label("tools.quranListen.title")}`));
+    expect(
+      screen.getByRole("button", { name: new RegExp(`^${label("settings.title")}, `) })
+    ).toBeTruthy();
+  });
+
+  it("holds the rows beside the tiles while the display is half folded", async () => {
+    await setWindow(TURNED_DUO);
+    await renderMore();
+    await reportRegions([DUO_FOLD]);
+    await layOutGrid(PHONE_GRID_WIDTH);
+
+    expect(namesIn(PANE_PART.START)).toEqual(TILE_ORDER.map(label));
+    const end = namesIn(PANE_PART.END);
+    expect(end).toHaveLength(3);
+    expect(end[2]).toMatch(new RegExp(`^${label("settings.title")}`));
+    expect(controlProblems()).toEqual([]);
+  });
+});
+
+describe("More on a wide window too short for the cards", () => {
+  afterEach(() => setWindow(PHONE));
+
+  it("holds the rows beside the tiles", async () => {
+    await setWindow(WINDOWS.freeForm);
+    await renderMore();
+
+    expect(namesIn(PANE_PART.START)).toEqual(TILE_ORDER.map(label));
+    expect(namesIn(PANE_PART.END)).toHaveLength(3);
   });
 });

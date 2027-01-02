@@ -1640,6 +1640,40 @@ const ONE_RENDERER: readonly Rule[] = [
       },
     ],
   },
+  // More's Qibla tile and the Qibla screen read the bearing alike.
+  {
+    concept: "the Qibla bearing with its compass point",
+    shows:
+      /\bqiblaBearingText\b|\bcalculateQiblaDirection\([\s\S]*\bgetTranslatedCompassDirection\(/,
+    within: /^(app|components|hooks)\//,
+    drawsWith: /\bqiblaBearingText\(/,
+    home: "utils/qiblaDegrees.ts",
+    fails: {
+      path: "hooks/Fixture.ts",
+      text: "const b = calculateQiblaDirection(lat, lng); getTranslatedCompassDirection(b, t)",
+    },
+  },
+  // More's Umrah card and its tile count the rites done alike.
+  {
+    concept: "the rites done of an Umrah",
+    shows: /"tools\.umrah\.done"|\buseUmrahDone\b/,
+    drawsWith: /\buseUmrahDone\(/,
+    home: "hooks/useUmrahDone.ts",
+    never: /"tools\.umrah\.done"/,
+    fails: { path: "components/umrah/Fixture.tsx", text: 't("tools.umrah.done", { progress })' },
+  },
+  // The saved sheet and the Listening screen's pane list the saved surahs alike.
+  {
+    concept: "the saved surahs",
+    shows: /\buseListenLibrary\(|<ListenLibrary\b/,
+    within: /^(app|components)\//,
+    drawsWith: /<ListenLibrary\b/,
+    home: "components/quran/listen/ListenLibrary.tsx",
+    fails: {
+      path: "components/quran/listen/Fixture.tsx",
+      text: "const saved = useListenLibrary();",
+    },
+  },
   // The Qibla screen and its details draw the bearing and its distance alike.
   {
     concept: "the Qibla bearing and its distance",

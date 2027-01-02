@@ -11,7 +11,12 @@ import { localizeDigits } from "@/utils/digits";
 import { hijriDateAtPlace } from "@/utils/hijriDay";
 
 /** Today's two dates as the app writes them. */
-export type TodayDates = { hijri: string; gregorian: string };
+export type TodayDates = {
+  hijri: string;
+  /** The Hijri day and month, without the year. */
+  hijriDay: string;
+  gregorian: string;
+};
 
 /** Today's Hijri and Gregorian dates in the location's day, Hijri moved by
  * `offset` days, or by the saved correction when none is given. */
@@ -32,8 +37,11 @@ export const useTodayDates = (offset?: number): TodayDates => {
 
   const hijri = hijriDateAtPlace(now, timezone, days);
 
+  const hijriDay = `${hijri.day} ${t(`hijriMonths.${hijri.month - 1}`)}`;
+
   return {
-    hijri: digits(`${hijri.day} ${t(`hijriMonths.${hijri.month - 1}`)} ${hijri.year}`),
+    hijri: digits(`${hijriDay} ${hijri.year}`),
+    hijriDay: digits(hijriDay),
     gregorian: t("today.gregorianDate", {
       day: format(zonedNow, "EEEE", { locale: dateLocale }),
       date: digits(format(zonedNow, "d MMMM yyyy", { locale: dateLocale })),

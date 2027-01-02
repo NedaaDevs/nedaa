@@ -35,6 +35,7 @@ describe("useTodayDates", () => {
 
     expect(result.current).toEqual({
       hijri: hijriOn(13),
+      hijriDay: `13 ${i18n.t("hijriMonths.3")}`,
       gregorian: i18n.t("today.gregorianDate", { day: "Wednesday", date: "23 September 2026" }),
     });
   });

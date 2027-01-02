@@ -76,7 +76,7 @@ import {
 import { fixAgeOf } from "@/utils/fixAge";
 import { LTR_ISOLATE } from "@/utils/digits";
 import { formatNumberToLocale } from "@/utils/number";
-import { formatDegrees } from "@/utils/qiblaDegrees";
+import { formatDegrees, qiblaBearingText } from "@/utils/qiblaDegrees";
 import { getQiblaDialSize } from "@/utils/qiblaDialGeometry";
 import {
   getQiblaGuidance,
@@ -437,11 +437,7 @@ const CompassScreen = () => {
     distanceKm === null
       ? null
       : `${formatNumberToLocale(`${Math.round(distanceKm)}`)} ${t("compass.km")}`;
-  const bearingRounded = qiblaBearing === null ? null : Math.round(qiblaBearing) % 360;
-  const qiblaText =
-    qiblaBearing === null || bearingRounded === null
-      ? null
-      : `${formatDegrees(bearingRounded)} ${getTranslatedCompassDirection(qiblaBearing, t)}`;
+  const qiblaRead = qiblaBearing === null ? null : qiblaBearingText(qiblaBearing, t);
   const savedAge =
     effectiveFix && locationSource === CompassLocationSource.SAVED && !usesChosenCity
       ? fixAgeOf(effectiveFix.timestamp, now.getTime())
@@ -656,12 +652,12 @@ const CompassScreen = () => {
               </SkyOccluder>
             )}
 
-            {qiblaText !== null && bearingRounded !== null && (
+            {qiblaRead !== null && (
               <SkyOccluder>
                 <VStack gap="$2">
                   <QiblaBearing
-                    bearingText={qiblaText}
-                    bearingDegrees={bearingRounded}
+                    bearingText={qiblaRead.text}
+                    bearingDegrees={qiblaRead.degrees}
                     distanceText={distanceText}
                     large={large !== null}
                   />
