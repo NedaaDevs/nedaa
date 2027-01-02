@@ -128,7 +128,7 @@ describe("command line", () => {
 
   const addTool = async (name: string, script: string): Promise<void> => {
     const file = path.join(root, name);
-    await Bun.write(file, `#!/bin/sh\n${script}\n`);
+    await Bun.write(file, `#!/bin/sh\ntouch "${path.join(root, "tool-ran")}"\n${script}\n`);
     await chmod(file, 0o755);
   };
 
@@ -150,6 +150,7 @@ describe("command line", () => {
     return { exitCode: result.exitCode, output: result.stdout.toString() };
   };
 
+  const toolRan = () => Bun.file(path.join(root, "tool-ran")).exists();
   const checksums = () => Bun.file(path.join(release, CHECKSUMS_FILE));
 
   beforeEach(async () => {
@@ -214,6 +215,29 @@ describe("command line", () => {
 
     expect(lines).toHaveLength(4);
     lines.forEach((line) => expect(line).toStartWith("::error::"));
+  });
+
+  test("reports a bad version code once, not as a difference too", async () => {
+    await addApk(FOSS, { code: "0" });
+    const lines = run().output.trimEnd().split("\n");
+    expect(lines).toEqual([expect.stringContaining(`${FOSS}: version code 0`)]);
+  });
+
+  test.each(["../x", "3.1", "v3.1.0", "3.1.0-rc1", "3.1.0/../x", "3.1.0\n"])(
+    "stops before any tool runs for the version %j",
+    async (version) => {
+      const { exitCode, output } = run({ VERSION: version });
+      expect(exitCode).toBe(1);
+      expect(output).toBe("::error::VERSION must look like 3.0.0\n");
+      expect(await toolRan()).toBe(false);
+    }
+  );
+
+  test("reports a malformed pin once, before any tool runs", async () => {
+    const { exitCode, output } = run({ RELEASE_CERT_SHA256: "ab" });
+    expect(exitCode).toBe(1);
+    expect(output).toBe("::error::RELEASE_CERT_SHA256 is not a SHA-256\n");
+    expect(await toolRan()).toBe(false);
   });
 
   test.each(["VERSION", "RELEASE_CERT_SHA256", "APKSIGNER", "AAPT2"])(

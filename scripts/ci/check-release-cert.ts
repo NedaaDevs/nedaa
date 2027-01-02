@@ -10,7 +10,7 @@ export const certDigestsIn = (output: string): string[] => [
 ];
 
 // Play Console and keytool print the fingerprint as uppercase colon pairs.
-const normalizePin = (pin: string | undefined): string => {
+export const normalizePin = (pin: string | undefined): string => {
   const normalized = (pin ?? "").replace(/[:\s]/g, "").toLowerCase();
   if (normalized === "") throw new Error("RELEASE_CERT_SHA256 is not set");
   if (!SHA256_HEX.test(normalized)) throw new Error("RELEASE_CERT_SHA256 is not a SHA-256");

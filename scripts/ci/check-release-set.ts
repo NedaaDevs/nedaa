@@ -5,7 +5,7 @@
 import { appendFile, readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import appJson from "../../app.json";
-import { checkReleaseCert } from "./check-release-cert.ts";
+import { checkReleaseCert, normalizePin } from "./check-release-cert.ts";
 import { apkNamesOf, CHECKSUMS_FILE } from "./release-files.ts";
 
 type Badging = {
@@ -19,6 +19,7 @@ type Inspection = { readonly problems: readonly string[]; readonly code?: NamedC
 
 const PACKAGE_LINE = /^package: name='([^']*)' versionCode='([^']*)' versionName='([^']*)'/m;
 const POSITIVE_INTEGER = /^[1-9]\d*$/;
+const VERSION = /^\d+\.\d+\.\d+$/;
 
 /** Reads `aapt2 dump badging` output. */
 export const parseBadging = (output: string): Badging => {
@@ -89,8 +90,10 @@ const main = async (): Promise<readonly string[]> => {
   const checksums = path.join(folder, CHECKSUMS_FILE);
   await rm(checksums, { force: true });
 
+  // The version becomes part of file names.
   const version = required("VERSION");
-  const pin = required("RELEASE_CERT_SHA256");
+  if (!VERSION.test(version)) throw new Error("VERSION must look like 3.0.0");
+  const pin = normalizePin(Bun.env.RELEASE_CERT_SHA256);
   const apksigner = required("APKSIGNER");
   const aapt2 = required("AAPT2");
   const expectedApp = { packageName: appJson.expo.android.package, versionName: version };
@@ -107,9 +110,11 @@ const main = async (): Promise<readonly string[]> => {
       .filter((result) => result.status === "rejected")
       .map(({ reason }) => `${name}: ${messageOf(reason)}`);
     if (badging.status === "rejected") return { problems: failed };
+    const { versionCode } = badging.value;
     return {
       problems: [...failed, ...apkProblems(name, badging.value, expectedApp)],
-      code: [name, badging.value.versionCode],
+      // An invalid code is its own problem, so it is not compared.
+      code: POSITIVE_INTEGER.test(versionCode) ? [name, versionCode] : undefined,
     };
   };
 
